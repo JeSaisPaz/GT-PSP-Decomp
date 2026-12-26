@@ -32,6 +32,14 @@ static struct {
 static unsigned g_outside_count;
 static unsigned g_block_count;
 
+/* Fixed guest blocks outside the arena reserved in preinit, so a randomized [heap] cannot occupy
+ * addresses native game code writes directly (EDRAM at 0x04000000/0x44000000, RAM alias 0x48000000). */
+static struct {
+    uint32_t addr;
+    uint64_t size;
+} g_fixed[3];
+static unsigned g_fixed_count;
+
 static uint64_t round_up(uint64_t v, uint64_t a)
 {
     return (v + a - 1u) & ~(a - 1u);
@@ -61,13 +69,62 @@ gt_arena_status gt_arena_reserve(uint64_t size)
     return GT_ARENA_OK;
 }
 
+static gt_arena_status reserve_fixed(uint32_t addr, uint64_t size)
+{
+    if (g_fixed_count == sizeof g_fixed / sizeof g_fixed[0])
+        return GT_ARENA_ERR_STATE;
+    if ((uint64_t)addr + size > 0x100000000ull)
+        return GT_ARENA_ERR_RANGE;
+    void *want = (void *)(uintptr_t)addr;
+    void *got = mmap(want, (size_t)size, PROT_NONE,
+                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+    if (got == MAP_FAILED) {
+        g_last_os_error = errno;
+        return errno == EEXIST ? GT_ARENA_ERR_OCCUPIED : GT_ARENA_ERR_NOMEM;
+    }
+    if (got != want) {
+        /* A kernel without MAP_FIXED_NOREPLACE treats the address as a hint. */
+        munmap(got, (size_t)size);
+        g_last_os_error = EEXIST;
+        return GT_ARENA_ERR_OCCUPIED;
+    }
+    g_fixed[g_fixed_count].addr = addr;
+    g_fixed[g_fixed_count].size = size;
+    ++g_fixed_count;
+    return GT_ARENA_OK;
+}
+
+static void release_fixed(void)
+{
+    for (unsigned i = 0; i < g_fixed_count; ++i)
+        munmap((void *)(uintptr_t)g_fixed[i].addr, (size_t)g_fixed[i].size);
+    g_fixed_count = 0u;
+}
+
 gt_arena_status gt_arena_reserve_preinit(uint64_t size)
 {
     const gt_arena_status st = gt_arena_reserve(size);
-    g_preinit_status = st;
-    if (st == GT_ARENA_OK)
-        g_preinit_size = round_up(size, GT_ARENA_GRANULE);
-    return st;
+    if (st != GT_ARENA_OK) {
+        g_preinit_status = st;
+        return st;
+    }
+    const uint64_t arena_hi = (uint64_t)GT_ARENA_BASE + g_arena_size;
+    const uint64_t alias_size = size >= GT_ARENA_HLE_RAM_LARGE ? GT_ARENA_HLE_RAM_LARGE : GT_ARENA_HLE_RAM_SMALL;
+    gt_arena_status fixed = reserve_fixed(GT_ARENA_EDRAM_BASE, GT_ARENA_EDRAM_SPAN);
+    if (fixed == GT_ARENA_OK && arena_hi <= GT_ARENA_EDRAM_ALIAS_BASE)
+        fixed = reserve_fixed(GT_ARENA_EDRAM_ALIAS_BASE, GT_ARENA_EDRAM_SPAN);
+    if (fixed == GT_ARENA_OK && arena_hi <= GT_ARENA_RAM_ALIAS_BASE)
+        fixed = reserve_fixed(GT_ARENA_RAM_ALIAS_BASE, alias_size);
+    if (fixed != GT_ARENA_OK) {
+        release_fixed();
+        munmap((void *)(uintptr_t)GT_ARENA_BASE, (size_t)g_arena_size);
+        g_arena_size = 0u;
+        g_preinit_status = fixed;
+        return fixed;
+    }
+    g_preinit_status = GT_ARENA_OK;
+    g_preinit_size = round_up(size, GT_ARENA_GRANULE);
+    return GT_ARENA_OK;
 }
 
 gt_arena_status gt_arena_preinit_args(int argc, char *const argv[])
@@ -159,8 +216,17 @@ static gt_arena_status map_outside(int fd, uint32_t addr, uint64_t size, unsigne
     if (addr % GT_ARENA_GRANULE != 0u || end > 0x100000000ull ||
         (end > GT_ARENA_BASE && addr < GT_ARENA_BASE + g_arena_size))
         return GT_ARENA_ERR_RANGE;
+    int reserved = 0;
+    for (unsigned i = 0; i < g_fixed_count; ++i) {
+        if (addr >= g_fixed[i].addr && end <= (uint64_t)g_fixed[i].addr + g_fixed[i].size) {
+            reserved = 1;
+            break;
+        }
+    }
     void *want = (void *)(uintptr_t)addr;
-    void *got = mmap(want, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
+    /* Our preinit reservation (PROT_NONE) is replaceable; anything else is never clobbered. */
+    void *got = mmap(want, (size_t)size, PROT_READ | PROT_WRITE,
+                     MAP_SHARED | (reserved ? MAP_FIXED : MAP_FIXED_NOREPLACE), fd, 0);
     if (got == MAP_FAILED) {
         g_last_os_error = errno;
         return errno == EEXIST ? GT_ARENA_ERR_OCCUPIED : GT_ARENA_ERR_NOMEM;
@@ -279,6 +345,7 @@ void gt_arena_release(void)
         munmap(g_outside[i].addr, g_outside[i].size);
     g_outside_count = 0u;
     g_block_count = 0u;
+    release_fixed();
     if (g_shared_fd >= 0) {
         close(g_shared_fd);
         g_shared_fd = -1;

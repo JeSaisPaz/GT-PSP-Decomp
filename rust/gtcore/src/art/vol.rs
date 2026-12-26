@@ -162,6 +162,11 @@ impl Vol {
         Ok(Self { file, file_size, data_offset: (1 + toc_block + data_block) * 0x800, entries: toc.entries })
     }
 
+    /// The paths that start with `prefix`, in order.
+    pub fn paths<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+        self.entries.range(prefix.to_string()..).map(|(path, _)| path.as_str()).take_while(move |path| path.starts_with(prefix))
+    }
+
     /// The bytes of one file, inflated when the volume stores it compressed.
     pub fn read(&mut self, entry: &str) -> Result<Vec<u8>> {
         let Some(e) = self.entries.get(entry) else {

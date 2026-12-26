@@ -34,6 +34,7 @@ orig/24x24-891965bb31bd1c08.png	ui/component/psp/cursor.svg
 orig/24x24-bf17508e13a63731.png	ui/component/psp/cursor_wait.svg
 orig/36x36-930c1fa046700721.png	ui/component/psp/lock.svg
 orig/8x8-ef17d21f46581915.png	ui/component/psp/point_color.svg
+orig/1x18-d3ee58b2070edbff.png	ui/component/psp/pulldown_base.svg
 orig/18x18-013f4b8ba0fe64c0.png	ui/component/psp/pulldown_btn.svg
 orig/18x18-8201041866ef15c8.png	ui/component/psp/pulldown_btn_i.svg
 orig/18x18-b35779a450c556c3.png	ui/component/psp/pulldown_btn_over.svg
@@ -48,13 +49,18 @@ orig/12x8-8c70e4090c9e36d3.png	ui/component/psp/tip_up.svg
 orig/38x20-df920989b308bbbd.png	ui/gt5m/button/cancel_L.svg
 orig/38x20-fdad0f08a067d539.png	ui/gt5m/button/close_L.svg
 orig/20x20-95d67ffe00766748.png	ui/gt5m/button/close_S.svg
+orig/38x20-6259cdb46c1fab1c.png	ui/gt5m/button/detail_info_car.svg
 orig/38x20-a1a568ca1e70e9a7.png	ui/gt5m/button/detail_opt_car.svg
 orig/38x20-bbd78b1dc4072be1.png	ui/gt5m/button/detail_opt_mission.svg
+orig/38x20-cf608bc96064865d.png	ui/gt5m/button/example.svg
+orig/38x20-6532879c07a4c7d9.png	ui/gt5m/button/exit.svg
 orig/38x20-e8de51645c51ef4e.png	ui/gt5m/button/exit_L.svg
 orig/38x20-0d80b1774f89bb48.png	ui/gt5m/button/gohst_load.svg
 orig/38x20-e4db48a89c7cbf64.png	ui/gt5m/button/next_mission.svg
 orig/38x20-9d3a271d524319f3.png	ui/gt5m/button/ok.svg
+orig/20x20-9335f8790394802e.png	ui/gt5m/button/ok_S.svg
 orig/38x20-b14e858ac92736ce.png	ui/gt5m/button/prev_mission.svg
+orig/38x20-192de38574352c9f.png	ui/gt5m/button/quicktune.svg
 orig/38x20-476796a7d6ef4b27.png	ui/gt5m/button/replay_load.svg
 orig/38x20-45f59a58d5d06210.png	ui/gt5m/button/save.svg
 orig/38x20-7c7e2d1e45d21381.png	ui/gt5m/button/start.svg
@@ -144,6 +150,7 @@ orig/24x32-36c67c678b493769.png	ui/gt5m/panel/arc_change_L_a.svg
 orig/24x32-df807ed13787971e.png	ui/gt5m/panel/arc_change_R.svg
 orig/24x32-ee458212b7e528e9.png	ui/gt5m/panel/arc_change_R_a.svg
 orig/90x32-9ec04f3b36f83e3a.png	ui/gt5m/panel/arc_env.svg
+orig/480x40-76927b48845391af.png	ui/gt5m/panel/arc_head.svg
 orig/96x42-7d1ddeec0f694590.png	ui/gt5m/panel/boad.svg
 orig/96x42-233a75fce01dcac2.png	ui/gt5m/panel/boad_i.svg
 orig/96x42-4df5b493ea0b70b5.png	ui/gt5m/panel/boad_race.svg
@@ -166,6 +173,8 @@ orig/20x20-b3f54c72691d99da.png	ui/gt5m/panel/panel_numframe.svg
 orig/24x24-9fcf395600fffcde.png	ui/gt5m/panel/panel_shadow.svg
 orig/90x69-be97d21b1d70f2ae.png	ui/gt5m/panel/room_close.svg
 orig/90x69-58b53c4c8802a8ac.png	ui/gt5m/panel/room_open.svg
+orig/8x8-051cac3f5e729547.png	ui/gt5m/racedisplay/race_gearalertbase.svg
+orig/10x60-7b9d100e295b2da8.png	ui/gt5m/test/base_quick.svg
 orig/32x32-1df6bc5fc2bbff9e.png	ui/gt5m/test/trophy_bronze.svg
 orig/32x32-9f825fb734a26445.png	ui/gt5m/test/trophy_gold.svg
 orig/32x32-91073cf09fc7ee63.png	ui/gt5m/test/trophy_silver.svg

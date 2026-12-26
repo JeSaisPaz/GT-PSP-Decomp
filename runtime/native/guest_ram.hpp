@@ -7,6 +7,7 @@
 // (RAM 0x48000000, EDRAM 0x44000000) and the EDRAM mirrors map the same pages again.
 #pragma once
 
+#include "gt_arena.h"
 #include "psprecomp/runtime.hpp"
 
 #include <cstdint>
@@ -17,15 +18,15 @@ namespace gt::native {
 
 // GuestMemory accepts the PSP's 32 MiB or 64 MiB. The HLE window is the larger one that fits the
 // arena: --ram 32M gives exactly the recompiled build's 32 MiB view, 64M and up give 64 MiB.
-inline constexpr std::uint32_t kHleRamSmall = 32u * 1024u * 1024u;
-inline constexpr std::uint32_t kHleRamLarge = 64u * 1024u * 1024u;
+inline constexpr std::uint32_t kHleRamSmall = static_cast<std::uint32_t>(GT_ARENA_HLE_RAM_SMALL);
+inline constexpr std::uint32_t kHleRamLarge = static_cast<std::uint32_t>(GT_ARENA_HLE_RAM_LARGE);
 [[nodiscard]] constexpr std::uint32_t hle_ram_size(std::uint64_t arena_size) noexcept
 {
     return arena_size >= kHleRamLarge ? kHleRamLarge : kHleRamSmall;
 }
 
-inline constexpr std::uint32_t kEdramBase = 0x04000000u;
-inline constexpr std::uint32_t kUncachedRamAlias = 0x48000000u;
+inline constexpr std::uint32_t kEdramBase = GT_ARENA_EDRAM_BASE;
+inline constexpr std::uint32_t kUncachedRamAlias = GT_ARENA_RAM_ALIAS_BASE;
 
 // What make_arena_runtime() mapped, for the boot log.
 struct GuestMappings {

@@ -244,6 +244,7 @@
 10x10-6c38751434725c81	ui/gt5m/racedisplay/point_owncar.svg
 10x14-59a5b75a46a73c2c	ui/gt5m/test/arrow_r.svg
 10x14-9e633b5783d1f6cd	ui/gt5m/test/arrow_l.svg
+10x60-7b9d100e295b2da8	ui/gt5m/test/base_quick.svg
 114x20-88170391f1f9788c	ui/gt5m/button/detail_opt.svg
 128x32-720b003b99336390	ui/gt5m/racedisplay/RacePositionFont.svg
 12x12-6194252a4aaf5b77	ui/component/psp/pulldown_flame.svg
@@ -595,6 +596,7 @@
 18x20-b0db9fefabeabb68	ui/component/psp/allow_R.svg
 18x22-d303d4a9dae5dfc3	ui/gt5m/racedisplay/race_gearnumbox.svg
 192x128-3b25fabb5650df1b	ui/gt5m/racedisplay/RaceFonts.svg
+1x18-d3ee58b2070edbff	ui/component/psp/pulldown_base.svg
 200x28-08d41f8d81418b53	ui/gt5m/panel/detail_opt_tab_2L.svg
 200x28-9f75f96ab8ae9074	ui/gt5m/panel/detail_opt_tab_1.svg
 20x12-006ac9dbfc4d69a4	ui/gt5m/racedisplay/JP/ai_rd.ES.svg
@@ -613,6 +615,7 @@
 20x16-5881efeeb5c8e48b	ui/gt5m/icon/opt_credit.svg
 20x16-f41532aa0d659a07	ui/gt5m/icon/opt_date.svg
 20x20-27329c96bf35eea4	ui/gt5m/manual/Arrow_r.svg
+20x20-9335f8790394802e	ui/gt5m/button/ok_S.svg
 20x20-95d67ffe00766748	ui/gt5m/button/close_S.svg
 20x20-ac41dd26c6506de7	ui/gt5m/manual/Arrow_l.svg
 20x20-b3f54c72691d99da	ui/gt5m/panel/panel_numframe.svg
@@ -711,9 +714,12 @@
 36x20-b199bdd6b5c73f2c	ui/gt5m/test/icon_Q_singleRace.svg
 36x36-930c1fa046700721	ui/component/psp/lock.svg
 38x20-0d80b1774f89bb48	ui/gt5m/button/gohst_load.svg
+38x20-192de38574352c9f	ui/gt5m/button/quicktune.svg
 38x20-45f59a58d5d06210	ui/gt5m/button/save.svg
 38x20-476796a7d6ef4b27	ui/gt5m/button/replay_load.svg
 38x20-47be53a82369c41b	ui/gt5m/manual/icon_saveGho.svg
+38x20-6259cdb46c1fab1c	ui/gt5m/button/detail_info_car.svg
+38x20-6532879c07a4c7d9	ui/gt5m/button/exit.svg
 38x20-7c7e2d1e45d21381	ui/gt5m/button/start.svg
 38x20-8f47a14389f0c12e	ui/gt5m/manual/icon_optRace.svg
 38x20-9ce19bcbb2d35cb9	ui/gt5m/manual/icon_optCrs.svg
@@ -722,6 +728,7 @@
 38x20-b14e858ac92736ce	ui/gt5m/button/prev_mission.svg
 38x20-bbd78b1dc4072be1	ui/gt5m/button/detail_opt_mission.svg
 38x20-c8348c87d43302e6	ui/gt5m/manual/icon_saveRep.svg
+38x20-cf608bc96064865d	ui/gt5m/button/example.svg
 38x20-df920989b308bbbd	ui/gt5m/button/cancel_L.svg
 38x20-e4db48a89c7cbf64	ui/gt5m/button/next_mission.svg
 38x20-e8de51645c51ef4e	ui/gt5m/button/exit_L.svg
@@ -785,6 +792,7 @@
 480x272-d78315b695399416	ui/advertise/scei.PT.svg
 480x272-e1cae83b94377a3d	ui/advertise/scei.GB.svg
 480x272-f642715930ee3126	ui/advertise/autosave.NL.svg
+480x40-76927b48845391af	ui/gt5m/panel/arc_head.svg
 480x7-c5a03c4854b142dc	ui/gt5m/panel/opt_tab_base.svg
 48x40-4e3d3ecee9e24416	ui/gt5m/panel/opt_tab.svg
 48x40-50a11d2fa839bff5	ui/gt5m/icon/status_log.svg
@@ -938,6 +946,7 @@
 88x42-b6a9e59997ec214b	ui/gt5m/panel/boad_shadow_i.svg
 8x4-67c239013343f69c	ui/gt5m/mission/line_body.svg
 8x4-d542ddc584bd73b9	ui/gt5m/mission/line_goal.svg
+8x8-051cac3f5e729547	ui/gt5m/racedisplay/race_gearalertbase.svg
 8x8-283aa2d4e8a92457	ui/component/psp/allow_color_down.svg
 8x8-81aa92806dbe6185	ui/gt5m/test/base_quick_caption.svg
 8x8-cadbce0355c7570a	ui/component/psp/allow_color_up.svg

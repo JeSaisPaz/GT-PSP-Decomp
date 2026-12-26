@@ -31,6 +31,9 @@ pub use vol::{Vol, read_vol};
 pub const E_ART_FORMAT: &str = "E_ART_FORMAT";
 pub const E_ART_IO: &str = "E_ART_IO";
 pub const ART_SCHEMA: &str = "gt.art.v1";
+/// Raised when a release converts the disc differently; [`update_art`] then brings an older `art.json`
+/// up to date. 1: the menu sounds have the pitch and loudness the game plays them at.
+const ART_VERSION: u32 = 1;
 
 /// Menu language. The EU disc has no Chinese; Chinese uses the British files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +65,16 @@ impl Lang {
     }
 }
 
+/// A car of the game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ListedCar {
+    pub code: String,
+    /// The code when the disc gives no name.
+    pub name: String,
+    /// As the game's garage names it.
+    pub maker: String,
+}
+
 /// A car of the setup show; its picture is the key `car.<code>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtCar {
@@ -81,6 +94,9 @@ pub struct ArtLoop {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtManifest {
     pub schema: String,
+    /// [`ART_VERSION`] when it was written; 0.1.0 wrote none.
+    #[serde(default)]
+    pub version: u32,
     pub files: BTreeMap<String, String>,
     pub cars: Vec<ArtCar>,
     /// The loop of `music.home`.
@@ -144,21 +160,21 @@ fn png_bytes(image: &Image) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// A 16-bit mono WAV file.
+/// A 16-bit stereo WAV file.
 fn wav_bytes(wave: &Wave) -> Vec<u8> {
-    let data = wave.pcm.len() as u32 * 2;
+    let data = wave.pcm.len() as u32 * 4;
     let mut out = Vec::with_capacity(44 + data as usize);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + data).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&[1, 0, 1, 0]); // PCM, one channel
+    out.extend_from_slice(&[1, 0, 2, 0]); // PCM, two channels
     out.extend_from_slice(&wave.rate.to_le_bytes());
-    out.extend_from_slice(&(wave.rate * 2).to_le_bytes());
-    out.extend_from_slice(&[2, 0, 16, 0]);
+    out.extend_from_slice(&(wave.rate * 4).to_le_bytes());
+    out.extend_from_slice(&[4, 0, 16, 0]);
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data.to_le_bytes());
-    out.extend(wave.pcm.iter().flat_map(|s| s.to_le_bytes()));
+    out.extend(wave.pcm.as_flattened().iter().flat_map(|s| s.to_le_bytes()));
     out
 }
 
@@ -246,19 +262,63 @@ impl Extract<'_> {
     }
 }
 
+fn car_names(vol: &mut Vol, lang: Lang) -> Result<BTreeMap<String, String>> {
+    let names_in = lang.specdb();
+    let dbt = vol.read(&format!("{SPECDB}/CAR_NAME_{names_in}.dbt"))?;
+    let idi = vol.read(&format!("{SPECDB}/CAR_NAME_{names_in}.idi"))?;
+    let strings = vol.read(&format!("{SPECDB}/{names_in}_StrDB.sdb"))?;
+    specdb::car_names(&dbt, &idi, &strings)
+}
+
+/// `car code -> maker`, in the words of the game's garage.
+fn car_makers(vol: &mut Vol, lang: Lang) -> Result<BTreeMap<String, String>> {
+    let dbt = vol.read(&format!("{SPECDB}/GENERIC_CAR.dbt"))?;
+    let idi = vol.read(&format!("{SPECDB}/GENERIC_CAR.idi"))?;
+    let mut makers = specdb::car_makers(&dbt, &idi, &vol.read(&format!("{SPECDB}/TUNER.idi"))?)?;
+    let table = vol.read(&format!("projects/gt5m/arcade/{}/rtext.rt2", lang.folder()))?;
+    let texts = rt2::rt2_category(&table, "TunerName")?;
+    for maker in makers.values_mut() {
+        if let Some(text) = texts.get(maker.as_str()) {
+            *maker = text.trim().to_string();
+        }
+    }
+    Ok(makers)
+}
+
+/// Every car of the game, by maker and name.
+pub fn car_list(vol: &mut Vol, lang: Lang) -> Result<Vec<ListedCar>> {
+    let mut names = car_names(vol, lang)?;
+    let mut makers = car_makers(vol, lang)?;
+    let mut cars: Vec<ListedCar> = vol
+        .paths("car/thumbnail_L/")
+        .filter_map(|path| path.strip_prefix("car/thumbnail_L/")?.strip_suffix(".00"))
+        .filter(|code| plain_name(code))
+        .map(|code| ListedCar {
+            code: code.to_string(),
+            name: names.remove(code).unwrap_or_else(|| code.to_string()),
+            maker: makers.remove(code).unwrap_or_default(),
+        })
+        .collect();
+    cars.sort_by_cached_key(|car| (car.maker.to_lowercase(), car.name.to_lowercase()));
+    Ok(cars)
+}
+
+/// Where the disc has the small picture of a car in its first colour; [`picture_png`] makes a PNG file of it.
+pub fn car_picture(code: &str) -> String {
+    format!("car/thumbnail_L/{code}.00")
+}
+
+pub fn picture_png(txs3: &[u8]) -> Result<Vec<u8>> {
+    png_bytes(&txs3_to_rgba(txs3)?)
+}
+
 /// The names and facts of the cars, as far as the disc gives them.
 fn car_texts(vol: &mut Vol, lang: Lang, cars: &mut [ArtCar]) {
-    let (names_in, folder) = (lang.specdb(), lang.folder());
-    let names = vol.read(&format!("{SPECDB}/CAR_NAME_{names_in}.dbt")).and_then(|dbt| {
-        let idi = vol.read(&format!("{SPECDB}/CAR_NAME_{names_in}.idi"))?;
-        let strings = vol.read(&format!("{SPECDB}/{names_in}_StrDB.sdb"))?;
-        specdb::car_names(&dbt, &idi, &strings)
-    });
-    match names {
+    match car_names(vol, lang) {
         Ok(mut names) => cars.iter_mut().for_each(|car| car.name = names.remove(&car.code)),
         Err(error) => eprintln!("art: car names left out: {error}"),
     }
-    let table = vol.read(&format!("description/gt5m/{folder}.rt2"));
+    let table = vol.read(&format!("description/gt5m/{}.rt2", lang.folder()));
     match table.as_deref().map_err(Clone::clone).and_then(rt2::rt2_strings) {
         Ok(facts) => cars.iter_mut().for_each(|car| car.fact = facts.get(car.code.as_str()).map(|f| f.to_string())),
         Err(error) => eprintln!("art: car facts left out: {error}"),
@@ -291,13 +351,13 @@ pub fn extract_art(disc: &Path, out: &Path, lang: Lang, job: &Job) -> Result<Art
         let menu = vol.read(&format!("projects/gt5m/{project}/{}/{root}.gpb", lang.folder()))?;
         let entries = gpb_entries(&menu)?;
         let (_, data) = entries.iter().find(|(name, _)| *name == image).ok_or_else(|| bad("not on the disc"))?;
-        png_bytes(&txs3_to_rgba(data)?)
+        picture_png(data)
     })?;
 
     let mut shown = Vec::new();
     for code in cars {
         let key = format!("car.{code}");
-        x.put(key.clone(), "png", |vol| png_bytes(&txs3_to_rgba(&vol.read(&format!("car/thumbnail_L/{code}.00"))?)?))?;
+        x.put(key.clone(), "png", |vol| picture_png(&vol.read(&car_picture(code))?))?;
         if x.files.contains_key(&key) {
             shown.push(ArtCar { code: code.to_string(), name: None, fact: None });
         }
@@ -305,17 +365,9 @@ pub fn extract_art(disc: &Path, out: &Path, lang: Lang, job: &Job) -> Result<Art
     car_texts(&mut x.vol, lang, &mut shown);
 
     x.job.check()?;
-    match x.read(CLICKS).map(|bank| sgd_waves(&bank)) {
-        Some(Ok(waves)) => {
-            for wave in waves.iter().filter(|w| plain_name(&w.name)) {
-                let key = format!("click.{}", wave.name);
-                let file = format!("{key}.wav");
-                write_atomic(&out.join(&file), &wav_bytes(wave))?;
-                x.files.insert(key, file);
-            }
-        }
-        Some(Err(error)) => eprintln!("art: clicks left out: {error}"),
-        None => {}
+    match sounds(&mut x.vol) {
+        Ok(waves) => put_sounds(&waves, out, &mut x.files)?,
+        Err(error) => eprintln!("art: clicks left out: {error}"),
     }
     x.done += 1;
     x.job.report(x.done, x.total);
@@ -328,8 +380,61 @@ pub fn extract_art(disc: &Path, out: &Path, lang: Lang, job: &Job) -> Result<Art
     })?;
 
     x.job.check()?;
-    let manifest = ArtManifest { schema: ART_SCHEMA.to_string(), files: x.files, cars: shown, music_loop };
-    let json = serde_json::to_vec_pretty(&manifest).map_err(|e| bad(e.to_string()))?;
-    write_atomic(&out.join("art.json"), &json)?;
+    let manifest =
+        ArtManifest { schema: ART_SCHEMA.to_string(), version: ART_VERSION, files: x.files, cars: shown, music_loop };
+    write_manifest(out, &manifest)?;
     Ok(manifest)
+}
+
+/// The menu sounds of the disc.
+fn sounds(vol: &mut Vol) -> Result<Vec<Wave>> {
+    sgd_waves(&vol.read(CLICKS)?)
+}
+
+fn put_sounds(waves: &[Wave], out: &Path, files: &mut BTreeMap<String, String>) -> Result<()> {
+    for wave in waves.iter().filter(|w| plain_name(&w.name)) {
+        let key = format!("click.{}", wave.name);
+        let file = format!("{key}.wav");
+        write_atomic(&out.join(&file), &wav_bytes(wave))?;
+        files.insert(key, file);
+    }
+    Ok(())
+}
+
+fn write_manifest(out: &Path, manifest: &ArtManifest) -> Result<()> {
+    let json = serde_json::to_vec_pretty(manifest).map_err(|e| bad(e.to_string()))?;
+    write_atomic(&out.join("art.json"), &json)
+}
+
+/// Converts again what an older release converted differently into `out`; true when it did. Art that is
+/// up to date, or not there yet, is left alone.
+pub fn update_art(disc: &Path, out: &Path) -> Result<bool> {
+    let Ok(bytes) = fs::read(out.join("art.json")) else { return Ok(false) };
+    let mut manifest: ArtManifest = serde_json::from_slice(&bytes).map_err(|e| bad(format!("art.json: {e}")))?;
+    if manifest.schema != ART_SCHEMA || manifest.version >= ART_VERSION {
+        return Ok(false);
+    }
+    let waves = sounds(&mut Vol::open(&disc.join("PSP_GAME/USRDIR/GT.VOL"))?)?;
+    put_sounds(&waves, out, &mut manifest.files)?;
+    manifest.version = ART_VERSION;
+    write_manifest(out, &manifest)?;
+    Ok(true)
+}
+
+/// The game's own drawing of a car (`--car-portrait`) in a smaller PNG file: it writes it without
+/// compression. Refused when hardly a pixel is solid: of a few cars the game draws the shadow alone.
+pub fn portrait_png(bytes: &[u8]) -> Result<Vec<u8>> {
+    let error = |e: png::DecodingError| bad(format!("png: {e}"));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().map_err(error)?;
+    let mut rgba = vec![0; reader.output_buffer_size().ok_or_else(|| bad("png: too large"))?];
+    let info = reader.next_frame(&mut rgba).map_err(error)?;
+    if (info.color_type, info.bit_depth) != (png::ColorType::Rgba, png::BitDepth::Eight) {
+        return Err(bad("png: not 8-bit RGBA"));
+    }
+    // A car covers 0.41 of its picture and more.
+    let solid = rgba.iter().skip(3).step_by(4).filter(|&&alpha| alpha >= 250).count();
+    if solid * 10 < rgba.len() / 4 {
+        return Err(bad("the car is not in the picture"));
+    }
+    png_bytes(&Image { w: info.width, h: info.height, rgba })
 }

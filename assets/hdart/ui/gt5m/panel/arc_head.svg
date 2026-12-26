@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="40" viewBox="0 0 480 40">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" y1="0" y2="0" x1="0.5" x2="479.5"><stop offset="0" stop-color="#000000" stop-opacity="0.968"/><stop offset="0.0605" stop-color="#000000" stop-opacity="0.935"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></linearGradient>
+<linearGradient id="l1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0.5" y2="37.5"><stop offset="0" stop-color="#000000" stop-opacity="0.982"/><stop offset="0.0811" stop-color="#000000" stop-opacity="0.914"/><stop offset="0.4595" stop-color="#000000" stop-opacity="0.533"/><stop offset="0.4865" stop-color="#000000" stop-opacity="0.495"/><stop offset="0.5405" stop-color="#000000" stop-opacity="0.37"/><stop offset="0.5676" stop-color="#000000" stop-opacity="0.325"/><stop offset="0.7838" stop-color="#000000" stop-opacity="0.213"/><stop offset="0.9459" stop-color="#000000" stop-opacity="0.17"/><stop offset="1" stop-color="#000000" stop-opacity="0.18"/></linearGradient>
+<linearGradient id="l2" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0.5" y2="37.5"><stop offset="0" stop-color="#ffffff" stop-opacity="0.163"/><stop offset="0.4865" stop-color="#ffffff" stop-opacity="0.288"/><stop offset="0.5135" stop-color="#ffffff" stop-opacity="0.325"/><stop offset="0.5269" stop-color="#ffffff" stop-opacity="0.325"/><stop offset="0.5272" stop-color="#ffffff" stop-opacity="0.392"/><stop offset="0.5405" stop-color="#ffffff" stop-opacity="0.392"/><stop offset="0.5946" stop-color="#ffffff" stop-opacity="0.387"/><stop offset="0.973" stop-color="#ffffff" stop-opacity="0.295"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.292"/></linearGradient>
+</defs>
+<path fill="url(#l0)" d="M0 0H480V38H0Z"/>
+<path fill="url(#l1)" d="M0 0H480V38H0Z"/>
+<path fill="url(#l2)" d="M0 0H480V38H0Z"/>
+<path fill="#000000" opacity="0.753" d="M0 38H480V39H0Z"/>
+<path fill="#000000" opacity="0.216" d="M0 39H480V40H0Z"/>
+</svg>

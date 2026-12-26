@@ -172,6 +172,7 @@ export function main(): DataResult<nil> {
 | --- | --- |
 | `welcome-message` | a line on the main menu |
 | `championship` | a cup: a podium finish in a paying race wins credits and a car |
+| `prize-randomizer` | a random car for every paying race you win |
 | `gameplay-tweak` | every race pays twice |
 | `dev-overlay` | day, credits and races this session |
 | `custom-menu-page` | a different driving tip per visit, in the game's language |

@@ -1,6 +1,7 @@
 // Guest arena: --ram parsing, fixed-address reservation, commit, and refusal when the range is taken.
 #include "gt_arena.h"
 
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -115,12 +116,67 @@ static void test_preinit_reservation()
     gt_arena_release();
 }
 
+static bool maps_has_line(const char *begin)
+{
+    FILE *f = std::fopen("/proc/self/maps", "r");
+    if (f == nullptr) return false;
+    char line[512];
+    bool found = false;
+    while (std::fgets(line, sizeof line, f) != nullptr) {
+        if (std::strncmp(line, begin, std::strlen(begin)) == 0) {
+            found = true;
+            // Protected reservation, anonymous (no path).
+            const char *perms = line + std::strlen(begin);
+            if (std::strncmp(perms, " ---p ", 6) != 0) found = false;
+            break;
+        }
+    }
+    std::fclose(f);
+    return found;
+}
+
+// The host heap is randomized: before this reservation, EDRAM at 0x04000000 was only mapped in
+// make_arena_runtime, after loading the game image had grown [heap] across it. Guest code writes
+// that window directly, so those writes hit heap objects (free_fiber crash at 63.9 s).
+static void test_preinit_reserves_guest_blocks()
+{
+    CHECK(gt_arena_reserve_preinit(64ull << 20) == GT_ARENA_OK);
+    CHECK(maps_has_line("04000000-04800000"));
+    CHECK(maps_has_line("44000000-44800000"));
+    CHECK(maps_has_line("48000000-4c000000"));
+    // Something that tries to grow the heap over a guest block must be refused.
+    errno = 0;
+    void *const stolen = mmap(reinterpret_cast<void *>(static_cast<std::uintptr_t>(0x04000000u)), 0x200000u,
+                              PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    CHECK(stolen == MAP_FAILED && errno == EEXIST);
+    if (stolen != MAP_FAILED) munmap(stolen, 0x200000u);
+    // The shared views still replace our own reservations: EDRAM mirrors, uncached mirrors, RAM alias.
+    CHECK(gt_arena_commit_shared(GT_ARENA_BASE, 64ull << 20) == GT_ARENA_OK);
+    CHECK(gt_arena_alias(0x48000000u) == GT_ARENA_OK);
+    std::uint32_t edram[8];
+    for (std::uint32_t i = 0; i < 4u; ++i) {
+        edram[i] = 0x04000000u + i * 0x200000u;
+        edram[4u + i] = 0x44000000u + i * 0x200000u;
+    }
+    CHECK(gt_arena_map_block(0x200000u, edram, 8u) == GT_ARENA_OK);
+    *reinterpret_cast<volatile std::uint32_t *>(static_cast<std::uintptr_t>(0x04000010u)) = 0x5EEDF00Du;
+    CHECK(*reinterpret_cast<volatile std::uint32_t *>(static_cast<std::uintptr_t>(0x04600010u)) == 0x5EEDF00Du);
+    CHECK(*reinterpret_cast<volatile std::uint32_t *>(static_cast<std::uintptr_t>(0x44600010u)) == 0x5EEDF00Du);
+    gt_arena_release();
+    // After release the addresses are free for the next owner (no stale reservation).
+    void *const free_again = mmap(reinterpret_cast<void *>(static_cast<std::uintptr_t>(0x04000000u)), 4096u,
+                                  PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    CHECK(free_again == reinterpret_cast<void *>(static_cast<std::uintptr_t>(0x04000000u)));
+    if (free_again != MAP_FAILED) munmap(free_again, 4096u);
+}
+
 int main()
 {
     test_parse_size();
     test_ram_arg();
     test_reserve_commit_release();
     test_preinit_reservation();
+    test_preinit_reserves_guest_blocks();
     test_occupied_range_is_refused();
     if (g_failures == 0) std::puts("native_arena_tests: ok");
     return g_failures == 0 ? 0 : 1;

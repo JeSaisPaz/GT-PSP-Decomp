@@ -163,7 +163,7 @@ fn load_library_scans_sample_library() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let library = load_library(&repo.join("mods/samples"));
     assert!(library.errors.is_empty(), "{:?}", library.errors);
-    for id in ["sample-championship", "car-price-spec", "custom-menu-page", "gameplay-tweak", "dev-overlay"] {
+    for id in ["sample-championship", "car-price-spec", "custom-menu-page", "gameplay-tweak", "dev-overlay", "prize-randomizer"] {
         assert!(library.mods.contains_key(id), "{id}");
     }
     let missing = load_library(Path::new("definitely-missing-dir"));

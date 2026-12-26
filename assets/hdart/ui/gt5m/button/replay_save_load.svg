@@ -2,10 +2,10 @@
 <defs>
 <linearGradient id="p" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="9"><stop offset="0" stop-color="#2e2e2e"/><stop offset="0.33" stop-color="#1f1f1f"/><stop offset="0.66" stop-color="#101010"/><stop offset="1" stop-color="#000000"/></linearGradient>
 </defs>
-<rect width="76" height="20" rx="1.5"/>
-<rect x="1" y="1" width="74" height="18.4" rx=".9" fill="url(#p)"/>
-<path fill="#525254" d="M1 2V1.9A.9 .9 0 0 1 1.9 1H74.1A.9 .9 0 0 1 75 1.9V2Z"/>
-<path fill="#0f0e0e" d="M1 18H75V19H1Z"/>
+<rect width="76" height="20" rx="2.3"/>
+<rect x="1" y="1" width="74" height="18" rx="1.7" fill="url(#p)"/>
+<path fill="#525254" d="M1.4 2A1.7 1.7 0 0 1 2.7 1H73.3A1.7 1.7 0 0 1 74.6 2Z"/>
+<path fill="#0f0e0e" d="M1.4 18A1.7 1.7 0 0 0 2.7 19H73.3A1.7 1.7 0 0 0 74.6 18Z"/>
 <path fill="#0b0a0a" d="M2 19H74V20H2Z"/>
 <rect x="37" y="1" width="1.55" height="19" fill="#171717"/>
 <g transform="translate(0 0)" fill="none" stroke="#e6e6e6" stroke-width="1.8"><path d="M19 4.4C25.6 4.4 26.6 5.1 26.6 10C26.6 14.9 25.6 15.6 19 15.6C12.4 15.6 11.4 14.9 11.4 10C11.4 5.1 12.4 4.4 19 4.4Z"/></g>

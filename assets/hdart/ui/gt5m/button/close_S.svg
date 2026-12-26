@@ -4,7 +4,7 @@
 <filter id="f1" filterUnits="userSpaceOnUse" x="2.89" y="7.64" width="14.22" height="4.67" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.2"/></filter>
 </defs>
 <path fill="#000000" d="M0 2.3C0 1.03 1.03 0 2.3 0H17.7C18.97 0 20 1.03 20 2.3V17.7C20 18.97 18.97 20 17.7 20H2.3C1.03 20 0 18.97 0 17.7Z"/>
-<path fill="url(#l0)" d="M1 1.7C1 1.31 1.31 1 1.7 1H18.3C18.69 1 19 1.31 19 1.7V18.3C19 18.69 18.69 19 18.3 19H1.7C1.31 19 1 18.69 1 18.3Z"/>
+<path fill="url(#l0)" d="M1 2.7C1 1.76 1.76 1 2.7 1H17.3C18.24 1 19 1.76 19 2.7V17.3C19 18.24 18.24 19 17.3 19H2.7C1.76 19 1 18.24 1 17.3Z"/>
 <path transform="translate(-0.61 -0.61)" fill="#000000" opacity="0.722" filter="url(#f1)" d="M3.99 8.74H16.01V11.21H3.99Z"/>
 <path fill="#e6e6e6" d="M3.99 8.74H16.01V11.21H3.99Z"/>
 </svg>

@@ -16,6 +16,15 @@ extern "C" {
 #endif
 
 #define GT_ARENA_BASE 0x08000000u
+/* Fixed guest addresses outside the arena that native code dereferences directly (EDRAM's
+ * cached and uncached mirrors, the uncached RAM alias). Linux .preinit_array reserves them before
+ * any initializer can place the randomized [heap] there. */
+#define GT_ARENA_EDRAM_BASE 0x04000000u
+#define GT_ARENA_EDRAM_ALIAS_BASE 0x44000000u
+#define GT_ARENA_EDRAM_SPAN (8ull << 20) /* kVramMirrorCount * kVramSize = 4 * 2 MiB */
+#define GT_ARENA_RAM_ALIAS_BASE 0x48000000u
+#define GT_ARENA_HLE_RAM_SMALL (32ull << 20)
+#define GT_ARENA_HLE_RAM_LARGE (64ull << 20)
 #define GT_ARENA_DEFAULT_SIZE (512ull << 20)
 /* The HLE sees the PSP RAM window [0x08000000, 0x0A000000); the arena never shrinks below it. */
 #define GT_ARENA_MIN_SIZE (32ull << 20)

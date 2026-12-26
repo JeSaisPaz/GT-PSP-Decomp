@@ -9,7 +9,8 @@ loaded: natively it points below the guest arena (crash #8 0x311b20, #10 0x2c2c6
 For every function of config/link_manifest.tsv it pairs each LO16 relocation with the closest preceding
 HI16 relocation whose `lui` writes the LO16 instruction's base register, computes the ELF VA it builds
 (segment base + (hi << 16) + sign-extended lo), and reports integer literals in the canonical rewrite file
-equal to one of those values. A literal equal to a small struct offset or count can match by accident:
+equal to one of those values, or to one under a GE command byte (0x0a4dcda8, a call to 0x4dcda8: 0x34f258,
+which left two cars undrawn). A literal equal to a small struct offset or count can match by accident:
 review each hit against the disassembly.
 
 Usage: find_elf_literals.py [--elf build/EBOOT.dec.BIN] [--min 0x100] [--out report.tsv]
@@ -103,6 +104,7 @@ def main():
             continue
         addr, src, *_ = line.split("\t")
         values = by_fn.get(int(addr, 16))
+        under_command = {v for v in values or () if v >= 0x10000}
         path = ROOT / src
         if not values or not path.exists():
             continue
@@ -111,7 +113,7 @@ def main():
         for n, ln in enumerate(text.splitlines(), 1):
             for m in LIT_RE.finditer(ln):
                 v = int(m.group(1), 0)
-                if v in values and not (rebase and ln[:m.start()].rstrip().endswith(rebase)) \
+                if (v in values or v >> 24 and v & 0xFFFFFF in under_command) and not (rebase and ln[:m.start()].rstrip().endswith(rebase)) \
                         and f"_{v:08x}" not in ln.lower():  # `sym_00497d9c + (x - 0x497d9c)`
                     rows.append((addr, src, n, f"0x{v:x}", ln.strip()))
     lines = ["function\tfile\tline\telf_va\tsource"] + ["\t".join(map(str, r)) for r in rows]

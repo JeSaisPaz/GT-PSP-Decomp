@@ -41,13 +41,18 @@ std::unique_ptr<psprecomp::Runtime> make_arena_runtime(std::uint32_t ram_size, G
         edram_addrs[i] = kEdramBase + i * psprecomp::GuestMemory::kVramSize;
         edram_addrs[psprecomp::GuestMemory::kVramMirrorCount + i] = 0x40000000u + edram_addrs[i];
     }
+    static_assert(GT_ARENA_EDRAM_SPAN ==
+                  static_cast<uint64_t>(psprecomp::GuestMemory::kVramMirrorCount) * psprecomp::GuestMemory::kVramSize,
+                  "EDRAM reservation span matches the mirrors");
+    // Native game code writes the EDRAM address window directly: a GuestMemory-owned copy would leave
+    // those writes landing in whatever host mapping shares 0x04000000 (usually the heap).
     if (const gt_arena_status e = gt_arena_map_block(psprecomp::GuestMemory::kVramSize, edram_addrs,
                                                      static_cast<unsigned>(std::size(edram_addrs)));
-        e == GT_ARENA_OK) {
-        m.edram = true;
-    } else {
-        m.note += "EDRAM: " + std::string(gt_arena_status_str(e)) + " (owned by GuestMemory); ";
+        e != GT_ARENA_OK) {
+        throw psprecomp::Error("EDRAM at " + psprecomp::hex32(kEdramBase) + " cannot be mapped: " +
+                               gt_arena_status_str(e));
     }
+    m.edram = true;
 
     psprecomp::GuestMemory::ExternalStorage storage{};
     storage.ram = reinterpret_cast<std::uint8_t *>(static_cast<std::uintptr_t>(GT_ARENA_BASE));

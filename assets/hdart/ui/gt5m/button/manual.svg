@@ -2,10 +2,10 @@
 <defs>
 <linearGradient id="p" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="9"><stop offset="0" stop-color="#2e2e2e"/><stop offset="0.33" stop-color="#1f1f1f"/><stop offset="0.66" stop-color="#101010"/><stop offset="1" stop-color="#000000"/></linearGradient>
 </defs>
-<rect width="38" height="20" rx="1.5"/>
-<rect x="1" y="1" width="36" height="18.4" rx=".9" fill="url(#p)"/>
-<path fill="#525254" d="M1 2V1.9A.9 .9 0 0 1 1.9 1H36.1A.9 .9 0 0 1 37 1.9V2Z"/>
-<path fill="#0f0e0e" d="M1 18H37V19H1Z"/>
+<rect width="38" height="20" rx="2.3"/>
+<rect x="1" y="1" width="36" height="18" rx="1.7" fill="url(#p)"/>
+<path fill="#525254" d="M1.4 2A1.7 1.7 0 0 1 2.7 1H35.3A1.7 1.7 0 0 1 36.6 2Z"/>
+<path fill="#0f0e0e" d="M1.4 18A1.7 1.7 0 0 0 2.7 19H35.3A1.7 1.7 0 0 0 36.6 18Z"/>
 <circle cx="19" cy="10" r="5.7" fill="none" stroke="#e6e6e6" stroke-width="1.6"/>
 <path fill="#e6e6e6" d="M18 6.3H20V8.3H18ZM18 9.25H20V13.5H18Z"/>
 </svg>

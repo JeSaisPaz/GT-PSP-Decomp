@@ -1,5 +1,5 @@
-//! Car names from the SpecDB: `CAR_NAME_<language>.dbt/.idi` and `<language>_StrDB.sdb`
-//! (the game's codec is `runtime/mod/tables/specdb.cpp`).
+//! Car names and makers from the SpecDB: `CAR_NAME_<language>.dbt/.idi` with `<language>_StrDB.sdb`,
+//! and `GENERIC_CAR.dbt/.idi` with `TUNER.idi` (the game's codec is `runtime/mod/tables/specdb.cpp`).
 
 use std::collections::BTreeMap;
 
@@ -9,21 +9,16 @@ use crate::Result;
 /// `car code -> name`, from the three files of one language. A code that is not in the table has
 /// no entry.
 pub fn car_names(dbt: &[u8], idi: &[u8], strings: &[u8]) -> Result<BTreeMap<String, String>> {
-    if !dbt.starts_with(b"GTDB") || !idi.starts_with(b"GTID") || !strings.starts_with(b"GTST") {
-        return Err(bad("not a car name table"));
+    if !strings.starts_with(b"GTST") {
+        return Err(bad("not a string table"));
     }
     let rows = Table::new(dbt)?;
-    let labels = le32(idi, 4)? as usize;
     let texts = le32(strings, 4)? as usize;
-    if labels > idi.len() / 8 || texts > strings.len() / 4 {
-        return Err(bad("car name table count out of bounds"));
+    if texts > strings.len() / 4 {
+        return Err(bad("string count out of bounds"));
     }
     let mut names = BTreeMap::new();
-    for i in 0..labels {
-        // Label records are {length with NUL, text}.
-        let offset = le32(idi, 16 + 8 * i)? as usize;
-        let key = le32(idi, 16 + 8 * i + 4)?;
-        let label = c_str(idi, 16 + labels * 8 + offset + 2)?;
+    for (label, key) in labels(idi)? {
         let Some(row) = rows.row(key)? else { continue };
         // The first column is the string index of the full name.
         let text = le32(&row, 0)? as usize;
@@ -34,6 +29,40 @@ pub fn car_names(dbt: &[u8], idi: &[u8], strings: &[u8]) -> Result<BTreeMap<Stri
         names.insert(label.to_string(), c_str(strings, at)?.to_string());
     }
     Ok(names)
+}
+
+/// `car code -> maker label`, from `GENERIC_CAR` and the labels of `TUNER`: the makers of the game's
+/// own garage, tuning houses among them.
+pub fn car_makers(dbt: &[u8], idi: &[u8], tuners: &[u8]) -> Result<BTreeMap<String, String>> {
+    let rows = Table::new(dbt)?;
+    let tuners: BTreeMap<u32, &str> = labels(tuners)?.into_iter().map(|(label, key)| (key, label)).collect();
+    let mut makers = BTreeMap::new();
+    for (label, key) in labels(idi)? {
+        let Some(row) = rows.row(key)? else { continue };
+        let tuner = *row.get(20).ok_or_else(|| bad("GENERIC_CAR row too short"))?;
+        if let Some(tuner) = tuners.get(&u32::from(tuner)) {
+            makers.insert(label.to_string(), tuner.to_string());
+        }
+    }
+    Ok(makers)
+}
+
+/// The labels of a GTID index, each with the key of its row.
+fn labels(idi: &[u8]) -> Result<Vec<(&str, u32)>> {
+    if !idi.starts_with(b"GTID") {
+        return Err(bad("not a GTID index"));
+    }
+    let count = le32(idi, 4)? as usize;
+    if count > idi.len() / 8 {
+        return Err(bad("GTID count out of bounds"));
+    }
+    // Label records are {length with NUL, text}.
+    (0..count)
+        .map(|i| {
+            let offset = le32(idi, 16 + 8 * i)? as usize;
+            Ok((c_str(idi, 16 + count * 8 + offset + 2)?, le32(idi, 16 + 8 * i + 4)?))
+        })
+        .collect()
 }
 
 /// A GTDB table with compressed rows: Huffman-coded descriptors over template rows.
@@ -49,6 +78,9 @@ struct Table<'a> {
 
 impl<'a> Table<'a> {
     fn new(bytes: &'a [u8]) -> Result<Self> {
+        if !bytes.starts_with(b"GTDB") {
+            return Err(bad("not a GTDB table"));
+        }
         let word = |at: usize| le32(bytes, at).map(|v| v as usize);
         let count = word(8)?;
         let row_size = word(12)?;

@@ -7,6 +7,15 @@ use crate::Result;
 
 /// `label -> text` over all categories of a table.
 pub fn rt2_strings(bytes: &[u8]) -> Result<BTreeMap<&str, &str>> {
+    strings(bytes, |_| true)
+}
+
+/// `label -> text` of the category `name`.
+pub fn rt2_category<'a>(bytes: &'a [u8], name: &str) -> Result<BTreeMap<&'a str, &'a str>> {
+    strings(bytes, |category| category == name)
+}
+
+fn strings(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<BTreeMap<&str, &str>> {
     if !bytes.starts_with(b"RT03") {
         return Err(bad("not an RT03 table"));
     }
@@ -19,6 +28,9 @@ pub fn rt2_strings(bytes: &[u8]) -> Result<BTreeMap<&str, &str>> {
     for category in 0..categories {
         // Records from 0x10: {name offset, entry count, entry offset, padding}.
         let record = 0x10 + 16 * category;
+        if !wanted(c_str(bytes, word(record)?)?) {
+            continue;
+        }
         let (count, entries) = (word(record + 4)?, word(record + 8)?);
         if count > bytes.len() / 8 {
             return Err(bad("RT03 entry count out of bounds"));

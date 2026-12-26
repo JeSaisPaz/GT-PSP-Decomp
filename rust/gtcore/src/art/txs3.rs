@@ -1,4 +1,4 @@
-//! `3SXT` images (little-endian TXS3): PSP GE commands that describe a palette or DXT5 texture,
+//! `3SXT` images (little-endian TXS3): PSP GE commands that describe a 32-bit, palette or DXT5 texture,
 //! and its data. `runtime/ge/texture.cpp` decodes the same formats in guest memory.
 
 use super::{bad, le16, le32};
@@ -43,19 +43,44 @@ pub fn txs3_to_rgba(bytes: &[u8]) -> Result<Image> {
     let data = bytes.get(word(word(0x1C)?)?..).ok_or_else(|| bad("texture data out of bounds"))?;
 
     let format = ge[0xC3] & 0xF;
+    let swizzled = ge[0xC2] & 1 != 0;
     let rgba = match format {
+        3 => rgba8888(data, (w, h), buffer_width * 4, swizzled)?,
         4 | 5 => {
             if ge[0xC5] & 3 != 3 {
                 return Err(bad("unsupported palette format"));
             }
             let palette = bytes.get(word(word(0x2C)? + 4)?..).ok_or_else(|| bad("palette out of bounds"))?;
             let bits = if format == 4 { 4 } else { 8 };
-            clut(data, palette, (w, h), buffer_width * bits / 8, bits, ge[0xC2] & 1 != 0)?
+            clut(data, palette, (w, h), buffer_width * bits / 8, bits, swizzled)?
         }
         10 => dxt5(data, (w, h), buffer_width / 4)?,
         _ => return Err(bad(format!("unsupported texture format {format}"))),
     };
     Ok(Image { w: w as u32, h: h as u32, rgba })
+}
+
+/// Where byte `column` of row `y` is. Swizzled textures are stored as blocks of 16 bytes by 8 rows.
+fn offset(column: usize, y: usize, stride: usize, swizzled: bool) -> usize {
+    if swizzled {
+        (y / 8) * stride * 8 + (column / 16) * 128 + (y % 8) * 16 + column % 16
+    } else {
+        y * stride + column
+    }
+}
+
+fn rgba8888(data: &[u8], (w, h): (usize, usize), stride: usize, swizzled: bool) -> Result<Vec<u8>> {
+    if swizzled && stride % 16 != 0 {
+        return Err(bad("bad texture size"));
+    }
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let at = offset(x * 4, y, stride, swizzled);
+            rgba.extend_from_slice(data.get(at..at + 4).ok_or_else(|| bad("texture data truncated"))?);
+        }
+    }
+    Ok(rgba)
 }
 
 fn clut(data: &[u8], palette: &[u8], (w, h): (usize, usize), stride: usize, bits: usize, swizzled: bool) -> Result<Vec<u8>> {
@@ -65,14 +90,8 @@ fn clut(data: &[u8], palette: &[u8], (w, h): (usize, usize), stride: usize, bits
     let mut rgba = Vec::with_capacity(w * h * 4);
     for y in 0..h {
         for x in 0..w {
-            let column = x * bits / 8;
-            // Swizzled textures are stored as blocks of 16 bytes by 8 rows.
-            let offset = if swizzled {
-                (y / 8) * stride * 8 + (column / 16) * 128 + (y % 8) * 16 + column % 16
-            } else {
-                y * stride + column
-            };
-            let packed = *data.get(offset).ok_or_else(|| bad("texture data truncated"))?;
+            let at = offset(x * bits / 8, y, stride, swizzled);
+            let packed = *data.get(at).ok_or_else(|| bad("texture data truncated"))?;
             let index = if bits == 4 { (packed >> (4 * (x & 1))) & 0xF } else { packed };
             let color = usize::from(index) * 4;
             rgba.extend_from_slice(palette.get(color..color + 4).ok_or_else(|| bad("palette truncated"))?);

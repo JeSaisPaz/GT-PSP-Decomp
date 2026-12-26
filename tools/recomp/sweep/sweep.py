@@ -6,8 +6,10 @@
 
 One session boots to Single Player with mod.mjs's scripts, then each item runs in a forked child, one at a
 time: OK, Starting Grid, Start, first seconds of the race. DIR gets sweep.tsv (kind, index, label, result, notes)
-and img/KIND_INDEX_TAG.jpg: m Starting Grid, a the player's car before the start, b the start, c and d later.
-"ok" means the race started and ran without a fault; the pictures still need a look.
+and img/KIND_INDEX_TAG.jpg: m Starting Grid, a the player's car before the start, n the same without the cars'
+bodies, b the start, c and d later.
+"ok" means the race started and ran without a fault and, for cars, that the player's car is in the picture:
+a and n must differ in BODY. "invisible": they do not. The pictures still need a look.
 MEMSTICK is a copy of a memory stick whose save can press OK in Single Player (any car and track chosen).
 --fresh boots every item in a process of its own, for a program that cannot fork (gt_native, through
 tools/native/scenario_exe.sh). Needs Pillow.
@@ -36,6 +38,8 @@ MAGIC = [0x5A170001 + i for i in range(5)]
 # main menu -> Single Player; START skips the opening movie
 INPUTS = "25237097 25337197 start\n47843008 47943108 left\n48944107 49044207 left\n50045207 50145307 cross\n"
 MENU_READY_US = 58_700_000
+BODY = (190, 108, 300, 128)  # picture a: bonnet and windscreen; without a body the driver stands above it, the shadow lies below
+BODY_MIN = 20  # percent of BODY that must change
 START_BUTTON = (140, 250, 156, 262)  # Starting Grid: dark while loading, bright green when Start works
 
 
@@ -58,6 +62,7 @@ class Sweep:
         (self.out / "logs").mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="run_", dir=self.out))
         self.cars, self.tracks = labels("cars"), labels("tracks")
+        self.car_sizes = {f.stat().st_size for f in (REPO / "extracted/vol/car/race").iterdir()}
         root = self.tmp / "root"  # the executable reads mods/ and the game data from its working directory
         root.mkdir()
         for entry in REPO.iterdir():
@@ -98,6 +103,33 @@ class Sweep:
     def ready(self, image):
         return ImageStat.Stat(image.crop(START_BUTTON)).mean[1] > 65
 
+    def car_draws(self, c):
+        """(address, word) of the GE PRIM commands in the race models of the cars, as they lie in guest RAM."""
+        c.cmd(f"ram {self.tmp / 'ram'}")
+        ram = (self.tmp / "ram").read_bytes()
+        found = []
+        for m in re.finditer(b"3LDM", ram):
+            size, _, flags = struct.unpack_from("<3I", ram, m.start() + 4) if m.start() + 16 <= len(ram) else (0, 0, 0)
+            if size in self.car_sizes and flags >> 31:  # bit 31: relocated, so in use
+                words = struct.unpack_from(f"<{size // 4}I", ram, m.start())
+                found += [(0x08000000 + m.start() + 4 * k, w) for k, w in enumerate(words)
+                          if w & 0xFFF80000 == 0x04000000 and w & 0xFFFF]
+        return found
+
+    def car_drawn(self, c, shot):
+        """Percent of BODY that changes when the cars' models draw nothing for a moment."""
+        draws = self.car_draws(c)
+        if not draws:
+            raise RuntimeError("no car model found in guest RAM")
+        before = shot(us=50000)
+        for addr, _ in draws:
+            c.cmd(f"poke {addr:#x} 00000000")
+        without = shot("n", us=50000)
+        for addr, w in draws:
+            c.cmd(f"poke {addr:#x} {struct.pack('<I', w).hex()}")
+        changed = ImageChops.difference(before.crop(BODY), without.crop(BODY)).convert("L").point(lambda v: 255 * (v > 12))
+        return round(ImageStat.Stat(changed).mean[0] / 2.55)
+
     def faults(self, log):
         return [m[:160] for m in re.findall(r"^.*(?:\[error\]|\[crash\] (?:SIG|#[0-3] )|alloc \w+ failed).*$", log, re.M)[:5]]
 
@@ -124,9 +156,9 @@ class Sweep:
             self.parent.cmd(f"fork {sock} {log}")
             c = Ctl(str(sock))
 
-        def shot(tag=None):
+        def shot(tag=None, us=200000):
             c.cmd("render on")
-            c.run(200000)
+            c.run(us)
             c.cmd(f"shot {self.tmp / 'shot.png'}")
             c.cmd("render off")
             with Image.open(self.tmp / "shot.png") as im:
@@ -148,6 +180,9 @@ class Sweep:
             notes.append(f"loaded in {waited} s")
             c.tap("cross", 100000, 2_800_000)
             shot("a")
+            drawn = self.car_drawn(c, shot) if kind == "cars" else 100
+            if kind == "cars":
+                notes.append(f"car {drawn} %")
             c.run(3_500_000)
             start = shot("b")
             c.cmd("pad r")
@@ -157,7 +192,7 @@ class Sweep:
                 c.run(6_000_000)
                 shot("d")
             moved = sum(ImageStat.Stat(ImageChops.difference(start, later)).mean)
-            result = "ok" if moved > 1.0 else "hang"
+            result = "hang" if moved <= 1.0 else "invisible" if drawn < BODY_MIN else "ok"
         except TimeoutError as e:
             result = "hang"
             notes.append(str(e))

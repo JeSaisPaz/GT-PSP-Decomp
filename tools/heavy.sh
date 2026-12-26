@@ -11,7 +11,7 @@ if [ -f "$HOME/.config/systemd/user/gtpc.slice" ] && ! grep -q gtpc.slice /proc/
   exec systemd-run --user --scope --quiet --collect --slice=gtpc.slice -p OOMPolicy=continue -p MemoryMax=8G -p MemorySwapMax=1G -- "$0" "$@"
 fi
 slots=${GT_HEAVY_SLOTS:-8}
-dir=/tmp/gt-heavy-slots
+dir=${GT_HEAVY_DIR:-/tmp/gt-heavy-slots}
 mkdir -p "$dir"
 while :; do
   for i in $(seq 1 "$slots"); do

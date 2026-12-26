@@ -1919,6 +1919,8 @@ extern void FUN_0035b1f8(void *object, void *object2);
 extern void FUN_0035b258(void *object, void *object2);
 extern float FUN_003623a4(float fvalue);
 extern float gen_arrfloat_00492034[];
+extern u32 gen_data_004dcda8;
+extern u32 gen_data_004dcdb8;
 extern float gen_fdata_004b2198;
 extern float gen_fdata_004b21d4;
 extern float gen_fdata_004b226c;

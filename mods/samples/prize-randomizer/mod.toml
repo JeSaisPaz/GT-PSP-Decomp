@@ -1,0 +1,16 @@
+id = "prize-randomizer"
+name = "Random Prize Car"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+Winning a race gets you one car drawn at random among 837.
+
+Finish 1st in a race that pays prize money: one car is added to your garage, drawn from your race time to the thousandth of a second, your credits and your career day. Every win draws once, and may draw a car you already have. The news line of the main menu says which car you won. In the garage it is the last car of "Latest 100 Acquired" (scroll to the end), and it is also in its maker's folder under "By Manufacturer". What you win stays in your preset's save. With the Sunday Cup mod on as well, a 1st place counts for both; a 2nd or 3rd place counts only for the cup.
+
+Français : terminez 1er d'une course dotée d'une prime : une voiture tirée au sort parmi 837 rejoint votre garage, et le bandeau du menu principal dit laquelle. Chaque victoire donne un tirage. C'est la dernière voiture de « 100 dernières acquises » (allez au bout de la liste) ; elle est aussi dans le dossier de son constructeur, sous « Trier par constructeur ». La voiture reste dans la sauvegarde du préréglage.
+
+Español: termina 1.º en una carrera con premio: un coche sorteado entre 837 llega a tu garaje, y la línea de noticias del menú principal dice cuál. Cada victoria da un sorteo. Es el último coche de «100 últimos» (ve al final de la lista) y también está en la carpeta de su fabricante, en «Selec. por fabricante». El coche se queda en la partida del perfil.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

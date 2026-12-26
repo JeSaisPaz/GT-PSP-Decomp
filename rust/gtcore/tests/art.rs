@@ -3,7 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gtcore::art::{ArtLoop, Lang, Vol, Wave, at3_loop, extract_art, gpb_entries, read_vol, sgd_waves, specdb, txs3_to_rgba};
+use gtcore::art::{
+    ArtLoop, Lang, Vol, Wave, at3_loop, car_list, car_picture, extract_art, gpb_entries, picture_png, read_vol, sgd_waves,
+    specdb, txs3_to_rgba, update_art,
+};
 use gtcore::job::{E_CANCELLED, Job};
 
 mod common {
@@ -139,6 +142,35 @@ fn txs3_unswizzles_through_the_palette() {
 }
 
 #[test]
+fn txs3_unswizzles_32_bit_colours() {
+    // 6x9 shown of 8x16: a row is two blocks of 16 bytes, the ninth row is in the next blocks.
+    let pixel = |x: usize, y: usize| [x as u8, y as u8, 7, 100 + x as u8];
+    let mut bytes = vec![0u8; 0x100];
+    bytes[..4].copy_from_slice(b"3SXT");
+    put_le32(&mut bytes, 0x1C, 0x20);
+    put_le32(&mut bytes, 0x20, 0x100);
+    put_le32(&mut bytes, 0x40, 0x50);
+    let shown = |part: f32| part.to_bits() >> 8;
+    let list = [
+        ge(0xA8, 8),
+        ge(0xB8, 0x0403),
+        ge(0x48, shown(6.0 / 8.0)),
+        ge(0x49, shown(9.0 / 16.0)),
+        ge(0xC2, 1),
+        ge(0xC3, 0x103),
+        ge(0x0B, 0),
+    ];
+    bytes[0x50..0x50 + 4 * list.len()].copy_from_slice(&list.concat());
+    for (rows, left) in [(0..8, 0), (0..8, 4), (8..16, 0), (8..16, 4)] {
+        bytes.extend(rows.flat_map(|y| (left..left + 4).flat_map(move |x| pixel(x, y))));
+    }
+    let image = txs3_to_rgba(&bytes).unwrap();
+    assert_eq!((image.w, image.h), (6, 9));
+    assert_eq!(image.rgba, (0..9).flat_map(|y| (0..6).flat_map(move |x| pixel(x, y))).collect::<Vec<_>>());
+    assert!(txs3_to_rgba(&bytes[..0x200]).is_err(), "data cut short");
+}
+
+#[test]
 fn txs3_car_thumbnail_decodes_psp_dxt5() {
     // One 4x4 block: red and blue endpoints, texel i takes colour i % 4 and alpha index i % 8.
     let mut bytes = vec![0u8; 0x100];
@@ -166,17 +198,53 @@ fn txs3_car_thumbnail_decodes_psp_dxt5() {
 // ---------------------------------------------------------------------------
 // Sound
 
-/// A bank of one-block PS-ADPCM waves, filter 1 and shift 12, every nibble `nibbles[i]`,
-/// with one sequence that plays all of them when `sequence` names it.
-fn bank(nibbles: &[u8], sequence: Option<&str>) -> Vec<u8> {
+/// A tone of a bank: the key it answers, its root key and fine tuning (1/128 semitone), its volume
+/// (4096 is full).
+struct Tone(u8, u8, i8, u16);
+
+/// A bank of one-block PS-ADPCM waves, filter 1 and shift 12, every nibble 7. Wave i belongs to
+/// `tones[i]`; one sequence `name` holds `commands`.
+fn bank(tones: &[Tone], name: &str, commands: &[u8]) -> Vec<u8> {
     let mut out = vec![0u8; 0x10];
     out[..4].copy_from_slice(b"SGXD");
+    // One program: the tone count and where they start, then the tones.
+    out.extend(b"RGND");
+    out.resize(0x28 + 0x38 * tones.len(), 0);
+    put_le32(&mut out, 0x14, 0x10 + 0x38 * tones.len() as u32);
+    put_le32(&mut out, 0x1C, 1);
+    put_le32(&mut out, 0x20, tones.len() as u32);
+    put_le32(&mut out, 0x24, 0x28);
+    for (i, &Tone(key, root, fine, volume)) in tones.iter().enumerate() {
+        let record = 0x28 + 0x38 * i;
+        put_le32(&mut out, record, 9);
+        put_le32(&mut out, record + 8, 0x38);
+        out[record + 0x18..record + 0x20].copy_from_slice(&[key, key, 0, 0, root, fine as u8, 0, 0x10]);
+        out[record + 0x20..record + 0x22].copy_from_slice(&volume.to_le_bytes());
+        put_le32(&mut out, record + 0x34, i as u32);
+    }
+
+    let chunk = out.len();
+    let (record, body) = (chunk + 20, chunk + 32);
+    let text = body + 20 + commands.len();
+    out.extend(b"SEQD");
+    out.resize(body + 20, 0);
+    put_le32(&mut out, chunk + 12, 1);
+    put_le32(&mut out, chunk + 16, record as u32);
+    put_le32(&mut out, record + 8, body as u32);
+    put_le32(&mut out, body + 4, text as u32);
+    put_le32(&mut out, body + 16, commands.len() as u32);
+    out.extend(commands);
+    out.extend(name.as_bytes());
+    out.push(0);
+    let size = (out.len() - chunk - 8) as u32;
+    put_le32(&mut out, chunk + 4, size);
+
     let waves = out.len();
     out.extend(b"WAVE");
-    out.resize(waves + 16 + 56 * nibbles.len(), 0);
-    put_le32(&mut out, waves + 4, 8 + 56 * nibbles.len() as u32);
-    put_le32(&mut out, waves + 12, nibbles.len() as u32);
-    for i in 0..nibbles.len() {
+    out.resize(waves + 16 + 56 * tones.len(), 0);
+    put_le32(&mut out, waves + 4, 8 + 56 * tones.len() as u32);
+    put_le32(&mut out, waves + 12, tones.len() as u32);
+    for i in 0..tones.len() {
         let entry = waves + 16 + 56 * i;
         out[entry + 8..entry + 10].copy_from_slice(&[3, 1]);
         put_le32(&mut out, entry + 12, 44100);
@@ -184,43 +252,45 @@ fn bank(nibbles: &[u8], sequence: Option<&str>) -> Vec<u8> {
         put_le32(&mut out, entry + 44, 16);
         put_le32(&mut out, entry + 48, 16 * i as u32);
     }
-    if let Some(name) = sequence {
-        let chunk = out.len();
-        let (record, body) = (chunk + 20, chunk + 32);
-        let commands: Vec<u8> = (0..nibbles.len() as u8).flat_map(|i| [0, 0xD0, 1, 0x40 + i]).collect();
-        let text = body + 20 + commands.len();
-        out.extend(b"SEQD");
-        out.resize(body + 20, 0);
-        put_le32(&mut out, chunk + 12, 1);
-        put_le32(&mut out, chunk + 16, record as u32);
-        put_le32(&mut out, record + 8, body as u32);
-        put_le32(&mut out, body + 4, text as u32);
-        put_le32(&mut out, body + 16, commands.len() as u32);
-        out.extend(commands);
-        out.extend(name.as_bytes());
-        out.push(0);
-        let size = (out.len() - chunk - 8) as u32;
-        put_le32(&mut out, chunk + 4, size);
-    }
     let data = out.len() as u32;
     put_le32(&mut out, 8, data);
-    for &nibble in nibbles {
+    for _ in tones {
         out.extend([0x1C, 0]);
-        out.extend([nibble * 0x11; 14]);
+        out.extend([0x77; 14]);
     }
     out
 }
 
-#[test]
-fn adpcm_block_decodes_with_its_filter() {
-    let waves = sgd_waves(&bank(&[7], None)).unwrap();
-    assert_eq!(waves, [Wave { name: "0".into(), rate: 44100, pcm: vec![7, 14, 20, 26] }]);
+/// Starts voice `id` of program 0 at `key`, both under 100 and written in decimal digits, at full velocity.
+fn start(id: u8, key: u8) -> Vec<u8> {
+    vec![0xD0, 0x01, id, 0x00, 0x01, key / 10 << 4 | key % 10, 0x02, 0x40, 0x96]
 }
 
 #[test]
-fn a_sequence_names_its_waves_and_mixes_them() {
-    let waves = sgd_waves(&bank(&[7, 0], Some("ok"))).unwrap();
-    assert_eq!(waves, [Wave { name: "ok".into(), rate: 44100, pcm: vec![3, 7, 10, 13] }]);
+fn a_sound_has_the_pitch_of_its_tone() {
+    let rate = |key, root, fine| sgd_waves(&bank(&[Tone(key, root, fine, 4096)], "x", &start(1, key))).unwrap()[0].rate;
+    assert_eq!(rate(60, 60, 0), 44100);
+    assert_eq!(rate(34, 46, 0), 22050, "an octave under the root key");
+    assert_eq!(rate(32, 38, 58), 32010, "44100 * 2^((32 - 38 + 58/128) / 12)");
+    assert_eq!(rate(60, 60, -128), 41625, "a semitone down");
+}
+
+#[test]
+fn a_sequence_sets_volume_and_pan_of_its_voices() {
+    let commands = [
+        start(1, 10),
+        vec![0xC0, 0x01, 0x01, 0x00, 0x02, 0x20, 0x48], // voice 1, volume 2048
+        vec![0xC0, 0x01, 0x01, 0x01, 0x01, 0x12, 0x10, 0x24], // voice 1, pan -1024: hard left
+        start(2, 11),
+        vec![0xC0, 0x01, 0x02, 0x01, 0x01, 0x02, 0x10, 0x24, 0xFF], // voice 2, pan 1024: hard right
+    ]
+    .concat();
+    let sounds = sgd_waves(&bank(&[Tone(10, 10, 0, 4096), Tone(11, 11, 0, 4096)], "ok", &commands)).unwrap();
+    assert_eq!(sounds, [Wave { name: "ok".into(), rate: 44100, pcm: vec![[4, 7], [7, 14], [10, 20], [13, 26]] }]);
+
+    // In the middle a voice gives 0.7071 to each side; its tone is at half volume.
+    let middle = sgd_waves(&bank(&[Tone(10, 10, 0, 2048)], "ok", &start(1, 10))).unwrap();
+    assert_eq!(middle[0].pcm, [[2, 2], [5, 5], [7, 7], [9, 9]]);
 }
 
 #[test]
@@ -285,17 +355,84 @@ fn car_names_come_by_code_and_an_unknown_code_has_none() {
 // ---------------------------------------------------------------------------
 // The whole conversion
 
-/// `.rt2` with an empty category and one holding one string.
-fn rt2(label: &str, text: &str) -> Vec<u8> {
+/// `.rt2` with an empty category and one, `category`, holding one string.
+fn rt2(category: &str, label: &str, text: &str) -> Vec<u8> {
     let mut out = b"RT03".to_vec();
     out.resize(0x38, 0);
     put_le32(&mut out, 0x0C, 2);
-    put_le32(&mut out, 0x24, 1); // entries of the second category
+    put_le32(&mut out, 0x20, 0x3A + (label.len() + text.len()) as u32); // name of the second category
+    put_le32(&mut out, 0x24, 1); // and its entries
     put_le32(&mut out, 0x28, 0x30);
     put_le32(&mut out, 0x30, 0x38);
     put_le32(&mut out, 0x34, 0x39 + label.len() as u32);
-    out.extend([label.as_bytes(), b"\0", text.as_bytes(), b"\0"].concat());
+    out.extend([label.as_bytes(), b"\0", text.as_bytes(), b"\0", category.as_bytes(), b"\0"].concat());
     out
+}
+
+/// A volume in a disc folder under `dir`.
+fn disc(dir: &Path, files: &[(&str, &[u8], bool)]) -> PathBuf {
+    let disc = dir.join("disc");
+    fs::create_dir_all(disc.join("PSP_GAME/USRDIR")).unwrap();
+    fs::write(disc.join("PSP_GAME/USRDIR/GT.VOL"), volume(files)).unwrap();
+    disc
+}
+
+#[test]
+fn every_car_of_the_disc_is_listed_by_maker_and_name() {
+    let (dbt, idi, sdb) = name_tables();
+    let words = |values: &[u32]| values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+    // GENERIC_CAR: both rows are the one template, 21 bytes with tuner 7 in the last.
+    let mut cars = b"GTDB\x01\x00\x08\x00".to_vec();
+    cars.extend(words(&[2, 21, 1, 0, 2, 0, 0x208, 0]));
+    cars.extend((0..=255u8).flat_map(|b| [b, 8]));
+    cars.extend(words(&[8 + 21, 1]));
+    cars.extend([[0; 20].as_slice(), &[7, 1, 0, 0, 0, 0, 0, 0, 0]].concat());
+    let mut tuners = b"GTID".to_vec();
+    tuners.extend(words(&[1, 0, 0, 0, 7]));
+    tuners.extend(b"\x05\x00hous\0");
+    let picture = txs3();
+    let dir = scratch("cars");
+    let disc = disc(&dir, &[
+        ("car/thumbnail_L/zz_99.00", &picture, false),
+        ("car/thumbnail_L/bb_02.00", &picture, false),
+        ("car/thumbnail_L/bb_02.01", &picture, false),
+        ("car/thumbnail_L/aa_01.00", &picture, false),
+        ("projects/gt5m/arcade/GB/rtext.rt2", &rt2("TunerName", "hous", "The House "), true),
+        ("specdb/GT_PSP_JP2817/CAR_NAME_british.dbt", &dbt, false),
+        ("specdb/GT_PSP_JP2817/CAR_NAME_british.idi", &idi, false),
+        ("specdb/GT_PSP_JP2817/GENERIC_CAR.dbt", &cars, false),
+        ("specdb/GT_PSP_JP2817/GENERIC_CAR.idi", &idi, false),
+        ("specdb/GT_PSP_JP2817/TUNER.idi", &tuners, false),
+        ("specdb/GT_PSP_JP2817/british_StrDB.sdb", &sdb, false),
+    ]);
+    let mut vol = Vol::open(&disc.join("PSP_GAME/USRDIR/GT.VOL")).unwrap();
+    let listed: Vec<_> = car_list(&mut vol, Lang::Zh).unwrap().into_iter().map(|c| (c.code, c.name, c.maker)).collect();
+    let car = |code: &str, name: &str, maker: &str| (code.to_string(), name.to_string(), maker.to_string());
+    // A car the tables do not know goes by its code.
+    assert_eq!(listed, [car("zz_99", "zz_99", ""), car("aa_01", "First car", "The House"), car("bb_02", "Second car", "The House")]);
+    assert!(picture_png(&vol.read(&car_picture("bb_02")).unwrap()).unwrap().starts_with(b"\x89PNG"));
+}
+
+#[test]
+fn art_of_an_older_release_gets_the_sounds_of_this_one() {
+    let dir = scratch("update");
+    let clicks = bank(&[Tone(34, 46, 0, 4096)], "ok", &start(1, 34));
+    let disc = disc(&dir, &[("sound_gt/se/gtpspsys.sgd", &clicks, false)]);
+    let art = dir.join("art");
+    assert!(!update_art(&disc, &art).unwrap(), "no art yet");
+    fs::create_dir_all(&art).unwrap();
+    // As 0.1.0 left it, without a version.
+    let old = r#"{"schema":"gt.art.v1","files":{"car.portrait":"car.portrait.png","click.ok":"click.ok.wav","music.home":"music.home.wav"},
+        "cars":[{"code":"a","name":"A","fact":null}],"music_loop":{"start":1,"end":2}}"#;
+    fs::write(art.join("art.json"), old).unwrap();
+    fs::write(art.join("click.ok.wav"), "old").unwrap();
+
+    assert!(update_art(&disc, &art).unwrap());
+    let wav = fs::read(art.join("click.ok.wav")).unwrap();
+    assert_eq!(wav[24..28], 22050u32.to_le_bytes());
+    let now: gtcore::art::ArtManifest = serde_json::from_slice(&fs::read(art.join("art.json")).unwrap()).unwrap();
+    assert_eq!((now.files.len(), now.cars.len(), now.music_loop), (3, 1, Some(ArtLoop { start: 1, end: 2 })));
+    assert!(!update_art(&disc, &art).unwrap(), "once");
 }
 
 #[test]
@@ -306,9 +443,9 @@ fn extract_art_leaves_out_what_the_disc_lacks() {
     // The show's own car pictures are placeholders; the thumbnails are used.
     let show = gpb(&[("image/gt5m/car/bb_02.png", b"-"), ("image/gt5m/car/zz_99.png", b"-"), ("image/gt5m/car/cc_03.png", b"-")]);
     let menu = gpb(&[("image/gt5m/bg/top_b.png", &picture)]);
-    let facts = rt2("bb_02", "A fact.");
-    let clicks = bank(&[7], Some("cursor"));
-    let vol = volume(&[
+    let facts = rt2("CarDescription", "bb_02", "A fact.");
+    let clicks = bank(&[Tone(10, 10, 0, 4096)], "cursor", &start(1, 10));
+    let disc = disc(&dir, &[
         ("projects/gt5m/boot/GB/PresenRoot.gpb", &show, true),
         ("projects/gt5m/arcade/GB/GTTopRoot.gpb", &menu, true),
         ("description/gt5m/GB.rt2", &facts, true),
@@ -319,9 +456,6 @@ fn extract_art_leaves_out_what_the_disc_lacks() {
         ("car/thumbnail_L/bb_02.00", &picture, false),
         ("car/thumbnail_L/zz_99.00", &picture, false),
     ]);
-    let disc = dir.join("disc");
-    fs::create_dir_all(disc.join("PSP_GAME/USRDIR")).unwrap();
-    fs::write(disc.join("PSP_GAME/USRDIR/GT.VOL"), vol).unwrap();
     let out = dir.join("art");
 
     let manifest = extract_art(&disc, &out, Lang::En, &Job::default()).unwrap();

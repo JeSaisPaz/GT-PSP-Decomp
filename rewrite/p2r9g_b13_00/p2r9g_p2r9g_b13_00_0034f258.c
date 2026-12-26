@@ -81,9 +81,10 @@ void p2r9g_p2r9g_b13_00_0034f258(Arg0Object_74daae *object, s32 *object2, void *
           label_2:
           if (word)
           {
-            item_ptr->u32_4 = 0xa4dcda8;
+            /* BASE and CALL of the display list there: the address is relocated, so no literal */
+            item_ptr->u32_4 = (gt_u32_from_ptr(&gen_data_004dcda8) & 0xffffff) | 0xa000000;
             word = 0;
-            item_ptr->u32_0 = 0x10000000;
+            item_ptr->u32_0 = ((gt_u32_from_ptr(&gen_data_004dcda8) >> 0x18) << 0x10) | 0x10000000;
             call_ptr = (void *) ((__INTPTR_TYPE__) ((u32) object->u16_c));
           }
           else
@@ -104,9 +105,9 @@ void p2r9g_p2r9g_b13_00_0034f258(Arg0Object_74daae *object, s32 *object2, void *
         }
         else
         {
-          item_ptr->u32_4 = 0xa4dcdb8;
+          item_ptr->u32_4 = (gt_u32_from_ptr(&gen_data_004dcdb8) & 0xffffff) | 0xa000000;
           word = 1;
-          item_ptr->u32_0 = 0x10000000;
+          item_ptr->u32_0 = ((gt_u32_from_ptr(&gen_data_004dcdb8) >> 0x18) << 0x10) | 0x10000000;
           call_ptr = (void *) ((__INTPTR_TYPE__) ((u32) object->u16_c));
         }
       }

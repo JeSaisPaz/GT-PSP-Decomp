@@ -1470,6 +1470,10 @@
         { "code": "invalid_laps", "when": "lap limit is outside 1..99" },
         { "code": "invalid_time_limit", "when": "time limit is outside 0..3600 seconds (0 disables the limit)" },
         { "code": "invalid_difficulty", "when": "AI difficulty is not easy, normal or hard" },
+        { "code": "invalid_course", "when": "launchRace() names an empty, malformed or unknown courseId" },
+        { "code": "invalid_start_type", "when": "launchRace() specifies a startType outside standing, rolling or staggered, or playerStartDelayMs outside 0..180000" },
+        { "code": "invalid_opponent", "when": "setOpponents() or launchRace() has a malformed carId, out-of-range aiSkill (0..100), startDelayMs (0..180000), powerPercent (50..150), or more than 15 opponents" },
+        { "code": "race_in_progress", "when": "launchRace() is called while another race launch is already in countdown" },
         { "code": "unavailable", "when": "the live gameplay adapter is not connected" }
       ],
       "types": [
@@ -1484,6 +1488,12 @@
           "kind": "union",
           "doc": "AI difficulty preset for the session.",
           "members": ["easy", "normal", "hard"]
+        },
+        {
+          "name": "StartType",
+          "kind": "union",
+          "doc": "Grid launch format for a race session.",
+          "members": ["standing", "rolling", "staggered"]
         },
         {
           "name": "RaceRules",
@@ -1519,6 +1529,33 @@
             { "name": "tcs", "type": "boolean", "readonly": true, "doc": "Traction control system enabled." },
             { "name": "asm", "type": "boolean", "readonly": true, "doc": "Active stability management enabled." },
             { "name": "steeringAssist", "type": "boolean", "readonly": true, "doc": "Steering assist enabled." }
+          ]
+        },
+        {
+          "name": "OpponentSpec",
+          "kind": "interface",
+          "doc": "One AI opponent entry in a custom race grid roster.",
+          "fields": [
+            { "name": "carId", "type": "string", "readonly": true, "doc": "SpecDB car id matching [A-Za-z0-9_.-]{1,64}." },
+            { "name": "aiSkill", "type": "int", "readonly": true, "doc": "AI driver skill rating, 0..100." },
+            { "name": "startDelayMs", "type": "int", "readonly": true, "doc": "Staggered start delay in milliseconds, 0..180000." },
+            { "name": "powerPercent", "type": "int", "readonly": true, "doc": "Balance-of-performance power scaling percentage, 50..150 (100 is stock)." }
+          ]
+        },
+        {
+          "name": "RaceLaunchSpec",
+          "kind": "interface",
+          "doc": "Declarative specification for launching a configured race directly from a mod.",
+          "fields": [
+            { "name": "courseId", "type": "string", "readonly": true, "doc": "SpecDB course id matching [A-Za-z0-9_.-]{1,64}." },
+            { "name": "reverse", "type": "boolean", "readonly": true, "doc": "Whether to launch the reverse course layout." },
+            { "name": "laps", "type": "int", "readonly": true, "doc": "Race lap count, 1..99." },
+            { "name": "timeLimitSeconds", "type": "int", "readonly": true, "doc": "Optional time limit in seconds, 0..3600 (0 disables)." },
+            { "name": "aiDifficulty", "type": "Difficulty", "readonly": true, "doc": "AI difficulty preset for the session." },
+            { "name": "startType", "type": "StartType", "readonly": true, "doc": "Grid launch style: standing, rolling or staggered." },
+            { "name": "playerStartDelayMs", "type": "int", "readonly": true, "doc": "Player staggered start delay in milliseconds, 0..180000." },
+            { "name": "assists", "type": "AssistSettings", "readonly": true, "doc": "Driving assist switches applied for the launched race." },
+            { "name": "opponents", "type": "OpponentSpec[]", "readonly": true, "doc": "Explicit AI opponent roster (0..15 entries); empty keeps the active setOpponents() roster or native matchmaking." }
           ]
         }
       ],
@@ -1618,6 +1655,65 @@
           "errors": ["unavailable"],
           "native": "gtts_gameplay_setAssists",
           "example": "gameplay/setAssists"
+        },
+        {
+          "name": "setOpponents",
+          "summary": "Configure a custom AI opponent roster.",
+          "description": "Replaces the custom AI opponent grid with 1 to 15 OpponentSpec entries (carId, aiSkill 0..100, startDelayMs 0..180000, powerPercent 50..150). Subsequent races use this roster instead of native random matchmaking until clearOpponents() is called.",
+          "path": "live",
+          "params": [
+            { "name": "roster", "type": "OpponentSpec[]", "doc": "One to 15 custom AI opponent entries." }
+          ],
+          "returns": { "type": "nil", "doc": "Nil when the roster is stored." },
+          "errors": ["invalid_opponent", "unavailable"],
+          "native": "gtts_gameplay_setOpponents",
+          "example": "gameplay/setOpponents"
+        },
+        {
+          "name": "opponents",
+          "summary": "Read the active custom AI opponent roster.",
+          "description": "Returns a copy of the configured custom AI opponent roster, or an empty array when native matchmaking is active.",
+          "path": "live",
+          "params": [],
+          "returns": { "type": "OpponentSpec[]", "doc": "Configured AI opponent entries in grid order." },
+          "errors": ["unavailable"],
+          "native": "gtts_gameplay_opponents",
+          "example": "gameplay/opponents"
+        },
+        {
+          "name": "clearOpponents",
+          "summary": "Clear the custom AI opponent roster.",
+          "description": "Clears the roster set with setOpponents(), restoring GT PSP's default opponent matchmaking for future races.",
+          "path": "live",
+          "params": [],
+          "returns": { "type": "nil", "doc": "Nil when the roster is cleared." },
+          "errors": ["unavailable"],
+          "native": "gtts_gameplay_clearOpponents",
+          "example": "gameplay/clearOpponents"
+        },
+        {
+          "name": "launchRace",
+          "summary": "Launch a configured race directly from a mod.",
+          "description": "Validates and applies a full RaceLaunchSpec (course, direction, laps, time limit, AI difficulty, start type, staggered start delay, assists and optional explicit AI opponent roster), transitions the session to countdown and triggers race launch through the gameplay adapter.",
+          "path": "live",
+          "params": [
+            { "name": "spec", "type": "RaceLaunchSpec", "doc": "Full race launch specification." }
+          ],
+          "returns": { "type": "nil", "doc": "Nil when the race launch is accepted." },
+          "errors": ["invalid_course", "invalid_laps", "invalid_time_limit", "invalid_difficulty", "invalid_start_type", "invalid_opponent", "race_in_progress", "unavailable"],
+          "native": "gtts_gameplay_launchRace",
+          "example": "gameplay/launchRace"
+        },
+        {
+          "name": "lastLaunch",
+          "summary": "Read the most recent race launch specification.",
+          "description": "Returns the last RaceLaunchSpec accepted by launchRace(), or nil before a race has been launched through gtts:gameplay.",
+          "path": "live",
+          "params": [],
+          "returns": { "type": "RaceLaunchSpec | nil", "doc": "Last launched race spec, or nil." },
+          "errors": ["unavailable"],
+          "native": "gtts_gameplay_lastLaunch",
+          "example": "gameplay/lastLaunch"
         }
       ]
     },

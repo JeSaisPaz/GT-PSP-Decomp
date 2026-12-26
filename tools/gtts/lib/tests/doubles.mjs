@@ -224,10 +224,33 @@ export function createGameplayDouble() {
     phase: 'racing', lapLimit: 3, timeLimitSeconds: 0, aiDifficulty: 'normal',
     telemetry: { phase: 'racing', speedKph: 0, lap: 1, totalLaps: 3, position: 1, fieldSize: 8, gapAheadSeconds: 0, gapBehindSeconds: 0 },
     assists: { abs: true, tcs: true, asm: false, steeringAssist: false },
+    opponents: [],
+    lastLaunch: null,
   };
   const calls = [];
   const err = (code, message) => ({ ok: false, code, message });
   const record = (op, r) => { calls.push({ op, ok: r.ok, ...(r.ok ? {} : { code: r.code }) }); return r; };
+  const cloneOpponents = (list) => list.map((o) => ({
+    carId: o.carId,
+    aiSkill: o.aiSkill,
+    startDelayMs: o.startDelayMs,
+    powerPercent: o.powerPercent,
+  }));
+  function validateOpponents(roster, allowEmpty) {
+    if (!Array.isArray(roster)) return err('invalid_opponent', 'opponent roster must be an array');
+    if (!allowEmpty && roster.length === 0) return err('invalid_opponent', 'opponent roster must contain 1 to 15 entries');
+    if (roster.length > 15) return err('invalid_opponent', 'opponent roster exceeds 15 entries');
+    const copy = [];
+    for (const opp of roster) {
+      if (!opp || typeof opp !== 'object') return err('invalid_opponent', 'opponent entry must be an object');
+      if (typeof opp.carId !== 'string' || !CAR_RE.test(opp.carId)) return err('invalid_opponent', 'invalid opponent carId: ' + String(opp.carId));
+      if (!Number.isInteger(opp.aiSkill) || opp.aiSkill < 0 || opp.aiSkill > 100) return err('invalid_opponent', 'opponent aiSkill out of range');
+      if (!Number.isInteger(opp.startDelayMs) || opp.startDelayMs < 0 || opp.startDelayMs > 180000) return err('invalid_opponent', 'opponent startDelayMs out of range');
+      if (!Number.isInteger(opp.powerPercent) || opp.powerPercent < 50 || opp.powerPercent > 150) return err('invalid_opponent', 'opponent powerPercent out of range');
+      copy.push({ carId: opp.carId, aiSkill: opp.aiSkill, startDelayMs: opp.startDelayMs, powerPercent: opp.powerPercent });
+    }
+    return { ok: true, value: copy };
+  }
   return {
     calls,
     module: {
@@ -266,6 +289,77 @@ export function createGameplayDouble() {
         const s = settings && typeof settings === 'object' ? settings : {};
         state.assists = { abs: s.abs !== false, tcs: s.tcs !== false, asm: s.asm === true, steeringAssist: s.steeringAssist === true };
         return record('setAssists', { ok: true, value: null });
+      },
+      setOpponents(roster) {
+        const checked = validateOpponents(roster, false);
+        if (!checked.ok) return record('setOpponents', checked);
+        state.opponents = checked.value;
+        return record('setOpponents', { ok: true, value: null });
+      },
+      opponents() {
+        return record('opponents', { ok: true, value: cloneOpponents(state.opponents) });
+      },
+      clearOpponents() {
+        state.opponents = [];
+        return record('clearOpponents', { ok: true, value: null });
+      },
+      launchRace(spec) {
+        let r;
+        if (state.phase === 'countdown') r = err('race_in_progress', 'race launch already in countdown');
+        else if (!spec || typeof spec !== 'object' || typeof spec.courseId !== 'string' || !CAR_RE.test(spec.courseId)) {
+          r = err('invalid_course', 'invalid courseId: ' + String(spec && spec.courseId));
+        } else if (!Number.isInteger(spec.laps) || spec.laps < 1 || spec.laps > 99) {
+          r = err('invalid_laps', 'invalid laps: ' + String(spec.laps));
+        } else if (!Number.isInteger(spec.timeLimitSeconds) || spec.timeLimitSeconds < 0 || spec.timeLimitSeconds > 3600) {
+          r = err('invalid_time_limit', 'invalid time limit: ' + String(spec.timeLimitSeconds));
+        } else if (spec.aiDifficulty !== 'easy' && spec.aiDifficulty !== 'normal' && spec.aiDifficulty !== 'hard') {
+          r = err('invalid_difficulty', 'invalid difficulty: ' + String(spec.aiDifficulty));
+        } else if (spec.startType !== 'standing' && spec.startType !== 'rolling' && spec.startType !== 'staggered') {
+          r = err('invalid_start_type', 'invalid startType: ' + String(spec.startType));
+        } else if (!Number.isInteger(spec.playerStartDelayMs) || spec.playerStartDelayMs < 0 || spec.playerStartDelayMs > 180000) {
+          r = err('invalid_start_type', 'playerStartDelayMs out of range');
+        } else {
+          const oppChecked = validateOpponents(spec.opponents, true);
+          if (!oppChecked.ok) {
+            r = oppChecked;
+          } else {
+            const a = spec.assists && typeof spec.assists === 'object' ? spec.assists : {};
+            const assists = { abs: a.abs !== false, tcs: a.tcs !== false, asm: a.asm === true, steeringAssist: a.steeringAssist === true };
+            state.lapLimit = spec.laps;
+            state.timeLimitSeconds = spec.timeLimitSeconds;
+            state.aiDifficulty = spec.aiDifficulty;
+            state.assists = assists;
+            if (oppChecked.value.length > 0) state.opponents = oppChecked.value;
+            state.phase = 'countdown';
+            state.telemetry.phase = 'countdown';
+            state.telemetry.totalLaps = spec.laps;
+            if (state.opponents.length > 0) state.telemetry.fieldSize = state.opponents.length + 1;
+            state.lastLaunch = {
+              courseId: spec.courseId,
+              reverse: spec.reverse === true,
+              laps: spec.laps,
+              timeLimitSeconds: spec.timeLimitSeconds,
+              aiDifficulty: spec.aiDifficulty,
+              startType: spec.startType,
+              playerStartDelayMs: spec.playerStartDelayMs,
+              assists: { ...assists },
+              opponents: cloneOpponents(oppChecked.value),
+            };
+            r = { ok: true, value: null };
+          }
+        }
+        return record('launchRace', r);
+      },
+      lastLaunch() {
+        if (!state.lastLaunch) return record('lastLaunch', { ok: true, value: null });
+        return record('lastLaunch', {
+          ok: true,
+          value: {
+            ...state.lastLaunch,
+            assists: { ...state.lastLaunch.assists },
+            opponents: cloneOpponents(state.lastLaunch.opponents),
+          },
+        });
       },
     },
   };

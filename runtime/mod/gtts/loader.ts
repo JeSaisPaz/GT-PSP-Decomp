@@ -32,6 +32,8 @@ export {};
 __requireValue("/scripts/gtmod/events");
 __requireValue("/scripts/gtmod/ui");
 __requireValue("/scripts/gtmod/career");
+__requireValue("/scripts/gtmod/gameplay_state");
+__requireValue("/scripts/gtmod/gameplay");
 __module(["main", "SequenceUtil", "main::SequenceUtil"]);
 __static("gtts_dispatch");
 __static("gtts_start_page");
@@ -94,9 +96,11 @@ __rawFunctionDefine("executeRace", (arg: AdhocVal) => {
   let result!: AdhocVal;
   let line!: AdhocVal;
   __var("gtts:events::enter", 3)(__var("main::GlobalStatus::checkout", 0)().user_profile.cash);
+  __var("gtts:gameplay_state::setPhase", 4)(("racing" as unknown) as AdhocVal);
   __var("gtts:ui::trace", 2)(("event race_start" as unknown) as AdhocVal);
   (gtts_dispatch as unknown as (a: AdhocVal, b: AdhocVal, c: AdhocVal, d: AdhocVal) => AdhocVal)(("race_start" as unknown) as AdhocVal, ("" as unknown) as AdhocVal, (null as unknown as AdhocVal), ("" as unknown) as AdhocVal);
   result = (gtts_execute_race as unknown as (a: AdhocVal) => AdhocVal)(arg);
+  __var("gtts:gameplay_state::setPhase", 4)(("results" as unknown) as AdhocVal);
   line = (gtts_leave as unknown as (a: AdhocVal) => AdhocVal)(__var("main::GlobalStatus::checkout", 0)().user_profile.cash);
   if (((((line) as unknown) != (("" as unknown) as AdhocVal)) as unknown as boolean)) {
     __var("gtts:ui::trace", 1)(line);

@@ -33,6 +33,7 @@ int main() {
   expect(dir + "self_load.adc", "slot that is not its own");
   expect(dir + "require.adc", "instruction mods may not use");
   expect(dir + "file_native.adc", nullptr, true);  // allowed by the player: form alone
+  expect(dir + "gameplay_launch.adc", nullptr);
   for (const char* sample : {"championship", "custom-menu-page", "dev-overlay", "gameplay-tweak", "welcome-message"})
     expect("mods/samples/" + std::string(sample) + "/build/adc/scripts/main.adc", nullptr);
   return failures != 0;

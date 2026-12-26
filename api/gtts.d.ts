@@ -559,7 +559,7 @@ declare module "gtts:cars" {
 
 declare module "gtts:gameplay" {
   /** Stable error codes for gtts:gameplay. */
-  export type GameplayErrorCode = "invalid_laps" | "invalid_time_limit" | "invalid_difficulty" | "unavailable";
+  export type GameplayErrorCode = "invalid_laps" | "invalid_time_limit" | "invalid_difficulty" | "invalid_course" | "invalid_start_type" | "invalid_opponent" | "race_in_progress" | "unavailable";
   /** Successful result envelope for gtts:gameplay. */
   export interface GameplayOk<T> {
     readonly ok: true;
@@ -579,6 +579,9 @@ declare module "gtts:gameplay" {
 
   /** AI difficulty preset for the session. */
   export type Difficulty = "easy" | "normal" | "hard";
+
+  /** Grid launch format for a race session. */
+  export type StartType = "standing" | "rolling" | "staggered";
 
   /** Snapshot of the active gameplay rules for the current session. */
   export interface RaceRules {
@@ -620,6 +623,40 @@ declare module "gtts:gameplay" {
     readonly asm: boolean;
     /** Steering assist enabled. */
     readonly steeringAssist: boolean;
+  }
+
+  /** One AI opponent entry in a custom race grid roster. */
+  export interface OpponentSpec {
+    /** SpecDB car id matching [A-Za-z0-9_.-]{1,64}. */
+    readonly carId: string;
+    /** AI driver skill rating, 0..100. */
+    readonly aiSkill: int;
+    /** Staggered start delay in milliseconds, 0..180000. */
+    readonly startDelayMs: int;
+    /** Balance-of-performance power scaling percentage, 50..150 (100 is stock). */
+    readonly powerPercent: int;
+  }
+
+  /** Declarative specification for launching a configured race directly from a mod. */
+  export interface RaceLaunchSpec {
+    /** SpecDB course id matching [A-Za-z0-9_.-]{1,64}. */
+    readonly courseId: string;
+    /** Whether to launch the reverse course layout. */
+    readonly reverse: boolean;
+    /** Race lap count, 1..99. */
+    readonly laps: int;
+    /** Optional time limit in seconds, 0..3600 (0 disables). */
+    readonly timeLimitSeconds: int;
+    /** AI difficulty preset for the session. */
+    readonly aiDifficulty: Difficulty;
+    /** Grid launch style: standing, rolling or staggered. */
+    readonly startType: StartType;
+    /** Player staggered start delay in milliseconds, 0..180000. */
+    readonly playerStartDelayMs: int;
+    /** Driving assist switches applied for the launched race. */
+    readonly assists: AssistSettings;
+    /** Explicit AI opponent roster (0..15 entries); empty keeps the active setOpponents() roster or native matchmaking. */
+    readonly opponents: OpponentSpec[];
   }
 
   /** Read the current race session phase.
@@ -677,6 +714,41 @@ declare module "gtts:gameplay" {
    * 
    * Data path: live. Native: gtts_gameplay_setAssists. */
   export function setAssists(settings: AssistSettings): GameplayResult<nil>;
+
+  /** Configure a custom AI opponent roster.
+   * 
+   * Replaces the custom AI opponent grid with 1 to 15 OpponentSpec entries (carId, aiSkill 0..100, startDelayMs 0..180000, powerPercent 50..150). Subsequent races use this roster instead of native random matchmaking until clearOpponents() is called.
+   * 
+   * Data path: live. Native: gtts_gameplay_setOpponents. */
+  export function setOpponents(roster: OpponentSpec[]): GameplayResult<nil>;
+
+  /** Read the active custom AI opponent roster.
+   * 
+   * Returns a copy of the configured custom AI opponent roster, or an empty array when native matchmaking is active.
+   * 
+   * Data path: live. Native: gtts_gameplay_opponents. */
+  export function opponents(): GameplayResult<OpponentSpec[]>;
+
+  /** Clear the custom AI opponent roster.
+   * 
+   * Clears the roster set with setOpponents(), restoring GT PSP's default opponent matchmaking for future races.
+   * 
+   * Data path: live. Native: gtts_gameplay_clearOpponents. */
+  export function clearOpponents(): GameplayResult<nil>;
+
+  /** Launch a configured race directly from a mod.
+   * 
+   * Validates and applies a full RaceLaunchSpec (course, direction, laps, time limit, AI difficulty, start type, staggered start delay, assists and optional explicit AI opponent roster), transitions the session to countdown and triggers race launch through the gameplay adapter.
+   * 
+   * Data path: live. Native: gtts_gameplay_launchRace. */
+  export function launchRace(spec: RaceLaunchSpec): GameplayResult<nil>;
+
+  /** Read the most recent race launch specification.
+   * 
+   * Returns the last RaceLaunchSpec accepted by launchRace(), or nil before a race has been launched through gtts:gameplay.
+   * 
+   * Data path: live. Native: gtts_gameplay_lastLaunch. */
+  export function lastLaunch(): GameplayResult<RaceLaunchSpec | nil>;
 }
 
 declare module "gtts:career" {

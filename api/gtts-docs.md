@@ -2579,6 +2579,7 @@ Typed high-level session and race rules over curated gameplay adapters and the e
 
 - `RacePhase`: `none` \| `countdown` \| `racing` \| `results` — Lifecycle phase of the current race session.
 - `Difficulty`: `easy` \| `normal` \| `hard` — AI difficulty preset for the session.
+- `StartType`: `standing` \| `rolling` \| `staggered` — Grid launch format for a race session.
 #### `RaceRules`
 
 Snapshot of the active gameplay rules for the current session.
@@ -2615,6 +2616,33 @@ Driving assist switches controlled through the gameplay adapter.
 | `asm` (readonly) | `boolean` | Active stability management enabled. |
 | `steeringAssist` (readonly) | `boolean` | Steering assist enabled. |
 
+#### `OpponentSpec`
+
+One AI opponent entry in a custom race grid roster.
+
+| Field | Type | Description |
+|---|---|---|
+| `carId` (readonly) | `string` | SpecDB car id matching [A-Za-z0-9_.-]{1,64}. |
+| `aiSkill` (readonly) | `int` | AI driver skill rating, 0..100. |
+| `startDelayMs` (readonly) | `int` | Staggered start delay in milliseconds, 0..180000. |
+| `powerPercent` (readonly) | `int` | Balance-of-performance power scaling percentage, 50..150 (100 is stock). |
+
+#### `RaceLaunchSpec`
+
+Declarative specification for launching a configured race directly from a mod.
+
+| Field | Type | Description |
+|---|---|---|
+| `courseId` (readonly) | `string` | SpecDB course id matching [A-Za-z0-9_.-]{1,64}. |
+| `reverse` (readonly) | `boolean` | Whether to launch the reverse course layout. |
+| `laps` (readonly) | `int` | Race lap count, 1..99. |
+| `timeLimitSeconds` (readonly) | `int` | Optional time limit in seconds, 0..3600 (0 disables). |
+| `aiDifficulty` (readonly) | `Difficulty` | AI difficulty preset for the session. |
+| `startType` (readonly) | `StartType` | Grid launch style: standing, rolling or staggered. |
+| `playerStartDelayMs` (readonly) | `int` | Player staggered start delay in milliseconds, 0..180000. |
+| `assists` (readonly) | `AssistSettings` | Driving assist switches applied for the launched race. |
+| `opponents` (readonly) | `OpponentSpec[]` | Explicit AI opponent roster (0..15 entries); empty keeps the active setOpponents() roster or native matchmaking. |
+
 
 ### Error codes
 
@@ -2623,6 +2651,10 @@ Driving assist switches controlled through the gameplay adapter.
 | `invalid_laps` | lap limit is outside 1..99 |
 | `invalid_time_limit` | time limit is outside 0..3600 seconds (0 disables the limit) |
 | `invalid_difficulty` | AI difficulty is not easy, normal or hard |
+| `invalid_course` | launchRace() names an empty, malformed or unknown courseId |
+| `invalid_start_type` | launchRace() specifies a startType outside standing, rolling or staggered, or playerStartDelayMs outside 0..180000 |
+| `invalid_opponent` | setOpponents() or launchRace() has a malformed carId, out-of-range aiSkill (0..100), startDelayMs (0..180000), powerPercent (50..150), or more than 15 opponents |
+| `race_in_progress` | launchRace() is called while another race launch is already in countdown |
 | `unavailable` | the live gameplay adapter is not connected |
 
 ### Functions
@@ -2899,6 +2931,230 @@ export function run(): GttsExampleResult {
   if (!current.ok) return { ok: false, code: "assertion_failed", message: "assists read failed: " + current.code };
   if (current.value.abs !== true || current.value.tcs !== false || current.value.asm !== false || current.value.steeringAssist !== false) {
     return { ok: false, code: "assertion_failed", message: "assist settings did not round-trip" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `setOpponents(roster: OpponentSpec[]): GameplayResult<nil>`
+
+**Configure a custom AI opponent roster.**
+
+Replaces the custom AI opponent grid with 1 to 15 OpponentSpec entries (carId, aiSkill 0..100, startDelayMs 0..180000, powerPercent 50..150). Subsequent races use this roster instead of native random matchmaking until clearOpponents() is called.
+
+- Path: `live`; native: `gtts_gameplay_setOpponents`
+- Errors: `invalid_opponent`, `unavailable`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `roster` | `OpponentSpec[]` | One to 15 custom AI opponent entries. |
+
+Returns `nil`: Nil when the roster is stored.
+
+Example (`gtts/lib/examples/gameplay/setOpponents.ts`):
+
+```ts
+import { setOpponents } from "gtts:gameplay";
+import type { OpponentSpec } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const roster: OpponentSpec[] = [
+    { carId: "civic_type_r_ek_97", aiSkill: 65, startDelayMs: 0, powerPercent: 100 },
+    { carId: "integra_type_r_dc2_98", aiSkill: 70, startDelayMs: 0, powerPercent: 100 },
+    { carId: "s2000_99", aiSkill: 75, startDelayMs: 0, powerPercent: 100 },
+  ];
+  const applied = setOpponents(roster);
+  if (!applied.ok) {
+    return { ok: false, code: applied.code, message: "setOpponents failed" };
+  }
+
+  const bad = setOpponents([]);
+  if (!bad.ok) {
+    if (bad.code !== "invalid_opponent") {
+      return { ok: false, code: bad.code, message: "expected invalid_opponent" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "invalid_opponent", message: "empty opponent roster must fail" };
+}
+```
+
+#### `opponents(): GameplayResult<OpponentSpec[]>`
+
+**Read the active custom AI opponent roster.**
+
+Returns a copy of the configured custom AI opponent roster, or an empty array when native matchmaking is active.
+
+- Path: `live`; native: `gtts_gameplay_opponents`
+- Errors: `unavailable`
+
+Returns `OpponentSpec[]`: Configured AI opponent entries in grid order.
+
+Example (`gtts/lib/examples/gameplay/opponents.ts`):
+
+```ts
+import { opponents, setOpponents } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const set = setOpponents([
+    { carId: "nsx_type_r_02", aiSkill: 80, startDelayMs: 0, powerPercent: 100 },
+  ]);
+  if (!set.ok) {
+    return { ok: false, code: set.code, message: "setOpponents failed" };
+  }
+  const current = opponents();
+  if (!current.ok) {
+    if (current.code !== "unavailable") {
+      return { ok: false, code: current.code, message: "unexpected error: " + current.code };
+    }
+    return { ok: true, value: null };
+  }
+  if (current.value.length !== 1 || current.value[0].carId !== "nsx_type_r_02") {
+    return { ok: false, code: "assertion_failed", message: "unexpected opponent roster" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `clearOpponents(): GameplayResult<nil>`
+
+**Clear the custom AI opponent roster.**
+
+Clears the roster set with setOpponents(), restoring GT PSP's default opponent matchmaking for future races.
+
+- Path: `live`; native: `gtts_gameplay_clearOpponents`
+- Errors: `unavailable`
+
+Returns `nil`: Nil when the roster is cleared.
+
+Example (`gtts/lib/examples/gameplay/clearOpponents.ts`):
+
+```ts
+import { clearOpponents, opponents, setOpponents } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const set = setOpponents([
+    { carId: "rx7_spirit_r_02", aiSkill: 75, startDelayMs: 0, powerPercent: 100 },
+  ]);
+  if (!set.ok) {
+    return { ok: false, code: set.code, message: "setOpponents failed" };
+  }
+  const cleared = clearOpponents();
+  if (!cleared.ok) {
+    if (cleared.code !== "unavailable") {
+      return { ok: false, code: cleared.code, message: "unexpected error: " + cleared.code };
+    }
+    return { ok: true, value: null };
+  }
+  const current = opponents();
+  if (!current.ok) {
+    return { ok: false, code: current.code, message: "opponents failed" };
+  }
+  if (current.value.length !== 0) {
+    return { ok: false, code: "assertion_failed", message: "roster should be empty after clearOpponents" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `launchRace(spec: RaceLaunchSpec): GameplayResult<nil>`
+
+**Launch a configured race directly from a mod.**
+
+Validates and applies a full RaceLaunchSpec (course, direction, laps, time limit, AI difficulty, start type, staggered start delay, assists and optional explicit AI opponent roster), transitions the session to countdown and triggers race launch through the gameplay adapter.
+
+- Path: `live`; native: `gtts_gameplay_launchRace`
+- Errors: `invalid_course`, `invalid_laps`, `invalid_time_limit`, `invalid_difficulty`, `invalid_start_type`, `invalid_opponent`, `race_in_progress`, `unavailable`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `spec` | `RaceLaunchSpec` | Full race launch specification. |
+
+Returns `nil`: Nil when the race launch is accepted.
+
+Example (`gtts/lib/examples/gameplay/launchRace.ts`):
+
+```ts
+import { launchRace } from "gtts:gameplay";
+import type { RaceLaunchSpec } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const spec: RaceLaunchSpec = {
+    courseId: "nurburgring",
+    reverse: false,
+    laps: 1,
+    timeLimitSeconds: 0,
+    aiDifficulty: "hard",
+    startType: "staggered",
+    playerStartDelayMs: 45000,
+    assists: { abs: true, tcs: false, asm: false, steeringAssist: false },
+    opponents: [
+      { carId: "mercedes_300sl_54", aiSkill: 85, startDelayMs: 0, powerPercent: 100 },
+      { carId: "mercedes_190e_evo2_91", aiSkill: 85, startDelayMs: 12000, powerPercent: 100 },
+    ],
+  };
+  const launched = launchRace(spec);
+  if (!launched.ok) {
+    return { ok: false, code: launched.code, message: "launchRace failed" };
+  }
+
+  const again = launchRace(spec);
+  if (!again.ok) {
+    if (again.code !== "race_in_progress") {
+      return { ok: false, code: again.code, message: "expected race_in_progress" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "race_in_progress", message: "second launch while in countdown must fail" };
+}
+```
+
+#### `lastLaunch(): GameplayResult<RaceLaunchSpec | nil>`
+
+**Read the most recent race launch specification.**
+
+Returns the last RaceLaunchSpec accepted by launchRace(), or nil before a race has been launched through gtts:gameplay.
+
+- Path: `live`; native: `gtts_gameplay_lastLaunch`
+- Errors: `unavailable`
+
+Returns `RaceLaunchSpec | nil`: Last launched race spec, or nil.
+
+Example (`gtts/lib/examples/gameplay/lastLaunch.ts`):
+
+```ts
+import { lastLaunch, launchRace } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const before = lastLaunch();
+  if (!before.ok) {
+    if (before.code !== "unavailable") {
+      return { ok: false, code: before.code, message: "unexpected error: " + before.code };
+    }
+    return { ok: true, value: null };
+  }
+  if (before.value !== null) {
+    return { ok: false, code: "assertion_failed", message: "lastLaunch must be nil before launch" };
+  }
+
+  const launched = launchRace({
+    courseId: "tsukuba",
+    reverse: false,
+    laps: 3,
+    timeLimitSeconds: 0,
+    aiDifficulty: "normal",
+    startType: "standing",
+    playerStartDelayMs: 0,
+    assists: { abs: true, tcs: true, asm: false, steeringAssist: false },
+    opponents: [],
+  });
+  if (!launched.ok) {
+    return { ok: false, code: launched.code, message: "launchRace failed" };
+  }
+
+  const after = lastLaunch();
+  if (!after.ok || after.value === null || after.value.courseId !== "tsukuba" || after.value.laps !== 3) {
+    return { ok: false, code: "assertion_failed", message: "lastLaunch mismatch" };
   }
   return { ok: true, value: null };
 }

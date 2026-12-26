@@ -471,6 +471,49 @@
           "errors": [
             "unavailable"
           ]
+        },
+        {
+          "name": "setOpponents",
+          "native": "gtts_gameplay_setOpponents",
+          "errors": [
+            "invalid_opponent",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "opponents",
+          "native": "gtts_gameplay_opponents",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "clearOpponents",
+          "native": "gtts_gameplay_clearOpponents",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "launchRace",
+          "native": "gtts_gameplay_launchRace",
+          "errors": [
+            "invalid_course",
+            "invalid_laps",
+            "invalid_time_limit",
+            "invalid_difficulty",
+            "invalid_start_type",
+            "invalid_opponent",
+            "race_in_progress",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "lastLaunch",
+          "native": "gtts_gameplay_lastLaunch",
+          "errors": [
+            "unavailable"
+          ]
         }
       ]
     },

@@ -1,0 +1,95 @@
+/* GT PSP EBOOT 0x0015fd84 - leaf helper */
+#include "g2x_extra.h"
+void gen_g2x_extra_0015fd84(Arg0Object_e18415 *object)
+{
+  LocalView_g2x_extra_0015fd84_ptr *object_ptr;
+  s32 offset;
+  s32 state;
+  object->f32_4 = GenBitsF32((u32) 0xc0800000);
+  object->f32_18 = GenBitsF32((u32) 0x3e19999a);
+  object->f32_1c = GenBitsF32((u32) 0xbd75c28f);
+  object->f32_34 = GenBitsF32((u32) 0x3cf5c28f);
+  object->f32_40 = GenBitsF32((u32) 0xc0000000);
+  object->f32_4c = GenBitsF32((u32) 0x40266666);
+  object->f32_28 = GenBitsF32((u32) 0x3e99999a);
+  object->f32_68 = GenBitsF32((u32) 0x4059999a);
+  object->f32_3c = GenBitsF32((u32) 0x41500000);
+  object->f32_6c = GenBitsF32((u32) 0xbdcccccd);
+  object->f32_44 = GenBitsF32((u32) 0x3f666666);
+  object->f32_78 = GenBitsF32((u32) 0x43960000);
+  object->f32_48 = GenBitsF32((u32) 0x3e851eb8);
+  object->f32_80 = GenBitsF32((u32) 0x41a00000);
+  object->f32_70 = GenBitsF32((u32) 0x420c0000);
+  object->f32_60 = GenBitsF32((u32) 0x42200000);
+  object->f32_64 = GenBitsF32((u32) 0x3f4ccccd);
+  object->f32_74 = GenBitsF32((u32) 0x42c80000);
+  object->f32_7c = GenBitsF32((u32) 0x41200000);
+  object->f32_0 = GenBitsF32((u32) 0x42700000);
+  object->f32_8 = GenBitsF32((u32) 0x3f4ccccd);
+  object->f32_c = GenBitsF32((u32) 0x3f800000);
+  object->u32_10 = 0;
+  object->f32_14 = GenBitsF32((u32) 0x3f800000);
+  object->f32_20 = GenBitsF32((u32) 0x3f333333);
+  object->u32_24 = 0;
+  object->u32_2c = 0;
+  object->u32_30 = 0;
+  object->f32_38 = GenBitsF32((u32) 0x3dcccccd);
+  object->u32_50 = 0;
+  object->f32_54 = GenBitsF32((u32) 0x42200000);
+  object->f32_58 = GenBitsF32((u32) 0x42c80000);
+  object->f32_5c = GenBitsF32((u32) 0x41200000);
+  object->f32_84 = GenBitsF32((u32) 0xc2700000);
+  object->f32_88 = GenBitsF32((u32) 0x42480000);
+  object->f32_8c = GenBitsF32((u32) 0x42a00000);
+  object->f32_90 = GenBitsF32((u32) 0x43af0000);
+  object->f32_94 = GenBitsF32((u32) 0xc1b00000);
+  object->f32_98 = GenBitsF32((u32) 0x40000000);
+  object->f32_9c = GenBitsF32((u32) 0x43870000);
+  object->f32_a0 = GenBitsF32((u32) 0xc1d80000);
+  object->f32_a4 = GenBitsF32((u32) 0x3fb0a3d7);
+  object->f32_b0 = GenBitsF32((u32) 0x3bd4fdf4);
+  object->f32_b4 = GenBitsF32((u32) 0x42040000);
+  object->f32_bc = GenBitsF32((u32) 0x3ba3d70a);
+  object->f32_c0 = GenBitsF32((u32) 0x40e00000);
+  object->f32_c4 = GenBitsF32((u32) 0x3f11eb85);
+  object->f32_c8 = GenBitsF32((u32) 0x414147ae);
+  object->f32_a8 = GenBitsF32((u32) 0x42700000);
+  object->f32_b8 = GenBitsF32((u32) 0x3d4ccccd);
+  object->f32_d0 = GenBitsF32((u32) 0x41f00000);
+  object->f32_d4 = GenBitsF32((u32) 0x40a00000);
+  object->f32_ac = GenBitsF32((u32) 0x3d4ccccd);
+  object->u32_cc = 0;
+  object_ptr = (void *) object;
+  offset = 0;
+  do
+  {
+    state = offset + 1;
+    object_ptr->u32_d8 = 0x3f147ae1;
+    object_ptr->f32_dc = GenAddF(gt_fpu_cvt_s_w(offset), 1.0f);
+    object_ptr->f32_e0 = GenMulF(GenMulF(gt_fpu_cvt_s_w(offset), 0.7f), 0.1f);
+    object_ptr = ((void *) object_ptr) + 0xc;
+    offset = state;
+  }
+  while (state != 0x20);
+  object->f32_27c = GenBitsF32((u32) 0x3e99999a);
+  object->f32_dc = GenBitsF32((u32) 0x3e4ccccd);
+  object->f32_e0 = GenBitsF32((u32) 0x3ecccccd);
+  object->f32_e8 = GenBitsF32((u32) 0x3f99999a);
+  object->f32_ec = GenBitsF32((u32) 0x3f4ccccd);
+  object->f32_f4 = GenBitsF32((u32) 0x40400000);
+  object->f32_f8 = GenBitsF32((u32) 0x3f8ccccd);
+  object->f32_100 = GenBitsF32((u32) 0x41000000);
+  object->f32_104 = GenBitsF32((u32) 0x3fd9999a);
+  object->f32_10c = GenBitsF32((u32) 0x41500000);
+  object->u32_258 = 5;
+  object->f32_25c = GenBitsF32((u32) 0x42c80000);
+  object->u8_260 = 1;
+  object->f32_264 = GenBitsF32((u32) 0x40000000);
+  object->f32_274 = GenBitsF32((u32) 0x40200000);
+  object->f32_278 = GenBitsF32((u32) 0x3f000000);
+  object->f32_110 = GenBitsF32((u32) 0x40000000);
+  object->u32_268 = 0;
+  object->u32_26c = 0;
+  object->u8_270 = 0;
+  return;
+}

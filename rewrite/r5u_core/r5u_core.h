@@ -1,0 +1,9940 @@
+/* GT PSP EBOOT (EU UCES01245 v2.00) - Range 4u core helpers. */
+/* Adapted in part from amt911/gran-turismo-decomp, MIT by permission (see THIRD_PARTY.md) */
+#ifndef GT_R4U_CORE_H
+#define GT_R4U_CORE_H
+#include "../include/gt_types.h"
+#include "../include/gt_fpu.h"
+
+typedef void (*R5uCode)(void);
+
+typedef struct __attribute__((packed)) R5uHdr_0029dee4 {
+    u32 f_0;
+    u8 pad_4[8];
+} R5uHdr_0029dee4;
+
+typedef struct __attribute__((packed)) R5uHdr_0029df40 {
+    s32 f_0;
+} R5uHdr_0029df40;
+
+typedef struct __attribute__((packed)) R5uHdr_002a0748 {
+    u32 f_0;
+    u8 pad_4[8];
+} R5uHdr_002a0748;
+
+typedef struct R5uObj_0029609c_object4 R5uObj_0029609c_object4;
+typedef struct R5uObj_0029609c_ptr R5uObj_0029609c_ptr;
+typedef struct R5uObj_00296310_object4 R5uObj_00296310_object4;
+typedef struct R5uObj_00296310_ptr R5uObj_00296310_ptr;
+typedef struct R5uObj_00296448_object4 R5uObj_00296448_object4;
+typedef struct R5uObj_00296448_ptr R5uObj_00296448_ptr;
+typedef struct R5uObjNest_00296448_1 R5uObjNest_00296448_1;
+typedef struct R5uObj_00296b10_object4 R5uObj_00296b10_object4;
+typedef struct R5uObj_00296b10_ptr R5uObj_00296b10_ptr;
+typedef struct R5uObj_00296ba0_value R5uObj_00296ba0_value;
+typedef struct R5uObj_00296ba0_object2 R5uObj_00296ba0_object2;
+typedef struct R5uObj_00296ba0_ptr R5uObj_00296ba0_ptr;
+typedef struct R5uObj_002971c4_object4 R5uObj_002971c4_object4;
+typedef struct R5uObj_002971c4_ptr R5uObj_002971c4_ptr;
+typedef struct R5uObjNest_002971c4_1 R5uObjNest_002971c4_1;
+typedef struct R5uObj_00297404_object R5uObj_00297404_object;
+typedef struct R5uObj_002980a8_ptr R5uObj_002980a8_ptr;
+typedef struct R5uObj_002980a8_object R5uObj_002980a8_object;
+typedef struct R5uObj_002980a8_tmp2 R5uObj_002980a8_tmp2;
+typedef struct R5uObj_00298340_value R5uObj_00298340_value;
+typedef struct R5uObj_00298340_tmp3 R5uObj_00298340_tmp3;
+typedef struct R5uObj_00298340_tmp R5uObj_00298340_tmp;
+typedef struct R5uObj_00298efc_value R5uObj_00298efc_value;
+typedef struct R5uObj_00298efc_tmp R5uObj_00298efc_tmp;
+typedef struct R5uObj_0029993c_object3 R5uObj_0029993c_object3;
+typedef struct R5uObj_0029993c_ptr2 R5uObj_0029993c_ptr2;
+typedef struct R5uObj_00299dcc_object R5uObj_00299dcc_object;
+typedef struct R5uObj_00299ee4_object R5uObj_00299ee4_object;
+typedef struct R5uObj_00299fec_object R5uObj_00299fec_object;
+typedef struct R5uObj_0029a20c_object R5uObj_0029a20c_object;
+typedef struct R5uObj_0029ccac_object3 R5uObj_0029ccac_object3;
+typedef struct R5uObj_0029ccac_ptr R5uObj_0029ccac_ptr;
+typedef struct R5uObj_0029d7f8_object3 R5uObj_0029d7f8_object3;
+typedef struct R5uObj_0029d7f8_ptr R5uObj_0029d7f8_ptr;
+typedef struct R5uObj_0029d8f0_object R5uObj_0029d8f0_object;
+typedef struct R5uObj_0029d91c_value2 R5uObj_0029d91c_value2;
+typedef struct R5uObj_0029d91c_object R5uObj_0029d91c_object;
+typedef struct R5uObj_0029d95c_object R5uObj_0029d95c_object;
+typedef struct R5uObj_0029d988_object R5uObj_0029d988_object;
+typedef struct R5uObj_0029d99c_object R5uObj_0029d99c_object;
+typedef struct R5uObj_0029d9c8_object R5uObj_0029d9c8_object;
+typedef struct R5uObj_0029d9dc_object R5uObj_0029d9dc_object;
+typedef struct R5uObj_0029da8c_object R5uObj_0029da8c_object;
+typedef struct R5uObj_0029dad8_object R5uObj_0029dad8_object;
+typedef struct R5uObj_0029db3c_object R5uObj_0029db3c_object;
+typedef struct R5uObj_0029db84_object R5uObj_0029db84_object;
+typedef struct R5uObj_0029dbe4_object R5uObj_0029dbe4_object;
+typedef struct R5uObj_0029dc2c_object R5uObj_0029dc2c_object;
+typedef struct R5uObj_0029dc8c_object R5uObj_0029dc8c_object;
+typedef struct R5uObj_0029dcf8_object2 R5uObj_0029dcf8_object2;
+typedef struct R5uObj_0029dcf8_object R5uObj_0029dcf8_object;
+typedef struct R5uObj_0029dd7c_object R5uObj_0029dd7c_object;
+typedef struct R5uObj_0029dde8_object2 R5uObj_0029dde8_object2;
+typedef struct R5uObj_0029dde8_object R5uObj_0029dde8_object;
+typedef struct R5uObj_0029dee4_object2 R5uObj_0029dee4_object2;
+typedef struct R5uObj_0029dee4_object R5uObj_0029dee4_object;
+typedef struct R5uObj_0029df40_object R5uObj_0029df40_object;
+typedef struct R5uObj_0029e178_object2 R5uObj_0029e178_object2;
+typedef struct R5uObj_0029e178_ptr R5uObj_0029e178_ptr;
+typedef struct R5uObj_0029e178_ptr2 R5uObj_0029e178_ptr2;
+typedef struct R5uObj_0029e244_object2 R5uObj_0029e244_object2;
+typedef struct R5uObj_0029e244_ptr R5uObj_0029e244_ptr;
+typedef struct R5uObj_0029e2bc_object2 R5uObj_0029e2bc_object2;
+typedef struct R5uObj_0029e2bc_ptr R5uObj_0029e2bc_ptr;
+typedef struct R5uObj_0029e330_object2 R5uObj_0029e330_object2;
+typedef struct R5uObj_0029e330_ptr R5uObj_0029e330_ptr;
+typedef struct R5uObj_0029e3a8_object2 R5uObj_0029e3a8_object2;
+typedef struct R5uObj_0029e3a8_ptr R5uObj_0029e3a8_ptr;
+typedef struct R5uObj_0029e420_object2 R5uObj_0029e420_object2;
+typedef struct R5uObj_0029e420_ptr R5uObj_0029e420_ptr;
+typedef struct R5uObj_0029e494_object2 R5uObj_0029e494_object2;
+typedef struct R5uObj_0029e494_ptr R5uObj_0029e494_ptr;
+typedef struct R5uObj_0029e508_object2 R5uObj_0029e508_object2;
+typedef struct R5uObj_0029e508_ptr R5uObj_0029e508_ptr;
+typedef struct R5uObj_0029e57c_object2 R5uObj_0029e57c_object2;
+typedef struct R5uObj_0029e57c_ptr R5uObj_0029e57c_ptr;
+typedef struct R5uObj_0029e5f0_object2 R5uObj_0029e5f0_object2;
+typedef struct R5uObj_0029e5f0_ptr R5uObj_0029e5f0_ptr;
+typedef struct R5uObj_0029e664_object2 R5uObj_0029e664_object2;
+typedef struct R5uObj_0029e664_ptr R5uObj_0029e664_ptr;
+typedef struct R5uObj_0029e6d8_object2 R5uObj_0029e6d8_object2;
+typedef struct R5uObj_0029e6d8_ptr R5uObj_0029e6d8_ptr;
+typedef struct R5uObj_0029e74c_object2 R5uObj_0029e74c_object2;
+typedef struct R5uObj_0029e74c_ptr R5uObj_0029e74c_ptr;
+typedef struct R5uObj_0029e7a4_object2 R5uObj_0029e7a4_object2;
+typedef struct R5uObj_0029e7a4_ptr R5uObj_0029e7a4_ptr;
+typedef struct R5uObj_0029e7fc_object2 R5uObj_0029e7fc_object2;
+typedef struct R5uObj_0029e7fc_ptr R5uObj_0029e7fc_ptr;
+typedef struct R5uObj_0029e854_object R5uObj_0029e854_object;
+typedef struct R5uObj_0029e854_ptr R5uObj_0029e854_ptr;
+typedef struct R5uObj_0029e898_object R5uObj_0029e898_object;
+typedef struct R5uObj_0029e898_ptr R5uObj_0029e898_ptr;
+typedef struct R5uObj_0029e8dc_object R5uObj_0029e8dc_object;
+typedef struct R5uObj_0029e8dc_ptr R5uObj_0029e8dc_ptr;
+typedef struct R5uObj_0029e920_object R5uObj_0029e920_object;
+typedef struct R5uObj_0029e920_ptr R5uObj_0029e920_ptr;
+typedef struct R5uObj_0029e964_object R5uObj_0029e964_object;
+typedef struct R5uObj_0029e964_ptr R5uObj_0029e964_ptr;
+typedef struct R5uObj_0029e9a8_object R5uObj_0029e9a8_object;
+typedef struct R5uObj_0029e9a8_ptr R5uObj_0029e9a8_ptr;
+typedef struct R5uObj_0029e9ec_object R5uObj_0029e9ec_object;
+typedef struct R5uObj_0029e9ec_ptr R5uObj_0029e9ec_ptr;
+typedef struct R5uObj_0029ea30_object R5uObj_0029ea30_object;
+typedef struct R5uObj_0029ea30_ptr R5uObj_0029ea30_ptr;
+typedef struct R5uObj_0029ea74_object R5uObj_0029ea74_object;
+typedef struct R5uObj_0029ea74_ptr R5uObj_0029ea74_ptr;
+typedef struct R5uObj_0029eab8_object R5uObj_0029eab8_object;
+typedef struct R5uObj_0029eab8_ptr R5uObj_0029eab8_ptr;
+typedef struct R5uObj_0029eafc_object R5uObj_0029eafc_object;
+typedef struct R5uObj_0029eafc_ptr R5uObj_0029eafc_ptr;
+typedef struct R5uObj_0029eb40_object R5uObj_0029eb40_object;
+typedef struct R5uObj_0029eb40_ptr R5uObj_0029eb40_ptr;
+typedef struct R5uObj_0029ef1c_object2 R5uObj_0029ef1c_object2;
+typedef struct R5uObj_0029ef1c_ptr R5uObj_0029ef1c_ptr;
+typedef struct R5uObj_0029f568_object3 R5uObj_0029f568_object3;
+typedef struct R5uObj_0029f568_ptr R5uObj_0029f568_ptr;
+typedef struct R5uObj_0029f5e4_object3 R5uObj_0029f5e4_object3;
+typedef struct R5uObj_0029f5e4_ptr R5uObj_0029f5e4_ptr;
+typedef struct R5uObj_0029f660_object3 R5uObj_0029f660_object3;
+typedef struct R5uObj_0029f660_ptr R5uObj_0029f660_ptr;
+typedef struct R5uObj_0029f6dc_object3 R5uObj_0029f6dc_object3;
+typedef struct R5uObj_0029f6dc_ptr R5uObj_0029f6dc_ptr;
+typedef struct R5uObj_0029f758_object3 R5uObj_0029f758_object3;
+typedef struct R5uObj_0029f758_ptr R5uObj_0029f758_ptr;
+typedef struct R5uObj_0029f7d4_object3 R5uObj_0029f7d4_object3;
+typedef struct R5uObj_0029f7d4_ptr R5uObj_0029f7d4_ptr;
+typedef struct R5uObj_0029f850_object3 R5uObj_0029f850_object3;
+typedef struct R5uObj_0029f850_ptr R5uObj_0029f850_ptr;
+typedef struct R5uObj_0029f928_object3 R5uObj_0029f928_object3;
+typedef struct R5uObj_0029f928_ptr R5uObj_0029f928_ptr;
+typedef struct R5uObj_0029faf8_object3 R5uObj_0029faf8_object3;
+typedef struct R5uObj_0029faf8_ptr R5uObj_0029faf8_ptr;
+typedef struct R5uObj_0029fc5c_object3 R5uObj_0029fc5c_object3;
+typedef struct R5uObj_0029fc5c_ptr R5uObj_0029fc5c_ptr;
+typedef struct R5uObj_0029fcd8_object3 R5uObj_0029fcd8_object3;
+typedef struct R5uObj_0029fcd8_ptr R5uObj_0029fcd8_ptr;
+typedef struct R5uObj_0029fd54_object3 R5uObj_0029fd54_object3;
+typedef struct R5uObj_0029fd54_ptr R5uObj_0029fd54_ptr;
+typedef struct R5uObj_0029fdd0_object3 R5uObj_0029fdd0_object3;
+typedef struct R5uObj_0029fdd0_ptr R5uObj_0029fdd0_ptr;
+typedef struct R5uObj_0029fe4c_object3 R5uObj_0029fe4c_object3;
+typedef struct R5uObj_0029fe4c_ptr R5uObj_0029fe4c_ptr;
+typedef struct R5uObj_0029fec8_object3 R5uObj_0029fec8_object3;
+typedef struct R5uObj_0029fec8_ptr R5uObj_0029fec8_ptr;
+typedef struct R5uObj_002a0748_object2 R5uObj_002a0748_object2;
+typedef struct R5uObj_002a0748_ptr2 R5uObj_002a0748_ptr2;
+typedef struct R5uObj_002a08e0_object3 R5uObj_002a08e0_object3;
+typedef struct R5uObj_002a08e0_ptr R5uObj_002a08e0_ptr;
+typedef struct R5uObj_002a0a54_object3 R5uObj_002a0a54_object3;
+typedef struct R5uObj_002a0a54_ptr R5uObj_002a0a54_ptr;
+typedef struct R5uObj_002a0b5c_object3 R5uObj_002a0b5c_object3;
+typedef struct R5uObj_002a0b5c_ptr R5uObj_002a0b5c_ptr;
+typedef struct R5uObj_002a13c4_object3 R5uObj_002a13c4_object3;
+typedef struct R5uObj_002a13c4_ptr R5uObj_002a13c4_ptr;
+typedef struct R5uObj_002a175c_object3 R5uObj_002a175c_object3;
+typedef struct R5uObj_002a175c_ptr R5uObj_002a175c_ptr;
+typedef struct R5uObj_002a4088_object3 R5uObj_002a4088_object3;
+typedef struct R5uObj_002a4088_ptr R5uObj_002a4088_ptr;
+typedef struct R5uObj_002a4d20_object3 R5uObj_002a4d20_object3;
+typedef struct R5uObj_002a4d20_ptr R5uObj_002a4d20_ptr;
+typedef struct R5uObj_002a57d4_value R5uObj_002a57d4_value;
+typedef struct R5uObj_002a57d4_tmp R5uObj_002a57d4_tmp;
+typedef struct R5uObj_002a57d4_ptr R5uObj_002a57d4_ptr;
+typedef struct R5uObj_002a5b68_ptr R5uObj_002a5b68_ptr;
+typedef struct R5uObj_002a6cf4_object2 R5uObj_002a6cf4_object2;
+typedef struct R5uObj_002a6cf4_ptr R5uObj_002a6cf4_ptr;
+typedef struct R5uObj_002a6cf4_ptr2 R5uObj_002a6cf4_ptr2;
+typedef struct R5uObj_002a7e14_object R5uObj_002a7e14_object;
+typedef struct R5uObj_002a82dc_object R5uObj_002a82dc_object;
+typedef struct R5uObj_002a87a8_object R5uObj_002a87a8_object;
+typedef struct R5uObj_002a9510_value R5uObj_002a9510_value;
+typedef struct R5uObj_002a9580_value R5uObj_002a9580_value;
+typedef struct R5uObj_002ab720_object2 R5uObj_002ab720_object2;
+typedef struct R5uObj_002ab9c8_object R5uObj_002ab9c8_object;
+typedef struct R5uObj_002ac0e8_object4 R5uObj_002ac0e8_object4;
+typedef struct R5uObj_002ac0e8_ptr R5uObj_002ac0e8_ptr;
+typedef struct R5uObj_002ac178_object2 R5uObj_002ac178_object2;
+typedef struct R5uObj_002ac178_value R5uObj_002ac178_value;
+typedef struct R5uObj_002ac178_ptr R5uObj_002ac178_ptr;
+typedef struct R5uObj_002ac28c_object3 R5uObj_002ac28c_object3;
+typedef struct R5uObj_002ac28c_ptr R5uObj_002ac28c_ptr;
+typedef struct R5uObj_002ac488_object4 R5uObj_002ac488_object4;
+typedef struct R5uObj_002ac488_value R5uObj_002ac488_value;
+typedef struct R5uObj_002ac488_ptr R5uObj_002ac488_ptr;
+typedef struct R5uObj_002ac508_object4 R5uObj_002ac508_object4;
+typedef struct R5uObj_002ac508_value R5uObj_002ac508_value;
+typedef struct R5uObj_002ac508_ptr R5uObj_002ac508_ptr;
+typedef struct R5uObj_002ac588_object4 R5uObj_002ac588_object4;
+typedef struct R5uObj_002ac588_value R5uObj_002ac588_value;
+typedef struct R5uObj_002ac588_ptr R5uObj_002ac588_ptr;
+typedef struct R5uObj_002ac60c_object4 R5uObj_002ac60c_object4;
+typedef struct R5uObj_002ac60c_value R5uObj_002ac60c_value;
+typedef struct R5uObj_002ac60c_ptr R5uObj_002ac60c_ptr;
+typedef struct R5uObj_002ac6cc_object4 R5uObj_002ac6cc_object4;
+typedef struct R5uObj_002ac6cc_value R5uObj_002ac6cc_value;
+typedef struct R5uObj_002ac6cc_ptr R5uObj_002ac6cc_ptr;
+typedef struct R5uObj_002ac788_value R5uObj_002ac788_value;
+typedef struct R5uObj_002ac788_object4 R5uObj_002ac788_object4;
+typedef struct R5uObj_002ac788_ptr R5uObj_002ac788_ptr;
+typedef struct R5uObj_002ac824_object4 R5uObj_002ac824_object4;
+typedef struct R5uObj_002ac824_value R5uObj_002ac824_value;
+typedef struct R5uObj_002ac824_ptr R5uObj_002ac824_ptr;
+typedef struct R5uObj_002ac8a8_object4 R5uObj_002ac8a8_object4;
+typedef struct R5uObj_002ac8a8_value R5uObj_002ac8a8_value;
+typedef struct R5uObj_002ac8a8_ptr R5uObj_002ac8a8_ptr;
+typedef struct R5uObj_002ac92c_object4 R5uObj_002ac92c_object4;
+typedef struct R5uObj_002ac92c_value R5uObj_002ac92c_value;
+typedef struct R5uObj_002ac92c_ptr R5uObj_002ac92c_ptr;
+typedef struct R5uObj_002ac9ac_object4 R5uObj_002ac9ac_object4;
+typedef struct R5uObj_002ac9ac_value R5uObj_002ac9ac_value;
+typedef struct R5uObj_002ac9ac_ptr R5uObj_002ac9ac_ptr;
+typedef struct R5uObj_002aca30_object4 R5uObj_002aca30_object4;
+typedef struct R5uObj_002aca30_value R5uObj_002aca30_value;
+typedef struct R5uObj_002aca30_ptr R5uObj_002aca30_ptr;
+typedef struct R5uObj_002acab0_object4 R5uObj_002acab0_object4;
+typedef struct R5uObj_002acab0_value R5uObj_002acab0_value;
+typedef struct R5uObj_002acab0_ptr R5uObj_002acab0_ptr;
+typedef struct R5uObj_002acd64_object4 R5uObj_002acd64_object4;
+typedef struct R5uObj_002acd64_value R5uObj_002acd64_value;
+typedef struct R5uObj_002acd64_ptr R5uObj_002acd64_ptr;
+typedef struct R5uObj_002acde4_object4 R5uObj_002acde4_object4;
+typedef struct R5uObj_002acde4_value R5uObj_002acde4_value;
+typedef struct R5uObj_002acde4_ptr R5uObj_002acde4_ptr;
+typedef struct R5uObj_002ace64_object4 R5uObj_002ace64_object4;
+typedef struct R5uObj_002ace64_value R5uObj_002ace64_value;
+typedef struct R5uObj_002ace64_ptr R5uObj_002ace64_ptr;
+typedef struct R5uObj_002acee4_object4 R5uObj_002acee4_object4;
+typedef struct R5uObj_002acee4_value R5uObj_002acee4_value;
+typedef struct R5uObj_002acee4_ptr R5uObj_002acee4_ptr;
+typedef struct R5uObj_002acf64_object4 R5uObj_002acf64_object4;
+typedef struct R5uObj_002acf64_value R5uObj_002acf64_value;
+typedef struct R5uObj_002acf64_ptr R5uObj_002acf64_ptr;
+typedef struct R5uObj_002ad02c_object R5uObj_002ad02c_object;
+typedef struct R5uObj_002ad02c_ptr5 R5uObj_002ad02c_ptr5;
+typedef struct R5uObj_002ad02c_ptr8 R5uObj_002ad02c_ptr8;
+typedef struct R5uObjNest_002ad02c_1 R5uObjNest_002ad02c_1;
+typedef struct R5uObj_002ad274_object2 R5uObj_002ad274_object2;
+typedef struct R5uObj_002ad86c_object4 R5uObj_002ad86c_object4;
+typedef struct R5uObj_002ad86c_ptr R5uObj_002ad86c_ptr;
+typedef struct R5uObj_002ad8fc_object2 R5uObj_002ad8fc_object2;
+typedef struct R5uObj_002ad8fc_value R5uObj_002ad8fc_value;
+typedef struct R5uObj_002ad8fc_ptr R5uObj_002ad8fc_ptr;
+typedef struct R5uObj_002ada10_object3 R5uObj_002ada10_object3;
+typedef struct R5uObj_002ada10_ptr R5uObj_002ada10_ptr;
+typedef struct R5uObj_002adc0c_object4 R5uObj_002adc0c_object4;
+typedef struct R5uObj_002adc0c_value R5uObj_002adc0c_value;
+typedef struct R5uObj_002adc0c_ptr R5uObj_002adc0c_ptr;
+typedef struct R5uObj_002adc8c_object4 R5uObj_002adc8c_object4;
+typedef struct R5uObj_002adc8c_value R5uObj_002adc8c_value;
+typedef struct R5uObj_002adc8c_ptr R5uObj_002adc8c_ptr;
+typedef struct R5uObj_002add0c_object4 R5uObj_002add0c_object4;
+typedef struct R5uObj_002add0c_value R5uObj_002add0c_value;
+typedef struct R5uObj_002add0c_ptr R5uObj_002add0c_ptr;
+typedef struct R5uObj_002add90_object4 R5uObj_002add90_object4;
+typedef struct R5uObj_002add90_value R5uObj_002add90_value;
+typedef struct R5uObj_002add90_ptr R5uObj_002add90_ptr;
+typedef struct R5uObj_002ade50_object4 R5uObj_002ade50_object4;
+typedef struct R5uObj_002ade50_value R5uObj_002ade50_value;
+typedef struct R5uObj_002ade50_ptr R5uObj_002ade50_ptr;
+typedef struct R5uObj_002adf0c_value R5uObj_002adf0c_value;
+typedef struct R5uObj_002adf0c_object4 R5uObj_002adf0c_object4;
+typedef struct R5uObj_002adf0c_ptr R5uObj_002adf0c_ptr;
+typedef struct R5uObj_002adfd0_object4 R5uObj_002adfd0_object4;
+typedef struct R5uObj_002adfd0_value R5uObj_002adfd0_value;
+typedef struct R5uObj_002adfd0_ptr R5uObj_002adfd0_ptr;
+typedef struct R5uObj_002ae054_object4 R5uObj_002ae054_object4;
+typedef struct R5uObj_002ae054_value R5uObj_002ae054_value;
+typedef struct R5uObj_002ae054_ptr R5uObj_002ae054_ptr;
+typedef struct R5uObj_002ae0d8_object4 R5uObj_002ae0d8_object4;
+typedef struct R5uObj_002ae0d8_value R5uObj_002ae0d8_value;
+typedef struct R5uObj_002ae0d8_ptr R5uObj_002ae0d8_ptr;
+typedef struct R5uObj_002ae158_object4 R5uObj_002ae158_object4;
+typedef struct R5uObj_002ae158_value R5uObj_002ae158_value;
+typedef struct R5uObj_002ae158_ptr R5uObj_002ae158_ptr;
+typedef struct R5uObj_002ae1dc_object4 R5uObj_002ae1dc_object4;
+typedef struct R5uObj_002ae1dc_value R5uObj_002ae1dc_value;
+typedef struct R5uObj_002ae1dc_ptr R5uObj_002ae1dc_ptr;
+typedef struct R5uObj_002ae25c_object4 R5uObj_002ae25c_object4;
+typedef struct R5uObj_002ae25c_value R5uObj_002ae25c_value;
+typedef struct R5uObj_002ae25c_ptr R5uObj_002ae25c_ptr;
+typedef struct R5uObj_002ae510_object4 R5uObj_002ae510_object4;
+typedef struct R5uObj_002ae510_value R5uObj_002ae510_value;
+typedef struct R5uObj_002ae510_ptr R5uObj_002ae510_ptr;
+typedef struct R5uObj_002ae590_object4 R5uObj_002ae590_object4;
+typedef struct R5uObj_002ae590_value R5uObj_002ae590_value;
+typedef struct R5uObj_002ae590_ptr R5uObj_002ae590_ptr;
+typedef struct R5uObj_002ae610_object4 R5uObj_002ae610_object4;
+typedef struct R5uObj_002ae610_value R5uObj_002ae610_value;
+typedef struct R5uObj_002ae610_ptr R5uObj_002ae610_ptr;
+typedef struct R5uObj_002ae690_object4 R5uObj_002ae690_object4;
+typedef struct R5uObj_002ae690_value R5uObj_002ae690_value;
+typedef struct R5uObj_002ae690_ptr R5uObj_002ae690_ptr;
+typedef struct R5uObj_002ae710_object4 R5uObj_002ae710_object4;
+typedef struct R5uObj_002ae710_value R5uObj_002ae710_value;
+typedef struct R5uObj_002ae710_ptr R5uObj_002ae710_ptr;
+typedef struct R5uObj_002ae7d8_object R5uObj_002ae7d8_object;
+typedef struct R5uObj_002ae7d8_ptr5 R5uObj_002ae7d8_ptr5;
+typedef struct R5uObj_002ae7d8_ptr8 R5uObj_002ae7d8_ptr8;
+typedef struct R5uObjNest_002ae7d8_1 R5uObjNest_002ae7d8_1;
+typedef struct R5uObj_002aea20_object2 R5uObj_002aea20_object2;
+typedef struct R5uObj_002af034_object R5uObj_002af034_object;
+typedef struct R5uObj_002af620_value R5uObj_002af620_value;
+typedef struct R5uObj_002af620_ptr R5uObj_002af620_ptr;
+typedef struct R5uObj_002af690_value R5uObj_002af690_value;
+typedef struct R5uObj_002af690_ptr R5uObj_002af690_ptr;
+typedef struct R5uObj_002af70c_value R5uObj_002af70c_value;
+typedef struct R5uObj_002af70c_ptr R5uObj_002af70c_ptr;
+typedef struct R5uObj_002af774_value R5uObj_002af774_value;
+typedef struct R5uObj_002af774_ptr R5uObj_002af774_ptr;
+typedef struct R5uObj_002af8ac_object R5uObj_002af8ac_object;
+typedef struct R5uObj_002af8ac_value2 R5uObj_002af8ac_value2;
+typedef struct R5uObj_002af8ac_ptr R5uObj_002af8ac_ptr;
+typedef struct R5uObj_002b0168_object3 R5uObj_002b0168_object3;
+typedef struct R5uObj_002b0168_ptr R5uObj_002b0168_ptr;
+typedef struct R5uObj_002b0248_object R5uObj_002b0248_object;
+typedef struct R5uObj_002b03b4_object4 R5uObj_002b03b4_object4;
+typedef struct R5uObj_002b03b4_ptr R5uObj_002b03b4_ptr;
+typedef struct R5uObj_002b04c0_object4 R5uObj_002b04c0_object4;
+typedef struct R5uObj_002b04c0_ptr R5uObj_002b04c0_ptr;
+typedef struct R5uObj_002b05b4_object4 R5uObj_002b05b4_object4;
+typedef struct R5uObj_002b05b4_ptr R5uObj_002b05b4_ptr;
+typedef struct R5uObj_002b0cec_object2 R5uObj_002b0cec_object2;
+typedef struct R5uObj_002b0cec_ptr R5uObj_002b0cec_ptr;
+typedef struct R5uObj_002b0e18_object2 R5uObj_002b0e18_object2;
+typedef struct R5uObj_002b0e18_ptr R5uObj_002b0e18_ptr;
+typedef struct R5uObj_002b0ee8_object R5uObj_002b0ee8_object;
+typedef struct R5uObj_002b100c_value R5uObj_002b100c_value;
+typedef struct R5uObj_002b100c_ptr R5uObj_002b100c_ptr;
+typedef struct R5uObj_002b100c_ptr2 R5uObj_002b100c_ptr2;
+typedef struct R5uObj_002b17e4_object4 R5uObj_002b17e4_object4;
+typedef struct R5uObj_002b17e4_ptr R5uObj_002b17e4_ptr;
+typedef struct R5uObjNest_002b17e4_1 R5uObjNest_002b17e4_1;
+typedef struct R5uObj_002b1b2c_object R5uObj_002b1b2c_object;
+typedef struct R5uObj_002b2044_object R5uObj_002b2044_object;
+typedef struct R5uObj_002b2044_object2 R5uObj_002b2044_object2;
+typedef struct R5uObjNest_002b2044_1 R5uObjNest_002b2044_1;
+typedef struct R5uObj_002b2414_object4 R5uObj_002b2414_object4;
+typedef struct R5uObj_002b2414_ptr R5uObj_002b2414_ptr;
+typedef struct R5uObjNest_002b2414_1 R5uObjNest_002b2414_1;
+typedef struct R5uObj_002b2654_object R5uObj_002b2654_object;
+typedef struct R5uObj_002b2e80_object3 R5uObj_002b2e80_object3;
+typedef struct R5uObj_002b2e80_ptr R5uObj_002b2e80_ptr;
+typedef struct R5uObj_002b5ef0_ptr R5uObj_002b5ef0_ptr;
+typedef struct R5uObj_002b5ef0_ptr2 R5uObj_002b5ef0_ptr2;
+typedef struct R5uObj_002b6a00_object R5uObj_002b6a00_object;
+typedef struct R5uObj_002b7404_object R5uObj_002b7404_object;
+typedef struct R5uObj_002b757c_object R5uObj_002b757c_object;
+typedef struct R5uObj_002b757c_ptr R5uObj_002b757c_ptr;
+typedef struct R5uObj_002b75f0_object R5uObj_002b75f0_object;
+typedef struct R5uObj_002b75f0_ptr R5uObj_002b75f0_ptr;
+typedef struct R5uObj_002b761c_object R5uObj_002b761c_object;
+typedef struct R5uObj_002b761c_ptr R5uObj_002b761c_ptr;
+typedef struct R5uObj_002b7678_object R5uObj_002b7678_object;
+typedef struct R5uObj_002b7678_ptr R5uObj_002b7678_ptr;
+typedef struct R5uObj_002b76a4_object R5uObj_002b76a4_object;
+typedef struct R5uObj_002b76a4_ptr R5uObj_002b76a4_ptr;
+typedef struct R5uObj_002b7788_object R5uObj_002b7788_object;
+typedef struct R5uObj_002b7788_ptr R5uObj_002b7788_ptr;
+typedef struct R5uObj_002b77b8_object R5uObj_002b77b8_object;
+typedef struct R5uObj_002b77b8_ptr R5uObj_002b77b8_ptr;
+typedef struct R5uObj_002b79e8_ptr2 R5uObj_002b79e8_ptr2;
+typedef struct R5uObj_002b79e8_ptr R5uObj_002b79e8_ptr;
+typedef struct R5uObj_002b79e8_ptr3 R5uObj_002b79e8_ptr3;
+typedef struct R5uObj_002b7e00_object R5uObj_002b7e00_object;
+typedef struct R5uObj_002b7e00_ptr R5uObj_002b7e00_ptr;
+typedef struct R5uObj_002b7e30_object R5uObj_002b7e30_object;
+typedef struct R5uObj_002b7e30_ptr R5uObj_002b7e30_ptr;
+typedef struct R5uObj_002b7ef8_object R5uObj_002b7ef8_object;
+typedef struct R5uObj_002b7ef8_ptr R5uObj_002b7ef8_ptr;
+typedef struct R5uObj_002b7fd8_object R5uObj_002b7fd8_object;
+typedef struct R5uObj_002b7fd8_ptr R5uObj_002b7fd8_ptr;
+typedef struct R5uObj_002b8034_object R5uObj_002b8034_object;
+typedef struct R5uObj_002b8034_ptr R5uObj_002b8034_ptr;
+typedef struct R5uObj_002b8138_object R5uObj_002b8138_object;
+typedef struct R5uObj_002b8138_ptr R5uObj_002b8138_ptr;
+typedef struct R5uObj_002b8608_object R5uObj_002b8608_object;
+typedef struct R5uObj_002b8608_ptr R5uObj_002b8608_ptr;
+typedef struct R5uObj_002b88b4_object R5uObj_002b88b4_object;
+typedef struct R5uObj_002b88b4_ptr R5uObj_002b88b4_ptr;
+typedef struct R5uObj_002b88f4_object R5uObj_002b88f4_object;
+typedef struct R5uObj_002b88f4_ptr R5uObj_002b88f4_ptr;
+typedef struct R5uObj_002b8958_object R5uObj_002b8958_object;
+typedef struct R5uObj_002b8958_ptr R5uObj_002b8958_ptr;
+typedef struct R5uObj_002b8990_object R5uObj_002b8990_object;
+typedef struct R5uObj_002b8990_ptr R5uObj_002b8990_ptr;
+typedef struct R5uObj_002b89d0_object R5uObj_002b89d0_object;
+typedef struct R5uObj_002b89d0_ptr R5uObj_002b89d0_ptr;
+typedef struct R5uObj_002b8a10_object R5uObj_002b8a10_object;
+typedef struct R5uObj_002b8a10_ptr R5uObj_002b8a10_ptr;
+typedef struct R5uObj_002b8a74_object R5uObj_002b8a74_object;
+typedef struct R5uObj_002b8a74_ptr R5uObj_002b8a74_ptr;
+typedef struct R5uObj_002b8aa4_object R5uObj_002b8aa4_object;
+typedef struct R5uObj_002b8aa4_ptr R5uObj_002b8aa4_ptr;
+typedef struct R5uObj_002b8ad4_object R5uObj_002b8ad4_object;
+typedef struct R5uObj_002b8ad4_ptr R5uObj_002b8ad4_ptr;
+typedef struct R5uObj_002b8b0c_object R5uObj_002b8b0c_object;
+typedef struct R5uObj_002b8b0c_ptr R5uObj_002b8b0c_ptr;
+typedef struct R5uObj_002b8b44_object R5uObj_002b8b44_object;
+typedef struct R5uObj_002b8b44_ptr R5uObj_002b8b44_ptr;
+typedef struct R5uObj_002b8b7c_object R5uObj_002b8b7c_object;
+typedef struct R5uObj_002b8b7c_ptr R5uObj_002b8b7c_ptr;
+typedef struct R5uObj_002b8bb4_object R5uObj_002b8bb4_object;
+typedef struct R5uObj_002b8bb4_ptr R5uObj_002b8bb4_ptr;
+typedef struct R5uObj_002b8bec_object R5uObj_002b8bec_object;
+typedef struct R5uObj_002b8bec_ptr R5uObj_002b8bec_ptr;
+typedef struct R5uObj_002b8c1c_object R5uObj_002b8c1c_object;
+typedef struct R5uObj_002b8c1c_ptr R5uObj_002b8c1c_ptr;
+typedef struct R5uObj_002b9034_object R5uObj_002b9034_object;
+typedef struct R5uObj_002b9eec_object R5uObj_002b9eec_object;
+typedef struct R5uObj_002baa10_object R5uObj_002baa10_object;
+typedef struct R5uObj_002bba18_value R5uObj_002bba18_value;
+typedef struct R5uObj_002bba18_ptr R5uObj_002bba18_ptr;
+typedef struct R5uObj_002bba3c_value R5uObj_002bba3c_value;
+typedef struct R5uObj_002bba3c_ptr R5uObj_002bba3c_ptr;
+typedef struct R5uObj_002bba60_object2 R5uObj_002bba60_object2;
+typedef struct R5uObj_002bbb14_object R5uObj_002bbb14_object;
+typedef struct R5uObj_002bbf20_value R5uObj_002bbf20_value;
+typedef struct R5uObj_002bbf20_ptr R5uObj_002bbf20_ptr;
+typedef struct R5uObj_002bbfa0_value2 R5uObj_002bbfa0_value2;
+typedef struct R5uObj_002bbfa0_ptr R5uObj_002bbfa0_ptr;
+typedef struct R5uObj_002bd4e8_value R5uObj_002bd4e8_value;
+typedef struct R5uObj_002bd4e8_object2 R5uObj_002bd4e8_object2;
+typedef struct R5uObj_002be460_object R5uObj_002be460_object;
+typedef struct R5uObj_002be554_object R5uObj_002be554_object;
+typedef struct R5uObj_002bed10_object R5uObj_002bed10_object;
+typedef struct R5uObj_002bed6c_object R5uObj_002bed6c_object;
+typedef struct R5uObj_002bf2c4_object R5uObj_002bf2c4_object;
+typedef struct R5uObj_002bf2c4_ptr R5uObj_002bf2c4_ptr;
+typedef struct R5uObj_002bf570_object R5uObj_002bf570_object;
+typedef struct R5uObj_002bf5f0_object2 R5uObj_002bf5f0_object2;
+typedef struct R5uObj_002bf5f0_object R5uObj_002bf5f0_object;
+typedef struct R5uObj_002bf6e0_object R5uObj_002bf6e0_object;
+typedef struct R5uObj_002bf784_object R5uObj_002bf784_object;
+typedef struct R5uObj_002bf784_ptr R5uObj_002bf784_ptr;
+typedef struct R5uObj_002c0cb8_tmp R5uObj_002c0cb8_tmp;
+typedef struct R5uObj_002c0cb8_object2 R5uObj_002c0cb8_object2;
+typedef struct R5uObj_002c253c_object R5uObj_002c253c_object;
+typedef struct R5uObj_002c2fe0_value R5uObj_002c2fe0_value;
+typedef struct R5uObj_002c3140_value R5uObj_002c3140_value;
+typedef struct R5uObj_002c3384_value R5uObj_002c3384_value;
+typedef struct R5uObj_002c3428_value R5uObj_002c3428_value;
+typedef struct R5uObj_002c3488_value R5uObj_002c3488_value;
+typedef struct R5uObj_002c3548_value R5uObj_002c3548_value;
+typedef struct R5uObj_002c3a98_value R5uObj_002c3a98_value;
+typedef struct R5uObj_002c4110_value R5uObj_002c4110_value;
+typedef struct R5uObj_002c4f74_value2 R5uObj_002c4f74_value2;
+typedef struct R5uObj_002c4f74_object R5uObj_002c4f74_object;
+typedef struct R5uObj_002c5854_value2 R5uObj_002c5854_value2;
+typedef struct R5uObj_002c5854_tmp R5uObj_002c5854_tmp;
+typedef struct R5uObj_002c5854_object R5uObj_002c5854_object;
+typedef struct R5uObj_002c58c0_value2 R5uObj_002c58c0_value2;
+typedef struct R5uObj_002c58c0_tmp R5uObj_002c58c0_tmp;
+typedef struct R5uObj_002c58c0_ptr5 R5uObj_002c58c0_ptr5;
+typedef struct R5uObj_002c58c0_ptr2 R5uObj_002c58c0_ptr2;
+typedef struct R5uObj_002c58c0_ptr3 R5uObj_002c58c0_ptr3;
+typedef struct R5uObj_002c6970_object R5uObj_002c6970_object;
+typedef struct R5uObj_002c6970_ptr R5uObj_002c6970_ptr;
+typedef struct R5uObj_002c6c58_value2 R5uObj_002c6c58_value2;
+typedef struct R5uObj_002c6eb0_object3 R5uObj_002c6eb0_object3;
+typedef struct R5uObj_002c73b4_value R5uObj_002c73b4_value;
+typedef struct R5uObj_002c7acc_value R5uObj_002c7acc_value;
+typedef struct R5uObj_002c7c10_object R5uObj_002c7c10_object;
+typedef struct R5uObj_002c80ec_object R5uObj_002c80ec_object;
+typedef struct R5uObj_002c80ec_ptr R5uObj_002c80ec_ptr;
+typedef struct R5uObj_002c80f4_object R5uObj_002c80f4_object;
+typedef struct R5uObj_002c80f4_ptr R5uObj_002c80f4_ptr;
+typedef struct R5uObj_002c813c_object R5uObj_002c813c_object;
+typedef struct R5uObj_002c813c_ptr R5uObj_002c813c_ptr;
+typedef struct R5uObj_002c8504_value R5uObj_002c8504_value;
+typedef struct R5uObj_002c86bc_object R5uObj_002c86bc_object;
+typedef struct R5uObj_002c86bc_ptr R5uObj_002c86bc_ptr;
+typedef struct R5uObj_002c89d0_object R5uObj_002c89d0_object;
+typedef struct R5uObj_002c89d0_ptr R5uObj_002c89d0_ptr;
+typedef struct R5uObj_002c8d34_value2 R5uObj_002c8d34_value2;
+typedef struct R5uObj_002c8d54_value2 R5uObj_002c8d54_value2;
+typedef struct R5uObj_002c9d14_value R5uObj_002c9d14_value;
+typedef struct R5uObj_002c9d14_tmp R5uObj_002c9d14_tmp;
+typedef struct R5uObj_002ca4f4_object R5uObj_002ca4f4_object;
+typedef struct R5uObj_002ca7a8_value R5uObj_002ca7a8_value;
+typedef struct R5uObj_002cae34_object R5uObj_002cae34_object;
+typedef struct R5uObj_002caf04_object R5uObj_002caf04_object;
+typedef struct R5uObj_002cb010_value R5uObj_002cb010_value;
+typedef struct R5uObj_002cb010_ptr R5uObj_002cb010_ptr;
+typedef struct R5uObj_002cb390_object R5uObj_002cb390_object;
+typedef struct R5uObj_002cb49c_value R5uObj_002cb49c_value;
+typedef struct R5uObj_002cb49c_tmp R5uObj_002cb49c_tmp;
+typedef struct R5uObj_002cb49c_ptr R5uObj_002cb49c_ptr;
+typedef struct R5uObj_002cb49c_queue R5uObj_002cb49c_queue;
+typedef struct R5uObjNest_002cb49c_1 R5uObjNest_002cb49c_1;
+typedef struct R5uObj_002cc39c_object R5uObj_002cc39c_object;
+typedef struct R5uObj_002cc700_value R5uObj_002cc700_value;
+typedef struct R5uObj_002cc700_ptr R5uObj_002cc700_ptr;
+typedef struct R5uObj_002cc75c_value R5uObj_002cc75c_value;
+typedef struct R5uObj_002cc75c_ptr R5uObj_002cc75c_ptr;
+typedef struct R5uFrame_0029609c R5uFrame_0029609c;
+typedef struct R5uVt_0029609c_ptr R5uVt_0029609c_ptr;
+typedef struct R5uFrame_00296310 R5uFrame_00296310;
+typedef struct R5uVt_00296310_ptr R5uVt_00296310_ptr;
+typedef struct R5uFrame_00296448 R5uFrame_00296448;
+typedef struct R5uVt_00296448_ptr R5uVt_00296448_ptr;
+typedef struct R5uFrame_00296b10 R5uFrame_00296b10;
+typedef struct R5uVt_00296b10_ptr R5uVt_00296b10_ptr;
+typedef struct R5uFrame_00296ba0 R5uFrame_00296ba0;
+typedef struct R5uVt_00296ba0_ptr R5uVt_00296ba0_ptr;
+typedef struct R5uFrame_002971c4 R5uFrame_002971c4;
+typedef struct R5uVt_002971c4_ptr R5uVt_002971c4_ptr;
+typedef struct R5uFrame_00297404 R5uFrame_00297404;
+typedef struct R5uVt_00297404_object R5uVt_00297404_object;
+typedef struct R5uFrame_002980a8 R5uFrame_002980a8;
+typedef struct R5uFrame_00298340 R5uFrame_00298340;
+typedef struct R5uVt_00298340_tmp R5uVt_00298340_tmp;
+typedef struct R5uVt_00298340_tmp3 R5uVt_00298340_tmp3;
+typedef struct R5uFrame_00298efc R5uFrame_00298efc;
+typedef struct R5uVt_00298efc_tmp2 R5uVt_00298efc_tmp2;
+typedef struct R5uFrame_0029993c R5uFrame_0029993c;
+typedef struct R5uVt_0029993c_ptr2 R5uVt_0029993c_ptr2;
+typedef struct R5uFrame_00299dcc R5uFrame_00299dcc;
+typedef struct R5uFrame_00299ee4 R5uFrame_00299ee4;
+typedef struct R5uFrame_00299fec R5uFrame_00299fec;
+typedef struct R5uVt_0029a20c_object R5uVt_0029a20c_object;
+typedef struct R5uVt_0029ccac_ptr R5uVt_0029ccac_ptr;
+typedef struct R5uFrame_0029d7f8 R5uFrame_0029d7f8;
+typedef struct R5uVt_0029d7f8_ptr R5uVt_0029d7f8_ptr;
+typedef struct R5uFrame_0029d8f0 R5uFrame_0029d8f0;
+typedef struct R5uVt_0029d8f0_object R5uVt_0029d8f0_object;
+typedef struct R5uFrame_0029d91c R5uFrame_0029d91c;
+typedef struct R5uVt_0029d91c_object R5uVt_0029d91c_object;
+typedef struct R5uFrame_0029d95c R5uFrame_0029d95c;
+typedef struct R5uVt_0029d95c_object R5uVt_0029d95c_object;
+typedef struct R5uVt_0029d988_object R5uVt_0029d988_object;
+typedef struct R5uFrame_0029d99c R5uFrame_0029d99c;
+typedef struct R5uVt_0029d99c_object R5uVt_0029d99c_object;
+typedef struct R5uVt_0029d9c8_object R5uVt_0029d9c8_object;
+typedef struct R5uFrame_0029d9dc R5uFrame_0029d9dc;
+typedef struct R5uVt_0029d9dc_object R5uVt_0029d9dc_object;
+typedef struct R5uFrame_0029da8c R5uFrame_0029da8c;
+typedef struct R5uVt_0029da8c_object R5uVt_0029da8c_object;
+typedef struct R5uFrame_0029dad8 R5uFrame_0029dad8;
+typedef struct R5uVt_0029dad8_object R5uVt_0029dad8_object;
+typedef struct R5uFrame_0029db3c R5uFrame_0029db3c;
+typedef struct R5uVt_0029db3c_object R5uVt_0029db3c_object;
+typedef struct R5uFrame_0029db84 R5uFrame_0029db84;
+typedef struct R5uVt_0029db84_object R5uVt_0029db84_object;
+typedef struct R5uFrame_0029dbe4 R5uFrame_0029dbe4;
+typedef struct R5uVt_0029dbe4_object R5uVt_0029dbe4_object;
+typedef struct R5uFrame_0029dc2c R5uFrame_0029dc2c;
+typedef struct R5uVt_0029dc2c_object R5uVt_0029dc2c_object;
+typedef struct R5uFrame_0029dc8c R5uFrame_0029dc8c;
+typedef struct R5uVt_0029dc8c_object R5uVt_0029dc8c_object;
+typedef struct R5uFrame_0029dcf8 R5uFrame_0029dcf8;
+typedef struct R5uVt_0029dcf8_object R5uVt_0029dcf8_object;
+typedef struct R5uFrame_0029dd7c R5uFrame_0029dd7c;
+typedef struct R5uVt_0029dd7c_object R5uVt_0029dd7c_object;
+typedef struct R5uFrame_0029dde8 R5uFrame_0029dde8;
+typedef struct R5uVt_0029dde8_object R5uVt_0029dde8_object;
+typedef struct R5uVt_0029dee4_object R5uVt_0029dee4_object;
+typedef struct R5uVt_0029df40_object R5uVt_0029df40_object;
+typedef struct R5uFrame_0029e178 R5uFrame_0029e178;
+typedef struct R5uVt_0029e178_ptr2 R5uVt_0029e178_ptr2;
+typedef struct R5uFrame_0029e244 R5uFrame_0029e244;
+typedef struct R5uVt_0029e244_ptr R5uVt_0029e244_ptr;
+typedef struct R5uFrame_0029e2bc R5uFrame_0029e2bc;
+typedef struct R5uVt_0029e2bc_ptr R5uVt_0029e2bc_ptr;
+typedef struct R5uFrame_0029e330 R5uFrame_0029e330;
+typedef struct R5uVt_0029e330_ptr R5uVt_0029e330_ptr;
+typedef struct R5uFrame_0029e3a8 R5uFrame_0029e3a8;
+typedef struct R5uVt_0029e3a8_ptr R5uVt_0029e3a8_ptr;
+typedef struct R5uFrame_0029e420 R5uFrame_0029e420;
+typedef struct R5uVt_0029e420_ptr R5uVt_0029e420_ptr;
+typedef struct R5uFrame_0029e494 R5uFrame_0029e494;
+typedef struct R5uVt_0029e494_ptr R5uVt_0029e494_ptr;
+typedef struct R5uFrame_0029e508 R5uFrame_0029e508;
+typedef struct R5uVt_0029e508_ptr R5uVt_0029e508_ptr;
+typedef struct R5uFrame_0029e57c R5uFrame_0029e57c;
+typedef struct R5uVt_0029e57c_ptr R5uVt_0029e57c_ptr;
+typedef struct R5uFrame_0029e5f0 R5uFrame_0029e5f0;
+typedef struct R5uVt_0029e5f0_ptr R5uVt_0029e5f0_ptr;
+typedef struct R5uFrame_0029e664 R5uFrame_0029e664;
+typedef struct R5uVt_0029e664_ptr R5uVt_0029e664_ptr;
+typedef struct R5uFrame_0029e6d8 R5uFrame_0029e6d8;
+typedef struct R5uVt_0029e6d8_ptr R5uVt_0029e6d8_ptr;
+typedef struct R5uVt_0029e74c_ptr R5uVt_0029e74c_ptr;
+typedef struct R5uVt_0029e7a4_ptr R5uVt_0029e7a4_ptr;
+typedef struct R5uVt_0029e7fc_ptr R5uVt_0029e7fc_ptr;
+typedef struct R5uVt_0029e854_ptr R5uVt_0029e854_ptr;
+typedef struct R5uVt_0029e898_ptr R5uVt_0029e898_ptr;
+typedef struct R5uVt_0029e8dc_ptr R5uVt_0029e8dc_ptr;
+typedef struct R5uVt_0029e920_ptr R5uVt_0029e920_ptr;
+typedef struct R5uVt_0029e964_ptr R5uVt_0029e964_ptr;
+typedef struct R5uVt_0029e9a8_ptr R5uVt_0029e9a8_ptr;
+typedef struct R5uVt_0029e9ec_ptr R5uVt_0029e9ec_ptr;
+typedef struct R5uVt_0029ea30_ptr R5uVt_0029ea30_ptr;
+typedef struct R5uVt_0029ea74_ptr R5uVt_0029ea74_ptr;
+typedef struct R5uVt_0029eab8_ptr R5uVt_0029eab8_ptr;
+typedef struct R5uVt_0029eafc_ptr R5uVt_0029eafc_ptr;
+typedef struct R5uVt_0029eb40_ptr R5uVt_0029eb40_ptr;
+typedef struct R5uFrame_0029ef1c R5uFrame_0029ef1c;
+typedef struct R5uVt_0029ef1c_ptr R5uVt_0029ef1c_ptr;
+typedef struct R5uFrame_0029f568 R5uFrame_0029f568;
+typedef struct R5uVt_0029f568_ptr R5uVt_0029f568_ptr;
+typedef struct R5uFrame_0029f5e4 R5uFrame_0029f5e4;
+typedef struct R5uVt_0029f5e4_ptr R5uVt_0029f5e4_ptr;
+typedef struct R5uFrame_0029f660 R5uFrame_0029f660;
+typedef struct R5uVt_0029f660_ptr R5uVt_0029f660_ptr;
+typedef struct R5uFrame_0029f6dc R5uFrame_0029f6dc;
+typedef struct R5uVt_0029f6dc_ptr R5uVt_0029f6dc_ptr;
+typedef struct R5uFrame_0029f758 R5uFrame_0029f758;
+typedef struct R5uVt_0029f758_ptr R5uVt_0029f758_ptr;
+typedef struct R5uFrame_0029f7d4 R5uFrame_0029f7d4;
+typedef struct R5uVt_0029f7d4_ptr R5uVt_0029f7d4_ptr;
+typedef struct R5uFrame_0029f850 R5uFrame_0029f850;
+typedef struct R5uVt_0029f850_ptr R5uVt_0029f850_ptr;
+typedef struct R5uFrame_0029f928 R5uFrame_0029f928;
+typedef struct R5uVt_0029f928_ptr R5uVt_0029f928_ptr;
+typedef struct R5uFrame_0029faf8 R5uFrame_0029faf8;
+typedef struct R5uVt_0029faf8_ptr R5uVt_0029faf8_ptr;
+typedef struct R5uFrame_0029fc5c R5uFrame_0029fc5c;
+typedef struct R5uVt_0029fc5c_ptr R5uVt_0029fc5c_ptr;
+typedef struct R5uFrame_0029fcd8 R5uFrame_0029fcd8;
+typedef struct R5uVt_0029fcd8_ptr R5uVt_0029fcd8_ptr;
+typedef struct R5uFrame_0029fd54 R5uFrame_0029fd54;
+typedef struct R5uVt_0029fd54_ptr R5uVt_0029fd54_ptr;
+typedef struct R5uFrame_0029fdd0 R5uFrame_0029fdd0;
+typedef struct R5uVt_0029fdd0_ptr R5uVt_0029fdd0_ptr;
+typedef struct R5uFrame_0029fe4c R5uFrame_0029fe4c;
+typedef struct R5uVt_0029fe4c_ptr R5uVt_0029fe4c_ptr;
+typedef struct R5uFrame_0029fec8 R5uFrame_0029fec8;
+typedef struct R5uVt_0029fec8_ptr R5uVt_0029fec8_ptr;
+typedef struct R5uFrame_002a0748 R5uFrame_002a0748;
+typedef struct R5uFrame_002a08e0 R5uFrame_002a08e0;
+typedef struct R5uVt_002a08e0_ptr R5uVt_002a08e0_ptr;
+typedef struct R5uFrame_002a0a54 R5uFrame_002a0a54;
+typedef struct R5uVt_002a0a54_ptr R5uVt_002a0a54_ptr;
+typedef struct R5uFrame_002a0b5c R5uFrame_002a0b5c;
+typedef struct R5uVt_002a0b5c_ptr R5uVt_002a0b5c_ptr;
+typedef struct R5uFrame_002a13c4 R5uFrame_002a13c4;
+typedef struct R5uVt_002a13c4_ptr R5uVt_002a13c4_ptr;
+typedef struct R5uFrame_002a175c R5uFrame_002a175c;
+typedef struct R5uVt_002a175c_ptr R5uVt_002a175c_ptr;
+typedef struct R5uFrame_002a4088 R5uFrame_002a4088;
+typedef struct R5uVt_002a4088_ptr R5uVt_002a4088_ptr;
+typedef struct R5uFrame_002a4d20 R5uFrame_002a4d20;
+typedef struct R5uVt_002a4d20_ptr R5uVt_002a4d20_ptr;
+typedef struct R5uFrame_002a57d4 R5uFrame_002a57d4;
+typedef struct R5uVt_002a57d4_ptr R5uVt_002a57d4_ptr;
+typedef struct R5uFrame_002a5b68 R5uFrame_002a5b68;
+typedef struct R5uVt_002a5b68_ptr R5uVt_002a5b68_ptr;
+typedef struct R5uVt_002a6cf4_ptr R5uVt_002a6cf4_ptr;
+typedef struct R5uVt_002a6cf4_ptr2 R5uVt_002a6cf4_ptr2;
+typedef struct R5uFrame_002a7e14 R5uFrame_002a7e14;
+typedef struct R5uVt_002a7e14_object R5uVt_002a7e14_object;
+typedef struct R5uFrame_002a82dc R5uFrame_002a82dc;
+typedef struct R5uVt_002a82dc_object R5uVt_002a82dc_object;
+typedef struct R5uFrame_002a87a8 R5uFrame_002a87a8;
+typedef struct R5uVt_002a87a8_object R5uVt_002a87a8_object;
+typedef struct R5uFrame_002ab720 R5uFrame_002ab720;
+typedef struct R5uVt_002ab720_object2 R5uVt_002ab720_object2;
+typedef struct R5uFrame_002ab9c8 R5uFrame_002ab9c8;
+typedef struct R5uVt_002ab9c8_object R5uVt_002ab9c8_object;
+typedef struct R5uFrame_002ac0e8 R5uFrame_002ac0e8;
+typedef struct R5uVt_002ac0e8_ptr R5uVt_002ac0e8_ptr;
+typedef struct R5uVt_002ac178_ptr R5uVt_002ac178_ptr;
+typedef struct R5uFrame_002ac28c R5uFrame_002ac28c;
+typedef struct R5uVt_002ac28c_ptr R5uVt_002ac28c_ptr;
+typedef struct R5uFrame_002ac488 R5uFrame_002ac488;
+typedef struct R5uVt_002ac488_ptr R5uVt_002ac488_ptr;
+typedef struct R5uFrame_002ac508 R5uFrame_002ac508;
+typedef struct R5uVt_002ac508_ptr R5uVt_002ac508_ptr;
+typedef struct R5uFrame_002ac588 R5uFrame_002ac588;
+typedef struct R5uVt_002ac588_ptr R5uVt_002ac588_ptr;
+typedef struct R5uFrame_002ac60c R5uFrame_002ac60c;
+typedef struct R5uVt_002ac60c_ptr R5uVt_002ac60c_ptr;
+typedef struct R5uFrame_002ac6cc R5uFrame_002ac6cc;
+typedef struct R5uVt_002ac6cc_ptr R5uVt_002ac6cc_ptr;
+typedef struct R5uFrame_002ac788 R5uFrame_002ac788;
+typedef struct R5uVt_002ac788_ptr R5uVt_002ac788_ptr;
+typedef struct R5uFrame_002ac824 R5uFrame_002ac824;
+typedef struct R5uVt_002ac824_ptr R5uVt_002ac824_ptr;
+typedef struct R5uFrame_002ac8a8 R5uFrame_002ac8a8;
+typedef struct R5uVt_002ac8a8_ptr R5uVt_002ac8a8_ptr;
+typedef struct R5uFrame_002ac92c R5uFrame_002ac92c;
+typedef struct R5uVt_002ac92c_ptr R5uVt_002ac92c_ptr;
+typedef struct R5uFrame_002ac9ac R5uFrame_002ac9ac;
+typedef struct R5uVt_002ac9ac_ptr R5uVt_002ac9ac_ptr;
+typedef struct R5uFrame_002aca30 R5uFrame_002aca30;
+typedef struct R5uVt_002aca30_ptr R5uVt_002aca30_ptr;
+typedef struct R5uFrame_002acab0 R5uFrame_002acab0;
+typedef struct R5uVt_002acab0_ptr R5uVt_002acab0_ptr;
+typedef struct R5uFrame_002acd64 R5uFrame_002acd64;
+typedef struct R5uVt_002acd64_ptr R5uVt_002acd64_ptr;
+typedef struct R5uFrame_002acde4 R5uFrame_002acde4;
+typedef struct R5uVt_002acde4_ptr R5uVt_002acde4_ptr;
+typedef struct R5uFrame_002ace64 R5uFrame_002ace64;
+typedef struct R5uVt_002ace64_ptr R5uVt_002ace64_ptr;
+typedef struct R5uFrame_002acee4 R5uFrame_002acee4;
+typedef struct R5uVt_002acee4_ptr R5uVt_002acee4_ptr;
+typedef struct R5uFrame_002acf64 R5uFrame_002acf64;
+typedef struct R5uVt_002acf64_ptr R5uVt_002acf64_ptr;
+typedef struct R5uFrame_002ad02c R5uFrame_002ad02c;
+typedef struct R5uVt_002ad02c_object R5uVt_002ad02c_object;
+typedef struct R5uFrame_002ad274 R5uFrame_002ad274;
+typedef struct R5uVt_002ad274_object2 R5uVt_002ad274_object2;
+typedef struct R5uFrame_002ad86c R5uFrame_002ad86c;
+typedef struct R5uVt_002ad86c_ptr R5uVt_002ad86c_ptr;
+typedef struct R5uVt_002ad8fc_ptr R5uVt_002ad8fc_ptr;
+typedef struct R5uFrame_002ada10 R5uFrame_002ada10;
+typedef struct R5uVt_002ada10_ptr R5uVt_002ada10_ptr;
+typedef struct R5uFrame_002adc0c R5uFrame_002adc0c;
+typedef struct R5uVt_002adc0c_ptr R5uVt_002adc0c_ptr;
+typedef struct R5uFrame_002adc8c R5uFrame_002adc8c;
+typedef struct R5uVt_002adc8c_ptr R5uVt_002adc8c_ptr;
+typedef struct R5uFrame_002add0c R5uFrame_002add0c;
+typedef struct R5uVt_002add0c_ptr R5uVt_002add0c_ptr;
+typedef struct R5uFrame_002add90 R5uFrame_002add90;
+typedef struct R5uVt_002add90_ptr R5uVt_002add90_ptr;
+typedef struct R5uFrame_002ade50 R5uFrame_002ade50;
+typedef struct R5uVt_002ade50_ptr R5uVt_002ade50_ptr;
+typedef struct R5uFrame_002adf0c R5uFrame_002adf0c;
+typedef struct R5uVt_002adf0c_ptr R5uVt_002adf0c_ptr;
+typedef struct R5uFrame_002adfd0 R5uFrame_002adfd0;
+typedef struct R5uVt_002adfd0_ptr R5uVt_002adfd0_ptr;
+typedef struct R5uFrame_002ae054 R5uFrame_002ae054;
+typedef struct R5uVt_002ae054_ptr R5uVt_002ae054_ptr;
+typedef struct R5uFrame_002ae0d8 R5uFrame_002ae0d8;
+typedef struct R5uVt_002ae0d8_ptr R5uVt_002ae0d8_ptr;
+typedef struct R5uFrame_002ae158 R5uFrame_002ae158;
+typedef struct R5uVt_002ae158_ptr R5uVt_002ae158_ptr;
+typedef struct R5uFrame_002ae1dc R5uFrame_002ae1dc;
+typedef struct R5uVt_002ae1dc_ptr R5uVt_002ae1dc_ptr;
+typedef struct R5uFrame_002ae25c R5uFrame_002ae25c;
+typedef struct R5uVt_002ae25c_ptr R5uVt_002ae25c_ptr;
+typedef struct R5uFrame_002ae510 R5uFrame_002ae510;
+typedef struct R5uVt_002ae510_ptr R5uVt_002ae510_ptr;
+typedef struct R5uFrame_002ae590 R5uFrame_002ae590;
+typedef struct R5uVt_002ae590_ptr R5uVt_002ae590_ptr;
+typedef struct R5uFrame_002ae610 R5uFrame_002ae610;
+typedef struct R5uVt_002ae610_ptr R5uVt_002ae610_ptr;
+typedef struct R5uFrame_002ae690 R5uFrame_002ae690;
+typedef struct R5uVt_002ae690_ptr R5uVt_002ae690_ptr;
+typedef struct R5uFrame_002ae710 R5uFrame_002ae710;
+typedef struct R5uVt_002ae710_ptr R5uVt_002ae710_ptr;
+typedef struct R5uFrame_002ae7d8 R5uFrame_002ae7d8;
+typedef struct R5uVt_002ae7d8_object R5uVt_002ae7d8_object;
+typedef struct R5uFrame_002aea20 R5uFrame_002aea20;
+typedef struct R5uVt_002aea20_object2 R5uVt_002aea20_object2;
+typedef struct R5uFrame_002af034 R5uFrame_002af034;
+typedef struct R5uVt_002af034_object R5uVt_002af034_object;
+typedef struct R5uVt_002af620_ptr R5uVt_002af620_ptr;
+typedef struct R5uVt_002af690_ptr R5uVt_002af690_ptr;
+typedef struct R5uVt_002af70c_ptr R5uVt_002af70c_ptr;
+typedef struct R5uVt_002af774_ptr R5uVt_002af774_ptr;
+typedef struct R5uFrame_002af8ac R5uFrame_002af8ac;
+typedef struct R5uVt_002af8ac_ptr R5uVt_002af8ac_ptr;
+typedef struct R5uFrame_002b0168 R5uFrame_002b0168;
+typedef struct R5uVt_002b0168_ptr R5uVt_002b0168_ptr;
+typedef struct R5uFrame_002b0248 R5uFrame_002b0248;
+typedef struct R5uVt_002b0248_object R5uVt_002b0248_object;
+typedef struct R5uFrame_002b03b4 R5uFrame_002b03b4;
+typedef struct R5uVt_002b03b4_ptr R5uVt_002b03b4_ptr;
+typedef struct R5uFrame_002b04c0 R5uFrame_002b04c0;
+typedef struct R5uVt_002b04c0_ptr R5uVt_002b04c0_ptr;
+typedef struct R5uFrame_002b05b4 R5uFrame_002b05b4;
+typedef struct R5uVt_002b05b4_ptr R5uVt_002b05b4_ptr;
+typedef struct R5uFrame_002b0cec R5uFrame_002b0cec;
+typedef struct R5uVt_002b0cec_ptr R5uVt_002b0cec_ptr;
+typedef struct R5uFrame_002b0e18 R5uFrame_002b0e18;
+typedef struct R5uVt_002b0e18_ptr R5uVt_002b0e18_ptr;
+typedef struct R5uFrame_002b0ee8 R5uFrame_002b0ee8;
+typedef struct R5uVt_002b0ee8_object R5uVt_002b0ee8_object;
+typedef struct R5uVt_002b100c_ptr2 R5uVt_002b100c_ptr2;
+typedef struct R5uFrame_002b17e4 R5uFrame_002b17e4;
+typedef struct R5uVt_002b17e4_ptr R5uVt_002b17e4_ptr;
+typedef struct R5uFrame_002b1b2c R5uFrame_002b1b2c;
+typedef struct R5uVt_002b1b2c_object R5uVt_002b1b2c_object;
+typedef struct R5uVt_002b2044_object2 R5uVt_002b2044_object2;
+typedef struct R5uFrame_002b2414 R5uFrame_002b2414;
+typedef struct R5uVt_002b2414_ptr R5uVt_002b2414_ptr;
+typedef struct R5uFrame_002b2654 R5uFrame_002b2654;
+typedef struct R5uVt_002b2654_object R5uVt_002b2654_object;
+typedef struct R5uFrame_002b2964 R5uFrame_002b2964;
+typedef struct R5uFrame_002b2e80 R5uFrame_002b2e80;
+typedef struct R5uVt_002b2e80_ptr R5uVt_002b2e80_ptr;
+typedef struct R5uVt_002b5ef0_ptr2 R5uVt_002b5ef0_ptr2;
+typedef struct R5uVt_002b6a00_object R5uVt_002b6a00_object;
+typedef struct R5uVt_002b7404_object R5uVt_002b7404_object;
+typedef struct R5uVt_002b757c_ptr R5uVt_002b757c_ptr;
+typedef struct R5uVt_002b75f0_ptr R5uVt_002b75f0_ptr;
+typedef struct R5uVt_002b761c_ptr R5uVt_002b761c_ptr;
+typedef struct R5uVt_002b7678_ptr R5uVt_002b7678_ptr;
+typedef struct R5uVt_002b76a4_ptr R5uVt_002b76a4_ptr;
+typedef struct R5uVt_002b7788_ptr R5uVt_002b7788_ptr;
+typedef struct R5uVt_002b77b8_ptr R5uVt_002b77b8_ptr;
+typedef struct R5uVt_002b79e8_ptr R5uVt_002b79e8_ptr;
+typedef struct R5uVt_002b79e8_ptr3 R5uVt_002b79e8_ptr3;
+typedef struct R5uVt_002b7e00_ptr R5uVt_002b7e00_ptr;
+typedef struct R5uVt_002b7e30_ptr R5uVt_002b7e30_ptr;
+typedef struct R5uVt_002b7ef8_ptr R5uVt_002b7ef8_ptr;
+typedef struct R5uVt_002b7fd8_ptr R5uVt_002b7fd8_ptr;
+typedef struct R5uVt_002b8034_ptr R5uVt_002b8034_ptr;
+typedef struct R5uVt_002b8138_ptr R5uVt_002b8138_ptr;
+typedef struct R5uVt_002b8608_ptr R5uVt_002b8608_ptr;
+typedef struct R5uVt_002b88b4_ptr R5uVt_002b88b4_ptr;
+typedef struct R5uVt_002b88f4_ptr R5uVt_002b88f4_ptr;
+typedef struct R5uVt_002b8958_ptr R5uVt_002b8958_ptr;
+typedef struct R5uVt_002b8990_ptr R5uVt_002b8990_ptr;
+typedef struct R5uVt_002b89d0_ptr R5uVt_002b89d0_ptr;
+typedef struct R5uVt_002b8a10_ptr R5uVt_002b8a10_ptr;
+typedef struct R5uVt_002b8a74_ptr R5uVt_002b8a74_ptr;
+typedef struct R5uVt_002b8aa4_ptr R5uVt_002b8aa4_ptr;
+typedef struct R5uVt_002b8ad4_ptr R5uVt_002b8ad4_ptr;
+typedef struct R5uVt_002b8b0c_ptr R5uVt_002b8b0c_ptr;
+typedef struct R5uVt_002b8b44_ptr R5uVt_002b8b44_ptr;
+typedef struct R5uVt_002b8b7c_ptr R5uVt_002b8b7c_ptr;
+typedef struct R5uVt_002b8bb4_ptr R5uVt_002b8bb4_ptr;
+typedef struct R5uVt_002b8bec_ptr R5uVt_002b8bec_ptr;
+typedef struct R5uVt_002b8c1c_ptr R5uVt_002b8c1c_ptr;
+typedef struct R5uVt_002b9034_object R5uVt_002b9034_object;
+typedef struct R5uFrame_002b9eec R5uFrame_002b9eec;
+typedef struct R5uVt_002b9eec_object R5uVt_002b9eec_object;
+typedef struct R5uVt_002baa10_object R5uVt_002baa10_object;
+typedef struct R5uVt_002bba18_ptr R5uVt_002bba18_ptr;
+typedef struct R5uVt_002bba3c_ptr R5uVt_002bba3c_ptr;
+typedef struct R5uVt_002bba60_object2 R5uVt_002bba60_object2;
+typedef struct R5uVt_002bbb14_object R5uVt_002bbb14_object;
+typedef struct R5uVt_002bd4e8_object2 R5uVt_002bd4e8_object2;
+typedef struct R5uVt_002be460_object R5uVt_002be460_object;
+typedef struct R5uFrame_002be554 R5uFrame_002be554;
+typedef struct R5uVt_002be554_object R5uVt_002be554_object;
+typedef struct R5uFrame_002bed6c R5uFrame_002bed6c;
+typedef struct R5uVt_002bf2c4_ptr R5uVt_002bf2c4_ptr;
+typedef struct R5uFrame_002bf570 R5uFrame_002bf570;
+typedef struct R5uVt_002bf784_ptr R5uVt_002bf784_ptr;
+typedef struct R5uFrame_002c0cb8 R5uFrame_002c0cb8;
+typedef struct R5uVt_002c0cb8_object2 R5uVt_002c0cb8_object2;
+typedef struct R5uFrame_002c2fe0 R5uFrame_002c2fe0;
+typedef struct R5uFrame_002c3384 R5uFrame_002c3384;
+typedef struct R5uFrame_002c3488 R5uFrame_002c3488;
+typedef struct R5uFrame_002c3548 R5uFrame_002c3548;
+typedef struct R5uFrame_002c3a98 R5uFrame_002c3a98;
+typedef struct R5uFrame_002c4110 R5uFrame_002c4110;
+typedef struct R5uVt_002c4f74_object R5uVt_002c4f74_object;
+typedef struct R5uVt_002c5854_object R5uVt_002c5854_object;
+typedef struct R5uVt_002c58c0_ptr3 R5uVt_002c58c0_ptr3;
+typedef struct R5uVt_002c6970_ptr R5uVt_002c6970_ptr;
+typedef struct R5uFrame_002c6c58 R5uFrame_002c6c58;
+typedef struct R5uFrame_002c6eb0 R5uFrame_002c6eb0;
+typedef struct R5uVt_002c7c10_object R5uVt_002c7c10_object;
+typedef struct R5uVt_002c80ec_ptr R5uVt_002c80ec_ptr;
+typedef struct R5uVt_002c80f4_ptr R5uVt_002c80f4_ptr;
+typedef struct R5uVt_002c813c_ptr R5uVt_002c813c_ptr;
+typedef struct R5uVt_002c86bc_ptr R5uVt_002c86bc_ptr;
+typedef struct R5uVt_002c89d0_ptr R5uVt_002c89d0_ptr;
+typedef struct R5uFrame_002c8e9c R5uFrame_002c8e9c;
+typedef struct R5uVt_002cb010_ptr R5uVt_002cb010_ptr;
+typedef struct R5uVt_002cb390_object R5uVt_002cb390_object;
+typedef struct R5uVt_002cb49c_ptr R5uVt_002cb49c_ptr;
+typedef struct R5uFrame_002cc39c R5uFrame_002cc39c;
+typedef struct R5uVt_002cc39c_object R5uVt_002cc39c_object;
+typedef struct R5uVt_002cc700_ptr R5uVt_002cc700_ptr;
+typedef struct R5uVt_002cc75c_ptr R5uVt_002cc75c_ptr;
+
+struct R5uFrame_0029609c {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u32 f_28;
+    s32 f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_0029609c, f_30) == 0x0, "R5uFrame_0029609c.f_30");
+_Static_assert(offsetof(R5uFrame_0029609c, f_2c) == 0x4, "R5uFrame_0029609c.f_2c");
+_Static_assert(offsetof(R5uFrame_0029609c, f_28) == 0x8, "R5uFrame_0029609c.f_28");
+_Static_assert(offsetof(R5uFrame_0029609c, f_24) == 0xc, "R5uFrame_0029609c.f_24");
+#endif
+
+typedef void (*R5uVfn_0029609c_1)(void *, void *);
+
+struct R5uVt_0029609c_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_0029609c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029609c_ptr, f_c) == 0xc, "R5uVt_0029609c_ptr.f_c");
+#endif
+
+struct R5uFrame_00296310 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u32 f_28;
+    s32 f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_00296310, f_30) == 0x0, "R5uFrame_00296310.f_30");
+_Static_assert(offsetof(R5uFrame_00296310, f_2c) == 0x4, "R5uFrame_00296310.f_2c");
+_Static_assert(offsetof(R5uFrame_00296310, f_28) == 0x8, "R5uFrame_00296310.f_28");
+_Static_assert(offsetof(R5uFrame_00296310, f_24) == 0xc, "R5uFrame_00296310.f_24");
+#endif
+
+typedef void (*R5uVfn_00296310_1)(void *, void *);
+
+struct R5uVt_00296310_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_00296310_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00296310_ptr, f_c) == 0xc, "R5uVt_00296310_ptr.f_c");
+#endif
+
+struct R5uFrame_00296448 {
+    s32 f_30;
+    u32 f_2c;
+    u32 f_28;
+    GT_PTR32(R5uObjNest_00296448_1) f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_00296448, f_30) == 0x0, "R5uFrame_00296448.f_30");
+_Static_assert(offsetof(R5uFrame_00296448, f_2c) == 0x4, "R5uFrame_00296448.f_2c");
+_Static_assert(offsetof(R5uFrame_00296448, f_28) == 0x8, "R5uFrame_00296448.f_28");
+_Static_assert(offsetof(R5uFrame_00296448, f_24) == 0xc, "R5uFrame_00296448.f_24");
+#endif
+
+typedef u32 (*R5uVfn_00296448_1)(void *);
+
+struct R5uVt_00296448_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_00296448_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00296448_ptr, f_3c) == 0x3c, "R5uVt_00296448_ptr.f_3c");
+#endif
+
+struct R5uFrame_00296b10 {
+    s32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_00296b10, f_20) == 0x0, "R5uFrame_00296b10.f_20");
+
+typedef u32 (*R5uVfn_00296b10_1)(void *);
+
+struct R5uVt_00296b10_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_00296b10_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00296b10_ptr, f_3c) == 0x3c, "R5uVt_00296b10_ptr.f_3c");
+#endif
+
+struct R5uFrame_00296ba0 {
+    u8 f_30[16];
+};
+_Static_assert(offsetof(R5uFrame_00296ba0, f_30) == 0x0, "R5uFrame_00296ba0.f_30");
+
+typedef void (*R5uVfn_00296ba0_1)(void *, void *, u32, u32);
+
+struct R5uVt_00296ba0_ptr {
+    u8 pad_0[204];
+    GT_FNPTR32(R5uVfn_00296ba0_1) f_cc;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00296ba0_ptr, f_cc) == 0xcc, "R5uVt_00296ba0_ptr.f_cc");
+#endif
+
+struct R5uFrame_002971c4 {
+    u8 f_30[4];
+    GT_PTR32(R5uObjNest_002971c4_1) f_2c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002971c4, f_30) == 0x0, "R5uFrame_002971c4.f_30");
+_Static_assert(offsetof(R5uFrame_002971c4, f_2c) == 0x4, "R5uFrame_002971c4.f_2c");
+#endif
+
+typedef u32 (*R5uVfn_002971c4_1)(void *);
+
+struct R5uVt_002971c4_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002971c4_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002971c4_ptr, f_3c) == 0x3c, "R5uVt_002971c4_ptr.f_3c");
+#endif
+
+struct R5uFrame_00297404 {
+    u8 f_40;
+    u8 f_3f[3];
+    GT_PTR32(u8) f_3c;
+    GT_PTR32(void) f_38;
+    u32 f_34;
+    GT_PTR32(void) f_30;
+    u32 f_2c;
+    GT_PTR32(void) f_28;
+    u32 f_24;
+    GT_PTR32(void) f_20;
+    u32 f_1c;
+    u8 pad_end[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_00297404, f_40) == 0x0, "R5uFrame_00297404.f_40");
+_Static_assert(offsetof(R5uFrame_00297404, f_3f) == 0x1, "R5uFrame_00297404.f_3f");
+_Static_assert(offsetof(R5uFrame_00297404, f_3c) == 0x4, "R5uFrame_00297404.f_3c");
+_Static_assert(offsetof(R5uFrame_00297404, f_38) == 0x8, "R5uFrame_00297404.f_38");
+_Static_assert(offsetof(R5uFrame_00297404, f_34) == 0xc, "R5uFrame_00297404.f_34");
+_Static_assert(offsetof(R5uFrame_00297404, f_30) == 0x10, "R5uFrame_00297404.f_30");
+_Static_assert(offsetof(R5uFrame_00297404, f_2c) == 0x14, "R5uFrame_00297404.f_2c");
+_Static_assert(offsetof(R5uFrame_00297404, f_28) == 0x18, "R5uFrame_00297404.f_28");
+_Static_assert(offsetof(R5uFrame_00297404, f_24) == 0x1c, "R5uFrame_00297404.f_24");
+_Static_assert(offsetof(R5uFrame_00297404, f_20) == 0x20, "R5uFrame_00297404.f_20");
+_Static_assert(offsetof(R5uFrame_00297404, f_1c) == 0x24, "R5uFrame_00297404.f_1c");
+#endif
+
+typedef void (*R5uFp_00297404_ptr)(void *, void *);
+
+struct R5uVt_00297404_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_00297404_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00297404_object, f_108) == 0x108, "R5uVt_00297404_object.f_108");
+#endif
+
+struct R5uFrame_002980a8 {
+    GT_PTR32(void) f_30[4];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002980a8, f_30) == 0x0, "R5uFrame_002980a8.f_30");
+#endif
+
+struct R5uFrame_00298340 {
+    GT_PTR32(void) f_30;
+    u32 f_2c;
+    u32 f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_00298340, f_30) == 0x0, "R5uFrame_00298340.f_30");
+_Static_assert(offsetof(R5uFrame_00298340, f_2c) == 0x4, "R5uFrame_00298340.f_2c");
+_Static_assert(offsetof(R5uFrame_00298340, f_28) == 0x8, "R5uFrame_00298340.f_28");
+#endif
+
+typedef void (*R5uFp_00298340_ptr)(void);
+
+struct R5uVt_00298340_tmp {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uFp_00298340_ptr) f_4;
+    GT_FNPTR32(R5uFp_00298340_ptr) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00298340_tmp, f_4) == 0x4, "R5uVt_00298340_tmp.f_4");
+_Static_assert(offsetof(R5uVt_00298340_tmp, f_8) == 0x8, "R5uVt_00298340_tmp.f_8");
+#endif
+
+struct R5uVt_00298340_tmp3 {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uFp_00298340_ptr) f_4;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00298340_tmp3, f_4) == 0x4, "R5uVt_00298340_tmp3.f_4");
+#endif
+
+struct R5uFrame_00298efc {
+    u32 f_40;
+    u32 f_3c;
+    u32 f_38;
+    u32 f_34;
+    u32 f_30;
+    u32 f_2c[3];
+};
+_Static_assert(offsetof(R5uFrame_00298efc, f_40) == 0x0, "R5uFrame_00298efc.f_40");
+_Static_assert(offsetof(R5uFrame_00298efc, f_3c) == 0x4, "R5uFrame_00298efc.f_3c");
+_Static_assert(offsetof(R5uFrame_00298efc, f_38) == 0x8, "R5uFrame_00298efc.f_38");
+_Static_assert(offsetof(R5uFrame_00298efc, f_34) == 0xc, "R5uFrame_00298efc.f_34");
+_Static_assert(offsetof(R5uFrame_00298efc, f_30) == 0x10, "R5uFrame_00298efc.f_30");
+_Static_assert(offsetof(R5uFrame_00298efc, f_2c) == 0x14, "R5uFrame_00298efc.f_2c");
+
+typedef void (*R5uVfn_00298efc_1)(u32);
+
+struct R5uVt_00298efc_tmp2 {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_00298efc_1) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_00298efc_tmp2, f_8) == 0x8, "R5uVt_00298efc_tmp2.f_8");
+#endif
+
+struct R5uFrame_0029993c {
+    GT_PTR32(void) f_60;
+    u32 f_5c;
+    u8 f_58[4];
+    s32 f_54;
+    u8 f_50[4];
+    u32 f_4c;
+    u32 f_48;
+    GT_PTR32(void) f_44;
+    GT_PTR32(void) f_40;
+    u32 f_3c;
+    u8 pad_end[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_0029993c, f_60) == 0x0, "R5uFrame_0029993c.f_60");
+_Static_assert(offsetof(R5uFrame_0029993c, f_5c) == 0x4, "R5uFrame_0029993c.f_5c");
+_Static_assert(offsetof(R5uFrame_0029993c, f_58) == 0x8, "R5uFrame_0029993c.f_58");
+_Static_assert(offsetof(R5uFrame_0029993c, f_54) == 0xc, "R5uFrame_0029993c.f_54");
+_Static_assert(offsetof(R5uFrame_0029993c, f_50) == 0x10, "R5uFrame_0029993c.f_50");
+_Static_assert(offsetof(R5uFrame_0029993c, f_4c) == 0x14, "R5uFrame_0029993c.f_4c");
+_Static_assert(offsetof(R5uFrame_0029993c, f_48) == 0x18, "R5uFrame_0029993c.f_48");
+_Static_assert(offsetof(R5uFrame_0029993c, f_44) == 0x1c, "R5uFrame_0029993c.f_44");
+_Static_assert(offsetof(R5uFrame_0029993c, f_40) == 0x20, "R5uFrame_0029993c.f_40");
+_Static_assert(offsetof(R5uFrame_0029993c, f_3c) == 0x24, "R5uFrame_0029993c.f_3c");
+#endif
+
+typedef void (*R5uVfn_0029993c_1)(void *, void *, void *);
+
+struct R5uVt_0029993c_ptr2 {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029993c_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029993c_ptr2, f_110) == 0x110, "R5uVt_0029993c_ptr2.f_110");
+#endif
+
+struct R5uFrame_00299dcc {
+    u8 f_20;
+    u8 f_1f[15];
+};
+_Static_assert(offsetof(R5uFrame_00299dcc, f_20) == 0x0, "R5uFrame_00299dcc.f_20");
+_Static_assert(offsetof(R5uFrame_00299dcc, f_1f) == 0x1, "R5uFrame_00299dcc.f_1f");
+
+struct R5uFrame_00299ee4 {
+    u8 f_20;
+    u8 f_1f[15];
+};
+_Static_assert(offsetof(R5uFrame_00299ee4, f_20) == 0x0, "R5uFrame_00299ee4.f_20");
+_Static_assert(offsetof(R5uFrame_00299ee4, f_1f) == 0x1, "R5uFrame_00299ee4.f_1f");
+
+struct R5uFrame_00299fec {
+    u8 f_20;
+    u8 f_1f[15];
+};
+_Static_assert(offsetof(R5uFrame_00299fec, f_20) == 0x0, "R5uFrame_00299fec.f_20");
+_Static_assert(offsetof(R5uFrame_00299fec, f_1f) == 0x1, "R5uFrame_00299fec.f_1f");
+
+typedef void (*R5uVfn_0029a20c_1)(u32, u32, u32);
+
+struct R5uVt_0029a20c_object {
+    u8 pad_0[32];
+    GT_FNPTR32(R5uVfn_0029a20c_1) f_20;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029a20c_object, f_20) == 0x20, "R5uVt_0029a20c_object.f_20");
+#endif
+
+typedef u32 (*R5uVfn_0029ccac_1)(void *);
+
+struct R5uVt_0029ccac_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_0029ccac_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029ccac_ptr, f_3c) == 0x3c, "R5uVt_0029ccac_ptr.f_3c");
+#endif
+
+struct R5uFrame_0029d7f8 {
+    u8 f_20;
+    u8 f_1f;
+    u8 f_1e[2];
+    GT_PTR32(u8) f_1c;
+    GT_PTR32(u8) f_18[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_0029d7f8, f_20) == 0x0, "R5uFrame_0029d7f8.f_20");
+_Static_assert(offsetof(R5uFrame_0029d7f8, f_1f) == 0x1, "R5uFrame_0029d7f8.f_1f");
+_Static_assert(offsetof(R5uFrame_0029d7f8, f_1e) == 0x2, "R5uFrame_0029d7f8.f_1e");
+_Static_assert(offsetof(R5uFrame_0029d7f8, f_1c) == 0x4, "R5uFrame_0029d7f8.f_1c");
+_Static_assert(offsetof(R5uFrame_0029d7f8, f_18) == 0x8, "R5uFrame_0029d7f8.f_18");
+#endif
+
+typedef void (*R5uVfn_0029d7f8_1)(void *, void *);
+
+struct R5uVt_0029d7f8_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_0029d7f8_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d7f8_ptr, f_c) == 0xc, "R5uVt_0029d7f8_ptr.f_c");
+#endif
+
+struct R5uFrame_0029d8f0 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029d8f0, f_20) == 0x0, "R5uFrame_0029d8f0.f_20");
+
+typedef void *(*R5uVfn_0029d8f0_1)(void *, void *, u32);
+
+struct R5uVt_0029d8f0_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029d8f0_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d8f0_object, f_10c) == 0x10c, "R5uVt_0029d8f0_object.f_10c");
+#endif
+
+struct R5uFrame_0029d91c {
+    s8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029d91c, f_20) == 0x0, "R5uFrame_0029d91c.f_20");
+
+typedef void (*R5uVfn_0029d91c_1)(void *, void *, u32);
+
+struct R5uVt_0029d91c_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029d91c_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d91c_object, f_110) == 0x110, "R5uVt_0029d91c_object.f_110");
+#endif
+
+struct R5uFrame_0029d95c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029d95c, f_20) == 0x0, "R5uFrame_0029d95c.f_20");
+
+typedef void *(*R5uVfn_0029d95c_1)(void *, void *, u32);
+
+struct R5uVt_0029d95c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029d95c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d95c_object, f_10c) == 0x10c, "R5uVt_0029d95c_object.f_10c");
+#endif
+
+typedef void (*R5uVfn_0029d988_1)(void *, u32, u32);
+
+struct R5uVt_0029d988_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029d988_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d988_object, f_110) == 0x110, "R5uVt_0029d988_object.f_110");
+#endif
+
+struct R5uFrame_0029d99c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029d99c, f_20) == 0x0, "R5uFrame_0029d99c.f_20");
+
+typedef void *(*R5uVfn_0029d99c_1)(void *, void *, u32);
+
+struct R5uVt_0029d99c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029d99c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d99c_object, f_10c) == 0x10c, "R5uVt_0029d99c_object.f_10c");
+#endif
+
+typedef void (*R5uVfn_0029d9c8_1)(void *, u32, u32);
+
+struct R5uVt_0029d9c8_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029d9c8_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d9c8_object, f_110) == 0x110, "R5uVt_0029d9c8_object.f_110");
+#endif
+
+struct R5uFrame_0029d9dc {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029d9dc, f_20) == 0x0, "R5uFrame_0029d9dc.f_20");
+
+typedef void *(*R5uVfn_0029d9dc_1)(void *, void *, u32);
+
+struct R5uVt_0029d9dc_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029d9dc_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029d9dc_object, f_10c) == 0x10c, "R5uVt_0029d9dc_object.f_10c");
+#endif
+
+struct R5uFrame_0029da8c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029da8c, f_20) == 0x0, "R5uFrame_0029da8c.f_20");
+
+typedef void *(*R5uVfn_0029da8c_1)(void *, void *, u32);
+
+struct R5uVt_0029da8c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029da8c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029da8c_object, f_10c) == 0x10c, "R5uVt_0029da8c_object.f_10c");
+#endif
+
+struct R5uFrame_0029dad8 {
+    u8 f_20[2];
+    u8 frame_end[0xe];
+};
+_Static_assert(offsetof(R5uFrame_0029dad8, f_20) == 0x0, "R5uFrame_0029dad8.f_20");
+
+typedef void (*R5uVfn_0029dad8_1)(void *, void *, u32);
+
+struct R5uVt_0029dad8_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029dad8_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dad8_object, f_110) == 0x110, "R5uVt_0029dad8_object.f_110");
+#endif
+
+struct R5uFrame_0029db3c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029db3c, f_20) == 0x0, "R5uFrame_0029db3c.f_20");
+
+typedef void *(*R5uVfn_0029db3c_1)(void *, void *, u32);
+
+struct R5uVt_0029db3c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029db3c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029db3c_object, f_10c) == 0x10c, "R5uVt_0029db3c_object.f_10c");
+#endif
+
+struct R5uFrame_0029db84 {
+    u8 f_20[4];
+    u8 f_1c[12];
+};
+_Static_assert(offsetof(R5uFrame_0029db84, f_20) == 0x0, "R5uFrame_0029db84.f_20");
+_Static_assert(offsetof(R5uFrame_0029db84, f_1c) == 0x4, "R5uFrame_0029db84.f_1c");
+
+typedef void (*R5uVfn_0029db84_1)(void *, void *, u32);
+
+struct R5uVt_0029db84_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029db84_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029db84_object, f_110) == 0x110, "R5uVt_0029db84_object.f_110");
+#endif
+
+struct R5uFrame_0029dbe4 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029dbe4, f_20) == 0x0, "R5uFrame_0029dbe4.f_20");
+
+typedef void *(*R5uVfn_0029dbe4_1)(void *, void *, u32);
+
+struct R5uVt_0029dbe4_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029dbe4_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dbe4_object, f_10c) == 0x10c, "R5uVt_0029dbe4_object.f_10c");
+#endif
+
+struct R5uFrame_0029dc2c {
+    u8 f_20[4];
+    u8 f_1c[12];
+};
+_Static_assert(offsetof(R5uFrame_0029dc2c, f_20) == 0x0, "R5uFrame_0029dc2c.f_20");
+_Static_assert(offsetof(R5uFrame_0029dc2c, f_1c) == 0x4, "R5uFrame_0029dc2c.f_1c");
+
+typedef void (*R5uVfn_0029dc2c_1)(void *, void *, u32);
+
+struct R5uVt_0029dc2c_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029dc2c_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dc2c_object, f_110) == 0x110, "R5uVt_0029dc2c_object.f_110");
+#endif
+
+struct R5uFrame_0029dc8c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029dc8c, f_20) == 0x0, "R5uFrame_0029dc8c.f_20");
+
+typedef void *(*R5uVfn_0029dc8c_1)(void *, void *, u32, void *);
+
+struct R5uVt_0029dc8c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029dc8c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dc8c_object, f_10c) == 0x10c, "R5uVt_0029dc8c_object.f_10c");
+#endif
+
+struct R5uFrame_0029dcf8 {
+    u8 f_20[8];
+    u8 frame_end[0x8];
+};
+_Static_assert(offsetof(R5uFrame_0029dcf8, f_20) == 0x0, "R5uFrame_0029dcf8.f_20");
+
+typedef void (*R5uVfn_0029dcf8_1)(void *, void *, u32);
+
+struct R5uVt_0029dcf8_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029dcf8_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dcf8_object, f_110) == 0x110, "R5uVt_0029dcf8_object.f_110");
+#endif
+
+struct R5uFrame_0029dd7c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029dd7c, f_20) == 0x0, "R5uFrame_0029dd7c.f_20");
+
+typedef void *(*R5uVfn_0029dd7c_1)(void *, void *, u32, void *);
+
+struct R5uVt_0029dd7c_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029dd7c_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dd7c_object, f_10c) == 0x10c, "R5uVt_0029dd7c_object.f_10c");
+#endif
+
+struct R5uFrame_0029dde8 {
+    u8 f_20[8];
+    u8 frame_end[0x8];
+};
+_Static_assert(offsetof(R5uFrame_0029dde8, f_20) == 0x0, "R5uFrame_0029dde8.f_20");
+
+typedef void (*R5uVfn_0029dde8_1)(void *, void *, u32);
+
+struct R5uVt_0029dde8_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uVfn_0029dde8_1) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dde8_object, f_110) == 0x110, "R5uVt_0029dde8_object.f_110");
+#endif
+
+typedef void (*R5uVfn_0029dee4_1)(void *, void *, u32);
+
+struct R5uVt_0029dee4_object {
+    u8 pad_0[268];
+    GT_FNPTR32(R5uVfn_0029dee4_1) f_10c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029dee4_object, f_10c) == 0x10c, "R5uVt_0029dee4_object.f_10c");
+#endif
+
+typedef void (*R5uFp_0029df40_ptr)(void *, void *, u32);
+
+struct R5uVt_0029df40_object {
+    u8 pad_0[272];
+    GT_FNPTR32(R5uFp_0029df40_ptr) f_110;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029df40_object, f_110) == 0x110, "R5uVt_0029df40_object.f_110");
+#endif
+
+struct R5uFrame_0029e178 {
+    GT_PTR32(R5uObj_0029e178_ptr) f_30;
+    u8 f_2c[4];
+    u8 f_28[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_0029e178, f_30) == 0x0, "R5uFrame_0029e178.f_30");
+_Static_assert(offsetof(R5uFrame_0029e178, f_2c) == 0x4, "R5uFrame_0029e178.f_2c");
+_Static_assert(offsetof(R5uFrame_0029e178, f_28) == 0x8, "R5uFrame_0029e178.f_28");
+#endif
+
+typedef void (*R5uVfn_0029e178_1)(void *, void *);
+
+struct R5uVt_0029e178_ptr2 {
+    u8 pad_0[92];
+    GT_FNPTR32(R5uVfn_0029e178_1) f_5c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e178_ptr2, f_5c) == 0x5c, "R5uVt_0029e178_ptr2.f_5c");
+#endif
+
+struct R5uFrame_0029e244 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e244, f_20) == 0x0, "R5uFrame_0029e244.f_20");
+
+typedef u64 (*R5uVfn_0029e244_1)(void *);
+
+struct R5uVt_0029e244_ptr {
+    u8 pad_0[88];
+    GT_FNPTR32(R5uVfn_0029e244_1) f_58;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e244_ptr, f_58) == 0x58, "R5uVt_0029e244_ptr.f_58");
+#endif
+
+struct R5uFrame_0029e2bc {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e2bc, f_20) == 0x0, "R5uFrame_0029e2bc.f_20");
+
+typedef float (*R5uVfn_0029e2bc_1)(void *);
+
+struct R5uVt_0029e2bc_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029e2bc_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e2bc_ptr, f_54) == 0x54, "R5uVt_0029e2bc_ptr.f_54");
+#endif
+
+struct R5uFrame_0029e330 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e330, f_20) == 0x0, "R5uFrame_0029e330.f_20");
+
+typedef u64 (*R5uVfn_0029e330_1)(void *);
+
+struct R5uVt_0029e330_ptr {
+    u8 pad_0[80];
+    GT_FNPTR32(R5uVfn_0029e330_1) f_50;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e330_ptr, f_50) == 0x50, "R5uVt_0029e330_ptr.f_50");
+#endif
+
+struct R5uFrame_0029e3a8 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e3a8, f_20) == 0x0, "R5uFrame_0029e3a8.f_20");
+
+typedef u64 (*R5uVfn_0029e3a8_1)(void *);
+
+struct R5uVt_0029e3a8_ptr {
+    u8 pad_0[64];
+    GT_FNPTR32(R5uVfn_0029e3a8_1) f_40;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e3a8_ptr, f_40) == 0x40, "R5uVt_0029e3a8_ptr.f_40");
+#endif
+
+struct R5uFrame_0029e420 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e420, f_20) == 0x0, "R5uFrame_0029e420.f_20");
+
+typedef u32 (*R5uVfn_0029e420_1)(void *);
+
+struct R5uVt_0029e420_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_0029e420_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e420_ptr, f_4c) == 0x4c, "R5uVt_0029e420_ptr.f_4c");
+#endif
+
+struct R5uFrame_0029e494 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e494, f_20) == 0x0, "R5uFrame_0029e494.f_20");
+
+typedef u32 (*R5uVfn_0029e494_1)(void *);
+
+struct R5uVt_0029e494_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_0029e494_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e494_ptr, f_3c) == 0x3c, "R5uVt_0029e494_ptr.f_3c");
+#endif
+
+struct R5uFrame_0029e508 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e508, f_20) == 0x0, "R5uFrame_0029e508.f_20");
+
+typedef u32 (*R5uVfn_0029e508_1)(void *);
+
+struct R5uVt_0029e508_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_0029e508_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e508_ptr, f_48) == 0x48, "R5uVt_0029e508_ptr.f_48");
+#endif
+
+struct R5uFrame_0029e57c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e57c, f_20) == 0x0, "R5uFrame_0029e57c.f_20");
+
+typedef u32 (*R5uVfn_0029e57c_1)(void *);
+
+struct R5uVt_0029e57c_ptr {
+    u8 pad_0[56];
+    GT_FNPTR32(R5uVfn_0029e57c_1) f_38;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e57c_ptr, f_38) == 0x38, "R5uVt_0029e57c_ptr.f_38");
+#endif
+
+struct R5uFrame_0029e5f0 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e5f0, f_20) == 0x0, "R5uFrame_0029e5f0.f_20");
+
+typedef u32 (*R5uVfn_0029e5f0_1)(void *);
+
+struct R5uVt_0029e5f0_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_0029e5f0_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e5f0_ptr, f_44) == 0x44, "R5uVt_0029e5f0_ptr.f_44");
+#endif
+
+struct R5uFrame_0029e664 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e664, f_20) == 0x0, "R5uFrame_0029e664.f_20");
+
+typedef u32 (*R5uVfn_0029e664_1)(void *);
+
+struct R5uVt_0029e664_ptr {
+    u8 pad_0[52];
+    GT_FNPTR32(R5uVfn_0029e664_1) f_34;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e664_ptr, f_34) == 0x34, "R5uVt_0029e664_ptr.f_34");
+#endif
+
+struct R5uFrame_0029e6d8 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_0029e6d8, f_20) == 0x0, "R5uFrame_0029e6d8.f_20");
+
+typedef u32 (*R5uVfn_0029e6d8_1)(void *);
+
+struct R5uVt_0029e6d8_ptr {
+    u8 pad_0[48];
+    GT_FNPTR32(R5uVfn_0029e6d8_1) f_30;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e6d8_ptr, f_30) == 0x30, "R5uVt_0029e6d8_ptr.f_30");
+#endif
+
+typedef void (*R5uVfn_0029e74c_1)(u32, void *);
+
+struct R5uVt_0029e74c_ptr {
+    u8 pad_0[92];
+    GT_FNPTR32(R5uVfn_0029e74c_1) f_5c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e74c_ptr, f_5c) == 0x5c, "R5uVt_0029e74c_ptr.f_5c");
+#endif
+
+typedef void (*R5uVfn_0029e7a4_1)(u32, void *);
+
+struct R5uVt_0029e7a4_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_0029e7a4_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e7a4_ptr, f_c) == 0xc, "R5uVt_0029e7a4_ptr.f_c");
+#endif
+
+typedef void (*R5uVfn_0029e7fc_1)(u32, void *);
+
+struct R5uVt_0029e7fc_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_0029e7fc_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e7fc_ptr, f_c) == 0xc, "R5uVt_0029e7fc_ptr.f_c");
+#endif
+
+typedef u64 (*R5uVfn_0029e854_1)(void *);
+
+struct R5uVt_0029e854_ptr {
+    u8 pad_0[88];
+    GT_FNPTR32(R5uVfn_0029e854_1) f_58;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e854_ptr, f_58) == 0x58, "R5uVt_0029e854_ptr.f_58");
+#endif
+
+typedef float (*R5uVfn_0029e898_1)(void *);
+
+struct R5uVt_0029e898_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029e898_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e898_ptr, f_54) == 0x54, "R5uVt_0029e898_ptr.f_54");
+#endif
+
+typedef u64 (*R5uVfn_0029e8dc_1)(void *);
+
+struct R5uVt_0029e8dc_ptr {
+    u8 pad_0[80];
+    GT_FNPTR32(R5uVfn_0029e8dc_1) f_50;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e8dc_ptr, f_50) == 0x50, "R5uVt_0029e8dc_ptr.f_50");
+#endif
+
+typedef u32 (*R5uVfn_0029e920_1)(void *);
+
+struct R5uVt_0029e920_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_0029e920_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e920_ptr, f_4c) == 0x4c, "R5uVt_0029e920_ptr.f_4c");
+#endif
+
+typedef u32 (*R5uVfn_0029e964_1)(void *);
+
+struct R5uVt_0029e964_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_0029e964_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e964_ptr, f_48) == 0x48, "R5uVt_0029e964_ptr.f_48");
+#endif
+
+typedef u32 (*R5uVfn_0029e9a8_1)(void *);
+
+struct R5uVt_0029e9a8_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_0029e9a8_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e9a8_ptr, f_44) == 0x44, "R5uVt_0029e9a8_ptr.f_44");
+#endif
+
+typedef u64 (*R5uVfn_0029e9ec_1)(void *);
+
+struct R5uVt_0029e9ec_ptr {
+    u8 pad_0[64];
+    GT_FNPTR32(R5uVfn_0029e9ec_1) f_40;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029e9ec_ptr, f_40) == 0x40, "R5uVt_0029e9ec_ptr.f_40");
+#endif
+
+typedef u32 (*R5uVfn_0029ea30_1)(void *);
+
+struct R5uVt_0029ea30_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_0029ea30_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029ea30_ptr, f_3c) == 0x3c, "R5uVt_0029ea30_ptr.f_3c");
+#endif
+
+typedef u32 (*R5uVfn_0029ea74_1)(void *);
+
+struct R5uVt_0029ea74_ptr {
+    u8 pad_0[56];
+    GT_FNPTR32(R5uVfn_0029ea74_1) f_38;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029ea74_ptr, f_38) == 0x38, "R5uVt_0029ea74_ptr.f_38");
+#endif
+
+typedef u32 (*R5uVfn_0029eab8_1)(void *);
+
+struct R5uVt_0029eab8_ptr {
+    u8 pad_0[52];
+    GT_FNPTR32(R5uVfn_0029eab8_1) f_34;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029eab8_ptr, f_34) == 0x34, "R5uVt_0029eab8_ptr.f_34");
+#endif
+
+typedef u32 (*R5uVfn_0029eafc_1)(void *);
+
+struct R5uVt_0029eafc_ptr {
+    u8 pad_0[48];
+    GT_FNPTR32(R5uVfn_0029eafc_1) f_30;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029eafc_ptr, f_30) == 0x30, "R5uVt_0029eafc_ptr.f_30");
+#endif
+
+typedef s8 (*R5uVfn_0029eb40_1)(void *);
+
+struct R5uVt_0029eb40_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_0029eb40_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029eb40_ptr, f_3c) == 0x3c, "R5uVt_0029eb40_ptr.f_3c");
+#endif
+
+struct R5uFrame_0029ef1c {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u8 f_28[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_0029ef1c, f_30) == 0x0, "R5uFrame_0029ef1c.f_30");
+_Static_assert(offsetof(R5uFrame_0029ef1c, f_2c) == 0x4, "R5uFrame_0029ef1c.f_2c");
+_Static_assert(offsetof(R5uFrame_0029ef1c, f_28) == 0x8, "R5uFrame_0029ef1c.f_28");
+#endif
+
+typedef void (*R5uVfn_0029ef1c_1)(void *, void *);
+
+struct R5uVt_0029ef1c_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_0029ef1c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029ef1c_ptr, f_c) == 0xc, "R5uVt_0029ef1c_ptr.f_c");
+#endif
+
+struct R5uFrame_0029f568 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f568, f_20) == 0x0, "R5uFrame_0029f568.f_20");
+
+typedef float (*R5uVfn_0029f568_1)(void *);
+
+struct R5uVt_0029f568_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f568_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f568_ptr, f_54) == 0x54, "R5uVt_0029f568_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f5e4 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f5e4, f_20) == 0x0, "R5uFrame_0029f5e4.f_20");
+
+typedef float (*R5uVfn_0029f5e4_1)(void *);
+
+struct R5uVt_0029f5e4_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f5e4_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f5e4_ptr, f_54) == 0x54, "R5uVt_0029f5e4_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f660 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f660, f_20) == 0x0, "R5uFrame_0029f660.f_20");
+
+typedef float (*R5uVfn_0029f660_1)(void *);
+
+struct R5uVt_0029f660_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f660_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f660_ptr, f_54) == 0x54, "R5uVt_0029f660_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f6dc {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f6dc, f_20) == 0x0, "R5uFrame_0029f6dc.f_20");
+
+typedef float (*R5uVfn_0029f6dc_1)(void *);
+
+struct R5uVt_0029f6dc_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f6dc_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f6dc_ptr, f_54) == 0x54, "R5uVt_0029f6dc_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f758 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f758, f_20) == 0x0, "R5uFrame_0029f758.f_20");
+
+typedef float (*R5uVfn_0029f758_1)(void *);
+
+struct R5uVt_0029f758_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f758_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f758_ptr, f_54) == 0x54, "R5uVt_0029f758_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f7d4 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f7d4, f_20) == 0x0, "R5uFrame_0029f7d4.f_20");
+
+typedef float (*R5uVfn_0029f7d4_1)(void *);
+
+struct R5uVt_0029f7d4_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f7d4_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f7d4_ptr, f_54) == 0x54, "R5uVt_0029f7d4_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f850 {
+    u32 f_40[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f850, f_40) == 0x0, "R5uFrame_0029f850.f_40");
+
+typedef float (*R5uVfn_0029f850_1)(void *);
+
+struct R5uVt_0029f850_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f850_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f850_ptr, f_54) == 0x54, "R5uVt_0029f850_ptr.f_54");
+#endif
+
+struct R5uFrame_0029f928 {
+    u32 f_40[4];
+};
+_Static_assert(offsetof(R5uFrame_0029f928, f_40) == 0x0, "R5uFrame_0029f928.f_40");
+
+typedef float (*R5uVfn_0029f928_1)(void *);
+
+struct R5uVt_0029f928_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029f928_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029f928_ptr, f_54) == 0x54, "R5uVt_0029f928_ptr.f_54");
+#endif
+
+struct R5uFrame_0029faf8 {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_0029faf8, f_30) == 0x0, "R5uFrame_0029faf8.f_30");
+
+typedef float (*R5uVfn_0029faf8_1)(void *);
+
+struct R5uVt_0029faf8_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029faf8_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029faf8_ptr, f_54) == 0x54, "R5uVt_0029faf8_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fc5c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fc5c, f_20) == 0x0, "R5uFrame_0029fc5c.f_20");
+
+typedef float (*R5uVfn_0029fc5c_1)(void *);
+
+struct R5uVt_0029fc5c_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fc5c_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fc5c_ptr, f_54) == 0x54, "R5uVt_0029fc5c_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fcd8 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fcd8, f_20) == 0x0, "R5uFrame_0029fcd8.f_20");
+
+typedef float (*R5uVfn_0029fcd8_1)(void *);
+
+struct R5uVt_0029fcd8_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fcd8_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fcd8_ptr, f_54) == 0x54, "R5uVt_0029fcd8_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fd54 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fd54, f_20) == 0x0, "R5uFrame_0029fd54.f_20");
+
+typedef float (*R5uVfn_0029fd54_1)(void *);
+
+struct R5uVt_0029fd54_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fd54_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fd54_ptr, f_54) == 0x54, "R5uVt_0029fd54_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fdd0 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fdd0, f_20) == 0x0, "R5uFrame_0029fdd0.f_20");
+
+typedef float (*R5uVfn_0029fdd0_1)(void *);
+
+struct R5uVt_0029fdd0_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fdd0_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fdd0_ptr, f_54) == 0x54, "R5uVt_0029fdd0_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fe4c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fe4c, f_20) == 0x0, "R5uFrame_0029fe4c.f_20");
+
+typedef float (*R5uVfn_0029fe4c_1)(void *);
+
+struct R5uVt_0029fe4c_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fe4c_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fe4c_ptr, f_54) == 0x54, "R5uVt_0029fe4c_ptr.f_54");
+#endif
+
+struct R5uFrame_0029fec8 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_0029fec8, f_20) == 0x0, "R5uFrame_0029fec8.f_20");
+
+typedef float (*R5uVfn_0029fec8_1)(void *);
+
+struct R5uVt_0029fec8_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_0029fec8_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_0029fec8_ptr, f_54) == 0x54, "R5uVt_0029fec8_ptr.f_54");
+#endif
+
+struct R5uFrame_002a0748 {
+    u8 f_420;
+    s8 f_41f[1039];
+};
+_Static_assert(offsetof(R5uFrame_002a0748, f_420) == 0x0, "R5uFrame_002a0748.f_420");
+_Static_assert(offsetof(R5uFrame_002a0748, f_41f) == 0x1, "R5uFrame_002a0748.f_41f");
+
+struct R5uFrame_002a08e0 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u32 f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a08e0, f_30) == 0x0, "R5uFrame_002a08e0.f_30");
+_Static_assert(offsetof(R5uFrame_002a08e0, f_2c) == 0x4, "R5uFrame_002a08e0.f_2c");
+_Static_assert(offsetof(R5uFrame_002a08e0, f_28) == 0x8, "R5uFrame_002a08e0.f_28");
+#endif
+
+typedef void (*R5uVfn_002a08e0_1)(void *, void *);
+
+struct R5uVt_002a08e0_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a08e0_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a08e0_ptr, f_c) == 0xc, "R5uVt_002a08e0_ptr.f_c");
+#endif
+
+struct R5uFrame_002a0a54 {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c;
+    GT_PTR32(u8) f_18;
+    u32 f_14;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a0a54, f_20) == 0x0, "R5uFrame_002a0a54.f_20");
+_Static_assert(offsetof(R5uFrame_002a0a54, f_1f) == 0x1, "R5uFrame_002a0a54.f_1f");
+_Static_assert(offsetof(R5uFrame_002a0a54, f_1c) == 0x4, "R5uFrame_002a0a54.f_1c");
+_Static_assert(offsetof(R5uFrame_002a0a54, f_18) == 0x8, "R5uFrame_002a0a54.f_18");
+_Static_assert(offsetof(R5uFrame_002a0a54, f_14) == 0xc, "R5uFrame_002a0a54.f_14");
+#endif
+
+typedef void (*R5uVfn_002a0a54_1)(void *, void *);
+
+struct R5uVt_002a0a54_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a0a54_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a0a54_ptr, f_c) == 0xc, "R5uVt_002a0a54_ptr.f_c");
+#endif
+
+struct R5uFrame_002a0b5c {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c;
+    GT_PTR32(u8) f_18;
+    u32 f_14;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a0b5c, f_20) == 0x0, "R5uFrame_002a0b5c.f_20");
+_Static_assert(offsetof(R5uFrame_002a0b5c, f_1f) == 0x1, "R5uFrame_002a0b5c.f_1f");
+_Static_assert(offsetof(R5uFrame_002a0b5c, f_1c) == 0x4, "R5uFrame_002a0b5c.f_1c");
+_Static_assert(offsetof(R5uFrame_002a0b5c, f_18) == 0x8, "R5uFrame_002a0b5c.f_18");
+_Static_assert(offsetof(R5uFrame_002a0b5c, f_14) == 0xc, "R5uFrame_002a0b5c.f_14");
+#endif
+
+typedef void (*R5uVfn_002a0b5c_1)(void *, void *);
+
+struct R5uVt_002a0b5c_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a0b5c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a0b5c_ptr, f_c) == 0xc, "R5uVt_002a0b5c_ptr.f_c");
+#endif
+
+struct R5uFrame_002a13c4 {
+    u8 f_40;
+    u8 f_3f;
+    u8 f_3e[2];
+    GT_PTR32(u8) f_3c;
+    u32 f_38;
+    GT_PTR32(u8) f_34;
+    GT_PTR32(u8) f_30[4];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a13c4, f_40) == 0x0, "R5uFrame_002a13c4.f_40");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_3f) == 0x1, "R5uFrame_002a13c4.f_3f");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_3e) == 0x2, "R5uFrame_002a13c4.f_3e");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_3c) == 0x4, "R5uFrame_002a13c4.f_3c");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_38) == 0x8, "R5uFrame_002a13c4.f_38");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_34) == 0xc, "R5uFrame_002a13c4.f_34");
+_Static_assert(offsetof(R5uFrame_002a13c4, f_30) == 0x10, "R5uFrame_002a13c4.f_30");
+#endif
+
+typedef void (*R5uVfn_002a13c4_1)(void *, void *);
+
+struct R5uVt_002a13c4_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a13c4_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a13c4_ptr, f_c) == 0xc, "R5uVt_002a13c4_ptr.f_c");
+#endif
+
+struct R5uFrame_002a175c {
+    u8 f_40;
+    u8 f_3f;
+    u8 f_3e[2];
+    GT_PTR32(u8) f_3c;
+    u32 f_38;
+    GT_PTR32(u8) f_34;
+    GT_PTR32(u8) f_30[4];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a175c, f_40) == 0x0, "R5uFrame_002a175c.f_40");
+_Static_assert(offsetof(R5uFrame_002a175c, f_3f) == 0x1, "R5uFrame_002a175c.f_3f");
+_Static_assert(offsetof(R5uFrame_002a175c, f_3e) == 0x2, "R5uFrame_002a175c.f_3e");
+_Static_assert(offsetof(R5uFrame_002a175c, f_3c) == 0x4, "R5uFrame_002a175c.f_3c");
+_Static_assert(offsetof(R5uFrame_002a175c, f_38) == 0x8, "R5uFrame_002a175c.f_38");
+_Static_assert(offsetof(R5uFrame_002a175c, f_34) == 0xc, "R5uFrame_002a175c.f_34");
+_Static_assert(offsetof(R5uFrame_002a175c, f_30) == 0x10, "R5uFrame_002a175c.f_30");
+#endif
+
+typedef void (*R5uVfn_002a175c_1)(void *, void *);
+
+struct R5uVt_002a175c_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a175c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a175c_ptr, f_c) == 0xc, "R5uVt_002a175c_ptr.f_c");
+#endif
+
+struct R5uFrame_002a4088 {
+    u8 f_30[4];
+    u32 f_2c;
+    GT_PTR32(u8) f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a4088, f_30) == 0x0, "R5uFrame_002a4088.f_30");
+_Static_assert(offsetof(R5uFrame_002a4088, f_2c) == 0x4, "R5uFrame_002a4088.f_2c");
+_Static_assert(offsetof(R5uFrame_002a4088, f_28) == 0x8, "R5uFrame_002a4088.f_28");
+#endif
+
+typedef void (*R5uVfn_002a4088_1)(void *, void *);
+
+struct R5uVt_002a4088_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a4088_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a4088_ptr, f_c) == 0xc, "R5uVt_002a4088_ptr.f_c");
+#endif
+
+struct R5uFrame_002a4d20 {
+    u8 f_30[4];
+    u32 f_2c;
+    GT_PTR32(u8) f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a4d20, f_30) == 0x0, "R5uFrame_002a4d20.f_30");
+_Static_assert(offsetof(R5uFrame_002a4d20, f_2c) == 0x4, "R5uFrame_002a4d20.f_2c");
+_Static_assert(offsetof(R5uFrame_002a4d20, f_28) == 0x8, "R5uFrame_002a4d20.f_28");
+#endif
+
+typedef void (*R5uVfn_002a4d20_1)(void *, void *);
+
+struct R5uVt_002a4d20_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a4d20_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a4d20_ptr, f_c) == 0xc, "R5uVt_002a4d20_ptr.f_c");
+#endif
+
+struct R5uFrame_002a57d4 {
+    u8 f_30[4];
+    s32 f_2c;
+    u32 f_28;
+    s32 f_24;
+};
+_Static_assert(offsetof(R5uFrame_002a57d4, f_30) == 0x0, "R5uFrame_002a57d4.f_30");
+_Static_assert(offsetof(R5uFrame_002a57d4, f_2c) == 0x4, "R5uFrame_002a57d4.f_2c");
+_Static_assert(offsetof(R5uFrame_002a57d4, f_28) == 0x8, "R5uFrame_002a57d4.f_28");
+_Static_assert(offsetof(R5uFrame_002a57d4, f_24) == 0xc, "R5uFrame_002a57d4.f_24");
+
+typedef void (*R5uVfn_002a57d4_1)(void *);
+
+struct R5uVt_002a57d4_ptr {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uVfn_002a57d4_1) f_4;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a57d4_ptr, f_4) == 0x4, "R5uVt_002a57d4_ptr.f_4");
+#endif
+
+struct R5uFrame_002a5b68 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002a5b68, f_20) == 0x0, "R5uFrame_002a5b68.f_20");
+
+typedef void *(*R5uVfn_002a5b68_1)(void *, void *, void *);
+
+struct R5uVt_002a5b68_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002a5b68_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a5b68_ptr, f_c) == 0xc, "R5uVt_002a5b68_ptr.f_c");
+#endif
+
+typedef u32 (*R5uVfn_002a6cf4_1)(void *, u32);
+
+typedef void (*R5uVfn_002a6cf4_2)(void *, u32, void *);
+
+struct R5uVt_002a6cf4_ptr {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002a6cf4_2) f_8;
+    u8 pad_c[224];
+    GT_FNPTR32(R5uVfn_002a6cf4_1) f_ec;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a6cf4_ptr, f_8) == 0x8, "R5uVt_002a6cf4_ptr.f_8");
+_Static_assert(offsetof(R5uVt_002a6cf4_ptr, f_ec) == 0xec, "R5uVt_002a6cf4_ptr.f_ec");
+#endif
+
+struct R5uVt_002a6cf4_ptr2 {
+    u8 pad_0[236];
+    GT_FNPTR32(R5uVfn_002a6cf4_1) f_ec;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a6cf4_ptr2, f_ec) == 0xec, "R5uVt_002a6cf4_ptr2.f_ec");
+#endif
+
+struct R5uFrame_002a7e14 {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a7e14, f_20) == 0x0, "R5uFrame_002a7e14.f_20");
+_Static_assert(offsetof(R5uFrame_002a7e14, f_1f) == 0x1, "R5uFrame_002a7e14.f_1f");
+_Static_assert(offsetof(R5uFrame_002a7e14, f_1c) == 0x4, "R5uFrame_002a7e14.f_1c");
+#endif
+
+typedef void (*R5uFp_002a7e14_ptr)(void *, void *);
+
+struct R5uVt_002a7e14_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002a7e14_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a7e14_object, f_108) == 0x108, "R5uVt_002a7e14_object.f_108");
+#endif
+
+struct R5uFrame_002a82dc {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a82dc, f_20) == 0x0, "R5uFrame_002a82dc.f_20");
+_Static_assert(offsetof(R5uFrame_002a82dc, f_1f) == 0x1, "R5uFrame_002a82dc.f_1f");
+_Static_assert(offsetof(R5uFrame_002a82dc, f_1c) == 0x4, "R5uFrame_002a82dc.f_1c");
+#endif
+
+typedef void (*R5uFp_002a82dc_ptr)(void *, void *);
+
+struct R5uVt_002a82dc_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002a82dc_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a82dc_object, f_108) == 0x108, "R5uVt_002a82dc_object.f_108");
+#endif
+
+struct R5uFrame_002a87a8 {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002a87a8, f_20) == 0x0, "R5uFrame_002a87a8.f_20");
+_Static_assert(offsetof(R5uFrame_002a87a8, f_1f) == 0x1, "R5uFrame_002a87a8.f_1f");
+_Static_assert(offsetof(R5uFrame_002a87a8, f_1c) == 0x4, "R5uFrame_002a87a8.f_1c");
+#endif
+
+typedef void (*R5uFp_002a87a8_ptr)(void *, void *);
+
+struct R5uVt_002a87a8_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002a87a8_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002a87a8_object, f_108) == 0x108, "R5uVt_002a87a8_object.f_108");
+#endif
+
+struct R5uFrame_002ab720 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002ab720, f_30) == 0x0, "R5uFrame_002ab720.f_30");
+_Static_assert(offsetof(R5uFrame_002ab720, f_2c) == 0x4, "R5uFrame_002ab720.f_2c");
+#endif
+
+typedef u32 (*R5uVfn_002ab720_1)(void *);
+
+struct R5uVt_002ab720_object2 {
+    u8 pad_0[36];
+    GT_FNPTR32(R5uVfn_002ab720_1) f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ab720_object2, f_24) == 0x24, "R5uVt_002ab720_object2.f_24");
+#endif
+
+struct R5uFrame_002ab9c8 {
+    u8 f_40;
+    u8 f_3f[3];
+    GT_PTR32(u8) f_3c;
+    GT_PTR32(void) f_38;
+    u32 f_34;
+    GT_PTR32(void) f_30;
+    u32 f_2c;
+    GT_PTR32(void) f_28;
+    u32 f_24;
+    GT_PTR32(void) f_20;
+    u32 f_1c;
+    u8 pad_end[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_40) == 0x0, "R5uFrame_002ab9c8.f_40");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_3f) == 0x1, "R5uFrame_002ab9c8.f_3f");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_3c) == 0x4, "R5uFrame_002ab9c8.f_3c");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_38) == 0x8, "R5uFrame_002ab9c8.f_38");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_34) == 0xc, "R5uFrame_002ab9c8.f_34");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_30) == 0x10, "R5uFrame_002ab9c8.f_30");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_2c) == 0x14, "R5uFrame_002ab9c8.f_2c");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_28) == 0x18, "R5uFrame_002ab9c8.f_28");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_24) == 0x1c, "R5uFrame_002ab9c8.f_24");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_20) == 0x20, "R5uFrame_002ab9c8.f_20");
+_Static_assert(offsetof(R5uFrame_002ab9c8, f_1c) == 0x24, "R5uFrame_002ab9c8.f_1c");
+#endif
+
+typedef void (*R5uFp_002ab9c8_ptr)(void *, void *);
+
+struct R5uVt_002ab9c8_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002ab9c8_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ab9c8_object, f_108) == 0x108, "R5uVt_002ab9c8_object.f_108");
+#endif
+
+struct R5uFrame_002ac0e8 {
+    s32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac0e8, f_20) == 0x0, "R5uFrame_002ac0e8.f_20");
+
+typedef u32 (*R5uVfn_002ac0e8_1)(void *);
+
+struct R5uVt_002ac0e8_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac0e8_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac0e8_ptr, f_48) == 0x48, "R5uVt_002ac0e8_ptr.f_48");
+#endif
+
+typedef u16 (*R5uVfn_002ac178_1)(void *);
+
+struct R5uVt_002ac178_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac178_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac178_ptr, f_48) == 0x48, "R5uVt_002ac178_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac28c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_002ac28c, f_20) == 0x0, "R5uFrame_002ac28c.f_20");
+
+typedef u32 (*R5uVfn_002ac28c_1)(void *);
+
+struct R5uVt_002ac28c_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac28c_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac28c_ptr, f_48) == 0x48, "R5uVt_002ac28c_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac488 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac488, f_20) == 0x0, "R5uFrame_002ac488.f_20");
+
+typedef s32 (*R5uVfn_002ac488_1)(void *);
+
+struct R5uVt_002ac488_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac488_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac488_ptr, f_48) == 0x48, "R5uVt_002ac488_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac508 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac508, f_20) == 0x0, "R5uFrame_002ac508.f_20");
+
+typedef s32 (*R5uVfn_002ac508_1)(void *);
+
+struct R5uVt_002ac508_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac508_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac508_ptr, f_48) == 0x48, "R5uVt_002ac508_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac588 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac588, f_20) == 0x0, "R5uFrame_002ac588.f_20");
+
+typedef s32 (*R5uVfn_002ac588_1)(void *);
+
+struct R5uVt_002ac588_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac588_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac588_ptr, f_48) == 0x48, "R5uVt_002ac588_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac60c {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac60c, f_30) == 0x0, "R5uFrame_002ac60c.f_30");
+
+typedef u32 (*R5uVfn_002ac60c_1)(void *);
+
+struct R5uVt_002ac60c_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac60c_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac60c_ptr, f_48) == 0x48, "R5uVt_002ac60c_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac6cc {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac6cc, f_30) == 0x0, "R5uFrame_002ac6cc.f_30");
+
+typedef u32 (*R5uVfn_002ac6cc_1)(void *);
+
+struct R5uVt_002ac6cc_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac6cc_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac6cc_ptr, f_48) == 0x48, "R5uVt_002ac6cc_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac788 {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac788, f_30) == 0x0, "R5uFrame_002ac788.f_30");
+
+typedef s32 (*R5uVfn_002ac788_1)(void *);
+
+struct R5uVt_002ac788_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac788_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac788_ptr, f_48) == 0x48, "R5uVt_002ac788_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac824 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac824, f_20) == 0x0, "R5uFrame_002ac824.f_20");
+
+typedef u32 (*R5uVfn_002ac824_1)(void *);
+
+struct R5uVt_002ac824_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac824_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac824_ptr, f_48) == 0x48, "R5uVt_002ac824_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac8a8 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac8a8, f_20) == 0x0, "R5uFrame_002ac8a8.f_20");
+
+typedef u32 (*R5uVfn_002ac8a8_1)(void *);
+
+struct R5uVt_002ac8a8_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac8a8_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac8a8_ptr, f_48) == 0x48, "R5uVt_002ac8a8_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac92c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac92c, f_20) == 0x0, "R5uFrame_002ac92c.f_20");
+
+typedef u32 (*R5uVfn_002ac92c_1)(void *);
+
+struct R5uVt_002ac92c_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac92c_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac92c_ptr, f_48) == 0x48, "R5uVt_002ac92c_ptr.f_48");
+#endif
+
+struct R5uFrame_002ac9ac {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ac9ac, f_20) == 0x0, "R5uFrame_002ac9ac.f_20");
+
+typedef u32 (*R5uVfn_002ac9ac_1)(void *);
+
+struct R5uVt_002ac9ac_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002ac9ac_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ac9ac_ptr, f_48) == 0x48, "R5uVt_002ac9ac_ptr.f_48");
+#endif
+
+struct R5uFrame_002aca30 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002aca30, f_20) == 0x0, "R5uFrame_002aca30.f_20");
+
+typedef u32 (*R5uVfn_002aca30_1)(void *);
+
+struct R5uVt_002aca30_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002aca30_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002aca30_ptr, f_48) == 0x48, "R5uVt_002aca30_ptr.f_48");
+#endif
+
+struct R5uFrame_002acab0 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002acab0, f_20) == 0x0, "R5uFrame_002acab0.f_20");
+
+typedef u32 (*R5uVfn_002acab0_1)(void *);
+
+struct R5uVt_002acab0_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002acab0_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002acab0_ptr, f_48) == 0x48, "R5uVt_002acab0_ptr.f_48");
+#endif
+
+struct R5uFrame_002acd64 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002acd64, f_20) == 0x0, "R5uFrame_002acd64.f_20");
+
+typedef u16 (*R5uVfn_002acd64_1)(void *);
+
+struct R5uVt_002acd64_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002acd64_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002acd64_ptr, f_4c) == 0x4c, "R5uVt_002acd64_ptr.f_4c");
+#endif
+
+struct R5uFrame_002acde4 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002acde4, f_20) == 0x0, "R5uFrame_002acde4.f_20");
+
+typedef u32 (*R5uVfn_002acde4_1)(void *);
+
+struct R5uVt_002acde4_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002acde4_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002acde4_ptr, f_4c) == 0x4c, "R5uVt_002acde4_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ace64 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ace64, f_20) == 0x0, "R5uFrame_002ace64.f_20");
+
+typedef u32 (*R5uVfn_002ace64_1)(void *);
+
+struct R5uVt_002ace64_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ace64_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ace64_ptr, f_4c) == 0x4c, "R5uVt_002ace64_ptr.f_4c");
+#endif
+
+struct R5uFrame_002acee4 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002acee4, f_20) == 0x0, "R5uFrame_002acee4.f_20");
+
+typedef u32 (*R5uVfn_002acee4_1)(void *);
+
+struct R5uVt_002acee4_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002acee4_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002acee4_ptr, f_4c) == 0x4c, "R5uVt_002acee4_ptr.f_4c");
+#endif
+
+struct R5uFrame_002acf64 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002acf64, f_20) == 0x0, "R5uFrame_002acf64.f_20");
+
+typedef u32 (*R5uVfn_002acf64_1)(void *);
+
+struct R5uVt_002acf64_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002acf64_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002acf64_ptr, f_4c) == 0x4c, "R5uVt_002acf64_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ad02c {
+    u8 f_160;
+    u8 f_15f[3];
+    GT_PTR32(u8) f_15c;
+    GT_PTR32(u32) f_158[78];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002ad02c, f_160) == 0x0, "R5uFrame_002ad02c.f_160");
+_Static_assert(offsetof(R5uFrame_002ad02c, f_15f) == 0x1, "R5uFrame_002ad02c.f_15f");
+_Static_assert(offsetof(R5uFrame_002ad02c, f_15c) == 0x4, "R5uFrame_002ad02c.f_15c");
+_Static_assert(offsetof(R5uFrame_002ad02c, f_158) == 0x8, "R5uFrame_002ad02c.f_158");
+#endif
+
+typedef void (*R5uFp_002ad02c_ptr7)(void *, void *);
+
+struct R5uVt_002ad02c_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002ad02c_ptr7) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ad02c_object, f_108) == 0x108, "R5uVt_002ad02c_object.f_108");
+#endif
+
+struct R5uFrame_002ad274 {
+    u8 f_20[4];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002ad274, f_20) == 0x0, "R5uFrame_002ad274.f_20");
+_Static_assert(offsetof(R5uFrame_002ad274, f_1c) == 0x4, "R5uFrame_002ad274.f_1c");
+#endif
+
+typedef void (*R5uVfn_002ad274_1)(void *, void *, void *, void *);
+
+struct R5uVt_002ad274_object2 {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002ad274_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ad274_object2, f_c) == 0xc, "R5uVt_002ad274_object2.f_c");
+#endif
+
+struct R5uFrame_002ad86c {
+    s32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ad86c, f_20) == 0x0, "R5uFrame_002ad86c.f_20");
+
+typedef u32 (*R5uVfn_002ad86c_1)(void *);
+
+struct R5uVt_002ad86c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ad86c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ad86c_ptr, f_44) == 0x44, "R5uVt_002ad86c_ptr.f_44");
+#endif
+
+typedef u8 (*R5uVfn_002ad8fc_1)(void *);
+
+struct R5uVt_002ad8fc_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ad8fc_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ad8fc_ptr, f_44) == 0x44, "R5uVt_002ad8fc_ptr.f_44");
+#endif
+
+struct R5uFrame_002ada10 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_002ada10, f_20) == 0x0, "R5uFrame_002ada10.f_20");
+
+typedef u32 (*R5uVfn_002ada10_1)(void *);
+
+struct R5uVt_002ada10_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ada10_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ada10_ptr, f_44) == 0x44, "R5uVt_002ada10_ptr.f_44");
+#endif
+
+struct R5uFrame_002adc0c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002adc0c, f_20) == 0x0, "R5uFrame_002adc0c.f_20");
+
+typedef s32 (*R5uVfn_002adc0c_1)(void *);
+
+struct R5uVt_002adc0c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002adc0c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002adc0c_ptr, f_44) == 0x44, "R5uVt_002adc0c_ptr.f_44");
+#endif
+
+struct R5uFrame_002adc8c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002adc8c, f_20) == 0x0, "R5uFrame_002adc8c.f_20");
+
+typedef s32 (*R5uVfn_002adc8c_1)(void *);
+
+struct R5uVt_002adc8c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002adc8c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002adc8c_ptr, f_44) == 0x44, "R5uVt_002adc8c_ptr.f_44");
+#endif
+
+struct R5uFrame_002add0c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002add0c, f_20) == 0x0, "R5uFrame_002add0c.f_20");
+
+typedef s32 (*R5uVfn_002add0c_1)(void *);
+
+struct R5uVt_002add0c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002add0c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002add0c_ptr, f_44) == 0x44, "R5uVt_002add0c_ptr.f_44");
+#endif
+
+struct R5uFrame_002add90 {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002add90, f_30) == 0x0, "R5uFrame_002add90.f_30");
+
+typedef u32 (*R5uVfn_002add90_1)(void *);
+
+struct R5uVt_002add90_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002add90_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002add90_ptr, f_44) == 0x44, "R5uVt_002add90_ptr.f_44");
+#endif
+
+struct R5uFrame_002ade50 {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002ade50, f_30) == 0x0, "R5uFrame_002ade50.f_30");
+
+typedef u32 (*R5uVfn_002ade50_1)(void *);
+
+struct R5uVt_002ade50_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ade50_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ade50_ptr, f_44) == 0x44, "R5uVt_002ade50_ptr.f_44");
+#endif
+
+struct R5uFrame_002adf0c {
+    u32 f_30[4];
+};
+_Static_assert(offsetof(R5uFrame_002adf0c, f_30) == 0x0, "R5uFrame_002adf0c.f_30");
+
+typedef s32 (*R5uVfn_002adf0c_1)(void *);
+
+struct R5uVt_002adf0c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002adf0c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002adf0c_ptr, f_44) == 0x44, "R5uVt_002adf0c_ptr.f_44");
+#endif
+
+struct R5uFrame_002adfd0 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002adfd0, f_20) == 0x0, "R5uFrame_002adfd0.f_20");
+
+typedef u32 (*R5uVfn_002adfd0_1)(void *);
+
+struct R5uVt_002adfd0_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002adfd0_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002adfd0_ptr, f_44) == 0x44, "R5uVt_002adfd0_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae054 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae054, f_20) == 0x0, "R5uFrame_002ae054.f_20");
+
+typedef u32 (*R5uVfn_002ae054_1)(void *);
+
+struct R5uVt_002ae054_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ae054_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae054_ptr, f_44) == 0x44, "R5uVt_002ae054_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae0d8 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae0d8, f_20) == 0x0, "R5uFrame_002ae0d8.f_20");
+
+typedef u32 (*R5uVfn_002ae0d8_1)(void *);
+
+struct R5uVt_002ae0d8_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ae0d8_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae0d8_ptr, f_44) == 0x44, "R5uVt_002ae0d8_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae158 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae158, f_20) == 0x0, "R5uFrame_002ae158.f_20");
+
+typedef u32 (*R5uVfn_002ae158_1)(void *);
+
+struct R5uVt_002ae158_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ae158_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae158_ptr, f_44) == 0x44, "R5uVt_002ae158_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae1dc {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae1dc, f_20) == 0x0, "R5uFrame_002ae1dc.f_20");
+
+typedef u32 (*R5uVfn_002ae1dc_1)(void *);
+
+struct R5uVt_002ae1dc_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ae1dc_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae1dc_ptr, f_44) == 0x44, "R5uVt_002ae1dc_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae25c {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae25c, f_20) == 0x0, "R5uFrame_002ae25c.f_20");
+
+typedef u32 (*R5uVfn_002ae25c_1)(void *);
+
+struct R5uVt_002ae25c_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002ae25c_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae25c_ptr, f_44) == 0x44, "R5uVt_002ae25c_ptr.f_44");
+#endif
+
+struct R5uFrame_002ae510 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae510, f_20) == 0x0, "R5uFrame_002ae510.f_20");
+
+typedef u8 (*R5uVfn_002ae510_1)(void *);
+
+struct R5uVt_002ae510_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ae510_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae510_ptr, f_4c) == 0x4c, "R5uVt_002ae510_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ae590 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae590, f_20) == 0x0, "R5uFrame_002ae590.f_20");
+
+typedef u32 (*R5uVfn_002ae590_1)(void *);
+
+struct R5uVt_002ae590_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ae590_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae590_ptr, f_4c) == 0x4c, "R5uVt_002ae590_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ae610 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae610, f_20) == 0x0, "R5uFrame_002ae610.f_20");
+
+typedef u32 (*R5uVfn_002ae610_1)(void *);
+
+struct R5uVt_002ae610_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ae610_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae610_ptr, f_4c) == 0x4c, "R5uVt_002ae610_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ae690 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae690, f_20) == 0x0, "R5uFrame_002ae690.f_20");
+
+typedef u32 (*R5uVfn_002ae690_1)(void *);
+
+struct R5uVt_002ae690_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ae690_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae690_ptr, f_4c) == 0x4c, "R5uVt_002ae690_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ae710 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002ae710, f_20) == 0x0, "R5uFrame_002ae710.f_20");
+
+typedef u32 (*R5uVfn_002ae710_1)(void *);
+
+struct R5uVt_002ae710_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002ae710_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae710_ptr, f_4c) == 0x4c, "R5uVt_002ae710_ptr.f_4c");
+#endif
+
+struct R5uFrame_002ae7d8 {
+    u8 f_160;
+    u8 f_15f[3];
+    GT_PTR32(u8) f_15c;
+    GT_PTR32(u32) f_158[78];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002ae7d8, f_160) == 0x0, "R5uFrame_002ae7d8.f_160");
+_Static_assert(offsetof(R5uFrame_002ae7d8, f_15f) == 0x1, "R5uFrame_002ae7d8.f_15f");
+_Static_assert(offsetof(R5uFrame_002ae7d8, f_15c) == 0x4, "R5uFrame_002ae7d8.f_15c");
+_Static_assert(offsetof(R5uFrame_002ae7d8, f_158) == 0x8, "R5uFrame_002ae7d8.f_158");
+#endif
+
+typedef void (*R5uFp_002ae7d8_ptr7)(void *, void *);
+
+struct R5uVt_002ae7d8_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002ae7d8_ptr7) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002ae7d8_object, f_108) == 0x108, "R5uVt_002ae7d8_object.f_108");
+#endif
+
+struct R5uFrame_002aea20 {
+    u8 f_20[4];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002aea20, f_20) == 0x0, "R5uFrame_002aea20.f_20");
+_Static_assert(offsetof(R5uFrame_002aea20, f_1c) == 0x4, "R5uFrame_002aea20.f_1c");
+#endif
+
+typedef void (*R5uVfn_002aea20_1)(void *, void *, void *, void *);
+
+struct R5uVt_002aea20_object2 {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002aea20_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002aea20_object2, f_c) == 0xc, "R5uVt_002aea20_object2.f_c");
+#endif
+
+struct R5uFrame_002af034 {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002af034, f_20) == 0x0, "R5uFrame_002af034.f_20");
+_Static_assert(offsetof(R5uFrame_002af034, f_1f) == 0x1, "R5uFrame_002af034.f_1f");
+_Static_assert(offsetof(R5uFrame_002af034, f_1c) == 0x4, "R5uFrame_002af034.f_1c");
+#endif
+
+typedef void (*R5uFp_002af034_ptr)(void *, void *);
+
+struct R5uVt_002af034_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002af034_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af034_object, f_108) == 0x108, "R5uVt_002af034_object.f_108");
+#endif
+
+typedef u32 (*R5uVfn_002af620_1)(void *, void *, void *, u32, u32, u32, float, float, float);
+
+struct R5uVt_002af620_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002af620_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af620_ptr, f_3c) == 0x3c, "R5uVt_002af620_ptr.f_3c");
+#endif
+
+typedef u64 (*R5uVfn_002af690_1)(void *, void *, void *, void *, void *, float, float, float);
+
+struct R5uVt_002af690_ptr {
+    u8 pad_0[64];
+    GT_FNPTR32(R5uVfn_002af690_1) f_40;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af690_ptr, f_40) == 0x40, "R5uVt_002af690_ptr.f_40");
+#endif
+
+typedef float (*R5uVfn_002af70c_1)(void *, void *, void *, void *, float, u32, u32);
+
+struct R5uVt_002af70c_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_002af70c_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af70c_ptr, f_54) == 0x54, "R5uVt_002af70c_ptr.f_54");
+#endif
+
+typedef u64 (*R5uVfn_002af774_1)(void *, void *, void *, u32, u32, float);
+
+struct R5uVt_002af774_ptr {
+    u8 pad_0[88];
+    GT_FNPTR32(R5uVfn_002af774_1) f_58;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af774_ptr, f_58) == 0x58, "R5uVt_002af774_ptr.f_58");
+#endif
+
+struct R5uFrame_002af8ac {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002af8ac, f_30) == 0x0, "R5uFrame_002af8ac.f_30");
+_Static_assert(offsetof(R5uFrame_002af8ac, f_2c) == 0x4, "R5uFrame_002af8ac.f_2c");
+#endif
+
+typedef void (*R5uVfn_002af8ac_1)(void *, void *, void *, void *, void *, void *, float, float);
+
+struct R5uVt_002af8ac_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002af8ac_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002af8ac_ptr, f_c) == 0xc, "R5uVt_002af8ac_ptr.f_c");
+#endif
+
+struct R5uFrame_002b0168 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u8 f_28[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b0168, f_30) == 0x0, "R5uFrame_002b0168.f_30");
+_Static_assert(offsetof(R5uFrame_002b0168, f_2c) == 0x4, "R5uFrame_002b0168.f_2c");
+_Static_assert(offsetof(R5uFrame_002b0168, f_28) == 0x8, "R5uFrame_002b0168.f_28");
+#endif
+
+typedef u32 (*R5uVfn_002b0168_1)(void *);
+
+struct R5uVt_002b0168_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b0168_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b0168_ptr, f_3c) == 0x3c, "R5uVt_002b0168_ptr.f_3c");
+#endif
+
+struct R5uFrame_002b0248 {
+    u8 f_30;
+    u8 f_2f[3];
+    GT_PTR32(u8) f_2c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b0248, f_30) == 0x0, "R5uFrame_002b0248.f_30");
+_Static_assert(offsetof(R5uFrame_002b0248, f_2f) == 0x1, "R5uFrame_002b0248.f_2f");
+_Static_assert(offsetof(R5uFrame_002b0248, f_2c) == 0x4, "R5uFrame_002b0248.f_2c");
+#endif
+
+typedef void (*R5uFp_002b0248_ptr)(void *, void *);
+
+struct R5uVt_002b0248_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002b0248_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b0248_object, f_108) == 0x108, "R5uVt_002b0248_object.f_108");
+#endif
+
+struct R5uFrame_002b03b4 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u32 f_28;
+    s32 f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b03b4, f_30) == 0x0, "R5uFrame_002b03b4.f_30");
+_Static_assert(offsetof(R5uFrame_002b03b4, f_2c) == 0x4, "R5uFrame_002b03b4.f_2c");
+_Static_assert(offsetof(R5uFrame_002b03b4, f_28) == 0x8, "R5uFrame_002b03b4.f_28");
+_Static_assert(offsetof(R5uFrame_002b03b4, f_24) == 0xc, "R5uFrame_002b03b4.f_24");
+#endif
+
+typedef void (*R5uVfn_002b03b4_1)(void *, void *);
+
+struct R5uVt_002b03b4_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002b03b4_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b03b4_ptr, f_c) == 0xc, "R5uVt_002b03b4_ptr.f_c");
+#endif
+
+struct R5uFrame_002b04c0 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    s32 f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b04c0, f_30) == 0x0, "R5uFrame_002b04c0.f_30");
+_Static_assert(offsetof(R5uFrame_002b04c0, f_2c) == 0x4, "R5uFrame_002b04c0.f_2c");
+_Static_assert(offsetof(R5uFrame_002b04c0, f_28) == 0x8, "R5uFrame_002b04c0.f_28");
+#endif
+
+typedef void (*R5uVfn_002b04c0_1)(void *, void *);
+
+struct R5uVt_002b04c0_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002b04c0_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b04c0_ptr, f_c) == 0xc, "R5uVt_002b04c0_ptr.f_c");
+#endif
+
+struct R5uFrame_002b05b4 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    s32 f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b05b4, f_30) == 0x0, "R5uFrame_002b05b4.f_30");
+_Static_assert(offsetof(R5uFrame_002b05b4, f_2c) == 0x4, "R5uFrame_002b05b4.f_2c");
+_Static_assert(offsetof(R5uFrame_002b05b4, f_28) == 0x8, "R5uFrame_002b05b4.f_28");
+#endif
+
+typedef void (*R5uVfn_002b05b4_1)(void *, void *);
+
+struct R5uVt_002b05b4_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002b05b4_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b05b4_ptr, f_c) == 0xc, "R5uVt_002b05b4_ptr.f_c");
+#endif
+
+struct R5uFrame_002b0cec {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002b0cec, f_20) == 0x0, "R5uFrame_002b0cec.f_20");
+
+typedef u32 (*R5uVfn_002b0cec_1)(void *);
+
+struct R5uVt_002b0cec_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b0cec_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b0cec_ptr, f_3c) == 0x3c, "R5uVt_002b0cec_ptr.f_3c");
+#endif
+
+struct R5uFrame_002b0e18 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002b0e18, f_20) == 0x0, "R5uFrame_002b0e18.f_20");
+
+typedef float (*R5uVfn_002b0e18_1)(void *);
+
+struct R5uVt_002b0e18_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_002b0e18_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b0e18_ptr, f_54) == 0x54, "R5uVt_002b0e18_ptr.f_54");
+#endif
+
+struct R5uFrame_002b0ee8 {
+    u8 f_20;
+    u8 f_1f[3];
+    GT_PTR32(u8) f_1c[3];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b0ee8, f_20) == 0x0, "R5uFrame_002b0ee8.f_20");
+_Static_assert(offsetof(R5uFrame_002b0ee8, f_1f) == 0x1, "R5uFrame_002b0ee8.f_1f");
+_Static_assert(offsetof(R5uFrame_002b0ee8, f_1c) == 0x4, "R5uFrame_002b0ee8.f_1c");
+#endif
+
+typedef void (*R5uFp_002b0ee8_ptr)(void *, void *);
+
+struct R5uVt_002b0ee8_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002b0ee8_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b0ee8_object, f_108) == 0x108, "R5uVt_002b0ee8_object.f_108");
+#endif
+
+typedef void (*R5uVfn_002b100c_1)(void *);
+
+struct R5uVt_002b100c_ptr2 {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002b100c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b100c_ptr2, f_c) == 0xc, "R5uVt_002b100c_ptr2.f_c");
+#endif
+
+struct R5uFrame_002b17e4 {
+    GT_PTR32(R5uObjNest_002b17e4_1) f_20;
+    GT_PTR32(R5uObjNest_002b17e4_1) f_1c;
+    u32 f_18[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b17e4, f_20) == 0x0, "R5uFrame_002b17e4.f_20");
+_Static_assert(offsetof(R5uFrame_002b17e4, f_1c) == 0x4, "R5uFrame_002b17e4.f_1c");
+_Static_assert(offsetof(R5uFrame_002b17e4, f_18) == 0x8, "R5uFrame_002b17e4.f_18");
+#endif
+
+typedef u32 (*R5uVfn_002b17e4_1)(void *);
+
+struct R5uVt_002b17e4_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b17e4_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b17e4_ptr, f_3c) == 0x3c, "R5uVt_002b17e4_ptr.f_3c");
+#endif
+
+struct R5uFrame_002b1b2c {
+    u8 f_80;
+    u8 f_7f[3];
+    GT_PTR32(u8) f_7c;
+    GT_PTR32(void) f_78;
+    u32 f_74;
+    GT_PTR32(void) f_70;
+    u32 f_6c;
+    GT_PTR32(void) f_68;
+    u32 f_64;
+    GT_PTR32(void) f_60;
+    u32 f_5c;
+    GT_PTR32(void) f_58;
+    u32 f_54;
+    GT_PTR32(void) f_50;
+    u32 f_4c;
+    GT_PTR32(void) f_48;
+    u32 f_44;
+    GT_PTR32(void) f_40;
+    u32 f_3c;
+    GT_PTR32(void) f_38;
+    u32 f_34;
+    GT_PTR32(void) f_30;
+    u32 f_2c;
+    GT_PTR32(void) f_28;
+    u32 f_24;
+    GT_PTR32(void) f_20;
+    u32 f_1c;
+    u8 pad_end[8];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_80) == 0x0, "R5uFrame_002b1b2c.f_80");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_7f) == 0x1, "R5uFrame_002b1b2c.f_7f");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_7c) == 0x4, "R5uFrame_002b1b2c.f_7c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_78) == 0x8, "R5uFrame_002b1b2c.f_78");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_74) == 0xc, "R5uFrame_002b1b2c.f_74");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_70) == 0x10, "R5uFrame_002b1b2c.f_70");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_6c) == 0x14, "R5uFrame_002b1b2c.f_6c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_68) == 0x18, "R5uFrame_002b1b2c.f_68");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_64) == 0x1c, "R5uFrame_002b1b2c.f_64");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_60) == 0x20, "R5uFrame_002b1b2c.f_60");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_5c) == 0x24, "R5uFrame_002b1b2c.f_5c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_58) == 0x28, "R5uFrame_002b1b2c.f_58");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_54) == 0x2c, "R5uFrame_002b1b2c.f_54");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_50) == 0x30, "R5uFrame_002b1b2c.f_50");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_4c) == 0x34, "R5uFrame_002b1b2c.f_4c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_48) == 0x38, "R5uFrame_002b1b2c.f_48");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_44) == 0x3c, "R5uFrame_002b1b2c.f_44");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_40) == 0x40, "R5uFrame_002b1b2c.f_40");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_3c) == 0x44, "R5uFrame_002b1b2c.f_3c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_38) == 0x48, "R5uFrame_002b1b2c.f_38");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_34) == 0x4c, "R5uFrame_002b1b2c.f_34");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_30) == 0x50, "R5uFrame_002b1b2c.f_30");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_2c) == 0x54, "R5uFrame_002b1b2c.f_2c");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_28) == 0x58, "R5uFrame_002b1b2c.f_28");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_24) == 0x5c, "R5uFrame_002b1b2c.f_24");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_20) == 0x60, "R5uFrame_002b1b2c.f_20");
+_Static_assert(offsetof(R5uFrame_002b1b2c, f_1c) == 0x64, "R5uFrame_002b1b2c.f_1c");
+#endif
+
+typedef void (*R5uFp_002b1b2c_ptr)(void *, void *);
+
+struct R5uVt_002b1b2c_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002b1b2c_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b1b2c_object, f_108) == 0x108, "R5uVt_002b1b2c_object.f_108");
+#endif
+
+typedef void (*R5uVfn_002b2044_1)(void *, u32, u32);
+
+struct R5uVt_002b2044_object2 {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uVfn_002b2044_1) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b2044_object2, f_108) == 0x108, "R5uVt_002b2044_object2.f_108");
+#endif
+
+struct R5uFrame_002b2414 {
+    GT_PTR32(R5uObjNest_002b2414_1) f_20;
+    GT_PTR32(R5uObjNest_002b2414_1) f_1c;
+    u32 f_18[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b2414, f_20) == 0x0, "R5uFrame_002b2414.f_20");
+_Static_assert(offsetof(R5uFrame_002b2414, f_1c) == 0x4, "R5uFrame_002b2414.f_1c");
+_Static_assert(offsetof(R5uFrame_002b2414, f_18) == 0x8, "R5uFrame_002b2414.f_18");
+#endif
+
+typedef u32 (*R5uVfn_002b2414_1)(void *);
+
+struct R5uVt_002b2414_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b2414_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b2414_ptr, f_3c) == 0x3c, "R5uVt_002b2414_ptr.f_3c");
+#endif
+
+struct R5uFrame_002b2654 {
+    u8 f_70;
+    u8 f_6f[3];
+    GT_PTR32(u8) f_6c;
+    GT_PTR32(void) f_68;
+    u32 f_64;
+    GT_PTR32(void) f_60;
+    u32 f_5c;
+    GT_PTR32(void) f_58;
+    u32 f_54;
+    GT_PTR32(void) f_50;
+    u32 f_4c;
+    GT_PTR32(void) f_48;
+    u32 f_44;
+    GT_PTR32(void) f_40;
+    u32 f_3c;
+    GT_PTR32(void) f_38;
+    u32 f_34;
+    GT_PTR32(void) f_30;
+    u32 f_2c;
+    GT_PTR32(void) f_28;
+    u32 f_24;
+    GT_PTR32(void) f_20;
+    u32 f_1c;
+    GT_PTR32(void) f_18;
+    u32 f_14;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b2654, f_70) == 0x0, "R5uFrame_002b2654.f_70");
+_Static_assert(offsetof(R5uFrame_002b2654, f_6f) == 0x1, "R5uFrame_002b2654.f_6f");
+_Static_assert(offsetof(R5uFrame_002b2654, f_6c) == 0x4, "R5uFrame_002b2654.f_6c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_68) == 0x8, "R5uFrame_002b2654.f_68");
+_Static_assert(offsetof(R5uFrame_002b2654, f_64) == 0xc, "R5uFrame_002b2654.f_64");
+_Static_assert(offsetof(R5uFrame_002b2654, f_60) == 0x10, "R5uFrame_002b2654.f_60");
+_Static_assert(offsetof(R5uFrame_002b2654, f_5c) == 0x14, "R5uFrame_002b2654.f_5c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_58) == 0x18, "R5uFrame_002b2654.f_58");
+_Static_assert(offsetof(R5uFrame_002b2654, f_54) == 0x1c, "R5uFrame_002b2654.f_54");
+_Static_assert(offsetof(R5uFrame_002b2654, f_50) == 0x20, "R5uFrame_002b2654.f_50");
+_Static_assert(offsetof(R5uFrame_002b2654, f_4c) == 0x24, "R5uFrame_002b2654.f_4c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_48) == 0x28, "R5uFrame_002b2654.f_48");
+_Static_assert(offsetof(R5uFrame_002b2654, f_44) == 0x2c, "R5uFrame_002b2654.f_44");
+_Static_assert(offsetof(R5uFrame_002b2654, f_40) == 0x30, "R5uFrame_002b2654.f_40");
+_Static_assert(offsetof(R5uFrame_002b2654, f_3c) == 0x34, "R5uFrame_002b2654.f_3c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_38) == 0x38, "R5uFrame_002b2654.f_38");
+_Static_assert(offsetof(R5uFrame_002b2654, f_34) == 0x3c, "R5uFrame_002b2654.f_34");
+_Static_assert(offsetof(R5uFrame_002b2654, f_30) == 0x40, "R5uFrame_002b2654.f_30");
+_Static_assert(offsetof(R5uFrame_002b2654, f_2c) == 0x44, "R5uFrame_002b2654.f_2c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_28) == 0x48, "R5uFrame_002b2654.f_28");
+_Static_assert(offsetof(R5uFrame_002b2654, f_24) == 0x4c, "R5uFrame_002b2654.f_24");
+_Static_assert(offsetof(R5uFrame_002b2654, f_20) == 0x50, "R5uFrame_002b2654.f_20");
+_Static_assert(offsetof(R5uFrame_002b2654, f_1c) == 0x54, "R5uFrame_002b2654.f_1c");
+_Static_assert(offsetof(R5uFrame_002b2654, f_18) == 0x58, "R5uFrame_002b2654.f_18");
+_Static_assert(offsetof(R5uFrame_002b2654, f_14) == 0x5c, "R5uFrame_002b2654.f_14");
+#endif
+
+typedef void (*R5uFp_002b2654_ptr)(void *, void *);
+
+struct R5uVt_002b2654_object {
+    u8 pad_0[264];
+    GT_FNPTR32(R5uFp_002b2654_ptr) f_108;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b2654_object, f_108) == 0x108, "R5uVt_002b2654_object.f_108");
+#endif
+
+struct R5uFrame_002b2964 {
+    u32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002b2964, f_20) == 0x0, "R5uFrame_002b2964.f_20");
+
+struct R5uFrame_002b2e80 {
+    u8 f_30[4];
+    GT_PTR32(u8) f_2c;
+    u32 f_28[2];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002b2e80, f_30) == 0x0, "R5uFrame_002b2e80.f_30");
+_Static_assert(offsetof(R5uFrame_002b2e80, f_2c) == 0x4, "R5uFrame_002b2e80.f_2c");
+_Static_assert(offsetof(R5uFrame_002b2e80, f_28) == 0x8, "R5uFrame_002b2e80.f_28");
+#endif
+
+typedef void (*R5uVfn_002b2e80_1)(void *, void *);
+
+struct R5uVt_002b2e80_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002b2e80_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b2e80_ptr, f_c) == 0xc, "R5uVt_002b2e80_ptr.f_c");
+#endif
+
+typedef s32 (*R5uVfn_002b5ef0_1)(void *, u32);
+
+struct R5uVt_002b5ef0_ptr2 {
+    u8 pad_0[36];
+    GT_FNPTR32(R5uVfn_002b5ef0_1) f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b5ef0_ptr2, f_24) == 0x24, "R5uVt_002b5ef0_ptr2.f_24");
+#endif
+
+typedef void (*R5uFp_002b6a00_ptr3)(void *, u32);
+
+struct R5uVt_002b6a00_object {
+    u8 pad_0[40];
+    GT_FNPTR32(R5uFp_002b6a00_ptr3) f_28;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b6a00_object, f_28) == 0x28, "R5uVt_002b6a00_object.f_28");
+#endif
+
+typedef void * (*R5uVfn_002b7404_1)(void *, void *, void *, void *, void *, void *, float, float, float, float);
+
+typedef void * (*R5uVfn_002b7404_2)(void *);
+
+struct R5uVt_002b7404_object {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002b7404_1) f_8;
+    u8 pad_c[28];
+    GT_FNPTR32(R5uVfn_002b7404_2) f_28;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7404_object, f_8) == 0x8, "R5uVt_002b7404_object.f_8");
+_Static_assert(offsetof(R5uVt_002b7404_object, f_28) == 0x28, "R5uVt_002b7404_object.f_28");
+#endif
+
+typedef void (*R5uVfn_002b757c_1)(void *, void *, u32);
+
+struct R5uVt_002b757c_ptr {
+    u8 pad_0[112];
+    GT_FNPTR32(R5uVfn_002b757c_1) f_70;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b757c_ptr, f_70) == 0x70, "R5uVt_002b757c_ptr.f_70");
+#endif
+
+typedef void (*R5uVfn_002b75f0_1)(void *, void *);
+
+struct R5uVt_002b75f0_ptr {
+    u8 pad_0[56];
+    GT_FNPTR32(R5uVfn_002b75f0_1) f_38;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b75f0_ptr, f_38) == 0x38, "R5uVt_002b75f0_ptr.f_38");
+#endif
+
+typedef void (*R5uVfn_002b761c_1)(void *, void *, u32);
+
+struct R5uVt_002b761c_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b761c_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b761c_ptr, f_3c) == 0x3c, "R5uVt_002b761c_ptr.f_3c");
+#endif
+
+typedef void (*R5uVfn_002b7678_1)(void *, void *);
+
+struct R5uVt_002b7678_ptr {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002b7678_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7678_ptr, f_44) == 0x44, "R5uVt_002b7678_ptr.f_44");
+#endif
+
+typedef void (*R5uVfn_002b76a4_1)(void *, void *, u32);
+
+struct R5uVt_002b76a4_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002b76a4_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b76a4_ptr, f_48) == 0x48, "R5uVt_002b76a4_ptr.f_48");
+#endif
+
+typedef void (*R5uVfn_002b7788_1)(float, void *, void *, u32);
+
+struct R5uVt_002b7788_ptr {
+    u8 pad_0[92];
+    GT_FNPTR32(R5uVfn_002b7788_1) f_5c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7788_ptr, f_5c) == 0x5c, "R5uVt_002b7788_ptr.f_5c");
+#endif
+
+typedef void (*R5uVfn_002b77b8_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b77b8_ptr {
+    u8 pad_0[96];
+    GT_FNPTR32(R5uVfn_002b77b8_1) f_60;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b77b8_ptr, f_60) == 0x60, "R5uVt_002b77b8_ptr.f_60");
+#endif
+
+typedef s32 (*R5uVfn_002b79e8_1)(void *, void *);
+
+typedef s32 (*R5uVfn_002b79e8_2)(void *);
+
+struct R5uVt_002b79e8_ptr {
+    u8 pad_0[44];
+    GT_FNPTR32(R5uVfn_002b79e8_1) f_2c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b79e8_ptr, f_2c) == 0x2c, "R5uVt_002b79e8_ptr.f_2c");
+#endif
+
+struct R5uVt_002b79e8_ptr3 {
+    u8 pad_0[40];
+    GT_FNPTR32(R5uVfn_002b79e8_2) f_28;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b79e8_ptr3, f_28) == 0x28, "R5uVt_002b79e8_ptr3.f_28");
+#endif
+
+typedef u32 (*R5uVfn_002b7e00_1)(void *, void *, u32);
+
+struct R5uVt_002b7e00_ptr {
+    u8 pad_0[60];
+    GT_FNPTR32(R5uVfn_002b7e00_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7e00_ptr, f_3c) == 0x3c, "R5uVt_002b7e00_ptr.f_3c");
+#endif
+
+typedef void (*R5uVfn_002b7e30_1)(void *, void *, u32);
+
+struct R5uVt_002b7e30_ptr {
+    u8 pad_0[32];
+    GT_FNPTR32(R5uVfn_002b7e30_1) f_20;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7e30_ptr, f_20) == 0x20, "R5uVt_002b7e30_ptr.f_20");
+#endif
+
+typedef void (*R5uVfn_002b7ef8_1)(void *, void *, u32);
+
+struct R5uVt_002b7ef8_ptr {
+    u8 pad_0[120];
+    GT_FNPTR32(R5uVfn_002b7ef8_1) f_78;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7ef8_ptr, f_78) == 0x78, "R5uVt_002b7ef8_ptr.f_78");
+#endif
+
+typedef void (*R5uVfn_002b7fd8_1)(void *, void *, u32);
+
+struct R5uVt_002b7fd8_ptr {
+    u8 pad_0[80];
+    GT_FNPTR32(R5uVfn_002b7fd8_1) f_50;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b7fd8_ptr, f_50) == 0x50, "R5uVt_002b7fd8_ptr.f_50");
+#endif
+
+typedef void (*R5uVfn_002b8034_1)(float, void *, void *, u32);
+
+struct R5uVt_002b8034_ptr {
+    u8 pad_0[88];
+    GT_FNPTR32(R5uVfn_002b8034_1) f_58;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8034_ptr, f_58) == 0x58, "R5uVt_002b8034_ptr.f_58");
+#endif
+
+typedef u32 (*R5uVfn_002b8138_1)(void *, void *);
+
+struct R5uVt_002b8138_ptr {
+    u8 pad_0[108];
+    GT_FNPTR32(R5uVfn_002b8138_1) f_6c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8138_ptr, f_6c) == 0x6c, "R5uVt_002b8138_ptr.f_6c");
+#endif
+
+typedef u32 (*R5uVfn_002b8608_1)(void *, void *, u32);
+
+struct R5uVt_002b8608_ptr {
+    u8 pad_0[28];
+    GT_FNPTR32(R5uVfn_002b8608_1) f_1c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8608_ptr, f_1c) == 0x1c, "R5uVt_002b8608_ptr.f_1c");
+#endif
+
+typedef void (*R5uVfn_002b88b4_1)(void *, void *, u32, u32, u32, u32);
+
+struct R5uVt_002b88b4_ptr {
+    u8 pad_0[64];
+    GT_FNPTR32(R5uVfn_002b88b4_1) f_40;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b88b4_ptr, f_40) == 0x40, "R5uVt_002b88b4_ptr.f_40");
+#endif
+
+typedef u32 (*R5uVfn_002b88f4_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b88f4_ptr {
+    u8 pad_0[96];
+    GT_FNPTR32(R5uVfn_002b88f4_1) f_60;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b88f4_ptr, f_60) == 0x60, "R5uVt_002b88f4_ptr.f_60");
+#endif
+
+typedef u32 (*R5uVfn_002b8958_1)(void *, void *, u32, u32, float, float);
+
+struct R5uVt_002b8958_ptr {
+    u8 pad_0[28];
+    GT_FNPTR32(R5uVfn_002b8958_1) f_1c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8958_ptr, f_1c) == 0x1c, "R5uVt_002b8958_ptr.f_1c");
+#endif
+
+typedef u32 (*R5uVfn_002b8990_1)(void *, void *, u32, u32, u32, void *, float, float);
+
+struct R5uVt_002b8990_ptr {
+    u8 pad_0[24];
+    GT_FNPTR32(R5uVfn_002b8990_1) f_18;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8990_ptr, f_18) == 0x18, "R5uVt_002b8990_ptr.f_18");
+#endif
+
+typedef u32 (*R5uVfn_002b89d0_1)(void *, void *, u32, u32, u32, void *, float, float);
+
+struct R5uVt_002b89d0_ptr {
+    u8 pad_0[48];
+    GT_FNPTR32(R5uVfn_002b89d0_1) f_30;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b89d0_ptr, f_30) == 0x30, "R5uVt_002b89d0_ptr.f_30");
+#endif
+
+typedef u32 (*R5uVfn_002b8a10_1)(void *, void *, u32, u32, float, float);
+
+struct R5uVt_002b8a10_ptr {
+    u8 pad_0[52];
+    GT_FNPTR32(R5uVfn_002b8a10_1) f_34;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8a10_ptr, f_34) == 0x34, "R5uVt_002b8a10_ptr.f_34");
+#endif
+
+typedef u32 (*R5uVfn_002b8a74_1)(void *, void *, u32);
+
+struct R5uVt_002b8a74_ptr {
+    u8 pad_0[72];
+    GT_FNPTR32(R5uVfn_002b8a74_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8a74_ptr, f_48) == 0x48, "R5uVt_002b8a74_ptr.f_48");
+#endif
+
+typedef u32 (*R5uVfn_002b8aa4_1)(void *, void *, u32);
+
+struct R5uVt_002b8aa4_ptr {
+    u8 pad_0[76];
+    GT_FNPTR32(R5uVfn_002b8aa4_1) f_4c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8aa4_ptr, f_4c) == 0x4c, "R5uVt_002b8aa4_ptr.f_4c");
+#endif
+
+typedef u32 (*R5uVfn_002b8ad4_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b8ad4_ptr {
+    u8 pad_0[80];
+    GT_FNPTR32(R5uVfn_002b8ad4_1) f_50;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8ad4_ptr, f_50) == 0x50, "R5uVt_002b8ad4_ptr.f_50");
+#endif
+
+typedef u32 (*R5uVfn_002b8b0c_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b8b0c_ptr {
+    u8 pad_0[84];
+    GT_FNPTR32(R5uVfn_002b8b0c_1) f_54;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8b0c_ptr, f_54) == 0x54, "R5uVt_002b8b0c_ptr.f_54");
+#endif
+
+typedef u32 (*R5uVfn_002b8b44_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b8b44_ptr {
+    u8 pad_0[88];
+    GT_FNPTR32(R5uVfn_002b8b44_1) f_58;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8b44_ptr, f_58) == 0x58, "R5uVt_002b8b44_ptr.f_58");
+#endif
+
+typedef u32 (*R5uVfn_002b8b7c_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b8b7c_ptr {
+    u8 pad_0[92];
+    GT_FNPTR32(R5uVfn_002b8b7c_1) f_5c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8b7c_ptr, f_5c) == 0x5c, "R5uVt_002b8b7c_ptr.f_5c");
+#endif
+
+typedef void (*R5uVfn_002b8bb4_1)(void *, void *, u32, u32);
+
+struct R5uVt_002b8bb4_ptr {
+    u8 pad_0[32];
+    GT_FNPTR32(R5uVfn_002b8bb4_1) f_20;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8bb4_ptr, f_20) == 0x20, "R5uVt_002b8bb4_ptr.f_20");
+#endif
+
+typedef void (*R5uVfn_002b8bec_1)(void *, void *, u32);
+
+struct R5uVt_002b8bec_ptr {
+    u8 pad_0[36];
+    GT_FNPTR32(R5uVfn_002b8bec_1) f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8bec_ptr, f_24) == 0x24, "R5uVt_002b8bec_ptr.f_24");
+#endif
+
+typedef void (*R5uVfn_002b8c1c_1)(void *, void *);
+
+struct R5uVt_002b8c1c_ptr {
+    u8 pad_0[40];
+    GT_FNPTR32(R5uVfn_002b8c1c_1) f_28;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b8c1c_ptr, f_28) == 0x28, "R5uVt_002b8c1c_ptr.f_28");
+#endif
+
+typedef void (*R5uVfn_002b9034_1)(void *);
+
+typedef s32 (*R5uVfn_002b9034_2)(void *);
+
+struct R5uVt_002b9034_object {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002b9034_2) f_8;
+    u8 pad_c[32];
+    GT_FNPTR32(R5uVfn_002b9034_1) f_2c;
+    GT_FNPTR32(R5uVfn_002b9034_1) f_30;
+    GT_FNPTR32(R5uVfn_002b9034_1) f_34;
+    GT_FNPTR32(R5uVfn_002b9034_1) f_38;
+    GT_FNPTR32(R5uVfn_002b9034_1) f_3c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b9034_object, f_8) == 0x8, "R5uVt_002b9034_object.f_8");
+_Static_assert(offsetof(R5uVt_002b9034_object, f_2c) == 0x2c, "R5uVt_002b9034_object.f_2c");
+_Static_assert(offsetof(R5uVt_002b9034_object, f_30) == 0x30, "R5uVt_002b9034_object.f_30");
+_Static_assert(offsetof(R5uVt_002b9034_object, f_34) == 0x34, "R5uVt_002b9034_object.f_34");
+_Static_assert(offsetof(R5uVt_002b9034_object, f_38) == 0x38, "R5uVt_002b9034_object.f_38");
+_Static_assert(offsetof(R5uVt_002b9034_object, f_3c) == 0x3c, "R5uVt_002b9034_object.f_3c");
+#endif
+
+struct R5uFrame_002b9eec {
+    u32 f_18;
+    u32 f_14;
+    u32 f_10;
+    u32 f_c;
+    u32 f_8;
+    u32 f_4;
+};
+_Static_assert(offsetof(R5uFrame_002b9eec, f_18) == 0x0, "R5uFrame_002b9eec.f_18");
+_Static_assert(offsetof(R5uFrame_002b9eec, f_14) == 0x4, "R5uFrame_002b9eec.f_14");
+_Static_assert(offsetof(R5uFrame_002b9eec, f_10) == 0x8, "R5uFrame_002b9eec.f_10");
+_Static_assert(offsetof(R5uFrame_002b9eec, f_c) == 0xc, "R5uFrame_002b9eec.f_c");
+_Static_assert(offsetof(R5uFrame_002b9eec, f_8) == 0x10, "R5uFrame_002b9eec.f_8");
+_Static_assert(offsetof(R5uFrame_002b9eec, f_4) == 0x14, "R5uFrame_002b9eec.f_4");
+
+typedef void *(*R5uVfn_002b9eec_1)(void *, u32, void *, void *, void *, void *);
+
+struct R5uVt_002b9eec_object {
+    u8 pad_0[16];
+    GT_FNPTR32(R5uVfn_002b9eec_1) f_10;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002b9eec_object, f_10) == 0x10, "R5uVt_002b9eec_object.f_10");
+#endif
+
+typedef void (*R5uVfn_002baa10_1)(void *, void *, void *, void *, void *, void *, float, float, float, float);
+
+struct R5uVt_002baa10_object {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002baa10_1) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002baa10_object, f_8) == 0x8, "R5uVt_002baa10_object.f_8");
+#endif
+
+typedef void (*R5uVfn_002bba18_1)(void *, void *, void *, void *, void *, void *, float, float, float, float);
+
+struct R5uVt_002bba18_ptr {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002bba18_1) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bba18_ptr, f_8) == 0x8, "R5uVt_002bba18_ptr.f_8");
+#endif
+
+typedef void (*R5uVfn_002bba3c_1)(void *, void *, void *, void *, void *, void *, float, float, float, float);
+
+struct R5uVt_002bba3c_ptr {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uVfn_002bba3c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bba3c_ptr, f_c) == 0xc, "R5uVt_002bba3c_ptr.f_c");
+#endif
+
+typedef void (*R5uVfn_002bba60_1)(void *, void *, void *, void *, u32, u32, float, float, float, float);
+typedef void (*R5uVfn_002bba60_2)(void *);
+typedef void *(*R5uVfn_002bba60_3)(void *, float);
+
+struct R5uVt_002bba60_object2 {
+    u8 pad_0[40];
+    GT_FNPTR32(R5uVfn_002bba60_3) f_28;
+    u8 pad_2c[24];
+    GT_FNPTR32(R5uVfn_002bba60_2) f_44;
+    GT_FNPTR32(R5uVfn_002bba60_1) f_48;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bba60_object2, f_28) == 0x28, "R5uVt_002bba60_object2.f_28");
+_Static_assert(offsetof(R5uVt_002bba60_object2, f_44) == 0x44, "R5uVt_002bba60_object2.f_44");
+_Static_assert(offsetof(R5uVt_002bba60_object2, f_48) == 0x48, "R5uVt_002bba60_object2.f_48");
+#endif
+
+typedef void (*R5uVfn_002bbb14_1)(void *);
+
+struct R5uVt_002bbb14_object {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002bbb14_1) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bbb14_object, f_8) == 0x8, "R5uVt_002bbb14_object.f_8");
+#endif
+
+typedef void * (*R5uVfn_002bd4e8_1)(void *);
+
+struct R5uVt_002bd4e8_object2 {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002bd4e8_1) f_8;
+    GT_FNPTR32(R5uVfn_002bd4e8_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bd4e8_object2, f_8) == 0x8, "R5uVt_002bd4e8_object2.f_8");
+_Static_assert(offsetof(R5uVt_002bd4e8_object2, f_c) == 0xc, "R5uVt_002bd4e8_object2.f_c");
+#endif
+
+typedef void (*R5uFp_002be460_ptr)(void *, u32);
+
+struct R5uVt_002be460_object {
+    u8 pad_0[12];
+    GT_FNPTR32(R5uFp_002be460_ptr) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002be460_object, f_c) == 0xc, "R5uVt_002be460_object.f_c");
+#endif
+
+struct R5uFrame_002be554 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_002be554, f_20) == 0x0, "R5uFrame_002be554.f_20");
+
+typedef void (*R5uVfn_002be554_1)(void *, void *);
+
+typedef void (*R5uVfn_002be554_2)(void *, u32);
+
+struct R5uVt_002be554_object {
+    u8 pad_0[24];
+    GT_FNPTR32(R5uVfn_002be554_2) f_18;
+    u8 pad_1c[8];
+    GT_FNPTR32(R5uVfn_002be554_1) f_24;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002be554_object, f_18) == 0x18, "R5uVt_002be554_object.f_18");
+_Static_assert(offsetof(R5uVt_002be554_object, f_24) == 0x24, "R5uVt_002be554_object.f_24");
+#endif
+
+struct R5uFrame_002bed6c {
+    u8 f_170[344];
+    u32 f_18;
+    u8 pad_end[4];
+};
+_Static_assert(offsetof(R5uFrame_002bed6c, f_170) == 0x0, "R5uFrame_002bed6c.f_170");
+_Static_assert(offsetof(R5uFrame_002bed6c, f_18) == 0x158, "R5uFrame_002bed6c.f_18");
+
+typedef void (*R5uVfn_002bf2c4_1)(void *, u32);
+
+struct R5uVt_002bf2c4_ptr {
+    GT_FNPTR32(R5uVfn_002bf2c4_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bf2c4_ptr, f_0) == 0x0, "R5uVt_002bf2c4_ptr.f_0");
+#endif
+
+struct R5uFrame_002bf570 {
+    u8 f_170[344];
+    u32 f_18;
+    u8 pad_end[4];
+};
+_Static_assert(offsetof(R5uFrame_002bf570, f_170) == 0x0, "R5uFrame_002bf570.f_170");
+_Static_assert(offsetof(R5uFrame_002bf570, f_18) == 0x158, "R5uFrame_002bf570.f_18");
+
+typedef void (*R5uVfn_002bf784_1)(void *, u32);
+
+struct R5uVt_002bf784_ptr {
+    GT_FNPTR32(R5uVfn_002bf784_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002bf784_ptr, f_0) == 0x0, "R5uVt_002bf784_ptr.f_0");
+#endif
+
+struct R5uFrame_002c0cb8 {
+    u32 f_30;
+    s32 f_2c;
+    u32 f_28[2];
+};
+_Static_assert(offsetof(R5uFrame_002c0cb8, f_30) == 0x0, "R5uFrame_002c0cb8.f_30");
+_Static_assert(offsetof(R5uFrame_002c0cb8, f_2c) == 0x4, "R5uFrame_002c0cb8.f_2c");
+_Static_assert(offsetof(R5uFrame_002c0cb8, f_28) == 0x8, "R5uFrame_002c0cb8.f_28");
+
+typedef void * (*R5uVfn_002c0cb8_1)(void *);
+
+typedef s64 (*R5uVfn_002c0cb8_2)(void *, u32, u32, u32);
+
+typedef s32 (*R5uVfn_002c0cb8_3)(void *, u32, u32);
+
+struct R5uVt_002c0cb8_object2 {
+    u8 pad_0[16];
+    GT_FNPTR32(R5uVfn_002c0cb8_3) f_10;
+    GT_FNPTR32(R5uVfn_002c0cb8_2) f_14;
+    u8 pad_18[4];
+    GT_FNPTR32(R5uVfn_002c0cb8_1) f_1c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c0cb8_object2, f_10) == 0x10, "R5uVt_002c0cb8_object2.f_10");
+_Static_assert(offsetof(R5uVt_002c0cb8_object2, f_14) == 0x14, "R5uVt_002c0cb8_object2.f_14");
+_Static_assert(offsetof(R5uVt_002c0cb8_object2, f_1c) == 0x1c, "R5uVt_002c0cb8_object2.f_1c");
+#endif
+
+struct R5uFrame_002c2fe0 {
+    s32 f_30;
+    s32 f_2c;
+    u32 f_28;
+    s32 f_24;
+    s32 f_20;
+    s32 f_1c[3];
+};
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_30) == 0x0, "R5uFrame_002c2fe0.f_30");
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_2c) == 0x4, "R5uFrame_002c2fe0.f_2c");
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_28) == 0x8, "R5uFrame_002c2fe0.f_28");
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_24) == 0xc, "R5uFrame_002c2fe0.f_24");
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_20) == 0x10, "R5uFrame_002c2fe0.f_20");
+_Static_assert(offsetof(R5uFrame_002c2fe0, f_1c) == 0x14, "R5uFrame_002c2fe0.f_1c");
+
+struct R5uFrame_002c3384 {
+    u32 f_30;
+    u32 f_2c;
+    u32 f_28[2];
+};
+_Static_assert(offsetof(R5uFrame_002c3384, f_30) == 0x0, "R5uFrame_002c3384.f_30");
+_Static_assert(offsetof(R5uFrame_002c3384, f_2c) == 0x4, "R5uFrame_002c3384.f_2c");
+_Static_assert(offsetof(R5uFrame_002c3384, f_28) == 0x8, "R5uFrame_002c3384.f_28");
+
+struct R5uFrame_002c3488 {
+    s32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002c3488, f_20) == 0x0, "R5uFrame_002c3488.f_20");
+
+struct R5uFrame_002c3548 {
+    s32 f_20[4];
+};
+_Static_assert(offsetof(R5uFrame_002c3548, f_20) == 0x0, "R5uFrame_002c3548.f_20");
+
+struct R5uFrame_002c3a98 {
+    u32 f_40;
+    u32 f_3c;
+    u32 f_38[2];
+};
+_Static_assert(offsetof(R5uFrame_002c3a98, f_40) == 0x0, "R5uFrame_002c3a98.f_40");
+_Static_assert(offsetof(R5uFrame_002c3a98, f_3c) == 0x4, "R5uFrame_002c3a98.f_3c");
+_Static_assert(offsetof(R5uFrame_002c3a98, f_38) == 0x8, "R5uFrame_002c3a98.f_38");
+
+typedef struct R5uBufDesc_002c4110 {
+    GT_PTR32(void) f_buffer;
+    u32 f_size;
+} R5uBufDesc_002c4110;
+
+struct R5uFrame_002c4110 {
+    u32 f_60;
+    s32 f_5c;
+    s32 f_58;
+    u32 f_54[2];
+    R5uBufDesc_002c4110 f_4c;
+    GT_PTR32(void) f_44;
+    GT_PTR32(R5uObj_002c4110_value) f_40;
+    GT_PTR32(void) f_3c;
+    GT_PTR32(R5uObj_002c4110_value) f_38;
+    u8 pad_end[4];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002c4110, f_60) == 0x0, "R5uFrame_002c4110.f_60");
+_Static_assert(offsetof(R5uFrame_002c4110, f_5c) == 0x4, "R5uFrame_002c4110.f_5c");
+_Static_assert(offsetof(R5uFrame_002c4110, f_58) == 0x8, "R5uFrame_002c4110.f_58");
+_Static_assert(offsetof(R5uFrame_002c4110, f_54) == 0xc, "R5uFrame_002c4110.f_54");
+_Static_assert(offsetof(R5uFrame_002c4110, f_4c) == 0x14, "R5uFrame_002c4110.f_4c");
+_Static_assert(offsetof(R5uFrame_002c4110, f_44) == 0x1c, "R5uFrame_002c4110.f_44");
+_Static_assert(offsetof(R5uFrame_002c4110, f_40) == 0x20, "R5uFrame_002c4110.f_40");
+_Static_assert(offsetof(R5uFrame_002c4110, f_3c) == 0x24, "R5uFrame_002c4110.f_3c");
+_Static_assert(offsetof(R5uFrame_002c4110, f_38) == 0x28, "R5uFrame_002c4110.f_38");
+#endif
+
+typedef void (*R5uVfn_002c4f74_1)(void *, void *, void *, void *, u32, float, float);
+
+struct R5uVt_002c4f74_object {
+    u8 pad_0[68];
+    GT_FNPTR32(R5uVfn_002c4f74_1) f_44;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c4f74_object, f_44) == 0x44, "R5uVt_002c4f74_object.f_44");
+#endif
+
+typedef void (*R5uVfn_002c5854_1)(void *, void *, u32);
+
+struct R5uVt_002c5854_object {
+    u8 pad_0[120];
+    GT_FNPTR32(R5uVfn_002c5854_1) f_78;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c5854_object, f_78) == 0x78, "R5uVt_002c5854_object.f_78");
+#endif
+
+typedef void (*R5uVfn_002c58c0_1)(void *);
+
+struct R5uVt_002c58c0_ptr3 {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uVfn_002c58c0_1) f_4;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c58c0_ptr3, f_4) == 0x4, "R5uVt_002c58c0_ptr3.f_4");
+#endif
+
+typedef void (*R5uVfn_002c6970_1)(void *, u32);
+
+struct R5uVt_002c6970_ptr {
+    GT_FNPTR32(R5uVfn_002c6970_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c6970_ptr, f_0) == 0x0, "R5uVt_002c6970_ptr.f_0");
+#endif
+
+struct R5uFrame_002c6c58 {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_002c6c58, f_20) == 0x0, "R5uFrame_002c6c58.f_20");
+
+struct R5uFrame_002c6eb0 {
+    s32 f_b0;
+    u32 f_ac;
+    u8 f_a8[136];
+};
+_Static_assert(offsetof(R5uFrame_002c6eb0, f_b0) == 0x0, "R5uFrame_002c6eb0.f_b0");
+_Static_assert(offsetof(R5uFrame_002c6eb0, f_ac) == 0x4, "R5uFrame_002c6eb0.f_ac");
+_Static_assert(offsetof(R5uFrame_002c6eb0, f_a8) == 0x8, "R5uFrame_002c6eb0.f_a8");
+
+typedef void (*R5uVfn_002c7c10_1)(void *);
+
+struct R5uVt_002c7c10_object {
+    u8 pad_0[32];
+    GT_FNPTR32(R5uVfn_002c7c10_1) f_20;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c7c10_object, f_20) == 0x20, "R5uVt_002c7c10_object.f_20");
+#endif
+
+typedef void (*R5uVfn_002c80ec_1)(void *);
+
+struct R5uVt_002c80ec_ptr {
+    u8 pad_0[32];
+    GT_FNPTR32(R5uVfn_002c80ec_1) f_20;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c80ec_ptr, f_20) == 0x20, "R5uVt_002c80ec_ptr.f_20");
+#endif
+
+typedef void (*R5uVfn_002c80f4_1)(void *, u32);
+
+struct R5uVt_002c80f4_ptr {
+    GT_FNPTR32(R5uVfn_002c80f4_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c80f4_ptr, f_0) == 0x0, "R5uVt_002c80f4_ptr.f_0");
+#endif
+
+typedef void (*R5uVfn_002c813c_1)(void *, u32);
+
+struct R5uVt_002c813c_ptr {
+    GT_FNPTR32(R5uVfn_002c813c_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c813c_ptr, f_0) == 0x0, "R5uVt_002c813c_ptr.f_0");
+#endif
+
+typedef void (*R5uVfn_002c86bc_1)(void *, u32);
+
+struct R5uVt_002c86bc_ptr {
+    GT_FNPTR32(R5uVfn_002c86bc_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c86bc_ptr, f_0) == 0x0, "R5uVt_002c86bc_ptr.f_0");
+#endif
+
+typedef void (*R5uVfn_002c89d0_1)(void *, u32);
+
+struct R5uVt_002c89d0_ptr {
+    GT_FNPTR32(R5uVfn_002c89d0_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002c89d0_ptr, f_0) == 0x0, "R5uVt_002c89d0_ptr.f_0");
+#endif
+
+struct R5uFrame_002c8e9c {
+    u8 f_20[16];
+};
+_Static_assert(offsetof(R5uFrame_002c8e9c, f_20) == 0x0, "R5uFrame_002c8e9c.f_20");
+
+typedef void (*R5uVfn_002cb010_1)(void *);
+
+struct R5uVt_002cb010_ptr {
+    u8 pad_0[24];
+    GT_FNPTR32(R5uVfn_002cb010_1) f_18;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cb010_ptr, f_18) == 0x18, "R5uVt_002cb010_ptr.f_18");
+#endif
+
+typedef s32 (*R5uVfn_002cb390_1)(void *);
+
+struct R5uVt_002cb390_object {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002cb390_1) f_8;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cb390_object, f_8) == 0x8, "R5uVt_002cb390_object.f_8");
+#endif
+
+typedef void (*R5uVfn_002cb49c_1)(void *);
+
+struct R5uVt_002cb49c_ptr {
+    u8 pad_0[8];
+    GT_FNPTR32(R5uVfn_002cb49c_1) f_8;
+    GT_FNPTR32(R5uVfn_002cb49c_1) f_c;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cb49c_ptr, f_8) == 0x8, "R5uVt_002cb49c_ptr.f_8");
+_Static_assert(offsetof(R5uVt_002cb49c_ptr, f_c) == 0xc, "R5uVt_002cb49c_ptr.f_c");
+#endif
+
+struct R5uFrame_002cc39c {
+    GT_PTR32(void) f_20;
+    u32 f_1c;
+    u32 f_18;
+    u8 pad_end[4];
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uFrame_002cc39c, f_20) == 0x0, "R5uFrame_002cc39c.f_20");
+_Static_assert(offsetof(R5uFrame_002cc39c, f_1c) == 0x4, "R5uFrame_002cc39c.f_1c");
+_Static_assert(offsetof(R5uFrame_002cc39c, f_18) == 0x8, "R5uFrame_002cc39c.f_18");
+#endif
+
+typedef u32 (*R5uVfn_002cc39c_1)(void *, void *);
+
+struct R5uVt_002cc39c_object {
+    u8 pad_0[80];
+    GT_FNPTR32(R5uVfn_002cc39c_1) f_50;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cc39c_object, f_50) == 0x50, "R5uVt_002cc39c_object.f_50");
+#endif
+
+typedef void (*R5uVfn_002cc700_1)(void *, u32);
+
+struct R5uVt_002cc700_ptr {
+    GT_FNPTR32(R5uVfn_002cc700_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cc700_ptr, f_0) == 0x0, "R5uVt_002cc700_ptr.f_0");
+#endif
+
+typedef void (*R5uVfn_002cc75c_1)(void *, u32);
+
+struct R5uVt_002cc75c_ptr {
+    GT_FNPTR32(R5uVfn_002cc75c_1) f_0;
+};
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uVt_002cc75c_ptr, f_0) == 0x0, "R5uVt_002cc75c_ptr.f_0");
+#endif
+
+struct R5uObj_0029609c_object4 {
+    GT_PTR32(R5uObj_0029609c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029609c_object4, f_0) == 0x0, "R5uObj_0029609c_object4.f_0");
+#endif
+
+struct R5uObj_0029609c_ptr {
+    GT_PTR32(R5uVt_0029609c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029609c_ptr, f_0) == 0x0, "R5uObj_0029609c_ptr.f_0");
+#endif
+
+struct R5uObj_00296310_object4 {
+    GT_PTR32(R5uObj_00296310_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296310_object4, f_0) == 0x0, "R5uObj_00296310_object4.f_0");
+#endif
+
+struct R5uObj_00296310_ptr {
+    GT_PTR32(R5uVt_00296310_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296310_ptr, f_0) == 0x0, "R5uObj_00296310_ptr.f_0");
+#endif
+
+struct R5uObj_00296448_object4 {
+    GT_PTR32(R5uObj_00296448_ptr) f_0;
+    GT_PTR32(R5uObj_00296448_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296448_object4, f_0) == 0x0, "R5uObj_00296448_object4.f_0");
+_Static_assert(offsetof(R5uObj_00296448_object4, f_4) == 0x4, "R5uObj_00296448_object4.f_4");
+#endif
+
+struct R5uObj_00296448_ptr {
+    GT_PTR32(R5uVt_00296448_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296448_ptr, f_0) == 0x0, "R5uObj_00296448_ptr.f_0");
+#endif
+
+struct R5uObjNest_00296448_1 {
+    u8 pad_0[20];
+    s32 f_14;
+    s32 f_18;
+};
+
+_Static_assert(offsetof(R5uObjNest_00296448_1, f_14) == 0x14, "R5uObjNest_00296448_1.f_14");
+_Static_assert(offsetof(R5uObjNest_00296448_1, f_18) == 0x18, "R5uObjNest_00296448_1.f_18");
+
+struct R5uObj_00296b10_object4 {
+    GT_PTR32(R5uObj_00296b10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296b10_object4, f_0) == 0x0, "R5uObj_00296b10_object4.f_0");
+#endif
+
+struct R5uObj_00296b10_ptr {
+    GT_PTR32(R5uVt_00296b10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296b10_ptr, f_0) == 0x0, "R5uObj_00296b10_ptr.f_0");
+#endif
+
+struct R5uObj_00296ba0_value {
+    u8 pad_0[20];
+    s32 f_14;
+    s32 f_18;
+};
+
+_Static_assert(offsetof(R5uObj_00296ba0_value, f_14) == 0x14, "R5uObj_00296ba0_value.f_14");
+_Static_assert(offsetof(R5uObj_00296ba0_value, f_18) == 0x18, "R5uObj_00296ba0_value.f_18");
+
+struct R5uObj_00296ba0_object2 {
+    GT_PTR32(R5uObj_00296ba0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296ba0_object2, f_0) == 0x0, "R5uObj_00296ba0_object2.f_0");
+#endif
+
+struct R5uObj_00296ba0_ptr {
+    GT_PTR32(R5uVt_00296ba0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00296ba0_ptr, f_0) == 0x0, "R5uObj_00296ba0_ptr.f_0");
+#endif
+
+struct R5uObj_002971c4_object4 {
+    GT_PTR32(R5uObj_002971c4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002971c4_object4, f_0) == 0x0, "R5uObj_002971c4_object4.f_0");
+#endif
+
+struct R5uObj_002971c4_ptr {
+    GT_PTR32(R5uVt_002971c4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002971c4_ptr, f_0) == 0x0, "R5uObj_002971c4_ptr.f_0");
+#endif
+
+struct R5uObjNest_002971c4_1 {
+    u8 pad_0[20];
+    GT_PTR32(u8) f_14;
+    GT_PTR32(u8) f_18;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObjNest_002971c4_1, f_14) == 0x14, "R5uObjNest_002971c4_1.f_14");
+_Static_assert(offsetof(R5uObjNest_002971c4_1, f_18) == 0x18, "R5uObjNest_002971c4_1.f_18");
+#endif
+
+struct R5uObj_00297404_object {
+    GT_PTR32(R5uVt_00297404_object) f_0;
+    u8 pad_4[52];
+    s32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00297404_object, f_0) == 0x0, "R5uObj_00297404_object.f_0");
+_Static_assert(offsetof(R5uObj_00297404_object, f_38) == 0x38, "R5uObj_00297404_object.f_38");
+#endif
+
+struct R5uObj_002980a8_ptr {
+    GT_PTR32(void) f_0;
+    u8 pad_4[52];
+    u32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002980a8_ptr, f_0) == 0x0, "R5uObj_002980a8_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002980a8_ptr, f_38) == 0x38, "R5uObj_002980a8_ptr.f_38");
+#endif
+
+struct R5uObj_002980a8_object {
+    GT_PTR32(R5uObj_002980a8_tmp2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002980a8_object, f_0) == 0x0, "R5uObj_002980a8_object.f_0");
+#endif
+
+struct R5uObj_002980a8_tmp2 {
+    u8 pad_0[12];
+    u32 f_c;
+};
+
+_Static_assert(offsetof(R5uObj_002980a8_tmp2, f_c) == 0xc, "R5uObj_002980a8_tmp2.f_c");
+
+struct R5uObj_00298340_value {
+    u8 pad_0[52];
+    GT_PTR32(R5uObj_00298340_tmp) f_34;
+    GT_PTR32(R5uObj_00298340_tmp) f_38;
+    u8 pad_3c[64];
+    union {
+        s8 f_7c;
+        u8 f_7c_u8;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00298340_value, f_34) == 0x34, "R5uObj_00298340_value.f_34");
+_Static_assert(offsetof(R5uObj_00298340_value, f_38) == 0x38, "R5uObj_00298340_value.f_38");
+_Static_assert(offsetof(R5uObj_00298340_value, f_7c) == 0x7c, "R5uObj_00298340_value.f_7c");
+#endif
+
+struct R5uObj_00298340_tmp3 {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uFp_00298340_ptr) f_4;
+    GT_FNPTR32(R5uFp_00298340_ptr) f_8;
+    u8 pad_c[4];
+    GT_PTR32(R5uObj_00298340_tmp3) f_10;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00298340_tmp3, f_4) == 0x4, "R5uObj_00298340_tmp3.f_4");
+_Static_assert(offsetof(R5uObj_00298340_tmp3, f_8) == 0x8, "R5uObj_00298340_tmp3.f_8");
+_Static_assert(offsetof(R5uObj_00298340_tmp3, f_10) == 0x10, "R5uObj_00298340_tmp3.f_10");
+#endif
+
+struct R5uObj_00298340_tmp {
+    u8 pad_0[4];
+    GT_FNPTR32(R5uFp_00298340_ptr) f_4;
+    GT_FNPTR32(R5uFp_00298340_ptr) f_8;
+    u8 pad_c[4];
+    GT_PTR32(R5uObj_00298340_tmp) f_10;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00298340_tmp, f_4) == 0x4, "R5uObj_00298340_tmp.f_4");
+_Static_assert(offsetof(R5uObj_00298340_tmp, f_8) == 0x8, "R5uObj_00298340_tmp.f_8");
+_Static_assert(offsetof(R5uObj_00298340_tmp, f_10) == 0x10, "R5uObj_00298340_tmp.f_10");
+#endif
+
+struct R5uObj_00298efc_value {
+    u8 pad_0[20];
+    u32 f_14;
+    GT_PTR32(R5uObj_00298efc_tmp) f_18;
+    GT_PTR32(void) f_1c;
+    u32 f_20;
+    GT_PTR32(R5uObj_00298efc_tmp) f_24;
+    GT_PTR32(void) f_28;
+    GT_PTR32(R5uObj_00298efc_tmp) f_2c;
+    GT_PTR32(R5uObj_00298efc_tmp) f_30;
+    u8 pad_34[72];
+    union {
+        s8 f_7c;
+        u8 f_7c_u8;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00298efc_value, f_14) == 0x14, "R5uObj_00298efc_value.f_14");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_18) == 0x18, "R5uObj_00298efc_value.f_18");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_1c) == 0x1c, "R5uObj_00298efc_value.f_1c");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_20) == 0x20, "R5uObj_00298efc_value.f_20");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_24) == 0x24, "R5uObj_00298efc_value.f_24");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_28) == 0x28, "R5uObj_00298efc_value.f_28");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_2c) == 0x2c, "R5uObj_00298efc_value.f_2c");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_30) == 0x30, "R5uObj_00298efc_value.f_30");
+_Static_assert(offsetof(R5uObj_00298efc_value, f_7c) == 0x7c, "R5uObj_00298efc_value.f_7c");
+#endif
+
+struct R5uObj_00298efc_tmp {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_00298efc_tmp) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00298efc_tmp, f_4) == 0x4, "R5uObj_00298efc_tmp.f_4");
+#endif
+
+struct R5uObj_0029993c_object3 {
+    union {
+        s32 f_0;
+        GT_PTR32(void) f_0_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029993c_object3, f_0) == 0x0, "R5uObj_0029993c_object3.f_0");
+#endif
+
+struct R5uObj_0029993c_ptr2 {
+    GT_PTR32(R5uVt_0029993c_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029993c_ptr2, f_0) == 0x0, "R5uObj_0029993c_ptr2.f_0");
+#endif
+
+struct R5uObj_00299dcc_object {
+    GT_PTR32(void) f_0;
+    u8 pad_4[16];
+    u32 f_14;
+    u8 pad_18[44];
+    GT_PTR32(void) f_44;
+    GT_PTR32(void) f_48;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00299dcc_object, f_0) == 0x0, "R5uObj_00299dcc_object.f_0");
+_Static_assert(offsetof(R5uObj_00299dcc_object, f_14) == 0x14, "R5uObj_00299dcc_object.f_14");
+_Static_assert(offsetof(R5uObj_00299dcc_object, f_44) == 0x44, "R5uObj_00299dcc_object.f_44");
+_Static_assert(offsetof(R5uObj_00299dcc_object, f_48) == 0x48, "R5uObj_00299dcc_object.f_48");
+#endif
+
+struct R5uObj_00299ee4_object {
+    GT_PTR32(void) f_0;
+    u8 pad_4[16];
+    u32 f_14;
+    u8 pad_18[44];
+    GT_PTR32(void) f_44;
+    GT_PTR32(void) f_48;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00299ee4_object, f_0) == 0x0, "R5uObj_00299ee4_object.f_0");
+_Static_assert(offsetof(R5uObj_00299ee4_object, f_14) == 0x14, "R5uObj_00299ee4_object.f_14");
+_Static_assert(offsetof(R5uObj_00299ee4_object, f_44) == 0x44, "R5uObj_00299ee4_object.f_44");
+_Static_assert(offsetof(R5uObj_00299ee4_object, f_48) == 0x48, "R5uObj_00299ee4_object.f_48");
+#endif
+
+struct R5uObj_00299fec_object {
+    GT_PTR32(void) f_0;
+    u8 pad_4[16];
+    u32 f_14;
+    u8 pad_18[44];
+    GT_PTR32(void) f_44;
+    GT_PTR32(void) f_48;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_00299fec_object, f_0) == 0x0, "R5uObj_00299fec_object.f_0");
+_Static_assert(offsetof(R5uObj_00299fec_object, f_14) == 0x14, "R5uObj_00299fec_object.f_14");
+_Static_assert(offsetof(R5uObj_00299fec_object, f_44) == 0x44, "R5uObj_00299fec_object.f_44");
+_Static_assert(offsetof(R5uObj_00299fec_object, f_48) == 0x48, "R5uObj_00299fec_object.f_48");
+#endif
+
+struct R5uObj_0029a20c_object {
+    GT_PTR32(R5uVt_0029a20c_object) f_0;
+    u8 pad_4[32];
+    s32 f_24;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029a20c_object, f_0) == 0x0, "R5uObj_0029a20c_object.f_0");
+_Static_assert(offsetof(R5uObj_0029a20c_object, f_24) == 0x24, "R5uObj_0029a20c_object.f_24");
+#endif
+
+struct R5uObj_0029ccac_object3 {
+    GT_PTR32(R5uObj_0029ccac_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ccac_object3, f_0) == 0x0, "R5uObj_0029ccac_object3.f_0");
+#endif
+
+struct R5uObj_0029ccac_ptr {
+    GT_PTR32(R5uVt_0029ccac_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ccac_ptr, f_0) == 0x0, "R5uObj_0029ccac_ptr.f_0");
+#endif
+
+struct R5uObj_0029d7f8_object3 {
+    GT_PTR32(R5uObj_0029d7f8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d7f8_object3, f_0) == 0x0, "R5uObj_0029d7f8_object3.f_0");
+#endif
+
+struct R5uObj_0029d7f8_ptr {
+    GT_PTR32(R5uVt_0029d7f8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d7f8_ptr, f_0) == 0x0, "R5uObj_0029d7f8_ptr.f_0");
+#endif
+
+struct R5uObj_0029d8f0_object {
+    GT_PTR32(R5uVt_0029d8f0_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d8f0_object, f_0) == 0x0, "R5uObj_0029d8f0_object.f_0");
+#endif
+
+struct R5uObj_0029d91c_value2 {
+    u8 f_0;
+};
+
+_Static_assert(offsetof(R5uObj_0029d91c_value2, f_0) == 0x0, "R5uObj_0029d91c_value2.f_0");
+
+struct R5uObj_0029d91c_object {
+    GT_PTR32(R5uVt_0029d91c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d91c_object, f_0) == 0x0, "R5uObj_0029d91c_object.f_0");
+#endif
+
+struct R5uObj_0029d95c_object {
+    GT_PTR32(R5uVt_0029d95c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d95c_object, f_0) == 0x0, "R5uObj_0029d95c_object.f_0");
+#endif
+
+struct R5uObj_0029d988_object {
+    GT_PTR32(R5uVt_0029d988_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d988_object, f_0) == 0x0, "R5uObj_0029d988_object.f_0");
+#endif
+
+struct R5uObj_0029d99c_object {
+    GT_PTR32(R5uVt_0029d99c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d99c_object, f_0) == 0x0, "R5uObj_0029d99c_object.f_0");
+#endif
+
+struct R5uObj_0029d9c8_object {
+    GT_PTR32(R5uVt_0029d9c8_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d9c8_object, f_0) == 0x0, "R5uObj_0029d9c8_object.f_0");
+#endif
+
+struct R5uObj_0029d9dc_object {
+    GT_PTR32(R5uVt_0029d9dc_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029d9dc_object, f_0) == 0x0, "R5uObj_0029d9dc_object.f_0");
+#endif
+
+struct R5uObj_0029da8c_object {
+    GT_PTR32(R5uVt_0029da8c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029da8c_object, f_0) == 0x0, "R5uObj_0029da8c_object.f_0");
+#endif
+
+struct R5uObj_0029dad8_object {
+    GT_PTR32(R5uVt_0029dad8_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dad8_object, f_0) == 0x0, "R5uObj_0029dad8_object.f_0");
+#endif
+
+struct R5uObj_0029db3c_object {
+    GT_PTR32(R5uVt_0029db3c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029db3c_object, f_0) == 0x0, "R5uObj_0029db3c_object.f_0");
+#endif
+
+struct R5uObj_0029db84_object {
+    GT_PTR32(R5uVt_0029db84_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029db84_object, f_0) == 0x0, "R5uObj_0029db84_object.f_0");
+#endif
+
+struct R5uObj_0029dbe4_object {
+    GT_PTR32(R5uVt_0029dbe4_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dbe4_object, f_0) == 0x0, "R5uObj_0029dbe4_object.f_0");
+#endif
+
+struct R5uObj_0029dc2c_object {
+    GT_PTR32(R5uVt_0029dc2c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dc2c_object, f_0) == 0x0, "R5uObj_0029dc2c_object.f_0");
+#endif
+
+struct R5uObj_0029dc8c_object {
+    GT_PTR32(R5uVt_0029dc8c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dc8c_object, f_0) == 0x0, "R5uObj_0029dc8c_object.f_0");
+#endif
+
+struct R5uObj_0029dcf8_object2 {
+    u32 f_0;
+    u32 f_4;
+};
+
+_Static_assert(offsetof(R5uObj_0029dcf8_object2, f_0) == 0x0, "R5uObj_0029dcf8_object2.f_0");
+_Static_assert(offsetof(R5uObj_0029dcf8_object2, f_4) == 0x4, "R5uObj_0029dcf8_object2.f_4");
+
+struct R5uObj_0029dcf8_object {
+    GT_PTR32(R5uVt_0029dcf8_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dcf8_object, f_0) == 0x0, "R5uObj_0029dcf8_object.f_0");
+#endif
+
+struct R5uObj_0029dd7c_object {
+    GT_PTR32(R5uVt_0029dd7c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dd7c_object, f_0) == 0x0, "R5uObj_0029dd7c_object.f_0");
+#endif
+
+struct R5uObj_0029dde8_object2 {
+    u32 f_0;
+    u32 f_4;
+};
+
+_Static_assert(offsetof(R5uObj_0029dde8_object2, f_0) == 0x0, "R5uObj_0029dde8_object2.f_0");
+_Static_assert(offsetof(R5uObj_0029dde8_object2, f_4) == 0x4, "R5uObj_0029dde8_object2.f_4");
+
+struct R5uObj_0029dde8_object {
+    GT_PTR32(R5uVt_0029dde8_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dde8_object, f_0) == 0x0, "R5uObj_0029dde8_object.f_0");
+#endif
+
+struct R5uObj_0029dee4_object2 {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dee4_object2, f_0) == 0x0, "R5uObj_0029dee4_object2.f_0");
+#endif
+
+struct R5uObj_0029dee4_object {
+    GT_PTR32(R5uVt_0029dee4_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029dee4_object, f_0) == 0x0, "R5uObj_0029dee4_object.f_0");
+#endif
+
+struct R5uObj_0029df40_object {
+    GT_PTR32(R5uVt_0029df40_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029df40_object, f_0) == 0x0, "R5uObj_0029df40_object.f_0");
+#endif
+
+struct R5uObj_0029e178_object2 {
+    GT_PTR32(R5uObj_0029e178_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e178_object2, f_0) == 0x0, "R5uObj_0029e178_object2.f_0");
+#endif
+
+struct R5uObj_0029e178_ptr {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e178_ptr, f_0) == 0x0, "R5uObj_0029e178_ptr.f_0");
+#endif
+
+struct R5uObj_0029e178_ptr2 {
+    GT_PTR32(R5uVt_0029e178_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e178_ptr2, f_0) == 0x0, "R5uObj_0029e178_ptr2.f_0");
+#endif
+
+struct R5uObj_0029e244_object2 {
+    GT_PTR32(R5uObj_0029e244_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e244_object2, f_0) == 0x0, "R5uObj_0029e244_object2.f_0");
+#endif
+
+struct R5uObj_0029e244_ptr {
+    GT_PTR32(R5uVt_0029e244_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e244_ptr, f_0) == 0x0, "R5uObj_0029e244_ptr.f_0");
+#endif
+
+struct R5uObj_0029e2bc_object2 {
+    GT_PTR32(R5uObj_0029e2bc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e2bc_object2, f_0) == 0x0, "R5uObj_0029e2bc_object2.f_0");
+#endif
+
+struct R5uObj_0029e2bc_ptr {
+    GT_PTR32(R5uVt_0029e2bc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e2bc_ptr, f_0) == 0x0, "R5uObj_0029e2bc_ptr.f_0");
+#endif
+
+struct R5uObj_0029e330_object2 {
+    GT_PTR32(R5uObj_0029e330_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e330_object2, f_0) == 0x0, "R5uObj_0029e330_object2.f_0");
+#endif
+
+struct R5uObj_0029e330_ptr {
+    GT_PTR32(R5uVt_0029e330_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e330_ptr, f_0) == 0x0, "R5uObj_0029e330_ptr.f_0");
+#endif
+
+struct R5uObj_0029e3a8_object2 {
+    GT_PTR32(R5uObj_0029e3a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e3a8_object2, f_0) == 0x0, "R5uObj_0029e3a8_object2.f_0");
+#endif
+
+struct R5uObj_0029e3a8_ptr {
+    GT_PTR32(R5uVt_0029e3a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e3a8_ptr, f_0) == 0x0, "R5uObj_0029e3a8_ptr.f_0");
+#endif
+
+struct R5uObj_0029e420_object2 {
+    GT_PTR32(R5uObj_0029e420_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e420_object2, f_0) == 0x0, "R5uObj_0029e420_object2.f_0");
+#endif
+
+struct R5uObj_0029e420_ptr {
+    GT_PTR32(R5uVt_0029e420_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e420_ptr, f_0) == 0x0, "R5uObj_0029e420_ptr.f_0");
+#endif
+
+struct R5uObj_0029e494_object2 {
+    GT_PTR32(R5uObj_0029e494_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e494_object2, f_0) == 0x0, "R5uObj_0029e494_object2.f_0");
+#endif
+
+struct R5uObj_0029e494_ptr {
+    GT_PTR32(R5uVt_0029e494_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e494_ptr, f_0) == 0x0, "R5uObj_0029e494_ptr.f_0");
+#endif
+
+struct R5uObj_0029e508_object2 {
+    GT_PTR32(R5uObj_0029e508_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e508_object2, f_0) == 0x0, "R5uObj_0029e508_object2.f_0");
+#endif
+
+struct R5uObj_0029e508_ptr {
+    GT_PTR32(R5uVt_0029e508_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e508_ptr, f_0) == 0x0, "R5uObj_0029e508_ptr.f_0");
+#endif
+
+struct R5uObj_0029e57c_object2 {
+    GT_PTR32(R5uObj_0029e57c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e57c_object2, f_0) == 0x0, "R5uObj_0029e57c_object2.f_0");
+#endif
+
+struct R5uObj_0029e57c_ptr {
+    GT_PTR32(R5uVt_0029e57c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e57c_ptr, f_0) == 0x0, "R5uObj_0029e57c_ptr.f_0");
+#endif
+
+struct R5uObj_0029e5f0_object2 {
+    GT_PTR32(R5uObj_0029e5f0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e5f0_object2, f_0) == 0x0, "R5uObj_0029e5f0_object2.f_0");
+#endif
+
+struct R5uObj_0029e5f0_ptr {
+    GT_PTR32(R5uVt_0029e5f0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e5f0_ptr, f_0) == 0x0, "R5uObj_0029e5f0_ptr.f_0");
+#endif
+
+struct R5uObj_0029e664_object2 {
+    GT_PTR32(R5uObj_0029e664_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e664_object2, f_0) == 0x0, "R5uObj_0029e664_object2.f_0");
+#endif
+
+struct R5uObj_0029e664_ptr {
+    GT_PTR32(R5uVt_0029e664_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e664_ptr, f_0) == 0x0, "R5uObj_0029e664_ptr.f_0");
+#endif
+
+struct R5uObj_0029e6d8_object2 {
+    GT_PTR32(R5uObj_0029e6d8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e6d8_object2, f_0) == 0x0, "R5uObj_0029e6d8_object2.f_0");
+#endif
+
+struct R5uObj_0029e6d8_ptr {
+    GT_PTR32(R5uVt_0029e6d8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e6d8_ptr, f_0) == 0x0, "R5uObj_0029e6d8_ptr.f_0");
+#endif
+
+struct R5uObj_0029e74c_object2 {
+    GT_PTR32(R5uObj_0029e74c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e74c_object2, f_0) == 0x0, "R5uObj_0029e74c_object2.f_0");
+#endif
+
+struct R5uObj_0029e74c_ptr {
+    GT_PTR32(R5uVt_0029e74c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e74c_ptr, f_0) == 0x0, "R5uObj_0029e74c_ptr.f_0");
+#endif
+
+struct R5uObj_0029e7a4_object2 {
+    GT_PTR32(R5uObj_0029e7a4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e7a4_object2, f_0) == 0x0, "R5uObj_0029e7a4_object2.f_0");
+#endif
+
+struct R5uObj_0029e7a4_ptr {
+    GT_PTR32(R5uVt_0029e7a4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e7a4_ptr, f_0) == 0x0, "R5uObj_0029e7a4_ptr.f_0");
+#endif
+
+struct R5uObj_0029e7fc_object2 {
+    GT_PTR32(R5uObj_0029e7fc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e7fc_object2, f_0) == 0x0, "R5uObj_0029e7fc_object2.f_0");
+#endif
+
+struct R5uObj_0029e7fc_ptr {
+    GT_PTR32(R5uVt_0029e7fc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e7fc_ptr, f_0) == 0x0, "R5uObj_0029e7fc_ptr.f_0");
+#endif
+
+struct R5uObj_0029e854_object {
+    GT_PTR32(R5uObj_0029e854_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e854_object, f_0) == 0x0, "R5uObj_0029e854_object.f_0");
+#endif
+
+struct R5uObj_0029e854_ptr {
+    GT_PTR32(R5uVt_0029e854_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e854_ptr, f_0) == 0x0, "R5uObj_0029e854_ptr.f_0");
+#endif
+
+struct R5uObj_0029e898_object {
+    GT_PTR32(R5uObj_0029e898_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e898_object, f_0) == 0x0, "R5uObj_0029e898_object.f_0");
+#endif
+
+struct R5uObj_0029e898_ptr {
+    GT_PTR32(R5uVt_0029e898_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e898_ptr, f_0) == 0x0, "R5uObj_0029e898_ptr.f_0");
+#endif
+
+struct R5uObj_0029e8dc_object {
+    GT_PTR32(R5uObj_0029e8dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e8dc_object, f_0) == 0x0, "R5uObj_0029e8dc_object.f_0");
+#endif
+
+struct R5uObj_0029e8dc_ptr {
+    GT_PTR32(R5uVt_0029e8dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e8dc_ptr, f_0) == 0x0, "R5uObj_0029e8dc_ptr.f_0");
+#endif
+
+struct R5uObj_0029e920_object {
+    GT_PTR32(R5uObj_0029e920_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e920_object, f_0) == 0x0, "R5uObj_0029e920_object.f_0");
+#endif
+
+struct R5uObj_0029e920_ptr {
+    GT_PTR32(R5uVt_0029e920_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e920_ptr, f_0) == 0x0, "R5uObj_0029e920_ptr.f_0");
+#endif
+
+struct R5uObj_0029e964_object {
+    GT_PTR32(R5uObj_0029e964_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e964_object, f_0) == 0x0, "R5uObj_0029e964_object.f_0");
+#endif
+
+struct R5uObj_0029e964_ptr {
+    GT_PTR32(R5uVt_0029e964_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e964_ptr, f_0) == 0x0, "R5uObj_0029e964_ptr.f_0");
+#endif
+
+struct R5uObj_0029e9a8_object {
+    GT_PTR32(R5uObj_0029e9a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e9a8_object, f_0) == 0x0, "R5uObj_0029e9a8_object.f_0");
+#endif
+
+struct R5uObj_0029e9a8_ptr {
+    GT_PTR32(R5uVt_0029e9a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e9a8_ptr, f_0) == 0x0, "R5uObj_0029e9a8_ptr.f_0");
+#endif
+
+struct R5uObj_0029e9ec_object {
+    GT_PTR32(R5uObj_0029e9ec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e9ec_object, f_0) == 0x0, "R5uObj_0029e9ec_object.f_0");
+#endif
+
+struct R5uObj_0029e9ec_ptr {
+    GT_PTR32(R5uVt_0029e9ec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029e9ec_ptr, f_0) == 0x0, "R5uObj_0029e9ec_ptr.f_0");
+#endif
+
+struct R5uObj_0029ea30_object {
+    GT_PTR32(R5uObj_0029ea30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ea30_object, f_0) == 0x0, "R5uObj_0029ea30_object.f_0");
+#endif
+
+struct R5uObj_0029ea30_ptr {
+    GT_PTR32(R5uVt_0029ea30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ea30_ptr, f_0) == 0x0, "R5uObj_0029ea30_ptr.f_0");
+#endif
+
+struct R5uObj_0029ea74_object {
+    GT_PTR32(R5uObj_0029ea74_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ea74_object, f_0) == 0x0, "R5uObj_0029ea74_object.f_0");
+#endif
+
+struct R5uObj_0029ea74_ptr {
+    GT_PTR32(R5uVt_0029ea74_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ea74_ptr, f_0) == 0x0, "R5uObj_0029ea74_ptr.f_0");
+#endif
+
+struct R5uObj_0029eab8_object {
+    GT_PTR32(R5uObj_0029eab8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eab8_object, f_0) == 0x0, "R5uObj_0029eab8_object.f_0");
+#endif
+
+struct R5uObj_0029eab8_ptr {
+    GT_PTR32(R5uVt_0029eab8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eab8_ptr, f_0) == 0x0, "R5uObj_0029eab8_ptr.f_0");
+#endif
+
+struct R5uObj_0029eafc_object {
+    GT_PTR32(R5uObj_0029eafc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eafc_object, f_0) == 0x0, "R5uObj_0029eafc_object.f_0");
+#endif
+
+struct R5uObj_0029eafc_ptr {
+    GT_PTR32(R5uVt_0029eafc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eafc_ptr, f_0) == 0x0, "R5uObj_0029eafc_ptr.f_0");
+#endif
+
+struct R5uObj_0029eb40_object {
+    GT_PTR32(R5uObj_0029eb40_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eb40_object, f_0) == 0x0, "R5uObj_0029eb40_object.f_0");
+#endif
+
+struct R5uObj_0029eb40_ptr {
+    GT_PTR32(R5uVt_0029eb40_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029eb40_ptr, f_0) == 0x0, "R5uObj_0029eb40_ptr.f_0");
+#endif
+
+struct R5uObj_0029ef1c_object2 {
+    GT_PTR32(R5uObj_0029ef1c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ef1c_object2, f_0) == 0x0, "R5uObj_0029ef1c_object2.f_0");
+#endif
+
+struct R5uObj_0029ef1c_ptr {
+    GT_PTR32(R5uVt_0029ef1c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029ef1c_ptr, f_0) == 0x0, "R5uObj_0029ef1c_ptr.f_0");
+#endif
+
+struct R5uObj_0029f568_object3 {
+    GT_PTR32(R5uObj_0029f568_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f568_object3, f_0) == 0x0, "R5uObj_0029f568_object3.f_0");
+#endif
+
+struct R5uObj_0029f568_ptr {
+    GT_PTR32(R5uVt_0029f568_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f568_ptr, f_0) == 0x0, "R5uObj_0029f568_ptr.f_0");
+#endif
+
+struct R5uObj_0029f5e4_object3 {
+    GT_PTR32(R5uObj_0029f5e4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f5e4_object3, f_0) == 0x0, "R5uObj_0029f5e4_object3.f_0");
+#endif
+
+struct R5uObj_0029f5e4_ptr {
+    GT_PTR32(R5uVt_0029f5e4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f5e4_ptr, f_0) == 0x0, "R5uObj_0029f5e4_ptr.f_0");
+#endif
+
+struct R5uObj_0029f660_object3 {
+    GT_PTR32(R5uObj_0029f660_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f660_object3, f_0) == 0x0, "R5uObj_0029f660_object3.f_0");
+#endif
+
+struct R5uObj_0029f660_ptr {
+    GT_PTR32(R5uVt_0029f660_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f660_ptr, f_0) == 0x0, "R5uObj_0029f660_ptr.f_0");
+#endif
+
+struct R5uObj_0029f6dc_object3 {
+    GT_PTR32(R5uObj_0029f6dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f6dc_object3, f_0) == 0x0, "R5uObj_0029f6dc_object3.f_0");
+#endif
+
+struct R5uObj_0029f6dc_ptr {
+    GT_PTR32(R5uVt_0029f6dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f6dc_ptr, f_0) == 0x0, "R5uObj_0029f6dc_ptr.f_0");
+#endif
+
+struct R5uObj_0029f758_object3 {
+    GT_PTR32(R5uObj_0029f758_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f758_object3, f_0) == 0x0, "R5uObj_0029f758_object3.f_0");
+#endif
+
+struct R5uObj_0029f758_ptr {
+    GT_PTR32(R5uVt_0029f758_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f758_ptr, f_0) == 0x0, "R5uObj_0029f758_ptr.f_0");
+#endif
+
+struct R5uObj_0029f7d4_object3 {
+    GT_PTR32(R5uObj_0029f7d4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f7d4_object3, f_0) == 0x0, "R5uObj_0029f7d4_object3.f_0");
+#endif
+
+struct R5uObj_0029f7d4_ptr {
+    GT_PTR32(R5uVt_0029f7d4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f7d4_ptr, f_0) == 0x0, "R5uObj_0029f7d4_ptr.f_0");
+#endif
+
+struct R5uObj_0029f850_object3 {
+    GT_PTR32(R5uObj_0029f850_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f850_object3, f_0) == 0x0, "R5uObj_0029f850_object3.f_0");
+#endif
+
+struct R5uObj_0029f850_ptr {
+    GT_PTR32(R5uVt_0029f850_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f850_ptr, f_0) == 0x0, "R5uObj_0029f850_ptr.f_0");
+#endif
+
+struct R5uObj_0029f928_object3 {
+    GT_PTR32(R5uObj_0029f928_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f928_object3, f_0) == 0x0, "R5uObj_0029f928_object3.f_0");
+#endif
+
+struct R5uObj_0029f928_ptr {
+    GT_PTR32(R5uVt_0029f928_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029f928_ptr, f_0) == 0x0, "R5uObj_0029f928_ptr.f_0");
+#endif
+
+struct R5uObj_0029faf8_object3 {
+    GT_PTR32(R5uObj_0029faf8_ptr) f_0;
+    GT_PTR32(R5uObj_0029faf8_ptr) f_4;
+    GT_PTR32(R5uObj_0029faf8_ptr) f_8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029faf8_object3, f_0) == 0x0, "R5uObj_0029faf8_object3.f_0");
+_Static_assert(offsetof(R5uObj_0029faf8_object3, f_4) == 0x4, "R5uObj_0029faf8_object3.f_4");
+_Static_assert(offsetof(R5uObj_0029faf8_object3, f_8) == 0x8, "R5uObj_0029faf8_object3.f_8");
+#endif
+
+struct R5uObj_0029faf8_ptr {
+    GT_PTR32(R5uVt_0029faf8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029faf8_ptr, f_0) == 0x0, "R5uObj_0029faf8_ptr.f_0");
+#endif
+
+struct R5uObj_0029fc5c_object3 {
+    GT_PTR32(R5uObj_0029fc5c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fc5c_object3, f_0) == 0x0, "R5uObj_0029fc5c_object3.f_0");
+#endif
+
+struct R5uObj_0029fc5c_ptr {
+    GT_PTR32(R5uVt_0029fc5c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fc5c_ptr, f_0) == 0x0, "R5uObj_0029fc5c_ptr.f_0");
+#endif
+
+struct R5uObj_0029fcd8_object3 {
+    GT_PTR32(R5uObj_0029fcd8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fcd8_object3, f_0) == 0x0, "R5uObj_0029fcd8_object3.f_0");
+#endif
+
+struct R5uObj_0029fcd8_ptr {
+    GT_PTR32(R5uVt_0029fcd8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fcd8_ptr, f_0) == 0x0, "R5uObj_0029fcd8_ptr.f_0");
+#endif
+
+struct R5uObj_0029fd54_object3 {
+    GT_PTR32(R5uObj_0029fd54_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fd54_object3, f_0) == 0x0, "R5uObj_0029fd54_object3.f_0");
+#endif
+
+struct R5uObj_0029fd54_ptr {
+    GT_PTR32(R5uVt_0029fd54_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fd54_ptr, f_0) == 0x0, "R5uObj_0029fd54_ptr.f_0");
+#endif
+
+struct R5uObj_0029fdd0_object3 {
+    GT_PTR32(R5uObj_0029fdd0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fdd0_object3, f_0) == 0x0, "R5uObj_0029fdd0_object3.f_0");
+#endif
+
+struct R5uObj_0029fdd0_ptr {
+    GT_PTR32(R5uVt_0029fdd0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fdd0_ptr, f_0) == 0x0, "R5uObj_0029fdd0_ptr.f_0");
+#endif
+
+struct R5uObj_0029fe4c_object3 {
+    GT_PTR32(R5uObj_0029fe4c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fe4c_object3, f_0) == 0x0, "R5uObj_0029fe4c_object3.f_0");
+#endif
+
+struct R5uObj_0029fe4c_ptr {
+    GT_PTR32(R5uVt_0029fe4c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fe4c_ptr, f_0) == 0x0, "R5uObj_0029fe4c_ptr.f_0");
+#endif
+
+struct R5uObj_0029fec8_object3 {
+    GT_PTR32(R5uObj_0029fec8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fec8_object3, f_0) == 0x0, "R5uObj_0029fec8_object3.f_0");
+#endif
+
+struct R5uObj_0029fec8_ptr {
+    GT_PTR32(R5uVt_0029fec8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_0029fec8_ptr, f_0) == 0x0, "R5uObj_0029fec8_ptr.f_0");
+#endif
+
+struct R5uObj_002a0748_object2 {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a0748_object2, f_0) == 0x0, "R5uObj_002a0748_object2.f_0");
+#endif
+
+struct R5uObj_002a0748_ptr2 {
+    s8 f_0;
+    s8 f_1;
+};
+
+_Static_assert(offsetof(R5uObj_002a0748_ptr2, f_0) == 0x0, "R5uObj_002a0748_ptr2.f_0");
+_Static_assert(offsetof(R5uObj_002a0748_ptr2, f_1) == 0x1, "R5uObj_002a0748_ptr2.f_1");
+
+struct R5uObj_002a08e0_object3 {
+    GT_PTR32(R5uObj_002a08e0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a08e0_object3, f_0) == 0x0, "R5uObj_002a08e0_object3.f_0");
+#endif
+
+struct R5uObj_002a08e0_ptr {
+    GT_PTR32(R5uVt_002a08e0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a08e0_ptr, f_0) == 0x0, "R5uObj_002a08e0_ptr.f_0");
+#endif
+
+struct R5uObj_002a0a54_object3 {
+    GT_PTR32(R5uObj_002a0a54_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a0a54_object3, f_0) == 0x0, "R5uObj_002a0a54_object3.f_0");
+#endif
+
+struct R5uObj_002a0a54_ptr {
+    GT_PTR32(R5uVt_002a0a54_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a0a54_ptr, f_0) == 0x0, "R5uObj_002a0a54_ptr.f_0");
+#endif
+
+struct R5uObj_002a0b5c_object3 {
+    GT_PTR32(R5uObj_002a0b5c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a0b5c_object3, f_0) == 0x0, "R5uObj_002a0b5c_object3.f_0");
+#endif
+
+struct R5uObj_002a0b5c_ptr {
+    GT_PTR32(R5uVt_002a0b5c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a0b5c_ptr, f_0) == 0x0, "R5uObj_002a0b5c_ptr.f_0");
+#endif
+
+struct R5uObj_002a13c4_object3 {
+    GT_PTR32(R5uObj_002a13c4_ptr) f_0;
+    GT_PTR32(R5uObj_002a13c4_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a13c4_object3, f_0) == 0x0, "R5uObj_002a13c4_object3.f_0");
+_Static_assert(offsetof(R5uObj_002a13c4_object3, f_4) == 0x4, "R5uObj_002a13c4_object3.f_4");
+#endif
+
+struct R5uObj_002a13c4_ptr {
+    GT_PTR32(R5uVt_002a13c4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a13c4_ptr, f_0) == 0x0, "R5uObj_002a13c4_ptr.f_0");
+#endif
+
+struct R5uObj_002a175c_object3 {
+    GT_PTR32(R5uObj_002a175c_ptr) f_0;
+    GT_PTR32(R5uObj_002a175c_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a175c_object3, f_0) == 0x0, "R5uObj_002a175c_object3.f_0");
+_Static_assert(offsetof(R5uObj_002a175c_object3, f_4) == 0x4, "R5uObj_002a175c_object3.f_4");
+#endif
+
+struct R5uObj_002a175c_ptr {
+    GT_PTR32(R5uVt_002a175c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a175c_ptr, f_0) == 0x0, "R5uObj_002a175c_ptr.f_0");
+#endif
+
+struct R5uObj_002a4088_object3 {
+    GT_PTR32(R5uObj_002a4088_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a4088_object3, f_0) == 0x0, "R5uObj_002a4088_object3.f_0");
+#endif
+
+struct R5uObj_002a4088_ptr {
+    GT_PTR32(R5uVt_002a4088_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a4088_ptr, f_0) == 0x0, "R5uObj_002a4088_ptr.f_0");
+#endif
+
+struct R5uObj_002a4d20_object3 {
+    GT_PTR32(R5uObj_002a4d20_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a4d20_object3, f_0) == 0x0, "R5uObj_002a4d20_object3.f_0");
+#endif
+
+struct R5uObj_002a4d20_ptr {
+    GT_PTR32(R5uVt_002a4d20_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a4d20_ptr, f_0) == 0x0, "R5uObj_002a4d20_ptr.f_0");
+#endif
+
+struct R5uObj_002a57d4_value {
+    u8 pad_0[16];
+    u32 f_10;
+    GT_PTR32(R5uObj_002a57d4_tmp) f_14;
+    GT_PTR32(void) f_18;
+    u32 f_1c;
+    u8 pad_20[8];
+    u32 f_28;
+    GT_PTR32(void) f_2c;
+    GT_PTR32(void) f_30;
+    u32 f_34;
+    union {
+        s32 f_38;
+        u32 f_38_u32;
+    };
+    u32 f_3c;
+    union {
+        s32 f_40;
+        u32 f_40_u32;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_10) == 0x10, "R5uObj_002a57d4_value.f_10");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_14) == 0x14, "R5uObj_002a57d4_value.f_14");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_18) == 0x18, "R5uObj_002a57d4_value.f_18");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_1c) == 0x1c, "R5uObj_002a57d4_value.f_1c");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_28) == 0x28, "R5uObj_002a57d4_value.f_28");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_2c) == 0x2c, "R5uObj_002a57d4_value.f_2c");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_30) == 0x30, "R5uObj_002a57d4_value.f_30");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_34) == 0x34, "R5uObj_002a57d4_value.f_34");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_38) == 0x38, "R5uObj_002a57d4_value.f_38");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_3c) == 0x3c, "R5uObj_002a57d4_value.f_3c");
+_Static_assert(offsetof(R5uObj_002a57d4_value, f_40) == 0x40, "R5uObj_002a57d4_value.f_40");
+#endif
+
+struct R5uObj_002a57d4_tmp {
+    u8 pad_0[20];
+    GT_PTR32(R5uObj_002a57d4_ptr) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a57d4_tmp, f_14) == 0x14, "R5uObj_002a57d4_tmp.f_14");
+#endif
+
+struct R5uObj_002a57d4_ptr {
+    GT_PTR32(R5uVt_002a57d4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a57d4_ptr, f_0) == 0x0, "R5uObj_002a57d4_ptr.f_0");
+#endif
+
+struct R5uObj_002a5b68_ptr {
+    GT_PTR32(R5uVt_002a5b68_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a5b68_ptr, f_0) == 0x0, "R5uObj_002a5b68_ptr.f_0");
+#endif
+
+struct R5uObj_002a6cf4_object2 {
+    GT_PTR32(R5uObj_002a6cf4_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a6cf4_object2, f_0) == 0x0, "R5uObj_002a6cf4_object2.f_0");
+#endif
+
+struct R5uObj_002a6cf4_ptr {
+    GT_PTR32(R5uVt_002a6cf4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a6cf4_ptr, f_0) == 0x0, "R5uObj_002a6cf4_ptr.f_0");
+#endif
+
+struct R5uObj_002a6cf4_ptr2 {
+    GT_PTR32(R5uVt_002a6cf4_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a6cf4_ptr2, f_0) == 0x0, "R5uObj_002a6cf4_ptr2.f_0");
+#endif
+
+struct R5uObj_002a7e14_object {
+    GT_PTR32(R5uVt_002a7e14_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a7e14_object, f_0) == 0x0, "R5uObj_002a7e14_object.f_0");
+_Static_assert(offsetof(R5uObj_002a7e14_object, f_38) == 0x38, "R5uObj_002a7e14_object.f_38");
+#endif
+
+struct R5uObj_002a82dc_object {
+    GT_PTR32(R5uVt_002a82dc_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a82dc_object, f_0) == 0x0, "R5uObj_002a82dc_object.f_0");
+_Static_assert(offsetof(R5uObj_002a82dc_object, f_38) == 0x38, "R5uObj_002a82dc_object.f_38");
+#endif
+
+struct R5uObj_002a87a8_object {
+    GT_PTR32(R5uVt_002a87a8_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002a87a8_object, f_0) == 0x0, "R5uObj_002a87a8_object.f_0");
+_Static_assert(offsetof(R5uObj_002a87a8_object, f_38) == 0x38, "R5uObj_002a87a8_object.f_38");
+#endif
+
+struct R5uObj_002a9510_value {
+    u8 pad_0[112];
+    u32 f_70;
+};
+
+_Static_assert(offsetof(R5uObj_002a9510_value, f_70) == 0x70, "R5uObj_002a9510_value.f_70");
+
+struct R5uObj_002a9580_value {
+    u8 pad_0[112];
+    u32 f_70;
+};
+
+_Static_assert(offsetof(R5uObj_002a9580_value, f_70) == 0x70, "R5uObj_002a9580_value.f_70");
+
+struct R5uObj_002ab720_object2 {
+    GT_PTR32(R5uVt_002ab720_object2) f_0;
+    u8 pad_4[20];
+    s32 f_18;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ab720_object2, f_0) == 0x0, "R5uObj_002ab720_object2.f_0");
+_Static_assert(offsetof(R5uObj_002ab720_object2, f_18) == 0x18, "R5uObj_002ab720_object2.f_18");
+#endif
+
+struct R5uObj_002ab9c8_object {
+    GT_PTR32(R5uVt_002ab9c8_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ab9c8_object, f_0) == 0x0, "R5uObj_002ab9c8_object.f_0");
+_Static_assert(offsetof(R5uObj_002ab9c8_object, f_38) == 0x38, "R5uObj_002ab9c8_object.f_38");
+#endif
+
+struct R5uObj_002ac0e8_object4 {
+    GT_PTR32(R5uObj_002ac0e8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac0e8_object4, f_0) == 0x0, "R5uObj_002ac0e8_object4.f_0");
+#endif
+
+struct R5uObj_002ac0e8_ptr {
+    GT_PTR32(R5uVt_002ac0e8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac0e8_ptr, f_0) == 0x0, "R5uObj_002ac0e8_ptr.f_0");
+#endif
+
+struct R5uObj_002ac178_object2 {
+    GT_PTR32(R5uObj_002ac178_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac178_object2, f_0) == 0x0, "R5uObj_002ac178_object2.f_0");
+#endif
+
+struct R5uObj_002ac178_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac178_value, f_14) == 0x14, "R5uObj_002ac178_value.f_14");
+
+struct R5uObj_002ac178_ptr {
+    GT_PTR32(R5uVt_002ac178_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac178_ptr, f_0) == 0x0, "R5uObj_002ac178_ptr.f_0");
+#endif
+
+struct R5uObj_002ac28c_object3 {
+    GT_PTR32(R5uObj_002ac28c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac28c_object3, f_0) == 0x0, "R5uObj_002ac28c_object3.f_0");
+#endif
+
+struct R5uObj_002ac28c_ptr {
+    GT_PTR32(R5uVt_002ac28c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac28c_ptr, f_0) == 0x0, "R5uObj_002ac28c_ptr.f_0");
+#endif
+
+struct R5uObj_002ac488_object4 {
+    GT_PTR32(R5uObj_002ac488_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac488_object4, f_0) == 0x0, "R5uObj_002ac488_object4.f_0");
+#endif
+
+struct R5uObj_002ac488_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac488_value, f_14) == 0x14, "R5uObj_002ac488_value.f_14");
+
+struct R5uObj_002ac488_ptr {
+    GT_PTR32(R5uVt_002ac488_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac488_ptr, f_0) == 0x0, "R5uObj_002ac488_ptr.f_0");
+#endif
+
+struct R5uObj_002ac508_object4 {
+    GT_PTR32(R5uObj_002ac508_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac508_object4, f_0) == 0x0, "R5uObj_002ac508_object4.f_0");
+#endif
+
+struct R5uObj_002ac508_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac508_value, f_14) == 0x14, "R5uObj_002ac508_value.f_14");
+
+struct R5uObj_002ac508_ptr {
+    GT_PTR32(R5uVt_002ac508_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac508_ptr, f_0) == 0x0, "R5uObj_002ac508_ptr.f_0");
+#endif
+
+struct R5uObj_002ac588_object4 {
+    GT_PTR32(R5uObj_002ac588_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac588_object4, f_0) == 0x0, "R5uObj_002ac588_object4.f_0");
+#endif
+
+struct R5uObj_002ac588_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac588_value, f_14) == 0x14, "R5uObj_002ac588_value.f_14");
+
+struct R5uObj_002ac588_ptr {
+    GT_PTR32(R5uVt_002ac588_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac588_ptr, f_0) == 0x0, "R5uObj_002ac588_ptr.f_0");
+#endif
+
+struct R5uObj_002ac60c_object4 {
+    GT_PTR32(R5uObj_002ac60c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac60c_object4, f_0) == 0x0, "R5uObj_002ac60c_object4.f_0");
+#endif
+
+struct R5uObj_002ac60c_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac60c_value, f_14) == 0x14, "R5uObj_002ac60c_value.f_14");
+
+struct R5uObj_002ac60c_ptr {
+    GT_PTR32(R5uVt_002ac60c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac60c_ptr, f_0) == 0x0, "R5uObj_002ac60c_ptr.f_0");
+#endif
+
+struct R5uObj_002ac6cc_object4 {
+    GT_PTR32(R5uObj_002ac6cc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac6cc_object4, f_0) == 0x0, "R5uObj_002ac6cc_object4.f_0");
+#endif
+
+struct R5uObj_002ac6cc_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac6cc_value, f_14) == 0x14, "R5uObj_002ac6cc_value.f_14");
+
+struct R5uObj_002ac6cc_ptr {
+    GT_PTR32(R5uVt_002ac6cc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac6cc_ptr, f_0) == 0x0, "R5uObj_002ac6cc_ptr.f_0");
+#endif
+
+struct R5uObj_002ac788_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac788_value, f_14) == 0x14, "R5uObj_002ac788_value.f_14");
+
+struct R5uObj_002ac788_object4 {
+    GT_PTR32(R5uObj_002ac788_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac788_object4, f_0) == 0x0, "R5uObj_002ac788_object4.f_0");
+#endif
+
+struct R5uObj_002ac788_ptr {
+    GT_PTR32(R5uVt_002ac788_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac788_ptr, f_0) == 0x0, "R5uObj_002ac788_ptr.f_0");
+#endif
+
+struct R5uObj_002ac824_object4 {
+    GT_PTR32(R5uObj_002ac824_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac824_object4, f_0) == 0x0, "R5uObj_002ac824_object4.f_0");
+#endif
+
+struct R5uObj_002ac824_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac824_value, f_14) == 0x14, "R5uObj_002ac824_value.f_14");
+
+struct R5uObj_002ac824_ptr {
+    GT_PTR32(R5uVt_002ac824_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac824_ptr, f_0) == 0x0, "R5uObj_002ac824_ptr.f_0");
+#endif
+
+struct R5uObj_002ac8a8_object4 {
+    GT_PTR32(R5uObj_002ac8a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac8a8_object4, f_0) == 0x0, "R5uObj_002ac8a8_object4.f_0");
+#endif
+
+struct R5uObj_002ac8a8_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac8a8_value, f_14) == 0x14, "R5uObj_002ac8a8_value.f_14");
+
+struct R5uObj_002ac8a8_ptr {
+    GT_PTR32(R5uVt_002ac8a8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac8a8_ptr, f_0) == 0x0, "R5uObj_002ac8a8_ptr.f_0");
+#endif
+
+struct R5uObj_002ac92c_object4 {
+    GT_PTR32(R5uObj_002ac92c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac92c_object4, f_0) == 0x0, "R5uObj_002ac92c_object4.f_0");
+#endif
+
+struct R5uObj_002ac92c_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac92c_value, f_14) == 0x14, "R5uObj_002ac92c_value.f_14");
+
+struct R5uObj_002ac92c_ptr {
+    GT_PTR32(R5uVt_002ac92c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac92c_ptr, f_0) == 0x0, "R5uObj_002ac92c_ptr.f_0");
+#endif
+
+struct R5uObj_002ac9ac_object4 {
+    GT_PTR32(R5uObj_002ac9ac_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac9ac_object4, f_0) == 0x0, "R5uObj_002ac9ac_object4.f_0");
+#endif
+
+struct R5uObj_002ac9ac_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ac9ac_value, f_14) == 0x14, "R5uObj_002ac9ac_value.f_14");
+
+struct R5uObj_002ac9ac_ptr {
+    GT_PTR32(R5uVt_002ac9ac_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ac9ac_ptr, f_0) == 0x0, "R5uObj_002ac9ac_ptr.f_0");
+#endif
+
+struct R5uObj_002aca30_object4 {
+    GT_PTR32(R5uObj_002aca30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002aca30_object4, f_0) == 0x0, "R5uObj_002aca30_object4.f_0");
+#endif
+
+struct R5uObj_002aca30_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002aca30_value, f_14) == 0x14, "R5uObj_002aca30_value.f_14");
+
+struct R5uObj_002aca30_ptr {
+    GT_PTR32(R5uVt_002aca30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002aca30_ptr, f_0) == 0x0, "R5uObj_002aca30_ptr.f_0");
+#endif
+
+struct R5uObj_002acab0_object4 {
+    GT_PTR32(R5uObj_002acab0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acab0_object4, f_0) == 0x0, "R5uObj_002acab0_object4.f_0");
+#endif
+
+struct R5uObj_002acab0_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002acab0_value, f_14) == 0x14, "R5uObj_002acab0_value.f_14");
+
+struct R5uObj_002acab0_ptr {
+    GT_PTR32(R5uVt_002acab0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acab0_ptr, f_0) == 0x0, "R5uObj_002acab0_ptr.f_0");
+#endif
+
+struct R5uObj_002acd64_object4 {
+    GT_PTR32(R5uObj_002acd64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acd64_object4, f_0) == 0x0, "R5uObj_002acd64_object4.f_0");
+#endif
+
+struct R5uObj_002acd64_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002acd64_value, f_14) == 0x14, "R5uObj_002acd64_value.f_14");
+
+struct R5uObj_002acd64_ptr {
+    GT_PTR32(R5uVt_002acd64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acd64_ptr, f_0) == 0x0, "R5uObj_002acd64_ptr.f_0");
+#endif
+
+struct R5uObj_002acde4_object4 {
+    GT_PTR32(R5uObj_002acde4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acde4_object4, f_0) == 0x0, "R5uObj_002acde4_object4.f_0");
+#endif
+
+struct R5uObj_002acde4_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002acde4_value, f_14) == 0x14, "R5uObj_002acde4_value.f_14");
+
+struct R5uObj_002acde4_ptr {
+    GT_PTR32(R5uVt_002acde4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acde4_ptr, f_0) == 0x0, "R5uObj_002acde4_ptr.f_0");
+#endif
+
+struct R5uObj_002ace64_object4 {
+    GT_PTR32(R5uObj_002ace64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ace64_object4, f_0) == 0x0, "R5uObj_002ace64_object4.f_0");
+#endif
+
+struct R5uObj_002ace64_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ace64_value, f_14) == 0x14, "R5uObj_002ace64_value.f_14");
+
+struct R5uObj_002ace64_ptr {
+    GT_PTR32(R5uVt_002ace64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ace64_ptr, f_0) == 0x0, "R5uObj_002ace64_ptr.f_0");
+#endif
+
+struct R5uObj_002acee4_object4 {
+    GT_PTR32(R5uObj_002acee4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acee4_object4, f_0) == 0x0, "R5uObj_002acee4_object4.f_0");
+#endif
+
+struct R5uObj_002acee4_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002acee4_value, f_14) == 0x14, "R5uObj_002acee4_value.f_14");
+
+struct R5uObj_002acee4_ptr {
+    GT_PTR32(R5uVt_002acee4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acee4_ptr, f_0) == 0x0, "R5uObj_002acee4_ptr.f_0");
+#endif
+
+struct R5uObj_002acf64_object4 {
+    GT_PTR32(R5uObj_002acf64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acf64_object4, f_0) == 0x0, "R5uObj_002acf64_object4.f_0");
+#endif
+
+struct R5uObj_002acf64_value {
+    u8 pad_0[20];
+    u16 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002acf64_value, f_14) == 0x14, "R5uObj_002acf64_value.f_14");
+
+struct R5uObj_002acf64_ptr {
+    GT_PTR32(R5uVt_002acf64_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002acf64_ptr, f_0) == 0x0, "R5uObj_002acf64_ptr.f_0");
+#endif
+
+struct R5uObj_002ad02c_object {
+    GT_PTR32(R5uVt_002ad02c_object) f_0;
+    u8 pad_4[52];
+    s32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad02c_object, f_0) == 0x0, "R5uObj_002ad02c_object.f_0");
+_Static_assert(offsetof(R5uObj_002ad02c_object, f_38) == 0x38, "R5uObj_002ad02c_object.f_38");
+#endif
+
+struct R5uObj_002ad02c_ptr5 {
+    GT_PTR32(void) f_0;
+    GT_PTR32(void) f_4;
+    GT_PTR32(void) f_8;
+    GT_PTR32(void) f_c;
+    u8 pad_10[4];
+    GT_PTR32(void) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad02c_ptr5, f_0) == 0x0, "R5uObj_002ad02c_ptr5.f_0");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr5, f_4) == 0x4, "R5uObj_002ad02c_ptr5.f_4");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr5, f_8) == 0x8, "R5uObj_002ad02c_ptr5.f_8");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr5, f_c) == 0xc, "R5uObj_002ad02c_ptr5.f_c");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr5, f_14) == 0x14, "R5uObj_002ad02c_ptr5.f_14");
+#endif
+
+struct R5uObj_002ad02c_ptr8 {
+    GT_PTR32(void) f_0;
+    GT_PTR32(void) f_4;
+    GT_PTR32(void) f_8;
+    GT_PTR32(R5uObj_002ad02c_ptr8) f_c;
+    GT_PTR32(void) f_10;
+    GT_PTR32(void) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_0) == 0x0, "R5uObj_002ad02c_ptr8.f_0");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_4) == 0x4, "R5uObj_002ad02c_ptr8.f_4");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_8) == 0x8, "R5uObj_002ad02c_ptr8.f_8");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_c) == 0xc, "R5uObj_002ad02c_ptr8.f_c");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_10) == 0x10, "R5uObj_002ad02c_ptr8.f_10");
+_Static_assert(offsetof(R5uObj_002ad02c_ptr8, f_14) == 0x14, "R5uObj_002ad02c_ptr8.f_14");
+#endif
+
+struct R5uObjNest_002ad02c_1 {
+    u32 f_0;
+};
+
+_Static_assert(offsetof(R5uObjNest_002ad02c_1, f_0) == 0x0, "R5uObjNest_002ad02c_1.f_0");
+
+struct R5uObj_002ad274_object2 {
+    GT_PTR32(R5uVt_002ad274_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad274_object2, f_0) == 0x0, "R5uObj_002ad274_object2.f_0");
+#endif
+
+struct R5uObj_002ad86c_object4 {
+    GT_PTR32(R5uObj_002ad86c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad86c_object4, f_0) == 0x0, "R5uObj_002ad86c_object4.f_0");
+#endif
+
+struct R5uObj_002ad86c_ptr {
+    GT_PTR32(R5uVt_002ad86c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad86c_ptr, f_0) == 0x0, "R5uObj_002ad86c_ptr.f_0");
+#endif
+
+struct R5uObj_002ad8fc_object2 {
+    GT_PTR32(R5uObj_002ad8fc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad8fc_object2, f_0) == 0x0, "R5uObj_002ad8fc_object2.f_0");
+#endif
+
+struct R5uObj_002ad8fc_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ad8fc_value, f_14) == 0x14, "R5uObj_002ad8fc_value.f_14");
+
+struct R5uObj_002ad8fc_ptr {
+    GT_PTR32(R5uVt_002ad8fc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ad8fc_ptr, f_0) == 0x0, "R5uObj_002ad8fc_ptr.f_0");
+#endif
+
+struct R5uObj_002ada10_object3 {
+    GT_PTR32(R5uObj_002ada10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ada10_object3, f_0) == 0x0, "R5uObj_002ada10_object3.f_0");
+#endif
+
+struct R5uObj_002ada10_ptr {
+    GT_PTR32(R5uVt_002ada10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ada10_ptr, f_0) == 0x0, "R5uObj_002ada10_ptr.f_0");
+#endif
+
+struct R5uObj_002adc0c_object4 {
+    GT_PTR32(R5uObj_002adc0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adc0c_object4, f_0) == 0x0, "R5uObj_002adc0c_object4.f_0");
+#endif
+
+struct R5uObj_002adc0c_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002adc0c_value, f_14) == 0x14, "R5uObj_002adc0c_value.f_14");
+
+struct R5uObj_002adc0c_ptr {
+    GT_PTR32(R5uVt_002adc0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adc0c_ptr, f_0) == 0x0, "R5uObj_002adc0c_ptr.f_0");
+#endif
+
+struct R5uObj_002adc8c_object4 {
+    GT_PTR32(R5uObj_002adc8c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adc8c_object4, f_0) == 0x0, "R5uObj_002adc8c_object4.f_0");
+#endif
+
+struct R5uObj_002adc8c_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002adc8c_value, f_14) == 0x14, "R5uObj_002adc8c_value.f_14");
+
+struct R5uObj_002adc8c_ptr {
+    GT_PTR32(R5uVt_002adc8c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adc8c_ptr, f_0) == 0x0, "R5uObj_002adc8c_ptr.f_0");
+#endif
+
+struct R5uObj_002add0c_object4 {
+    GT_PTR32(R5uObj_002add0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002add0c_object4, f_0) == 0x0, "R5uObj_002add0c_object4.f_0");
+#endif
+
+struct R5uObj_002add0c_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002add0c_value, f_14) == 0x14, "R5uObj_002add0c_value.f_14");
+
+struct R5uObj_002add0c_ptr {
+    GT_PTR32(R5uVt_002add0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002add0c_ptr, f_0) == 0x0, "R5uObj_002add0c_ptr.f_0");
+#endif
+
+struct R5uObj_002add90_object4 {
+    GT_PTR32(R5uObj_002add90_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002add90_object4, f_0) == 0x0, "R5uObj_002add90_object4.f_0");
+#endif
+
+struct R5uObj_002add90_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002add90_value, f_14) == 0x14, "R5uObj_002add90_value.f_14");
+
+struct R5uObj_002add90_ptr {
+    GT_PTR32(R5uVt_002add90_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002add90_ptr, f_0) == 0x0, "R5uObj_002add90_ptr.f_0");
+#endif
+
+struct R5uObj_002ade50_object4 {
+    GT_PTR32(R5uObj_002ade50_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ade50_object4, f_0) == 0x0, "R5uObj_002ade50_object4.f_0");
+#endif
+
+struct R5uObj_002ade50_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ade50_value, f_14) == 0x14, "R5uObj_002ade50_value.f_14");
+
+struct R5uObj_002ade50_ptr {
+    GT_PTR32(R5uVt_002ade50_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ade50_ptr, f_0) == 0x0, "R5uObj_002ade50_ptr.f_0");
+#endif
+
+struct R5uObj_002adf0c_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002adf0c_value, f_14) == 0x14, "R5uObj_002adf0c_value.f_14");
+
+struct R5uObj_002adf0c_object4 {
+    GT_PTR32(R5uObj_002adf0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adf0c_object4, f_0) == 0x0, "R5uObj_002adf0c_object4.f_0");
+#endif
+
+struct R5uObj_002adf0c_ptr {
+    GT_PTR32(R5uVt_002adf0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adf0c_ptr, f_0) == 0x0, "R5uObj_002adf0c_ptr.f_0");
+#endif
+
+struct R5uObj_002adfd0_object4 {
+    GT_PTR32(R5uObj_002adfd0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adfd0_object4, f_0) == 0x0, "R5uObj_002adfd0_object4.f_0");
+#endif
+
+struct R5uObj_002adfd0_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002adfd0_value, f_14) == 0x14, "R5uObj_002adfd0_value.f_14");
+
+struct R5uObj_002adfd0_ptr {
+    GT_PTR32(R5uVt_002adfd0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002adfd0_ptr, f_0) == 0x0, "R5uObj_002adfd0_ptr.f_0");
+#endif
+
+struct R5uObj_002ae054_object4 {
+    GT_PTR32(R5uObj_002ae054_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae054_object4, f_0) == 0x0, "R5uObj_002ae054_object4.f_0");
+#endif
+
+struct R5uObj_002ae054_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae054_value, f_14) == 0x14, "R5uObj_002ae054_value.f_14");
+
+struct R5uObj_002ae054_ptr {
+    GT_PTR32(R5uVt_002ae054_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae054_ptr, f_0) == 0x0, "R5uObj_002ae054_ptr.f_0");
+#endif
+
+struct R5uObj_002ae0d8_object4 {
+    GT_PTR32(R5uObj_002ae0d8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae0d8_object4, f_0) == 0x0, "R5uObj_002ae0d8_object4.f_0");
+#endif
+
+struct R5uObj_002ae0d8_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae0d8_value, f_14) == 0x14, "R5uObj_002ae0d8_value.f_14");
+
+struct R5uObj_002ae0d8_ptr {
+    GT_PTR32(R5uVt_002ae0d8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae0d8_ptr, f_0) == 0x0, "R5uObj_002ae0d8_ptr.f_0");
+#endif
+
+struct R5uObj_002ae158_object4 {
+    GT_PTR32(R5uObj_002ae158_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae158_object4, f_0) == 0x0, "R5uObj_002ae158_object4.f_0");
+#endif
+
+struct R5uObj_002ae158_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae158_value, f_14) == 0x14, "R5uObj_002ae158_value.f_14");
+
+struct R5uObj_002ae158_ptr {
+    GT_PTR32(R5uVt_002ae158_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae158_ptr, f_0) == 0x0, "R5uObj_002ae158_ptr.f_0");
+#endif
+
+struct R5uObj_002ae1dc_object4 {
+    GT_PTR32(R5uObj_002ae1dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae1dc_object4, f_0) == 0x0, "R5uObj_002ae1dc_object4.f_0");
+#endif
+
+struct R5uObj_002ae1dc_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae1dc_value, f_14) == 0x14, "R5uObj_002ae1dc_value.f_14");
+
+struct R5uObj_002ae1dc_ptr {
+    GT_PTR32(R5uVt_002ae1dc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae1dc_ptr, f_0) == 0x0, "R5uObj_002ae1dc_ptr.f_0");
+#endif
+
+struct R5uObj_002ae25c_object4 {
+    GT_PTR32(R5uObj_002ae25c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae25c_object4, f_0) == 0x0, "R5uObj_002ae25c_object4.f_0");
+#endif
+
+struct R5uObj_002ae25c_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae25c_value, f_14) == 0x14, "R5uObj_002ae25c_value.f_14");
+
+struct R5uObj_002ae25c_ptr {
+    GT_PTR32(R5uVt_002ae25c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae25c_ptr, f_0) == 0x0, "R5uObj_002ae25c_ptr.f_0");
+#endif
+
+struct R5uObj_002ae510_object4 {
+    GT_PTR32(R5uObj_002ae510_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae510_object4, f_0) == 0x0, "R5uObj_002ae510_object4.f_0");
+#endif
+
+struct R5uObj_002ae510_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae510_value, f_14) == 0x14, "R5uObj_002ae510_value.f_14");
+
+struct R5uObj_002ae510_ptr {
+    GT_PTR32(R5uVt_002ae510_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae510_ptr, f_0) == 0x0, "R5uObj_002ae510_ptr.f_0");
+#endif
+
+struct R5uObj_002ae590_object4 {
+    GT_PTR32(R5uObj_002ae590_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae590_object4, f_0) == 0x0, "R5uObj_002ae590_object4.f_0");
+#endif
+
+struct R5uObj_002ae590_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae590_value, f_14) == 0x14, "R5uObj_002ae590_value.f_14");
+
+struct R5uObj_002ae590_ptr {
+    GT_PTR32(R5uVt_002ae590_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae590_ptr, f_0) == 0x0, "R5uObj_002ae590_ptr.f_0");
+#endif
+
+struct R5uObj_002ae610_object4 {
+    GT_PTR32(R5uObj_002ae610_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae610_object4, f_0) == 0x0, "R5uObj_002ae610_object4.f_0");
+#endif
+
+struct R5uObj_002ae610_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae610_value, f_14) == 0x14, "R5uObj_002ae610_value.f_14");
+
+struct R5uObj_002ae610_ptr {
+    GT_PTR32(R5uVt_002ae610_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae610_ptr, f_0) == 0x0, "R5uObj_002ae610_ptr.f_0");
+#endif
+
+struct R5uObj_002ae690_object4 {
+    GT_PTR32(R5uObj_002ae690_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae690_object4, f_0) == 0x0, "R5uObj_002ae690_object4.f_0");
+#endif
+
+struct R5uObj_002ae690_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae690_value, f_14) == 0x14, "R5uObj_002ae690_value.f_14");
+
+struct R5uObj_002ae690_ptr {
+    GT_PTR32(R5uVt_002ae690_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae690_ptr, f_0) == 0x0, "R5uObj_002ae690_ptr.f_0");
+#endif
+
+struct R5uObj_002ae710_object4 {
+    GT_PTR32(R5uObj_002ae710_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae710_object4, f_0) == 0x0, "R5uObj_002ae710_object4.f_0");
+#endif
+
+struct R5uObj_002ae710_value {
+    u8 pad_0[20];
+    u8 f_14;
+};
+
+_Static_assert(offsetof(R5uObj_002ae710_value, f_14) == 0x14, "R5uObj_002ae710_value.f_14");
+
+struct R5uObj_002ae710_ptr {
+    GT_PTR32(R5uVt_002ae710_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae710_ptr, f_0) == 0x0, "R5uObj_002ae710_ptr.f_0");
+#endif
+
+struct R5uObj_002ae7d8_object {
+    GT_PTR32(R5uVt_002ae7d8_object) f_0;
+    u8 pad_4[52];
+    s32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae7d8_object, f_0) == 0x0, "R5uObj_002ae7d8_object.f_0");
+_Static_assert(offsetof(R5uObj_002ae7d8_object, f_38) == 0x38, "R5uObj_002ae7d8_object.f_38");
+#endif
+
+struct R5uObj_002ae7d8_ptr5 {
+    GT_PTR32(void) f_0;
+    GT_PTR32(void) f_4;
+    GT_PTR32(void) f_8;
+    GT_PTR32(void) f_c;
+    u8 pad_10[4];
+    GT_PTR32(void) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr5, f_0) == 0x0, "R5uObj_002ae7d8_ptr5.f_0");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr5, f_4) == 0x4, "R5uObj_002ae7d8_ptr5.f_4");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr5, f_8) == 0x8, "R5uObj_002ae7d8_ptr5.f_8");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr5, f_c) == 0xc, "R5uObj_002ae7d8_ptr5.f_c");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr5, f_14) == 0x14, "R5uObj_002ae7d8_ptr5.f_14");
+#endif
+
+struct R5uObj_002ae7d8_ptr8 {
+    GT_PTR32(void) f_0;
+    GT_PTR32(void) f_4;
+    GT_PTR32(void) f_8;
+    GT_PTR32(R5uObj_002ae7d8_ptr8) f_c;
+    GT_PTR32(void) f_10;
+    GT_PTR32(void) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_0) == 0x0, "R5uObj_002ae7d8_ptr8.f_0");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_4) == 0x4, "R5uObj_002ae7d8_ptr8.f_4");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_8) == 0x8, "R5uObj_002ae7d8_ptr8.f_8");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_c) == 0xc, "R5uObj_002ae7d8_ptr8.f_c");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_10) == 0x10, "R5uObj_002ae7d8_ptr8.f_10");
+_Static_assert(offsetof(R5uObj_002ae7d8_ptr8, f_14) == 0x14, "R5uObj_002ae7d8_ptr8.f_14");
+#endif
+
+struct R5uObjNest_002ae7d8_1 {
+    u32 f_0;
+};
+
+_Static_assert(offsetof(R5uObjNest_002ae7d8_1, f_0) == 0x0, "R5uObjNest_002ae7d8_1.f_0");
+
+struct R5uObj_002aea20_object2 {
+    GT_PTR32(R5uVt_002aea20_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002aea20_object2, f_0) == 0x0, "R5uObj_002aea20_object2.f_0");
+#endif
+
+struct R5uObj_002af034_object {
+    GT_PTR32(R5uVt_002af034_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af034_object, f_0) == 0x0, "R5uObj_002af034_object.f_0");
+_Static_assert(offsetof(R5uObj_002af034_object, f_38) == 0x38, "R5uObj_002af034_object.f_38");
+#endif
+
+struct R5uObj_002af620_value {
+    u8 pad_0[36];
+    s32 f_24;
+    GT_PTR32(GT_PTR32(R5uObj_002af620_ptr)) f_28;
+    s32 f_2c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af620_value, f_24) == 0x24, "R5uObj_002af620_value.f_24");
+_Static_assert(offsetof(R5uObj_002af620_value, f_28) == 0x28, "R5uObj_002af620_value.f_28");
+_Static_assert(offsetof(R5uObj_002af620_value, f_2c) == 0x2c, "R5uObj_002af620_value.f_2c");
+#endif
+
+struct R5uObj_002af620_ptr {
+    GT_PTR32(R5uVt_002af620_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af620_ptr, f_0) == 0x0, "R5uObj_002af620_ptr.f_0");
+#endif
+
+struct R5uObj_002af690_value {
+    u8 pad_0[36];
+    s32 f_24;
+    GT_PTR32(GT_PTR32(R5uObj_002af690_ptr)) f_28;
+    s32 f_2c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af690_value, f_24) == 0x24, "R5uObj_002af690_value.f_24");
+_Static_assert(offsetof(R5uObj_002af690_value, f_28) == 0x28, "R5uObj_002af690_value.f_28");
+_Static_assert(offsetof(R5uObj_002af690_value, f_2c) == 0x2c, "R5uObj_002af690_value.f_2c");
+#endif
+
+struct R5uObj_002af690_ptr {
+    GT_PTR32(R5uVt_002af690_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af690_ptr, f_0) == 0x0, "R5uObj_002af690_ptr.f_0");
+#endif
+
+struct R5uObj_002af70c_value {
+    u8 pad_0[36];
+    s32 f_24;
+    GT_PTR32(GT_PTR32(R5uObj_002af70c_ptr)) f_28;
+    s32 f_2c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af70c_value, f_24) == 0x24, "R5uObj_002af70c_value.f_24");
+_Static_assert(offsetof(R5uObj_002af70c_value, f_28) == 0x28, "R5uObj_002af70c_value.f_28");
+_Static_assert(offsetof(R5uObj_002af70c_value, f_2c) == 0x2c, "R5uObj_002af70c_value.f_2c");
+#endif
+
+struct R5uObj_002af70c_ptr {
+    GT_PTR32(R5uVt_002af70c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af70c_ptr, f_0) == 0x0, "R5uObj_002af70c_ptr.f_0");
+#endif
+
+struct R5uObj_002af774_value {
+    u8 pad_0[36];
+    s32 f_24;
+    GT_PTR32(GT_PTR32(R5uObj_002af774_ptr)) f_28;
+    s32 f_2c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af774_value, f_24) == 0x24, "R5uObj_002af774_value.f_24");
+_Static_assert(offsetof(R5uObj_002af774_value, f_28) == 0x28, "R5uObj_002af774_value.f_28");
+_Static_assert(offsetof(R5uObj_002af774_value, f_2c) == 0x2c, "R5uObj_002af774_value.f_2c");
+#endif
+
+struct R5uObj_002af774_ptr {
+    GT_PTR32(R5uVt_002af774_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af774_ptr, f_0) == 0x0, "R5uObj_002af774_ptr.f_0");
+#endif
+
+struct R5uObj_002af8ac_object {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af8ac_object, f_0) == 0x0, "R5uObj_002af8ac_object.f_0");
+#endif
+
+struct R5uObj_002af8ac_value2 {
+    u8 pad_0[36];
+    s32 f_24;
+    GT_PTR32(GT_PTR32(R5uObj_002af8ac_ptr)) f_28;
+    s32 f_2c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af8ac_value2, f_24) == 0x24, "R5uObj_002af8ac_value2.f_24");
+_Static_assert(offsetof(R5uObj_002af8ac_value2, f_28) == 0x28, "R5uObj_002af8ac_value2.f_28");
+_Static_assert(offsetof(R5uObj_002af8ac_value2, f_2c) == 0x2c, "R5uObj_002af8ac_value2.f_2c");
+#endif
+
+struct R5uObj_002af8ac_ptr {
+    GT_PTR32(R5uVt_002af8ac_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002af8ac_ptr, f_0) == 0x0, "R5uObj_002af8ac_ptr.f_0");
+#endif
+
+struct R5uObj_002b0168_object3 {
+    GT_PTR32(R5uObj_002b0168_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0168_object3, f_0) == 0x0, "R5uObj_002b0168_object3.f_0");
+#endif
+
+struct R5uObj_002b0168_ptr {
+    GT_PTR32(R5uVt_002b0168_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0168_ptr, f_0) == 0x0, "R5uObj_002b0168_ptr.f_0");
+#endif
+
+struct R5uObj_002b0248_object {
+    GT_PTR32(R5uVt_002b0248_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0248_object, f_0) == 0x0, "R5uObj_002b0248_object.f_0");
+_Static_assert(offsetof(R5uObj_002b0248_object, f_38) == 0x38, "R5uObj_002b0248_object.f_38");
+#endif
+
+struct R5uObj_002b03b4_object4 {
+    GT_PTR32(R5uObj_002b03b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b03b4_object4, f_0) == 0x0, "R5uObj_002b03b4_object4.f_0");
+#endif
+
+struct R5uObj_002b03b4_ptr {
+    GT_PTR32(R5uVt_002b03b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b03b4_ptr, f_0) == 0x0, "R5uObj_002b03b4_ptr.f_0");
+#endif
+
+struct R5uObj_002b04c0_object4 {
+    GT_PTR32(R5uObj_002b04c0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b04c0_object4, f_0) == 0x0, "R5uObj_002b04c0_object4.f_0");
+#endif
+
+struct R5uObj_002b04c0_ptr {
+    GT_PTR32(R5uVt_002b04c0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b04c0_ptr, f_0) == 0x0, "R5uObj_002b04c0_ptr.f_0");
+#endif
+
+struct R5uObj_002b05b4_object4 {
+    GT_PTR32(R5uObj_002b05b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b05b4_object4, f_0) == 0x0, "R5uObj_002b05b4_object4.f_0");
+#endif
+
+struct R5uObj_002b05b4_ptr {
+    GT_PTR32(R5uVt_002b05b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b05b4_ptr, f_0) == 0x0, "R5uObj_002b05b4_ptr.f_0");
+#endif
+
+struct R5uObj_002b0cec_object2 {
+    GT_PTR32(R5uObj_002b0cec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0cec_object2, f_0) == 0x0, "R5uObj_002b0cec_object2.f_0");
+#endif
+
+struct R5uObj_002b0cec_ptr {
+    GT_PTR32(R5uVt_002b0cec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0cec_ptr, f_0) == 0x0, "R5uObj_002b0cec_ptr.f_0");
+#endif
+
+struct R5uObj_002b0e18_object2 {
+    GT_PTR32(R5uObj_002b0e18_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0e18_object2, f_0) == 0x0, "R5uObj_002b0e18_object2.f_0");
+#endif
+
+struct R5uObj_002b0e18_ptr {
+    GT_PTR32(R5uVt_002b0e18_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0e18_ptr, f_0) == 0x0, "R5uObj_002b0e18_ptr.f_0");
+#endif
+
+struct R5uObj_002b0ee8_object {
+    GT_PTR32(R5uVt_002b0ee8_object) f_0;
+    u8 pad_4[52];
+    GT_PTR32(void) f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b0ee8_object, f_0) == 0x0, "R5uObj_002b0ee8_object.f_0");
+_Static_assert(offsetof(R5uObj_002b0ee8_object, f_38) == 0x38, "R5uObj_002b0ee8_object.f_38");
+#endif
+
+struct R5uObj_002b100c_value {
+    u8 pad_0[28];
+    GT_PTR32(R5uObj_002b100c_ptr) f_1c;
+    GT_PTR32(void) f_20;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b100c_value, f_1c) == 0x1c, "R5uObj_002b100c_value.f_1c");
+_Static_assert(offsetof(R5uObj_002b100c_value, f_20) == 0x20, "R5uObj_002b100c_value.f_20");
+#endif
+
+struct R5uObj_002b100c_ptr {
+    GT_PTR32(R5uObj_002b100c_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b100c_ptr, f_0) == 0x0, "R5uObj_002b100c_ptr.f_0");
+#endif
+
+struct R5uObj_002b100c_ptr2 {
+    GT_PTR32(R5uVt_002b100c_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b100c_ptr2, f_0) == 0x0, "R5uObj_002b100c_ptr2.f_0");
+#endif
+
+struct R5uObj_002b17e4_object4 {
+    GT_PTR32(R5uObj_002b17e4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b17e4_object4, f_0) == 0x0, "R5uObj_002b17e4_object4.f_0");
+#endif
+
+struct R5uObj_002b17e4_ptr {
+    GT_PTR32(R5uVt_002b17e4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b17e4_ptr, f_0) == 0x0, "R5uObj_002b17e4_ptr.f_0");
+#endif
+
+struct R5uObjNest_002b17e4_1 {
+    u8 pad_0[28];
+    u32 f_1c;
+};
+
+_Static_assert(offsetof(R5uObjNest_002b17e4_1, f_1c) == 0x1c, "R5uObjNest_002b17e4_1.f_1c");
+
+struct R5uObj_002b1b2c_object {
+    GT_PTR32(R5uVt_002b1b2c_object) f_0;
+    u8 pad_4[52];
+    s32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b1b2c_object, f_0) == 0x0, "R5uObj_002b1b2c_object.f_0");
+_Static_assert(offsetof(R5uObj_002b1b2c_object, f_38) == 0x38, "R5uObj_002b1b2c_object.f_38");
+#endif
+
+struct R5uObj_002b2044_object {
+    GT_PTR32(R5uObjNest_002b2044_1) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2044_object, f_0) == 0x0, "R5uObj_002b2044_object.f_0");
+#endif
+
+struct R5uObj_002b2044_object2 {
+    GT_PTR32(R5uVt_002b2044_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2044_object2, f_0) == 0x0, "R5uObj_002b2044_object2.f_0");
+#endif
+
+struct R5uObjNest_002b2044_1 {
+    u8 pad_0[20];
+    u32 f_14;
+};
+
+_Static_assert(offsetof(R5uObjNest_002b2044_1, f_14) == 0x14, "R5uObjNest_002b2044_1.f_14");
+
+struct R5uObj_002b2414_object4 {
+    GT_PTR32(R5uObj_002b2414_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2414_object4, f_0) == 0x0, "R5uObj_002b2414_object4.f_0");
+#endif
+
+struct R5uObj_002b2414_ptr {
+    GT_PTR32(R5uVt_002b2414_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2414_ptr, f_0) == 0x0, "R5uObj_002b2414_ptr.f_0");
+#endif
+
+struct R5uObjNest_002b2414_1 {
+    u8 pad_0[36];
+    u32 f_24;
+};
+
+_Static_assert(offsetof(R5uObjNest_002b2414_1, f_24) == 0x24, "R5uObjNest_002b2414_1.f_24");
+
+struct R5uObj_002b2654_object {
+    GT_PTR32(R5uVt_002b2654_object) f_0;
+    u8 pad_4[52];
+    s32 f_38;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2654_object, f_0) == 0x0, "R5uObj_002b2654_object.f_0");
+_Static_assert(offsetof(R5uObj_002b2654_object, f_38) == 0x38, "R5uObj_002b2654_object.f_38");
+#endif
+
+struct R5uObj_002b2e80_object3 {
+    GT_PTR32(R5uObj_002b2e80_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2e80_object3, f_0) == 0x0, "R5uObj_002b2e80_object3.f_0");
+#endif
+
+struct R5uObj_002b2e80_ptr {
+    GT_PTR32(R5uVt_002b2e80_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b2e80_ptr, f_0) == 0x0, "R5uObj_002b2e80_ptr.f_0");
+#endif
+
+struct R5uObj_002b5ef0_ptr {
+    GT_PTR32(R5uObj_002b5ef0_ptr2) f_0;
+    u8 pad_4[4];
+    GT_PTR32(R5uObj_002b5ef0_ptr) f_8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b5ef0_ptr, f_0) == 0x0, "R5uObj_002b5ef0_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002b5ef0_ptr, f_8) == 0x8, "R5uObj_002b5ef0_ptr.f_8");
+#endif
+
+struct R5uObj_002b5ef0_ptr2 {
+    GT_PTR32(R5uVt_002b5ef0_ptr2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b5ef0_ptr2, f_0) == 0x0, "R5uObj_002b5ef0_ptr2.f_0");
+#endif
+
+struct R5uObj_002b6a00_object {
+    GT_PTR32(R5uVt_002b6a00_object) f_0;
+    u8 pad_4[60];
+    s32 f_40;
+    u8 pad_44[8];
+    u8 f_4c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b6a00_object, f_0) == 0x0, "R5uObj_002b6a00_object.f_0");
+_Static_assert(offsetof(R5uObj_002b6a00_object, f_40) == 0x40, "R5uObj_002b6a00_object.f_40");
+_Static_assert(offsetof(R5uObj_002b6a00_object, f_4c) == 0x4c, "R5uObj_002b6a00_object.f_4c");
+#endif
+
+struct R5uObj_002b7404_object {
+    GT_PTR32(R5uVt_002b7404_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7404_object, f_0) == 0x0, "R5uObj_002b7404_object.f_0");
+#endif
+
+struct R5uObj_002b757c_object {
+    GT_PTR32(R5uObj_002b757c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b757c_object, f_0) == 0x0, "R5uObj_002b757c_object.f_0");
+#endif
+
+struct R5uObj_002b757c_ptr {
+    GT_PTR32(R5uVt_002b757c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b757c_ptr, f_0) == 0x0, "R5uObj_002b757c_ptr.f_0");
+#endif
+
+struct R5uObj_002b75f0_object {
+    GT_PTR32(R5uObj_002b75f0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b75f0_object, f_0) == 0x0, "R5uObj_002b75f0_object.f_0");
+#endif
+
+struct R5uObj_002b75f0_ptr {
+    GT_PTR32(R5uVt_002b75f0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b75f0_ptr, f_0) == 0x0, "R5uObj_002b75f0_ptr.f_0");
+#endif
+
+struct R5uObj_002b761c_object {
+    GT_PTR32(R5uObj_002b761c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b761c_object, f_0) == 0x0, "R5uObj_002b761c_object.f_0");
+#endif
+
+struct R5uObj_002b761c_ptr {
+    GT_PTR32(R5uVt_002b761c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b761c_ptr, f_0) == 0x0, "R5uObj_002b761c_ptr.f_0");
+#endif
+
+struct R5uObj_002b7678_object {
+    GT_PTR32(R5uObj_002b7678_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7678_object, f_0) == 0x0, "R5uObj_002b7678_object.f_0");
+#endif
+
+struct R5uObj_002b7678_ptr {
+    GT_PTR32(R5uVt_002b7678_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7678_ptr, f_0) == 0x0, "R5uObj_002b7678_ptr.f_0");
+#endif
+
+struct R5uObj_002b76a4_object {
+    GT_PTR32(R5uObj_002b76a4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b76a4_object, f_0) == 0x0, "R5uObj_002b76a4_object.f_0");
+#endif
+
+struct R5uObj_002b76a4_ptr {
+    GT_PTR32(R5uVt_002b76a4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b76a4_ptr, f_0) == 0x0, "R5uObj_002b76a4_ptr.f_0");
+#endif
+
+struct R5uObj_002b7788_object {
+    GT_PTR32(R5uObj_002b7788_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7788_object, f_0) == 0x0, "R5uObj_002b7788_object.f_0");
+#endif
+
+struct R5uObj_002b7788_ptr {
+    GT_PTR32(R5uVt_002b7788_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7788_ptr, f_0) == 0x0, "R5uObj_002b7788_ptr.f_0");
+#endif
+
+struct R5uObj_002b77b8_object {
+    GT_PTR32(R5uObj_002b77b8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b77b8_object, f_0) == 0x0, "R5uObj_002b77b8_object.f_0");
+#endif
+
+struct R5uObj_002b77b8_ptr {
+    GT_PTR32(R5uVt_002b77b8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b77b8_ptr, f_0) == 0x0, "R5uObj_002b77b8_ptr.f_0");
+#endif
+
+struct R5uObj_002b79e8_ptr2 {
+    GT_PTR32(R5uObj_002b79e8_ptr2) f_0;
+    GT_PTR32(R5uObj_002b79e8_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b79e8_ptr2, f_0) == 0x0, "R5uObj_002b79e8_ptr2.f_0");
+_Static_assert(offsetof(R5uObj_002b79e8_ptr2, f_4) == 0x4, "R5uObj_002b79e8_ptr2.f_4");
+#endif
+
+struct R5uObj_002b79e8_ptr {
+    GT_PTR32(R5uVt_002b79e8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b79e8_ptr, f_0) == 0x0, "R5uObj_002b79e8_ptr.f_0");
+#endif
+
+struct R5uObj_002b79e8_ptr3 {
+    GT_PTR32(R5uVt_002b79e8_ptr3) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b79e8_ptr3, f_0) == 0x0, "R5uObj_002b79e8_ptr3.f_0");
+#endif
+
+struct R5uObj_002b7e00_object {
+    GT_PTR32(R5uObj_002b7e00_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7e00_object, f_0) == 0x0, "R5uObj_002b7e00_object.f_0");
+#endif
+
+struct R5uObj_002b7e00_ptr {
+    GT_PTR32(R5uVt_002b7e00_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7e00_ptr, f_0) == 0x0, "R5uObj_002b7e00_ptr.f_0");
+#endif
+
+struct R5uObj_002b7e30_object {
+    GT_PTR32(R5uObj_002b7e30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7e30_object, f_0) == 0x0, "R5uObj_002b7e30_object.f_0");
+#endif
+
+struct R5uObj_002b7e30_ptr {
+    GT_PTR32(R5uVt_002b7e30_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7e30_ptr, f_0) == 0x0, "R5uObj_002b7e30_ptr.f_0");
+#endif
+
+struct R5uObj_002b7ef8_object {
+    GT_PTR32(R5uObj_002b7ef8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7ef8_object, f_0) == 0x0, "R5uObj_002b7ef8_object.f_0");
+#endif
+
+struct R5uObj_002b7ef8_ptr {
+    GT_PTR32(R5uVt_002b7ef8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7ef8_ptr, f_0) == 0x0, "R5uObj_002b7ef8_ptr.f_0");
+#endif
+
+struct R5uObj_002b7fd8_object {
+    GT_PTR32(R5uObj_002b7fd8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7fd8_object, f_0) == 0x0, "R5uObj_002b7fd8_object.f_0");
+#endif
+
+struct R5uObj_002b7fd8_ptr {
+    GT_PTR32(R5uVt_002b7fd8_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b7fd8_ptr, f_0) == 0x0, "R5uObj_002b7fd8_ptr.f_0");
+#endif
+
+struct R5uObj_002b8034_object {
+    GT_PTR32(R5uObj_002b8034_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8034_object, f_0) == 0x0, "R5uObj_002b8034_object.f_0");
+#endif
+
+struct R5uObj_002b8034_ptr {
+    GT_PTR32(R5uVt_002b8034_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8034_ptr, f_0) == 0x0, "R5uObj_002b8034_ptr.f_0");
+#endif
+
+struct R5uObj_002b8138_object {
+    GT_PTR32(R5uObj_002b8138_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8138_object, f_0) == 0x0, "R5uObj_002b8138_object.f_0");
+#endif
+
+struct R5uObj_002b8138_ptr {
+    GT_PTR32(R5uVt_002b8138_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8138_ptr, f_0) == 0x0, "R5uObj_002b8138_ptr.f_0");
+#endif
+
+struct R5uObj_002b8608_object {
+    GT_PTR32(R5uObj_002b8608_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8608_object, f_0) == 0x0, "R5uObj_002b8608_object.f_0");
+#endif
+
+struct R5uObj_002b8608_ptr {
+    GT_PTR32(R5uVt_002b8608_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8608_ptr, f_0) == 0x0, "R5uObj_002b8608_ptr.f_0");
+#endif
+
+struct R5uObj_002b88b4_object {
+    GT_PTR32(R5uObj_002b88b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b88b4_object, f_0) == 0x0, "R5uObj_002b88b4_object.f_0");
+#endif
+
+struct R5uObj_002b88b4_ptr {
+    GT_PTR32(R5uVt_002b88b4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b88b4_ptr, f_0) == 0x0, "R5uObj_002b88b4_ptr.f_0");
+#endif
+
+struct R5uObj_002b88f4_object {
+    GT_PTR32(R5uObj_002b88f4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b88f4_object, f_0) == 0x0, "R5uObj_002b88f4_object.f_0");
+#endif
+
+struct R5uObj_002b88f4_ptr {
+    GT_PTR32(R5uVt_002b88f4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b88f4_ptr, f_0) == 0x0, "R5uObj_002b88f4_ptr.f_0");
+#endif
+
+struct R5uObj_002b8958_object {
+    GT_PTR32(R5uObj_002b8958_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8958_object, f_0) == 0x0, "R5uObj_002b8958_object.f_0");
+#endif
+
+struct R5uObj_002b8958_ptr {
+    GT_PTR32(R5uVt_002b8958_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8958_ptr, f_0) == 0x0, "R5uObj_002b8958_ptr.f_0");
+#endif
+
+struct R5uObj_002b8990_object {
+    GT_PTR32(R5uObj_002b8990_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8990_object, f_0) == 0x0, "R5uObj_002b8990_object.f_0");
+#endif
+
+struct R5uObj_002b8990_ptr {
+    GT_PTR32(R5uVt_002b8990_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8990_ptr, f_0) == 0x0, "R5uObj_002b8990_ptr.f_0");
+#endif
+
+struct R5uObj_002b89d0_object {
+    GT_PTR32(R5uObj_002b89d0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b89d0_object, f_0) == 0x0, "R5uObj_002b89d0_object.f_0");
+#endif
+
+struct R5uObj_002b89d0_ptr {
+    GT_PTR32(R5uVt_002b89d0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b89d0_ptr, f_0) == 0x0, "R5uObj_002b89d0_ptr.f_0");
+#endif
+
+struct R5uObj_002b8a10_object {
+    GT_PTR32(R5uObj_002b8a10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8a10_object, f_0) == 0x0, "R5uObj_002b8a10_object.f_0");
+#endif
+
+struct R5uObj_002b8a10_ptr {
+    GT_PTR32(R5uVt_002b8a10_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8a10_ptr, f_0) == 0x0, "R5uObj_002b8a10_ptr.f_0");
+#endif
+
+struct R5uObj_002b8a74_object {
+    GT_PTR32(R5uObj_002b8a74_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8a74_object, f_0) == 0x0, "R5uObj_002b8a74_object.f_0");
+#endif
+
+struct R5uObj_002b8a74_ptr {
+    GT_PTR32(R5uVt_002b8a74_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8a74_ptr, f_0) == 0x0, "R5uObj_002b8a74_ptr.f_0");
+#endif
+
+struct R5uObj_002b8aa4_object {
+    GT_PTR32(R5uObj_002b8aa4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8aa4_object, f_0) == 0x0, "R5uObj_002b8aa4_object.f_0");
+#endif
+
+struct R5uObj_002b8aa4_ptr {
+    GT_PTR32(R5uVt_002b8aa4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8aa4_ptr, f_0) == 0x0, "R5uObj_002b8aa4_ptr.f_0");
+#endif
+
+struct R5uObj_002b8ad4_object {
+    GT_PTR32(R5uObj_002b8ad4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8ad4_object, f_0) == 0x0, "R5uObj_002b8ad4_object.f_0");
+#endif
+
+struct R5uObj_002b8ad4_ptr {
+    GT_PTR32(R5uVt_002b8ad4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8ad4_ptr, f_0) == 0x0, "R5uObj_002b8ad4_ptr.f_0");
+#endif
+
+struct R5uObj_002b8b0c_object {
+    GT_PTR32(R5uObj_002b8b0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b0c_object, f_0) == 0x0, "R5uObj_002b8b0c_object.f_0");
+#endif
+
+struct R5uObj_002b8b0c_ptr {
+    GT_PTR32(R5uVt_002b8b0c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b0c_ptr, f_0) == 0x0, "R5uObj_002b8b0c_ptr.f_0");
+#endif
+
+struct R5uObj_002b8b44_object {
+    GT_PTR32(R5uObj_002b8b44_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b44_object, f_0) == 0x0, "R5uObj_002b8b44_object.f_0");
+#endif
+
+struct R5uObj_002b8b44_ptr {
+    GT_PTR32(R5uVt_002b8b44_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b44_ptr, f_0) == 0x0, "R5uObj_002b8b44_ptr.f_0");
+#endif
+
+struct R5uObj_002b8b7c_object {
+    GT_PTR32(R5uObj_002b8b7c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b7c_object, f_0) == 0x0, "R5uObj_002b8b7c_object.f_0");
+#endif
+
+struct R5uObj_002b8b7c_ptr {
+    GT_PTR32(R5uVt_002b8b7c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8b7c_ptr, f_0) == 0x0, "R5uObj_002b8b7c_ptr.f_0");
+#endif
+
+struct R5uObj_002b8bb4_object {
+    GT_PTR32(R5uObj_002b8bb4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8bb4_object, f_0) == 0x0, "R5uObj_002b8bb4_object.f_0");
+#endif
+
+struct R5uObj_002b8bb4_ptr {
+    GT_PTR32(R5uVt_002b8bb4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8bb4_ptr, f_0) == 0x0, "R5uObj_002b8bb4_ptr.f_0");
+#endif
+
+struct R5uObj_002b8bec_object {
+    GT_PTR32(R5uObj_002b8bec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8bec_object, f_0) == 0x0, "R5uObj_002b8bec_object.f_0");
+#endif
+
+struct R5uObj_002b8bec_ptr {
+    GT_PTR32(R5uVt_002b8bec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8bec_ptr, f_0) == 0x0, "R5uObj_002b8bec_ptr.f_0");
+#endif
+
+struct R5uObj_002b8c1c_object {
+    GT_PTR32(R5uObj_002b8c1c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8c1c_object, f_0) == 0x0, "R5uObj_002b8c1c_object.f_0");
+#endif
+
+struct R5uObj_002b8c1c_ptr {
+    GT_PTR32(R5uVt_002b8c1c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b8c1c_ptr, f_0) == 0x0, "R5uObj_002b8c1c_ptr.f_0");
+#endif
+
+struct R5uObj_002b9034_object {
+    GT_PTR32(R5uVt_002b9034_object) f_0;
+    u8 pad_4[12];
+    s32 f_10;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b9034_object, f_0) == 0x0, "R5uObj_002b9034_object.f_0");
+_Static_assert(offsetof(R5uObj_002b9034_object, f_10) == 0x10, "R5uObj_002b9034_object.f_10");
+#endif
+
+struct R5uObj_002b9eec_object {
+    GT_PTR32(R5uVt_002b9eec_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002b9eec_object, f_0) == 0x0, "R5uObj_002b9eec_object.f_0");
+#endif
+
+struct R5uObj_002baa10_object {
+    GT_PTR32(R5uVt_002baa10_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002baa10_object, f_0) == 0x0, "R5uObj_002baa10_object.f_0");
+#endif
+
+struct R5uObj_002bba18_value {
+    u8 pad_0[88];
+    GT_PTR32(R5uObj_002bba18_ptr) f_58;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bba18_value, f_58) == 0x58, "R5uObj_002bba18_value.f_58");
+#endif
+
+struct R5uObj_002bba18_ptr {
+    GT_PTR32(R5uVt_002bba18_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bba18_ptr, f_0) == 0x0, "R5uObj_002bba18_ptr.f_0");
+#endif
+
+struct R5uObj_002bba3c_value {
+    u8 pad_0[88];
+    GT_PTR32(R5uObj_002bba3c_ptr) f_58;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bba3c_value, f_58) == 0x58, "R5uObj_002bba3c_value.f_58");
+#endif
+
+struct R5uObj_002bba3c_ptr {
+    GT_PTR32(R5uVt_002bba3c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bba3c_ptr, f_0) == 0x0, "R5uObj_002bba3c_ptr.f_0");
+#endif
+
+struct R5uObj_002bba60_object2 {
+    GT_PTR32(R5uVt_002bba60_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bba60_object2, f_0) == 0x0, "R5uObj_002bba60_object2.f_0");
+#endif
+
+struct R5uObj_002bbb14_object {
+    GT_PTR32(R5uVt_002bbb14_object) f_0;
+    u8 pad_4[88];
+    union {
+        u8 f_5c;
+        u8 pad_5d[4];
+        u8 f_5c_u8;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bbb14_object, f_0) == 0x0, "R5uObj_002bbb14_object.f_0");
+_Static_assert(offsetof(R5uObj_002bbb14_object, f_5c) == 0x5c, "R5uObj_002bbb14_object.f_5c");
+#endif
+
+struct R5uObj_002bbf20_value {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_002bbf20_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bbf20_value, f_4) == 0x4, "R5uObj_002bbf20_value.f_4");
+#endif
+
+struct R5uObj_002bbf20_ptr {
+    u32 f_0;
+    u8 pad_4[4];
+    GT_PTR32(R5uObj_002bbf20_ptr) f_8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bbf20_ptr, f_0) == 0x0, "R5uObj_002bbf20_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002bbf20_ptr, f_8) == 0x8, "R5uObj_002bbf20_ptr.f_8");
+#endif
+
+struct R5uObj_002bbfa0_value2 {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_002bbfa0_ptr) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bbfa0_value2, f_4) == 0x4, "R5uObj_002bbfa0_value2.f_4");
+#endif
+
+struct R5uObj_002bbfa0_ptr {
+    u32 f_0;
+    u8 pad_4[4];
+    GT_PTR32(R5uObj_002bbfa0_ptr) f_8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bbfa0_ptr, f_0) == 0x0, "R5uObj_002bbfa0_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002bbfa0_ptr, f_8) == 0x8, "R5uObj_002bbfa0_ptr.f_8");
+#endif
+
+struct R5uObj_002bd4e8_value {
+    u8 pad_0[56];
+    s32 f_38;
+    union {
+        s16 f_3c;
+        u16 f_3c_u16;
+    };
+    u16 f_3e;
+};
+
+_Static_assert(offsetof(R5uObj_002bd4e8_value, f_38) == 0x38, "R5uObj_002bd4e8_value.f_38");
+_Static_assert(offsetof(R5uObj_002bd4e8_value, f_3c) == 0x3c, "R5uObj_002bd4e8_value.f_3c");
+_Static_assert(offsetof(R5uObj_002bd4e8_value, f_3e) == 0x3e, "R5uObj_002bd4e8_value.f_3e");
+
+struct R5uObj_002bd4e8_object2 {
+    GT_PTR32(R5uVt_002bd4e8_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bd4e8_object2, f_0) == 0x0, "R5uObj_002bd4e8_object2.f_0");
+#endif
+
+struct R5uObj_002be460_object {
+    GT_PTR32(R5uVt_002be460_object) f_0;
+    u8 pad_4[16];
+    GT_PTR32(void) f_14;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002be460_object, f_0) == 0x0, "R5uObj_002be460_object.f_0");
+_Static_assert(offsetof(R5uObj_002be460_object, f_14) == 0x14, "R5uObj_002be460_object.f_14");
+#endif
+
+struct R5uObj_002be554_object {
+    GT_PTR32(R5uVt_002be554_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002be554_object, f_0) == 0x0, "R5uObj_002be554_object.f_0");
+#endif
+
+struct R5uObj_002bed10_object {
+    s32 f_0;
+    s32 f_4;
+    s32 f_8;
+    u8 f_c;
+};
+
+_Static_assert(offsetof(R5uObj_002bed10_object, f_0) == 0x0, "R5uObj_002bed10_object.f_0");
+_Static_assert(offsetof(R5uObj_002bed10_object, f_4) == 0x4, "R5uObj_002bed10_object.f_4");
+_Static_assert(offsetof(R5uObj_002bed10_object, f_8) == 0x8, "R5uObj_002bed10_object.f_8");
+_Static_assert(offsetof(R5uObj_002bed10_object, f_c) == 0xc, "R5uObj_002bed10_object.f_c");
+
+struct R5uObj_002bed6c_object {
+    s32 f_0;
+    s32 f_4;
+    s32 f_8;
+};
+
+_Static_assert(offsetof(R5uObj_002bed6c_object, f_0) == 0x0, "R5uObj_002bed6c_object.f_0");
+_Static_assert(offsetof(R5uObj_002bed6c_object, f_4) == 0x4, "R5uObj_002bed6c_object.f_4");
+_Static_assert(offsetof(R5uObj_002bed6c_object, f_8) == 0x8, "R5uObj_002bed6c_object.f_8");
+
+struct R5uObj_002bf2c4_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bf2c4_object, f_0) == 0x0, "R5uObj_002bf2c4_object.f_0");
+_Static_assert(offsetof(R5uObj_002bf2c4_object, f_4) == 0x4, "R5uObj_002bf2c4_object.f_4");
+#endif
+
+struct R5uObj_002bf2c4_ptr {
+    GT_PTR32(R5uVt_002bf2c4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bf2c4_ptr, f_0) == 0x0, "R5uObj_002bf2c4_ptr.f_0");
+#endif
+
+struct R5uObj_002bf570_object {
+    s32 f_0;
+    u8 pad_4[4];
+    s32 f_8;
+};
+
+_Static_assert(offsetof(R5uObj_002bf570_object, f_0) == 0x0, "R5uObj_002bf570_object.f_0");
+_Static_assert(offsetof(R5uObj_002bf570_object, f_8) == 0x8, "R5uObj_002bf570_object.f_8");
+
+struct R5uObj_002bf5f0_object2 {
+    u32 f_0;
+    u8 pad_4[4];
+    u32 f_8;
+    u32 f_c;
+    u8 pad_10[72];
+    u8 f_58;
+};
+
+_Static_assert(offsetof(R5uObj_002bf5f0_object2, f_0) == 0x0, "R5uObj_002bf5f0_object2.f_0");
+_Static_assert(offsetof(R5uObj_002bf5f0_object2, f_8) == 0x8, "R5uObj_002bf5f0_object2.f_8");
+_Static_assert(offsetof(R5uObj_002bf5f0_object2, f_c) == 0xc, "R5uObj_002bf5f0_object2.f_c");
+_Static_assert(offsetof(R5uObj_002bf5f0_object2, f_58) == 0x58, "R5uObj_002bf5f0_object2.f_58");
+
+struct R5uObj_002bf5f0_object {
+    s32 f_0;
+    u8 pad_4[4];
+    s32 f_8;
+};
+
+_Static_assert(offsetof(R5uObj_002bf5f0_object, f_0) == 0x0, "R5uObj_002bf5f0_object.f_0");
+_Static_assert(offsetof(R5uObj_002bf5f0_object, f_8) == 0x8, "R5uObj_002bf5f0_object.f_8");
+
+struct R5uObj_002bf6e0_object {
+    s32 f_0;
+    s32 f_4;
+    s32 f_8;
+    u8 f_c;
+};
+
+_Static_assert(offsetof(R5uObj_002bf6e0_object, f_0) == 0x0, "R5uObj_002bf6e0_object.f_0");
+_Static_assert(offsetof(R5uObj_002bf6e0_object, f_4) == 0x4, "R5uObj_002bf6e0_object.f_4");
+_Static_assert(offsetof(R5uObj_002bf6e0_object, f_8) == 0x8, "R5uObj_002bf6e0_object.f_8");
+_Static_assert(offsetof(R5uObj_002bf6e0_object, f_c) == 0xc, "R5uObj_002bf6e0_object.f_c");
+
+struct R5uObj_002bf784_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bf784_object, f_0) == 0x0, "R5uObj_002bf784_object.f_0");
+_Static_assert(offsetof(R5uObj_002bf784_object, f_4) == 0x4, "R5uObj_002bf784_object.f_4");
+#endif
+
+struct R5uObj_002bf784_ptr {
+    GT_PTR32(R5uVt_002bf784_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002bf784_ptr, f_0) == 0x0, "R5uObj_002bf784_ptr.f_0");
+#endif
+
+struct R5uObj_002c0cb8_tmp {
+    u8 pad_0[184];
+    u32 f_b8;
+    u32 f_bc;
+};
+
+_Static_assert(offsetof(R5uObj_002c0cb8_tmp, f_b8) == 0xb8, "R5uObj_002c0cb8_tmp.f_b8");
+_Static_assert(offsetof(R5uObj_002c0cb8_tmp, f_bc) == 0xbc, "R5uObj_002c0cb8_tmp.f_bc");
+
+struct R5uObj_002c0cb8_object2 {
+    GT_PTR32(R5uVt_002c0cb8_object2) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c0cb8_object2, f_0) == 0x0, "R5uObj_002c0cb8_object2.f_0");
+#endif
+
+struct R5uObj_002c253c_object {
+    u32 f_0;
+    u32 f_4;
+};
+
+_Static_assert(offsetof(R5uObj_002c253c_object, f_0) == 0x0, "R5uObj_002c253c_object.f_0");
+_Static_assert(offsetof(R5uObj_002c253c_object, f_4) == 0x4, "R5uObj_002c253c_object.f_4");
+
+struct R5uObj_002c2fe0_value {
+    u8 pad_0[40];
+    u8 f_28;
+    u8 pad_29[3];
+    union {
+        s32 f_2c;
+        u32 f_2c_u32;
+    };
+    u32 f_30;
+    u32 f_34;
+    s32 f_38;
+    s32 f_3c;
+    s32 f_40;
+    s32 f_44;
+};
+
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_28) == 0x28, "R5uObj_002c2fe0_value.f_28");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_2c) == 0x2c, "R5uObj_002c2fe0_value.f_2c");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_30) == 0x30, "R5uObj_002c2fe0_value.f_30");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_34) == 0x34, "R5uObj_002c2fe0_value.f_34");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_38) == 0x38, "R5uObj_002c2fe0_value.f_38");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_3c) == 0x3c, "R5uObj_002c2fe0_value.f_3c");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_40) == 0x40, "R5uObj_002c2fe0_value.f_40");
+_Static_assert(offsetof(R5uObj_002c2fe0_value, f_44) == 0x44, "R5uObj_002c2fe0_value.f_44");
+
+struct R5uObj_002c3140_value {
+    u8 pad_0[44];
+    union {
+        s32 f_2c;
+        u32 f_2c_u32;
+    };
+};
+
+_Static_assert(offsetof(R5uObj_002c3140_value, f_2c) == 0x2c, "R5uObj_002c3140_value.f_2c");
+
+struct R5uObj_002c3384_value {
+    u8 pad_0[40];
+    u8 f_28;
+    u8 pad_29[3];
+    u32 f_2c;
+};
+
+_Static_assert(offsetof(R5uObj_002c3384_value, f_28) == 0x28, "R5uObj_002c3384_value.f_28");
+_Static_assert(offsetof(R5uObj_002c3384_value, f_2c) == 0x2c, "R5uObj_002c3384_value.f_2c");
+
+struct R5uObj_002c3428_value {
+    u8 pad_0[40];
+    u8 f_28;
+    u8 pad_29[3];
+    u32 f_2c;
+};
+
+_Static_assert(offsetof(R5uObj_002c3428_value, f_28) == 0x28, "R5uObj_002c3428_value.f_28");
+_Static_assert(offsetof(R5uObj_002c3428_value, f_2c) == 0x2c, "R5uObj_002c3428_value.f_2c");
+
+struct R5uObj_002c3488_value {
+    u8 pad_0[40];
+    u8 f_28;
+    u8 pad_29[3];
+    u32 f_2c;
+    u8 pad_30[8];
+    s32 f_38;
+};
+
+_Static_assert(offsetof(R5uObj_002c3488_value, f_28) == 0x28, "R5uObj_002c3488_value.f_28");
+_Static_assert(offsetof(R5uObj_002c3488_value, f_2c) == 0x2c, "R5uObj_002c3488_value.f_2c");
+_Static_assert(offsetof(R5uObj_002c3488_value, f_38) == 0x38, "R5uObj_002c3488_value.f_38");
+
+struct R5uObj_002c3548_value {
+    u8 pad_0[40];
+    u8 f_28;
+    u8 f_29;
+    u8 pad_2a[2];
+    u32 f_2c;
+};
+
+_Static_assert(offsetof(R5uObj_002c3548_value, f_28) == 0x28, "R5uObj_002c3548_value.f_28");
+_Static_assert(offsetof(R5uObj_002c3548_value, f_29) == 0x29, "R5uObj_002c3548_value.f_29");
+_Static_assert(offsetof(R5uObj_002c3548_value, f_2c) == 0x2c, "R5uObj_002c3548_value.f_2c");
+
+struct R5uObj_002c3a98_value {
+    u8 pad_0[1383];
+    s8 f_567;
+    u8 pad_568[20];
+    s32 f_57c;
+    u8 pad_580[4];
+    s32 f_584;
+    s32 f_588;
+    s32 f_58c;
+    s32 f_590;
+    u8 f_594;
+    u8 pad_595[15];
+    union {
+        s32 f_5a4;
+        u32 f_5a4_u32;
+    };
+    u8 pad_5a8[68];
+    s32 f_5ec;
+};
+
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_567) == 0x567, "R5uObj_002c3a98_value.f_567");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_57c) == 0x57c, "R5uObj_002c3a98_value.f_57c");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_584) == 0x584, "R5uObj_002c3a98_value.f_584");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_588) == 0x588, "R5uObj_002c3a98_value.f_588");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_58c) == 0x58c, "R5uObj_002c3a98_value.f_58c");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_590) == 0x590, "R5uObj_002c3a98_value.f_590");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_594) == 0x594, "R5uObj_002c3a98_value.f_594");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_5a4) == 0x5a4, "R5uObj_002c3a98_value.f_5a4");
+_Static_assert(offsetof(R5uObj_002c3a98_value, f_5ec) == 0x5ec, "R5uObj_002c3a98_value.f_5ec");
+
+struct R5uObj_002c4110_value {
+    u8 pad_0[1380];
+    s8 f_564;
+    u8 pad_565[1];
+    union {
+        s8 f_566;
+        u8 f_566_u8;
+    };
+    u8 f_567;
+    u8 f_568;
+    u8 f_569;
+    u8 pad_56a[6];
+    union {
+        s32 f_570;
+        u32 f_570_u32;
+    };
+    union {
+        s32 f_574;
+        u32 f_574_u32;
+    };
+    u8 pad_578[32];
+    union {
+        s32 f_598;
+        u32 f_598_u32;
+    };
+    u8 pad_59c[4];
+    s32 f_5a0;
+    u8 pad_5a4[4];
+    u32 f_5a8;
+    u32 f_5ac;
+    u32 f_5b0;
+    u32 f_5b4;
+    u32 f_5b8;
+    u8 pad_5bc[48];
+    s32 f_5ec;
+    u8 pad_5f0[8];
+    u32 f_5f8;
+    u32 f_5fc;
+    u32 f_600;
+};
+
+_Static_assert(offsetof(R5uObj_002c4110_value, f_564) == 0x564, "R5uObj_002c4110_value.f_564");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_566) == 0x566, "R5uObj_002c4110_value.f_566");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_567) == 0x567, "R5uObj_002c4110_value.f_567");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_568) == 0x568, "R5uObj_002c4110_value.f_568");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_569) == 0x569, "R5uObj_002c4110_value.f_569");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_570) == 0x570, "R5uObj_002c4110_value.f_570");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_574) == 0x574, "R5uObj_002c4110_value.f_574");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_598) == 0x598, "R5uObj_002c4110_value.f_598");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5a0) == 0x5a0, "R5uObj_002c4110_value.f_5a0");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5a8) == 0x5a8, "R5uObj_002c4110_value.f_5a8");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5ac) == 0x5ac, "R5uObj_002c4110_value.f_5ac");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5b0) == 0x5b0, "R5uObj_002c4110_value.f_5b0");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5b4) == 0x5b4, "R5uObj_002c4110_value.f_5b4");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5b8) == 0x5b8, "R5uObj_002c4110_value.f_5b8");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5ec) == 0x5ec, "R5uObj_002c4110_value.f_5ec");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5f8) == 0x5f8, "R5uObj_002c4110_value.f_5f8");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_5fc) == 0x5fc, "R5uObj_002c4110_value.f_5fc");
+_Static_assert(offsetof(R5uObj_002c4110_value, f_600) == 0x600, "R5uObj_002c4110_value.f_600");
+
+struct R5uObj_002c4f74_value2 {
+    u8 pad_0[4];
+    GT_PTR32(void) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c4f74_value2, f_4) == 0x4, "R5uObj_002c4f74_value2.f_4");
+#endif
+
+struct R5uObj_002c4f74_object {
+    GT_PTR32(R5uVt_002c4f74_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c4f74_object, f_0) == 0x0, "R5uObj_002c4f74_object.f_0");
+#endif
+
+struct R5uObj_002c5854_value2 {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_002c5854_tmp) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c5854_value2, f_4) == 0x4, "R5uObj_002c5854_value2.f_4");
+#endif
+
+struct R5uObj_002c5854_tmp {
+    u8 pad_0[52];
+    s8 f_34;
+};
+
+_Static_assert(offsetof(R5uObj_002c5854_tmp, f_34) == 0x34, "R5uObj_002c5854_tmp.f_34");
+
+struct R5uObj_002c5854_object {
+    GT_PTR32(R5uVt_002c5854_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c5854_object, f_0) == 0x0, "R5uObj_002c5854_object.f_0");
+#endif
+
+struct R5uObj_002c58c0_value2 {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_002c58c0_tmp) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c58c0_value2, f_4) == 0x4, "R5uObj_002c58c0_value2.f_4");
+#endif
+
+struct R5uObj_002c58c0_tmp {
+    u8 pad_0[48];
+    GT_PTR32(R5uObj_002c58c0_ptr2) f_30;
+    GT_PTR32(R5uObj_002c58c0_ptr5) f_34;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c58c0_tmp, f_30) == 0x30, "R5uObj_002c58c0_tmp.f_30");
+_Static_assert(offsetof(R5uObj_002c58c0_tmp, f_34) == 0x34, "R5uObj_002c58c0_tmp.f_34");
+#endif
+
+struct R5uObj_002c58c0_ptr5 {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c58c0_ptr5, f_0) == 0x0, "R5uObj_002c58c0_ptr5.f_0");
+#endif
+
+struct R5uObj_002c58c0_ptr2 {
+    union {
+        s32 f_0;
+        GT_PTR32(void) f_0_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c58c0_ptr2, f_0) == 0x0, "R5uObj_002c58c0_ptr2.f_0");
+#endif
+
+struct R5uObj_002c58c0_ptr3 {
+    GT_PTR32(R5uVt_002c58c0_ptr3) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c58c0_ptr3, f_0) == 0x0, "R5uObj_002c58c0_ptr3.f_0");
+#endif
+
+struct R5uObj_002c6970_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c6970_object, f_0) == 0x0, "R5uObj_002c6970_object.f_0");
+_Static_assert(offsetof(R5uObj_002c6970_object, f_4) == 0x4, "R5uObj_002c6970_object.f_4");
+#endif
+
+struct R5uObj_002c6970_ptr {
+    GT_PTR32(R5uVt_002c6970_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c6970_ptr, f_0) == 0x0, "R5uObj_002c6970_ptr.f_0");
+#endif
+
+struct R5uObj_002c6c58_value2 {
+    u8 pad_0[4];
+    u32 f_4;
+};
+
+_Static_assert(offsetof(R5uObj_002c6c58_value2, f_4) == 0x4, "R5uObj_002c6c58_value2.f_4");
+
+struct R5uObj_002c6eb0_object3 {
+    u32 f_0;
+    u32 f_4;
+};
+
+_Static_assert(offsetof(R5uObj_002c6eb0_object3, f_0) == 0x0, "R5uObj_002c6eb0_object3.f_0");
+_Static_assert(offsetof(R5uObj_002c6eb0_object3, f_4) == 0x4, "R5uObj_002c6eb0_object3.f_4");
+
+struct R5uObj_002c73b4_value {
+    u8 pad_0[140];
+    union {
+        s8 f_8c;
+        u8 f_8c_u8;
+    };
+    union {
+        s8 f_8d;
+        u8 f_8d_u8;
+    };
+    u8 pad_8e[2];
+    s32 f_90;
+    u32 f_94;
+};
+
+_Static_assert(offsetof(R5uObj_002c73b4_value, f_8c) == 0x8c, "R5uObj_002c73b4_value.f_8c");
+_Static_assert(offsetof(R5uObj_002c73b4_value, f_8d) == 0x8d, "R5uObj_002c73b4_value.f_8d");
+_Static_assert(offsetof(R5uObj_002c73b4_value, f_90) == 0x90, "R5uObj_002c73b4_value.f_90");
+_Static_assert(offsetof(R5uObj_002c73b4_value, f_94) == 0x94, "R5uObj_002c73b4_value.f_94");
+
+struct R5uObj_002c7acc_value {
+    u8 pad_0[164];
+    union {
+        s8 f_a4;
+        u8 f_a4_u8;
+    };
+    union {
+        s8 f_a5;
+        u8 f_a5_u8;
+    };
+};
+
+_Static_assert(offsetof(R5uObj_002c7acc_value, f_a4) == 0xa4, "R5uObj_002c7acc_value.f_a4");
+_Static_assert(offsetof(R5uObj_002c7acc_value, f_a5) == 0xa5, "R5uObj_002c7acc_value.f_a5");
+
+struct R5uObj_002c7c10_object {
+    GT_PTR32(R5uVt_002c7c10_object) f_0;
+    u8 pad_4[160];
+    u8 f_a4;
+    u8 pad_a5[3];
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c7c10_object, f_0) == 0x0, "R5uObj_002c7c10_object.f_0");
+_Static_assert(offsetof(R5uObj_002c7c10_object, f_a4) == 0xa4, "R5uObj_002c7c10_object.f_a4");
+#endif
+
+struct R5uObj_002c80ec_object {
+    GT_PTR32(R5uObj_002c80ec_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c80ec_object, f_0) == 0x0, "R5uObj_002c80ec_object.f_0");
+#endif
+
+struct R5uObj_002c80ec_ptr {
+    GT_PTR32(R5uVt_002c80ec_ptr) f_0;
+    u8 pad_4[160];
+    s32 f_a4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c80ec_ptr, f_0) == 0x0, "R5uObj_002c80ec_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002c80ec_ptr, f_a4) == 0xa4, "R5uObj_002c80ec_ptr.f_a4");
+#endif
+
+struct R5uObj_002c80f4_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c80f4_object, f_0) == 0x0, "R5uObj_002c80f4_object.f_0");
+_Static_assert(offsetof(R5uObj_002c80f4_object, f_4) == 0x4, "R5uObj_002c80f4_object.f_4");
+#endif
+
+struct R5uObj_002c80f4_ptr {
+    GT_PTR32(R5uVt_002c80f4_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c80f4_ptr, f_0) == 0x0, "R5uObj_002c80f4_ptr.f_0");
+#endif
+
+struct R5uObj_002c813c_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c813c_object, f_0) == 0x0, "R5uObj_002c813c_object.f_0");
+_Static_assert(offsetof(R5uObj_002c813c_object, f_4) == 0x4, "R5uObj_002c813c_object.f_4");
+#endif
+
+struct R5uObj_002c813c_ptr {
+    GT_PTR32(R5uVt_002c813c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c813c_ptr, f_0) == 0x0, "R5uObj_002c813c_ptr.f_0");
+#endif
+
+struct R5uObj_002c8504_value {
+    u8 pad_0[140];
+    union {
+        s8 f_8c;
+        u8 f_8c_u8;
+    };
+    union {
+        s8 f_8d;
+        u8 f_8d_u8;
+    };
+    u8 pad_8e[2];
+    s32 f_90;
+    u32 f_94;
+    u8 pad_98[576];
+    u32 f_2d8;
+};
+
+_Static_assert(offsetof(R5uObj_002c8504_value, f_8c) == 0x8c, "R5uObj_002c8504_value.f_8c");
+_Static_assert(offsetof(R5uObj_002c8504_value, f_8d) == 0x8d, "R5uObj_002c8504_value.f_8d");
+_Static_assert(offsetof(R5uObj_002c8504_value, f_90) == 0x90, "R5uObj_002c8504_value.f_90");
+_Static_assert(offsetof(R5uObj_002c8504_value, f_94) == 0x94, "R5uObj_002c8504_value.f_94");
+_Static_assert(offsetof(R5uObj_002c8504_value, f_2d8) == 0x2d8, "R5uObj_002c8504_value.f_2d8");
+
+struct R5uObj_002c86bc_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c86bc_object, f_0) == 0x0, "R5uObj_002c86bc_object.f_0");
+_Static_assert(offsetof(R5uObj_002c86bc_object, f_4) == 0x4, "R5uObj_002c86bc_object.f_4");
+#endif
+
+struct R5uObj_002c86bc_ptr {
+    GT_PTR32(R5uVt_002c86bc_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c86bc_ptr, f_0) == 0x0, "R5uObj_002c86bc_ptr.f_0");
+#endif
+
+struct R5uObj_002c89d0_object {
+    u32 f_0;
+    union {
+        u32 f_4;
+        GT_PTR32(void) f_4_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c89d0_object, f_0) == 0x0, "R5uObj_002c89d0_object.f_0");
+_Static_assert(offsetof(R5uObj_002c89d0_object, f_4) == 0x4, "R5uObj_002c89d0_object.f_4");
+#endif
+
+struct R5uObj_002c89d0_ptr {
+    GT_PTR32(R5uVt_002c89d0_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c89d0_ptr, f_0) == 0x0, "R5uObj_002c89d0_ptr.f_0");
+#endif
+
+struct R5uObj_002c8d34_value2 {
+    u8 pad_0[180];
+    u32 f_b4;
+    u8 pad_b8[4];
+    u32 f_bc;
+    u8 pad_c0[16];
+    u32 f_d0;
+};
+
+_Static_assert(offsetof(R5uObj_002c8d34_value2, f_b4) == 0xb4, "R5uObj_002c8d34_value2.f_b4");
+_Static_assert(offsetof(R5uObj_002c8d34_value2, f_bc) == 0xbc, "R5uObj_002c8d34_value2.f_bc");
+_Static_assert(offsetof(R5uObj_002c8d34_value2, f_d0) == 0xd0, "R5uObj_002c8d34_value2.f_d0");
+
+struct R5uObj_002c8d54_value2 {
+    u8 pad_0[176];
+    u32 f_b0;
+    u8 pad_b4[4];
+    u32 f_b8;
+};
+
+_Static_assert(offsetof(R5uObj_002c8d54_value2, f_b0) == 0xb0, "R5uObj_002c8d54_value2.f_b0");
+_Static_assert(offsetof(R5uObj_002c8d54_value2, f_b8) == 0xb8, "R5uObj_002c8d54_value2.f_b8");
+
+struct R5uObj_002c9d14_value {
+    u8 pad_0[344];
+    u32 f_158;
+    u32 f_15c;
+    union {
+        s8 f_160;
+        u8 f_160_u8;
+    };
+    union {
+        s8 f_161;
+        u8 f_161_u8;
+    };
+    union {
+        s8 f_162;
+        u8 f_162_u8;
+    };
+    u8 pad_163[93];
+    u8 f_1c0_ringbuffer[128];
+    u8 f_240_mpeg_handle[4];
+    union {
+        u32 f_244;
+        GT_PTR32(void) f_244_ptr;
+    };
+    u8 pad_248[128];
+    u8 f_2c8_psmf_handle[64];
+    s32 f_308;
+    union {
+        u32 f_30c;
+        GT_PTR32(void) f_30c_ptr;
+    };
+    s32 f_310;
+    union {
+        u32 f_314;
+        GT_PTR32(void) f_314_ptr;
+    };
+    u32 f_318;
+    union {
+        s32 f_31c;
+        u32 f_31c_u32;
+        GT_PTR32(void) f_31c_ptr;
+    };
+    u32 f_320;
+    u32 f_324;
+    union {
+        u32 f_328;
+        GT_PTR32(void) f_328_ptr;
+    };
+    union {
+        u32 f_32c;
+        GT_PTR32(void) f_32c_ptr;
+    };
+    u32 f_330;
+    u8 pad_334[480];
+    s32 f_514;
+    s32 f_518;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_158) == 0x158, "R5uObj_002c9d14_value.f_158");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_15c) == 0x15c, "R5uObj_002c9d14_value.f_15c");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_160) == 0x160, "R5uObj_002c9d14_value.f_160");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_161) == 0x161, "R5uObj_002c9d14_value.f_161");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_1c0_ringbuffer) == 0x1c0, "R5uObj_002c9d14_value.f_1c0_ringbuffer");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_240_mpeg_handle) == 0x240, "R5uObj_002c9d14_value.f_240_mpeg_handle");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_2c8_psmf_handle) == 0x2c8, "R5uObj_002c9d14_value.f_2c8_psmf_handle");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_308) == 0x308, "R5uObj_002c9d14_value.f_308");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_310) == 0x310, "R5uObj_002c9d14_value.f_310");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_318) == 0x318, "R5uObj_002c9d14_value.f_318");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_162) == 0x162, "R5uObj_002c9d14_value.f_162");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_244) == 0x244, "R5uObj_002c9d14_value.f_244");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_30c) == 0x30c, "R5uObj_002c9d14_value.f_30c");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_314) == 0x314, "R5uObj_002c9d14_value.f_314");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_31c) == 0x31c, "R5uObj_002c9d14_value.f_31c");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_328) == 0x328, "R5uObj_002c9d14_value.f_328");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_32c) == 0x32c, "R5uObj_002c9d14_value.f_32c");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_330) == 0x330, "R5uObj_002c9d14_value.f_330");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_514) == 0x514, "R5uObj_002c9d14_value.f_514");
+_Static_assert(offsetof(R5uObj_002c9d14_value, f_518) == 0x518, "R5uObj_002c9d14_value.f_518");
+#endif
+
+struct __attribute__((packed)) R5uObj_002c9d14_tmp {
+    u8 pad_0[0x3e4];
+    union {
+        GT_PTR32(void) f_3e4_ptr;
+        u32 f_3e4_u32;
+    };
+    union {
+        GT_PTR32(void) f_3e8_ptr;
+        u32 f_3e8_u32;
+    };
+    union {
+        s32 f_3ec;
+        u32 f_3ec_u32;
+        GT_PTR32(void) f_3ec_ptr;
+    };
+    union {
+        GT_PTR32(void) f_3f0_ptr;
+        u32 f_3f0_u32;
+    };
+    union {
+        s32 f_3f4;
+        u32 f_3f4_u32;
+        GT_PTR32(void) f_3f4_ptr;
+    };
+    u32 f_3f8;
+    u32 f_3fc;
+    u32 f_400;
+    u32 f_404;
+    u32 f_408;
+    u32 f_40c;
+    union {
+        u32 f_410;
+        GT_PTR32(void) f_410_ptr;
+    };
+    u8 f_414;
+    u8 f_415;
+    u8 f_416;
+    u8 pad_417[1];
+    u32 f_418;
+    u8 f_41c;
+    u8 f_41d;
+    u8 pad_41e[0xae];
+    union {
+        GT_PTR32(void) f_4cc_ptr;
+        u32 f_4cc_u32;
+    };
+    union {
+        GT_PTR32(void) f_4d0_ptr;
+        u32 f_4d0_u32;
+    };
+    union {
+        s32 f_4d4;
+        u32 f_4d4_u32;
+        GT_PTR32(void) f_4d4_ptr;
+    };
+    union {
+        GT_PTR32(void) f_4d8_ptr;
+        u32 f_4d8_u32;
+    };
+    union {
+        s32 f_4dc;
+        u32 f_4dc_u32;
+        GT_PTR32(void) f_4dc_ptr;
+    };
+    u32 f_4e0;
+    u32 f_4e4;
+    u8 f_4e8;
+    u8 f_4e9;
+    u8 f_4ea;
+    u8 pad_4eb[1];
+    u32 f_4ec;
+    u32 f_4f0;
+    u8 f_4f4;
+    u8 f_4f5;
+    u8 pad_4f6[2];
+    union {
+        u32 f_4f8_u32;
+        float f_4f8;
+    };
+    u32 f_4fc;
+    u32 f_500;
+    u32 f_504;
+    u32 f_508;
+    u8 f_50c;
+    u8 f_50d;
+    u8 f_50e;
+};
+
+#if GT_GUEST_LAYOUT
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3e4_ptr) == 0x3e4, "R5uObj_002c9d14_tmp.f_3e4_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3e8_ptr) == 0x3e8, "R5uObj_002c9d14_tmp.f_3e8_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3ec) == 0x3ec, "R5uObj_002c9d14_tmp.f_3ec");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3f0_ptr) == 0x3f0, "R5uObj_002c9d14_tmp.f_3f0_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3f4) == 0x3f4, "R5uObj_002c9d14_tmp.f_3f4");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3f8) == 0x3f8, "R5uObj_002c9d14_tmp.f_3f8");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_3fc) == 0x3fc, "R5uObj_002c9d14_tmp.f_3fc");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_400) == 0x400, "R5uObj_002c9d14_tmp.f_400");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_404) == 0x404, "R5uObj_002c9d14_tmp.f_404");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_408) == 0x408, "R5uObj_002c9d14_tmp.f_408");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_40c) == 0x40c, "R5uObj_002c9d14_tmp.f_40c");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_410) == 0x410, "R5uObj_002c9d14_tmp.f_410");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_414) == 0x414, "R5uObj_002c9d14_tmp.f_414");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_418) == 0x418, "R5uObj_002c9d14_tmp.f_418");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4cc_ptr) == 0x4cc, "R5uObj_002c9d14_tmp.f_4cc_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4d0_ptr) == 0x4d0, "R5uObj_002c9d14_tmp.f_4d0_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4d4) == 0x4d4, "R5uObj_002c9d14_tmp.f_4d4");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4d8_ptr) == 0x4d8, "R5uObj_002c9d14_tmp.f_4d8_ptr");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4dc) == 0x4dc, "R5uObj_002c9d14_tmp.f_4dc");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4e0) == 0x4e0, "R5uObj_002c9d14_tmp.f_4e0");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4e4) == 0x4e4, "R5uObj_002c9d14_tmp.f_4e4");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4ec) == 0x4ec, "R5uObj_002c9d14_tmp.f_4ec");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_4f8) == 0x4f8, "R5uObj_002c9d14_tmp.f_4f8");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_500) == 0x500, "R5uObj_002c9d14_tmp.f_500");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_508) == 0x508, "R5uObj_002c9d14_tmp.f_508");
+_Static_assert(offsetof(R5uObj_002c9d14_tmp, f_50c) == 0x50c, "R5uObj_002c9d14_tmp.f_50c");
+#endif
+
+struct R5uObj_002ca4f4_object {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002ca4f4_object, f_0) == 0x0, "R5uObj_002ca4f4_object.f_0");
+#endif
+
+struct R5uObj_002ca7a8_value {
+    u8 pad_0[808];
+    s32 f_328;
+    s32 f_32c;
+};
+
+_Static_assert(offsetof(R5uObj_002ca7a8_value, f_328) == 0x328, "R5uObj_002ca7a8_value.f_328");
+_Static_assert(offsetof(R5uObj_002ca7a8_value, f_32c) == 0x32c, "R5uObj_002ca7a8_value.f_32c");
+
+struct R5uObj_002cae34_object {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cae34_object, f_0) == 0x0, "R5uObj_002cae34_object.f_0");
+#endif
+
+struct R5uObj_002caf04_object {
+    GT_PTR32(void) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002caf04_object, f_0) == 0x0, "R5uObj_002caf04_object.f_0");
+#endif
+
+struct R5uObj_002cb010_value {
+    u8 pad_0[24];
+    s32 f_18;
+    u8 pad_1c[212];
+    s32 f_f0;
+    u8 pad_f4[4];
+    s32 f_f8;
+    u8 pad_fc[1062];
+    s8 f_522;
+};
+
+_Static_assert(offsetof(R5uObj_002cb010_value, f_18) == 0x18, "R5uObj_002cb010_value.f_18");
+_Static_assert(offsetof(R5uObj_002cb010_value, f_f0) == 0xf0, "R5uObj_002cb010_value.f_f0");
+_Static_assert(offsetof(R5uObj_002cb010_value, f_f8) == 0xf8, "R5uObj_002cb010_value.f_f8");
+_Static_assert(offsetof(R5uObj_002cb010_value, f_522) == 0x522, "R5uObj_002cb010_value.f_522");
+
+struct R5uObj_002cb010_ptr {
+    GT_PTR32(R5uVt_002cb010_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cb010_ptr, f_0) == 0x0, "R5uObj_002cb010_ptr.f_0");
+#endif
+
+struct R5uObj_002cb390_object {
+    GT_PTR32(R5uVt_002cb390_object) f_0;
+    u8 pad_4[20];
+    s32 f_18;
+    u8 pad_1c[212];
+    union {
+        s32 f_f0;
+        u64 f_f0_u64;
+    };
+    s32 f_f8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cb390_object, f_0) == 0x0, "R5uObj_002cb390_object.f_0");
+_Static_assert(offsetof(R5uObj_002cb390_object, f_18) == 0x18, "R5uObj_002cb390_object.f_18");
+_Static_assert(offsetof(R5uObj_002cb390_object, f_f0) == 0xf0, "R5uObj_002cb390_object.f_f0");
+_Static_assert(offsetof(R5uObj_002cb390_object, f_f8) == 0xf8, "R5uObj_002cb390_object.f_f8");
+#endif
+
+struct R5uObj_002cb49c_value {
+    u8 pad_0[248];
+    u32 f_f8;
+};
+
+_Static_assert(offsetof(R5uObj_002cb49c_value, f_f8) == 0xf8, "R5uObj_002cb49c_value.f_f8");
+
+typedef struct __attribute__((packed)) R5uNode_002cb49c {
+    u8 pad_0[4];
+    GT_PTR32(R5uObj_002cb49c_ptr) f_4;
+} R5uNode_002cb49c;
+
+_Static_assert(offsetof(R5uNode_002cb49c, f_4) == 4, "R5uNode_002cb49c.f_4");
+
+struct __attribute__((packed)) R5uObj_002cb49c_queue {
+    u8 pad_0[16];
+    GT_PTR32(u8) f_10;
+    GT_PTR32(u8) f_14;
+    GT_PTR32(u8) f_18;
+    u32 f_1c;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cb49c_queue, f_10) == 0x10, "R5uObj_002cb49c_queue.f_10");
+_Static_assert(offsetof(R5uObj_002cb49c_queue, f_14) == 0x14, "R5uObj_002cb49c_queue.f_14");
+_Static_assert(offsetof(R5uObj_002cb49c_queue, f_18) == 0x18, "R5uObj_002cb49c_queue.f_18");
+_Static_assert(offsetof(R5uObj_002cb49c_queue, f_1c) == 0x1c, "R5uObj_002cb49c_queue.f_1c");
+#endif
+
+struct __attribute__((packed)) R5uObj_002cb49c_tmp {
+    u8 pad_0[128];
+    GT_PTR32(R5uObj_002cb49c_tmp) f_80;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cb49c_tmp, f_80) == 0x80, "R5uObj_002cb49c_tmp.f_80");
+#endif
+
+struct R5uObj_002cb49c_ptr {
+    GT_PTR32(R5uVt_002cb49c_ptr) f_0;
+    s32 f_4;
+    s32 f_8;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cb49c_ptr, f_0) == 0x0, "R5uObj_002cb49c_ptr.f_0");
+_Static_assert(offsetof(R5uObj_002cb49c_ptr, f_4) == 0x4, "R5uObj_002cb49c_ptr.f_4");
+_Static_assert(offsetof(R5uObj_002cb49c_ptr, f_8) == 0x8, "R5uObj_002cb49c_ptr.f_8");
+#endif
+
+struct R5uObjNest_002cb49c_1 {
+    u8 pad_0[4];
+    GT_PTR32(void) f_4;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObjNest_002cb49c_1, f_4) == 0x4, "R5uObjNest_002cb49c_1.f_4");
+#endif
+
+struct R5uObj_002cc39c_object {
+    GT_PTR32(R5uVt_002cc39c_object) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cc39c_object, f_0) == 0x0, "R5uObj_002cc39c_object.f_0");
+#endif
+
+struct R5uObj_002cc700_value {
+    u8 pad_0[864];
+    u32 f_360;
+    union {
+        u32 f_364;
+        GT_PTR32(void) f_364_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cc700_value, f_360) == 0x360, "R5uObj_002cc700_value.f_360");
+_Static_assert(offsetof(R5uObj_002cc700_value, f_364) == 0x364, "R5uObj_002cc700_value.f_364");
+#endif
+
+struct R5uObj_002cc700_ptr {
+    GT_PTR32(R5uVt_002cc700_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cc700_ptr, f_0) == 0x0, "R5uObj_002cc700_ptr.f_0");
+#endif
+
+struct R5uObj_002cc75c_value {
+    u8 pad_0[864];
+    u32 f_360;
+    union {
+        u32 f_364;
+        GT_PTR32(void) f_364_ptr;
+    };
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cc75c_value, f_360) == 0x360, "R5uObj_002cc75c_value.f_360");
+_Static_assert(offsetof(R5uObj_002cc75c_value, f_364) == 0x364, "R5uObj_002cc75c_value.f_364");
+#endif
+
+struct R5uObj_002cc75c_ptr {
+    GT_PTR32(R5uVt_002cc75c_ptr) f_0;
+};
+
+#if __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(R5uObj_002cc75c_ptr, f_0) == 0x0, "R5uObj_002cc75c_ptr.f_0");
+#endif
+
+extern float r5u_callee_00361f0c(float fvalue);
+extern float r5u_callee_003621e8(float fvalue);
+extern float r5u_callee_003622c4(float fvalue);
+extern float r5u_callee_003623b4(float fvalue);
+extern float r5u_callee_003624a0(float fvalue);
+extern float r5u_callee_00362524(float fvalue);
+extern float r5u_callee_00362604(float fvalue);
+extern float r5u_callee_00362684(float fvalue);
+extern float r5u_callee_00363720(float fvalue, float fvalue2);
+extern s32 r5u_arrs32_004f2ed8[];
+extern s32 r5u_arrs32_004f2fa0[];
+extern s32 r5u_arrs32_004f2fdc[];
+extern s32 r5u_arrs32_004fba54[];
+extern s32 r5u_arrs32_004fbcb8[];
+extern s32 r5u_arrs32_004fbcf4[];
+extern s32 r5u_callee2_0035c804(s32 *object, s32 value2);
+extern s32 r5u_callee_00299cb0(s8 value);
+extern s32 r5u_callee_002be8b8(void *object);
+extern s32 r5u_callee_002c6674(u32 value, void *object2, void *object3, s32 value4);
+extern s32 r5u_callee_002c86b4(void *holder);
+extern s32 r5u_callee_002ec508(u32 value, s32 value2, void *object3, u32 value4);
+extern s32 r5u_callee_003274d8(u32 value, u32 value2);
+extern s32 r5u_callee_0032a134(s32 value);
+extern s32 r5u_callee_0032a314(u32 value, s32 value2);
+extern s32 r5u_callee_0032a6dc(void);
+extern s32 r5u_callee_00331fd8(u8 *object, u8 *object2);
+extern s32 r5u_callee_00355a24(s32 value, s32 value2, s8 value3);
+extern s32 r5u_callee_0035c804(void *object, s32 value2);
+extern s32 r5u_callee_003778c4(u8 *object, u8 *object2);
+extern s32 r5u_callee_00433a54(void *object, s32 value2, void *object3);
+extern u16 r5u_callee_002be6bc(s32 *object);
+extern u32 r5u_arru32_004fba54[];
+extern u32 r5u_arru32_004fba70[];
+extern u32 r5u_arru32_004fbcb8[];
+extern u32 r5u_arru32_004fbcf4[];
+extern u32 r5u_arru32_004fbd10[];
+extern u32 r5u_arru32_004fbf30[];
+extern u32 r5u_arru32_004fbf44[];
+extern u32 r5u_arru32_004fbf58[];
+extern u32 r5u_arru32_004fbfc8[];
+extern u32 r5u_arru32_004fbfe4[];
+extern u32 r5u_arru32_004fc008[];
+extern u32 r5u_arru32_004fc108[];
+extern u32 r5u_arru32_004fc114[];
+extern u32 r5u_arru32_004fc120[];
+extern u32 r5u_arru32_004fc138[];
+extern u32 r5u_arru32_004fc178[];
+extern u32 r5u_arru32_004fc194[];
+extern u32 r5u_arru32_00570fd0[];
+extern u32 r5u_callee2_0026cc44(void);
+extern u32 r5u_callee2_002a7710(u32 value, void *object2);
+extern u32 r5u_callee2_002a7a8c(void *object, u32 value2);
+extern void r5u_callee2_002becdc(void *object);
+extern u32 r5u_callee2_002c3140(void *object);
+extern u32 r5u_callee2_002c6144(s32);
+extern u32 r5u_callee2_002f6a04(void);
+extern u32 r5u_callee2_00330888(void *object);
+extern u32 r5u_callee2_00330b24(void *object);
+extern u32 r5u_callee3_0033057c(void *object);
+extern u32 r5u_callee3_00330b24(u32 value);
+extern u32 r5u_callee4_002a7a8c(u32 value, void *object2);
+extern u32 r5u_callee_0026c1b8(void);
+extern u32 r5u_callee_0026dc1c(u32 source);
+extern u32 r5u_callee_00272a94(void);
+extern u32 r5u_callee_00277db0(s32 value);
+extern u32 r5u_callee_0028e19c(void);
+extern u32 r5u_callee_00296048(void *object, s32 value2, void *object3);
+extern u32 r5u_callee_002961a0(void *object, s32 value2, void *object3);
+extern u32 r5u_callee_00299890(u32 value, u32 value2, void *object3);
+extern u32 r5u_callee_002998ac(void *object, s32 value2, void *object3);
+extern u32 r5u_callee_002a03cc(void *object);
+extern u32 r5u_callee_002a0748(void *object, void *object2);
+extern u32 r5u_callee_002a0850(void *object, void *object2);
+extern u32 r5u_callee_002a11e0(void *object, void *object2, void *object3);
+extern u32 r5u_callee_002a153c(void *object, void *object2, void *object3);
+extern u32 r5u_callee_002a3464(void *object, void *object2, void *object3);
+extern u32 r5u_callee_002a4f38(void *source);
+extern u32 r5u_callee_002a78f0(u32 value, u32 value2);
+extern u32 r5u_callee_002be690(u32 *object);
+extern u32 r5u_callee_002be730(void *object, s32 *object2, u32 value3);
+extern u32 r5u_callee_002bf570(void *object, s32 value2);
+extern u32 r5u_callee_002c2fe0(void *object, void *object2, u32 value3);
+extern u32 r5u_callee_002c3488(void *object);
+extern u32 r5u_callee_002c3548(void *object, void *object2, u32 *object3);
+extern u32 r5u_callee_002c39b0(void *object, u32 value2);
+extern u32 r5u_callee_002c3e5c(void *object);
+extern u32 r5u_callee_002c6144(s32 value);
+extern u32 r5u_callee_002c63c8(void *object, void *object2);
+extern u32 r5u_callee_002c6754(u32 value, s32 value2, void *object3);
+extern u32 r5u_callee_002c6880(u32 value, s32 value2, s32 value3, u32 value4, void *object5);
+extern u32 r5u_callee_002c6c0c(void *object);
+extern u32 r5u_callee_002c6da8(u32 value, void *object2, s32 *object3);
+extern u32 r5u_callee_002c6e20(u32 value, s32 value2, u32 *object3);
+extern u32 r5u_callee_002cff40(void);
+extern u32 r5u_callee_002f6a1c(void);
+extern u32 r5u_callee_00308650(void *object, void *object2);
+extern u32 r5u_callee_00308778(void *object);
+extern u32 r5u_callee_0030899c(void *object, void *object2, u32 value3, u32 value4);
+extern u32 r5u_callee_0030ab48(void *object, void *object2, u32 value3);
+extern u32 r5u_callee_003276f4(void *object);
+extern u32 r5u_callee_00327760(s32 *object, s32 value2, s32 value3, s32 value4);
+extern u32 r5u_callee_0033012c(u32 value);
+extern u32 r5u_callee_00330b24(void *object);
+extern float r5u_callee_00362d54(float value);
+extern float r5u_callee_00362e88(float value);
+extern float r5u_callee_00363418(float fvalue);
+extern float r5u_callee_0036359c(float fvalue);
+extern u32 r5u_callee_00373d5c(s32 value);
+extern u32 r5u_callee_004161b8(void *object);
+extern u32 r5u_callee_004383c8(void *object, s32 value2);
+extern u32 r5u_data_002a3464;
+extern u32 r5u_data_002a4168;
+extern u32 r5u_data_002af168[];
+extern u32 r5u_data_002af420[];
+extern u32 r5u_data_002b0090;
+extern u32 r5u_data_002b17e4[];
+extern u32 r5u_data_002b18d8[];
+extern u32 r5u_data_002b221c[];
+extern u32 r5u_data_002b2414[];
+extern u32 r5u_data_002b2564[];
+extern u32 r5u_data_002cff40;
+extern u32 r5u_data_002ec508;
+extern u32 r5u_data_00361f0c;
+extern u32 r5u_data_003621e8;
+extern u32 r5u_data_003623b4;
+extern u32 r5u_data_00362d54;
+extern u32 r5u_data_00362e88;
+extern u32 r5u_data_00363720;
+extern u32 r5u_data_00381f30;
+extern u32 r5u_data_00382674;
+extern u32 r5u_data_0048ba48;
+extern u32 r5u_data_0048ba50;
+extern u32 r5u_data_0048ba58;
+extern u32 r5u_data_0048ba60;
+extern u32 r5u_data_0048bfe0;
+extern u32 r5u_data_0048bfe8;
+extern u32 r5u_data_0048bff0;
+extern u32 r5u_data_0048bff8;
+extern u32 r5u_data_0048c370;
+extern u32 r5u_data_0048c378;
+extern u32 r5u_data_0048c380;
+extern u32 r5u_data_0048c388;
+extern u32 r5u_data_0048c390;
+extern u32 r5u_data_0048c398;
+extern u32 r5u_data_0048c3a0;
+extern u32 r5u_data_0048c3a8;
+extern u32 r5u_data_0048c3b0;
+extern u32 r5u_data_0048c3b8;
+extern u32 r5u_data_0048c3c0;
+extern u32 r5u_data_0048c3c8;
+extern u32 r5u_data_0048c454;
+extern u32 r5u_data_0048c45c;
+extern u32 r5u_data_0048c464;
+extern u32 r5u_data_0048c46c;
+extern u32 r5u_data_0048c474;
+extern u32 r5u_data_0048c47c;
+extern u32 r5u_data_0048c484;
+extern u32 r5u_data_0048c48c;
+extern u32 r5u_data_0048c494;
+extern u32 r5u_data_0048c49c;
+extern u32 r5u_data_0048c4a4;
+extern u32 r5u_data_004f2fdc;
+extern u32 r5u_data_004fba68;
+extern u32 r5u_data_004fba6c;
+extern u32 r5u_data_004fc004;
+extern u32 r5u_data_004fc408;
+extern u32 r5u_data_004fc414;
+extern u32 r5u_data_004fc448;
+extern u32 r5u_data_004fc44c;
+extern u32 r5u_func_00294f80[];
+extern u32 r5u_func_00295198[];
+extern u32 r5u_func_002951ec[];
+extern u32 r5u_func_0029522c[];
+extern u32 r5u_func_002952ac[];
+extern u32 r5u_func_0029532c[];
+extern u32 r5u_func_00295698[];
+extern u32 r5u_func_00295864[];
+extern u32 r5u_func_00295e1c[];
+extern u32 r5u_func_0029609c[];
+extern u32 r5u_func_00296310[];
+extern u32 r5u_func_00296448[];
+extern u32 r5u_func_00296994[];
+extern u32 r5u_func_00296a30[];
+extern u32 r5u_func_00296b10[];
+extern u32 r5u_func_00296c60[];
+extern u32 r5u_func_0029705c[];
+extern u32 r5u_func_002971c4[];
+extern u32 r5u_func_002ac0e8[];
+extern u32 r5u_func_002ac3ec[];
+extern u32 r5u_func_002ad86c[];
+extern u32 r5u_func_002adb70[];
+extern u32 r5u_func_002aef70[];
+extern u32 r5u_func_002b0000[];
+extern u32 r5u_func_002b03b4[];
+extern u32 r5u_func_002b04c0[];
+extern u32 r5u_func_002b05b4[];
+extern u32 r5u_func_002b0910[];
+extern u32 r5u_func_002b0cec[];
+extern u32 r5u_func_002b0e18[];
+extern u32 r5u_func_002b1a68[];
+extern u32 r5u_func_002b23ac[];
+extern u32 sceAtracAddStreamData(u32 value, u32 value2);
+extern u32 sceAtracDecodeData(u32 value, u32 value2, void *object3, void *object4, void *object5);
+extern u32 sceAtracGetMaxSample(u32 value, void *object2);
+extern u32 sceAtracGetRemainFrame(u32 value, void *object2);
+extern u32 sceAtracGetSoundSample(u32 value, void *object2, void *object3, void *object4);
+extern u32 sceAtracGetStreamDataInfo(u32 value, void *object2, void *object3, void *object4);
+extern u32 sceAtracIsSecondBufferNeeded(u32 value);
+extern u32 sceAtracSetDataAndGetID(u32 value, u32 value2);
+extern u32 sceIoDopen(void *object);
+extern u32 sceIoDread(u32 value, void *object2);
+extern u32 sceIoOpen(u32 value, u32 value2, u32 value3);
+extern u32 sceIoRead(u32 value, u32 value2, u32 value3);
+extern u32 sceKernelGetThreadCurrentPriority(void);
+extern s32 sceMp3NotifyAddStreamData(u32 value, s32 object2);
+extern u32 sceNpDrmEdataSetupKey(u32 value);
+extern u32 sceNpDrmSetLicenseeKey(void *object);
+extern u32 scePsmfGetEPWithTimestamp(u32 value, u32 value2, void *object3);
+extern u32 scePsmfSpecifyStream(u32 value);
+extern u32 sceUtilityMsgDialogAbort(void);
+extern u32 sceUtilityMsgDialogGetStatus(void);
+extern u32 sceUtilityMsgDialogInitStart(void *object);
+extern u32 sceUtilityNetconfGetStatus(void);
+extern u32 sceUtilityNetconfInitStart(void *object);
+extern u32 sceUtilityNetconfShutdownStart(void);
+extern u32 sceUtilityNetconfUpdate(u32 value);
+extern u32 sceUtilitySavedataGetStatus(void);
+extern u32 sceUtilitySavedataInitStart(u32 value);
+extern u64 r5u_callee_002b2a50(void *object);
+extern s64 r5u_callee_003085c0(void *object, u32 value2, u32 value3, u32 value4);
+extern u64 r5u_callee_00317198(void *object);
+extern GT_PTR32(void) r5u_tbl_0048c018[];
+extern GT_PTR32(void) r5u_tbl_0048c16c[];
+extern GT_PTR32(u8) r5u_tbl_004b2b88[];
+extern GT_PTR32(u8) r5u_tbl_004b2fe0[];
+extern GT_PTR32(u8) r5u_tbl_004d08c0[];
+extern GT_PTR32(u8) r5u_tbl_004d2930[];
+extern GT_PTR32(u8) r5u_tbl_004d2b28[];
+extern GT_PTR32(u8) r5u_tbl_004d2be8[];
+extern u8 r5u_arru8_004ae430[];
+extern u8 r5u_arru8_004ae450[];
+extern u8 r5u_arru8_004ae458[];
+extern u8 r5u_arru8_004ae460[];
+extern u8 r5u_arru8_004ae464[];
+extern u8 r5u_arru8_004ae474[];
+extern u8 r5u_arru8_004ae47c[];
+extern u8 r5u_arru8_004ae494[];
+extern u8 r5u_arru8_004afa44[];
+extern u8 r5u_arru8_004afa58[];
+extern u8 r5u_arru8_004afa5c[];
+extern u8 r5u_arru8_004afa60[];
+extern u8 r5u_arru8_004afa68[];
+extern u8 r5u_arru8_004afa70[];
+extern u8 r5u_arru8_004afdc0[];
+extern u8 r5u_arru8_004dba88[];
+extern u8 r5u_arru8_004f2f0c[];
+extern u8 r5u_arru8_004f2f14[];
+extern u8 r5u_arru8_004f2f24[];
+extern u8 r5u_arru8_004f2f34[];
+extern u8 r5u_arru8_004f2f38[];
+extern u8 r5u_arru8_004f2f9c[];
+extern u8 r5u_arru8_004f2fc0[];
+extern u8 r5u_arru8_004f2fc4[];
+extern u8 r5u_arru8_004f2fd0[];
+extern u8 r5u_arru8_004f2fdc[];
+extern u8 r5u_arru8_004f2fec[];
+extern u8 r5u_arru8_004fba2c[];
+extern u8 r5u_arru8_004fba54[];
+extern u8 r5u_arru8_004fbccc[];
+extern u8 r5u_arru8_004fbcf4[];
+extern u8 r5u_arru8_004fbd10[];
+extern u8 r5u_arru8_004fbe40[];
+extern u8 r5u_arru8_004fbf6c[];
+extern u8 r5u_arru8_004fbfa0[];
+extern u8 r5u_arru8_004fbfc8[];
+extern u8 r5u_arru8_004fc008[];
+extern u8 r5u_arru8_004fc018[];
+extern u8 r5u_arru8_004fc0e8[];
+extern u8 r5u_arru8_004fc150[];
+extern u8 r5u_arru8_004fc178[];
+extern u8 r5u_arru8_004fc408[];
+extern u32 r5u_arru32_004fc440[];
+extern u8 r5u_arru8_00570fd0[];
+extern u8 r5u_arru8_00570fdc[];
+extern u8 r5u_arru8_005731d0[];
+extern u8 r5u_callee2_002bed10(void *object);
+extern u8 r5u_callee2_002c64bc(s32 *object);
+extern u8 r5u_callee_00277fd0(void *object, void *object2, void *object3);
+extern u8 r5u_callee_002afe04(s32 value, void *object2);
+extern u8 r5u_callee_002bed10(R5uObj_002bed10_object *object);
+extern u8 r5u_callee_002c3384(void *object, u32 *object2, void *object3, void *object4);
+extern u8 r5u_callee_002c3428(void *, u32);
+extern u8 r5u_callee_002c3508(void *object);
+extern u8 r5u_callee_002c64bc(void *object);
+extern u8 r5u_code_002a7f00[];
+extern u8 r5u_code_002a83c8[];
+extern u8 r5u_code_002a8894[];
+extern u8 r5u_code_002ab4f4[];
+extern u8 r5u_code_002ab4fc[];
+extern u8 r5u_code_002ab504[];
+extern u8 r5u_code_002abd0c[];
+extern u8 r5u_code_002ad490[];
+extern u8 r5u_code_002aee20[];
+extern u8 r5u_code_002bbc38[];
+extern u8 r5u_code_002c3d2c[];
+extern u8 r5u_code_002c3e54[];
+extern u8 r5u_str_0048bbdc[];
+extern u8 r5u_str_004ae328[];
+extern u8 r5u_str_004ae3cc[];
+extern u8 r5u_str_004ae428[];
+extern u8 r5u_str_004ae438[];
+extern u8 r5u_str_004ae440[];
+extern u8 r5u_str_004ae448[];
+extern u8 r5u_str_004ae46c[];
+extern u8 r5u_str_004ae484[];
+extern u8 r5u_str_004ae48c[];
+extern u8 r5u_str_004ae49c[];
+extern u8 r5u_str_004ae4a4[];
+extern u8 r5u_str_004ae4ac[];
+extern u8 r5u_str_004ae4b4[];
+extern u8 r5u_str_004ae4c4[];
+extern u8 r5u_str_004ae4d8[];
+extern u8 r5u_str_004ae570[];
+extern u8 r5u_str_004ae578[];
+extern u8 r5u_str_004ae8d0[];
+extern u8 r5u_str_004aea14[];
+extern u8 r5u_str_004aea78[];
+extern u8 r5u_str_004aeb50[];
+extern u8 r5u_str_004aebb8[];
+extern u8 r5u_str_004aecd4[];
+extern u8 r5u_str_004aef34[];
+extern u8 r5u_str_004af0b8[];
+extern u8 r5u_str_004af22c[];
+extern u8 r5u_str_004af2a8[];
+extern u8 r5u_str_004af320[];
+extern u8 r5u_str_004afa48[];
+extern u8 r5u_str_004afa78[];
+extern u8 r5u_str_004afaac[];
+extern u8 r5u_str_004afae0[];
+extern u8 r5u_str_004afae8[];
+extern u8 r5u_str_004afaf0[];
+extern u8 r5u_str_004afb24[];
+extern u8 r5u_str_004afb58[];
+extern u8 r5u_str_004afb60[];
+extern u8 r5u_str_004afbd8[];
+extern u8 r5u_str_004afbe4[];
+extern u8 r5u_str_004afbf0[];
+extern u8 r5u_str_004afd0c[];
+extern u8 r5u_str_004afd40[];
+extern u8 r5u_str_004afda8[];
+extern u8 r5u_str_004afdb0[];
+extern u8 r5u_str_004afdb8[];
+extern u8 r5u_str_004afe0c[];
+extern u8 r5u_str_004afe70[];
+extern u8 r5u_str_004afe78[];
+extern u8 r5u_str_004afe80[];
+extern u8 r5u_str_004afec4[];
+extern u8 r5u_str_004afecc[];
+extern u8 r5u_str_004aff4c[];
+extern u8 r5u_str_004aff5c[];
+extern u8 r5u_str_004aff68[];
+extern u8 r5u_str_004aff74[];
+extern u8 r5u_str_004aff80[];
+extern u8 r5u_str_004aff8c[];
+extern u8 r5u_str_004aff98[];
+extern u8 r5u_str_004affa4[];
+extern u8 r5u_str_004affb0[];
+extern u8 r5u_str_004affbc[];
+extern u8 r5u_str_004affc8[];
+extern u8 r5u_str_004affd4[];
+extern u8 r5u_str_004affe0[];
+extern u8 r5u_str_004afff0[];
+extern u8 r5u_str_004afff8[];
+extern u8 r5u_str_004b0034[];
+extern u8 r5u_str_004b00b4[];
+extern u8 r5u_str_004b00c4[];
+extern u8 r5u_str_004b00d0[];
+extern u8 r5u_str_004b00dc[];
+extern u8 r5u_str_004b00e8[];
+extern u8 r5u_str_004b00f0[];
+extern u8 r5u_str_004b00fc[];
+extern u8 r5u_str_004b0108[];
+extern u8 r5u_str_004b0114[];
+extern u8 r5u_str_004b0120[];
+extern u8 r5u_str_004b012c[];
+extern u8 r5u_str_004b0138[];
+extern u8 r5u_str_004b0144[];
+extern u8 r5u_str_004b0154[];
+extern u8 r5u_str_004b019c[];
+extern u8 r5u_str_004b032c[];
+extern u8 r5u_str_004b0374[];
+extern u8 r5u_str_004b070c[];
+extern u8 r5u_str_004b08f4[];
+extern u8 r5u_str_004b0958[];
+extern u8 r5u_str_004b0978[];
+extern u8 r5u_str_004b0990[];
+extern u8 r5u_u8_004aed9c;
+extern u8 r5u_u8_004aed9d;
+extern GT_PTR32(u8) r5u_arru8ptr_0048c148[];
+extern GT_PTR32(u8) r5u_arru8ptr_0048c29c[];
+extern void * r5u_callee2_00272a94(void);
+extern void * r5u_callee2_002c3508(void *object);
+extern void * r5u_callee_0024e61c(void);
+extern void * r5u_callee_00257c20(u32 value, u32 value2);
+extern void * r5u_callee_0026cc44(void);
+extern void * r5u_callee_0028e0e0(s32 value);
+extern void * r5u_callee_002a5ac8(s32 value, u32 value2);
+extern void * r5u_callee_002a7540(void *object);
+extern void * r5u_callee_002a7a8c(void *object, void *object2);
+extern void * r5u_callee_002be42c(s32 value);
+extern void * r5u_callee_002be434(s32 value);
+extern void * r5u_callee_002f6a04(void);
+extern void * r5u_callee_0035b100(void *object);
+extern void * r5u_callee_0036061c(u32 value);
+extern void * r5u_callee_003789e4(void *object, s32 value2);
+extern s32 sceMp3GetInfoToAddStreamData(u32 value, void *object2, void *object3, void *object4);
+extern s32 sceMpegRingbufferAvailableSize(void *object);
+extern s32 sceMpegRingbufferPut(void *object, s32 value2, s32 value3);
+extern GT_PTR32(void) r5u_ptr_0048ba44;
+extern GT_PTR32(void) r5u_ptr_0048ba4c;
+extern GT_PTR32(void) r5u_ptr_0048ba54;
+extern GT_PTR32(void) r5u_ptr_0048ba5c;
+extern GT_PTR32(void) r5u_ptr_0048bfdc;
+extern GT_PTR32(void) r5u_ptr_0048bfe4;
+extern GT_PTR32(void) r5u_ptr_0048bfec;
+extern GT_PTR32(void) r5u_ptr_0048bff4;
+extern GT_PTR32(void) r5u_ptr_0048c148;
+extern GT_PTR32(void) r5u_ptr_0048c14c;
+extern GT_PTR32(void) r5u_ptr_0048c29c;
+extern GT_PTR32(void) r5u_ptr_0048c2a0;
+extern GT_PTR32(void) r5u_ptr_0048c36c;
+extern GT_PTR32(void) r5u_ptr_0048c374;
+extern GT_PTR32(void) r5u_ptr_0048c37c;
+extern GT_PTR32(void) r5u_ptr_0048c384;
+extern GT_PTR32(void) r5u_ptr_0048c38c;
+extern GT_PTR32(void) r5u_ptr_0048c394;
+extern GT_PTR32(void) r5u_ptr_0048c39c;
+extern GT_PTR32(void) r5u_ptr_0048c3a4;
+extern GT_PTR32(void) r5u_ptr_0048c3ac;
+extern GT_PTR32(void) r5u_ptr_0048c3b4;
+extern GT_PTR32(void) r5u_ptr_0048c3bc;
+extern GT_PTR32(void) r5u_ptr_0048c3c4;
+extern GT_PTR32(void) r5u_ptr_0048c450;
+extern GT_PTR32(void) r5u_ptr_0048c458;
+extern GT_PTR32(void) r5u_ptr_0048c460;
+extern GT_PTR32(void) r5u_ptr_0048c468;
+extern GT_PTR32(void) r5u_ptr_0048c470;
+extern GT_PTR32(void) r5u_ptr_0048c478;
+extern GT_PTR32(void) r5u_ptr_0048c480;
+extern GT_PTR32(void) r5u_ptr_0048c488;
+extern GT_PTR32(void) r5u_ptr_0048c490;
+extern GT_PTR32(void) r5u_ptr_0048c498;
+extern GT_PTR32(void) r5u_ptr_0048c4a0;
+extern GT_PTR32(void) r5u_ptr_004db804;
+extern GT_PTR32(void) r5u_ptr_004fba24;
+extern GT_PTR32(void) r5u_ptr_004fc000;
+extern GT_PTR32(void) r5u_ptr_004fc114;
+extern GT_PTR32(void) r5u_ptr_00573188;
+extern void r5u_callee2_00257930(s32 *object);
+extern void r5u_callee2_002579ec(s32 *object);
+extern void r5u_callee2_00257a08(void *object);
+extern void r5u_callee2_00257a78(s32 *object, void *object2);
+extern void r5u_callee2_00257ab8(void *object, s32 *object2);
+extern void r5u_callee2_00257ad8(s32 *object, s32 value2);
+extern void r5u_callee2_00265654(u32 value, void *object2);
+extern void r5u_callee2_002692d4(void *object, void *object2);
+extern void r5u_callee2_00272aa0(void *object, u32 value2, void *object3);
+extern void r5u_callee2_00283eec(void *out_slot, float value);
+extern void r5u_callee2_00295728(void *object, s32 value2, s32 value3, s32 value4);
+extern void r5u_callee2_002a6b6c(s32 value, u32 value2);
+extern void r5u_callee2_002c29c0(s32 value);
+extern void r5u_callee2_00327800(void *object, void *object2);
+extern void r5u_callee2_0032ae2c(void *object);
+extern void r5u_callee2_003304e0(u32 value);
+extern void r5u_callee2_0033057c(u32 value);
+extern void r5u_callee2_00331254(u32 value, u32 value2, u32 value3);
+extern void r5u_callee2_00332018(u32 value, u32 value2, u32 value3);
+extern void r5u_callee2_00381798(void *object, void *object2, void *object3);
+extern void r5u_callee2_00381eb8(u32 *object, void *object2, void *object3);
+extern void r5u_callee2_00381f30(void *object, void *object2, u32 value3, void *object4);
+extern void r5u_callee2_003838e8(void *object, void *object2, void *object3, void *object4);
+extern u32 r5u_callee2_0038450c(void *object, void *object2, void *object3);
+extern void r5u_callee2_00384f44(void *object, void *object2);
+extern void r5u_callee2_00386004(void *object, void *object2, void *object3);
+extern void r5u_callee3_003304e0(u32 value);
+extern void r5u_callee3_00330888(s32 value);
+extern void r5u_callee3_00331254(s32 value);
+extern void r5u_callee4_00331254(void);
+extern void r5u_callee_002578b8(void);
+extern void r5u_callee_00257930(s32 value);
+extern u32 r5u_callee_002579ec(void *object);
+extern void r5u_callee_00257a08(s32 value);
+extern void r5u_callee_00257a78(void *object, void *object2);
+extern void r5u_callee_00257ab8(void *object, void *object2);
+extern void r5u_callee_00257ad8(void *object, s32 value2);
+extern void r5u_callee_00257b5c(void *object);
+extern void r5u_callee_00257b7c(void *object);
+extern void r5u_callee_00258eb8(void *object, void *object2, u32 value3, void *object4, void *object5);
+extern void r5u_callee_00259ee8(void *object, void *object2, u32 value3, u32 value4);
+extern void r5u_callee_0025ba8c(void *object, u32 value2);
+extern void r5u_callee_00265654(void *object, void *);
+extern void r5u_callee_0026572c(void *object, void *object2);
+extern void r5u_callee_00265d68(void *object);
+extern void r5u_callee_0026db00(void *object, u32 value2);
+extern void r5u_callee_0026f34c(void *object, s32 value2);
+extern void r5u_callee_00272aa0(void *object);
+extern void r5u_callee_00272acc(void *object);
+extern void r5u_callee_00277e18(void *object, void *object2);
+extern void r5u_callee_00277e84(void);
+extern void r5u_callee_002791f8(s32 value, void *object2);
+extern void r5u_callee_0027a88c(void *object, void *object2);
+extern void r5u_callee_0027a914(u32 *object, void *object2);
+extern void r5u_callee_0027a99c(u32 value, s32 *object2, s32 *object3, s32 *object4);
+extern void r5u_callee_0027f160(void *object, u64 value2);
+extern void r5u_callee_00281b1c(void *object, u32 value2);
+extern void r5u_callee_00283eec(void *out_slot, float value);
+extern void r5u_callee_00287098(void *object, u32 unused, u32 low, u32 high);
+extern void r5u_callee_002911b8(void *object, u32 value2);
+extern void r5u_callee_002920c0(void *object, s8 value2);
+extern void r5u_callee_00293a6c(void *object, u8 value2);
+extern void r5u_callee_00294674(void *object, void *);
+extern void r5u_callee_00295728(void *object, void *object2, s32 value3, s32 value4);
+extern void r5u_callee_00296ad4(s32 value, s32 value2);
+extern void r5u_callee_00297f4c(u32 value, s32 *object2);
+extern void r5u_callee_0029caa4(void *object);
+extern void r5u_callee_002a4168(void *object, void *object2, void *object3);
+extern void r5u_callee_002a6b6c(s32 value, void *object2);
+extern void r5u_callee_002a75dc(void *object);
+extern void r5u_callee_002a8e40(void *object, u32 value2_word);
+extern void r5u_callee_002abd04(s32 value, u16 value2);
+extern void r5u_callee_002ac068(void *object, void *source_slot);
+extern void r5u_callee_002ac22c(void *object, u16 value2);
+extern void r5u_callee_002ad488(s32 value, u8 value2);
+extern void r5u_callee_002ad7ec(void *object, void *source_slot);
+extern void r5u_callee_002ad9b0(void *object, u32 value2);
+extern void r5u_callee_002afdf8(s32 value, void *object2);
+extern void r5u_callee_002affc0(void *object, void *value2);
+extern void r5u_callee_002b0090(void *object, s32 value2, s32 value3);
+extern void r5u_callee_002b17a4(void *object, void *);
+extern void r5u_callee_002b21dc(void *object, void *);
+extern void r5u_callee_002b5404(void *object);
+extern void r5u_callee_002b54c4(u32 *object);
+extern void r5u_callee_002b578c(float fvalue);
+extern void r5u_callee_002bbf20(void *object, void *object2);
+extern void r5u_callee_002be2ec(s32 value, void *object2);
+extern void r5u_callee_002be6dc(void *object);
+extern void r5u_callee_002becdc(void *object);
+extern void r5u_callee_002c0ed4(float fvalue, void *object);
+extern void r5u_callee_002c1014(void *object);
+extern void r5u_callee_002c24fc(void *object);
+extern void r5u_callee_002c29c0(s32 value);
+extern void r5u_callee_002c5240(void *object);
+extern void r5u_callee_002c6460(void *object);
+extern void r5u_callee_002c80ec(void *);
+extern void r5u_callee_002c94f0(void *object, void *object2);
+extern void r5u_callee_002c955c(void *object, s32 value2);
+extern void r5u_callee_002c98b4(void *object, void *object2);
+extern void r5u_callee_002c9c90(void *object, s32 value2);
+extern void r5u_callee_002c9d14(void *);
+extern void r5u_callee_002ca768(void *object);
+extern void r5u_callee_002d054c(void *object);
+extern void r5u_callee_002d1358(s32 value);
+extern void r5u_callee_002d1394(void *object);
+extern void r5u_callee_002d169c(void *object);
+extern void r5u_callee_002d18d8(u32 *object);
+extern void r5u_callee_002ec7c8(u32 value, s32 value2);
+extern void r5u_callee_002f0f24(void *object, s32 value2);
+extern void r5u_callee_002f0f90(void *object, s32 value2);
+extern void r5u_callee_002f69f8(void *object);
+extern void r5u_callee_002f6a10(void *object);
+extern void *r5u_callee_00308808(void *object);
+extern void r5u_callee_003163f4(void *object);
+extern void r5u_callee_003171e4(void *object);
+extern void r5u_callee_0031799c(u32 value);
+extern void r5u_callee_00318374(void);
+extern void r5u_callee_003183f8(void);
+extern void r5u_callee_00318468(void);
+extern void r5u_callee_0031bd74(u32 *object);
+extern void r5u_callee_00320a8c(void *object, s32 value2);
+extern void r5u_callee_00324c74(void *object);
+extern void r5u_callee_00327800(void *object, u32 *object2);
+extern void r5u_callee_00327828(s32 *object, void *object2);
+extern void r5u_callee_0032a0a4(u32 value);
+extern void r5u_callee_0032ae10(u32 *object, u32 value2, u32 value3);
+extern void r5u_callee_0032ae2c(s32 *object);
+extern void r5u_callee_0032aeb8(s32 *object);
+extern void r5u_callee_003304b0(void *object);
+extern void r5u_callee_003304e0(void *object);
+extern u32 r5u_callee_0033057c(void *object);
+extern void r5u_callee_00324be0(void *object);
+extern void r5u_callee_00324dc4(void *object);
+extern void r5u_callee_003306b4(void *object);
+extern void r5u_callee_00330888(void *object);
+extern void r5u_callee_00330b2c(void *object);
+extern void r5u_callee_00330c1c(void *object);
+extern void r5u_callee_00330ca0(void *object);
+extern void r5u_callee_00331254(void *object, u32 value2, u32 value3);
+extern void r5u_callee_00332018(void *object, u32 value2, u32 value3);
+extern void r5u_callee_003531f4(void *object);
+extern void r5u_callee_00354874(u32 value);
+extern void r5u_callee_00354e84(s32 value);
+extern void r5u_callee_00354f84(void);
+extern void r5u_callee_0035508c(s32 value, s32 value2);
+extern void r5u_callee_00358078(void *object, s32 value2);
+extern void r5u_callee_00360654(void *object);
+extern void r5u_callee_00375a88(u32 value, void *object2, u32 value3);
+extern void r5u_callee_00377b6c(void *object, u32 *object2);
+extern void r5u_callee_0038142c(void *object, void *object2);
+extern void r5u_callee_003815e0(void *object, void *object2);
+extern void r5u_callee_00381eb8(void *object, void *object2, void *object3);
+extern void r5u_callee_00382674(void *object, u32 value2, u32 value3);
+extern u32 r5u_callee_00383108(void *object, void *object2, u32 value3);
+extern u32 r5u_callee_003838e8(void *object, void *object2, u32 value3, u32 value4);
+extern void r5u_callee_0038450c(void *object, void *object2, u32 value3);
+extern void r5u_callee_00384f44(s32 *object, s32 *object2);
+extern void r5u_callee_00384ff8(void *object);
+extern void r5u_callee_00386004(void *object, void *object2, u32 value3);
+extern u32 r5u_callee_0038951c(void *object, void *object2, u32 value3, u32 value4);
+extern void r5u_callee_003fc860(void *object, s32 value2);
+extern void r5u_callee_0041621c(void *object, void *object2);
+extern void r5u_callee_004162d4(u32 *object);
+extern u32 r5u_callee_004221d8(void *object, void *object2, void *object3);
+extern void r5u_callee_0042b4b8(void *object, void *object2, void *object3);
+extern void r5u_callee_0042b610(void *object, void *object2, void *object3);
+extern void r5u_callee_0042b7ac(void *object, void *object2, void *object3);
+extern void r5u_callee_0042b948(void *object, void *object2, void *object3);
+extern void r5u_callee_0042b9a4(void *object);
+extern void r5u_callee_0042b9f0(void *object);
+extern void r5u_callee_0042bbf8(u32 value, u32 value2, void *object3);
+extern void r5u_callee_0042c1b0(void *object, s32 value2);
+extern void r5u_callee_0042e95c(void *object, s32 value2);
+extern void r5u_callee_0042ea04(void *object, s32 value2);
+extern void r5u_callee_004305a8(void *object, s32 value2);
+extern void r5u_callee_00432e08(void *object, void *object2, void *object3, void *object4);
+extern void r5u_callee_00432f84(void *object, void *object2, void *object3, void *object4);
+extern void r5u_callee_004337c8(void *object, void *object2, void *object3);
+extern void r5u_callee_004339f8(void *object, void *object2, void *object3);
+extern void r5u_callee_004348fc(void *object, void *object2, void *object3);
+extern void r5u_callee_00434a98(void *object, void *object2, void *object3);
+extern void r5u_callee_00434c34(void *object, void *object2, void *object3);
+extern void r5u_callee_00434dd0(void *object, void *object2, void *object3);
+extern void r5u_callee_00434f6c(void *object, void *object2, void *object3);
+extern void r5u_callee_00435108(void *object, void *object2, void *object3);
+extern void r5u_callee_004352a4(void *object, void *object2, void *object3);
+extern void r5u_callee_00435440(void *object, void *object2, void *object3);
+extern void r5u_callee_004355dc(void *object, void *object2, void *object3);
+extern void r5u_callee_00435778(void *object, void *object2, void *object3);
+extern void r5u_callee_00435914(void *object, void *object2, void *object3);
+extern void r5u_callee_00435ab0(void *object, void *object2, void *object3);
+extern void r5u_callee_00436a30(void *object, void *object2, void *object3);
+extern void r5u_callee_00436bcc(void *object, void *object2, void *object3);
+extern void r5u_callee_00436d68(void *object, void *object2, void *object3);
+extern void r5u_callee_00436f04(void *object, void *object2, void *object3);
+extern void r5u_callee_004370a0(void *object, void *object2, void *object3);
+extern void r5u_callee_0043723c(void *object, void *object2, void *object3);
+extern void r5u_callee_004373d8(void *object, void *object2, void *object3);
+extern void r5u_callee_00437574(void *object, void *object2, void *object3);
+extern void r5u_callee_00437710(void *object, void *object2, void *object3);
+extern void r5u_callee_004378ac(void *object, void *object2, void *object3);
+extern void r5u_callee_00437a48(void *object, void *object2, void *object3);
+extern void r5u_callee_004381b4(u32 *object);
+extern void r5u_callee_00438230(u32 *object, void *object2, u32 value3);
+extern void r5u_callee_00438274(u32 *object);
+extern void r5u_callee_00438284(u32 *object);
+extern void r5u_callee_00438c54(void *object);
+extern void r5u_callee_00438d4c(u32 *object);
+extern void r5u_callee_00438d7c(u32 *object);
+extern void r5u_callee_00438f04(void *object, void *object2);
+extern void r5u_callee_00438f3c(u32 *object);
+extern void r5u_callee_00438fac(u32 *object);
+extern void sceAtracReleaseAtracID(u32 value);
+extern void sceAtracSetLoopNum(u32 value, u32 value2);
+extern void sceIoClose(void);
+extern void sceIoDclose(u32 value);
+extern s32 sceKernelChangeThreadPriority(u32 value, u32 value2);
+extern void sceKernelDelayThread(u32 value);
+extern void sceKernelDeleteLwMutex(void *object);
+extern u64 sceKernelGetSystemTimeWide(void);
+extern s32 sceMp3InitResource(void);
+extern void sceMp3TermResource(void);
+extern s32 sceMpegAtracDecode(u32 value, u32 value2, u32 value3, u32 value4);
+extern s32 sceMpegAvcDecode(u32 value, u32 value2, u32 value3, void *object4, u32 value5);
+extern void sceMpegAvcDecodeFlush(u32 value);
+extern void sceMpegDelete(u32 value);
+extern void sceMpegFinish(void);
+extern void sceMpegFreeAvcEsBuf(u32 value, u32 value2);
+extern void sceMpegRingbufferDestruct(void *object);
+extern void sceMpegUnRegistStream(u32 value, u32 value2);
+extern void sceUtilityMsgDialogShutdownStart(void);
+extern void sceUtilityMsgDialogUpdate(u32 value);
+extern void sceUtilitySavedataShutdownStart(void);
+extern void sceUtilitySavedataUpdate(u32 value);
+
+R5uObj_002980a8_object *fn_str_hbinaryreader_002980a8(R5uObj_002980a8_object *object, s32 value2, s8 value3);
+R5uObj_002af8ac_object *r5u_core_002af8ac(R5uObj_002af8ac_object *object, R5uObj_002af8ac_value2 *value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8);
+R5uObj_002b2044_object *r5u_core_002b2044(R5uObj_002b2044_object *object, R5uObj_002b2044_object2 *object2, u32 value3);
+R5uObj_002b5ef0_ptr2 *r5u_core_002b5ef0(u32 value);
+s32 r5u_core_0029eb40(R5uObj_0029eb40_object *object);
+s32 r5u_core_002b79e8(s8 *object);
+s32 r5u_core_002c0cb8(u32 value, R5uObj_002c0cb8_object2 *object2, u32 value3, s32 value4, u8 *object5);
+s32 r5u_core_002c6c58(u32 value, R5uObj_002c6c58_value2 *value2);
+s32 r5u_core_002c6eb0(u32 value, void *value2, R5uObj_002c6eb0_object3 *object3);
+u32 r5u_core_0029e74c(u32 value, R5uObj_0029e74c_object2 *object2);
+u32 r5u_core_0029e7a4(u32 value, R5uObj_0029e7a4_object2 *object2);
+u32 r5u_core_0029e7fc(u32 value, R5uObj_0029e7fc_object2 *object2);
+u32 r5u_core_002ad274(u32 value, R5uObj_002ad274_object2 *object2, u32 value3, u32 value4);
+u32 r5u_core_002aea20(u32 value, R5uObj_002aea20_object2 *object2, u32 value3, u32 value4);
+u32 r5u_core_002af620(R5uObj_002af620_value *value, u32 value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8, float fvalue9);
+float r5u_core_002af70c(R5uObj_002af70c_value *value, u32 value2, u32 value3, u32 value4, float fvalue5, u32 value6, u32 value7);
+void *r5u_core_002b7404(R5uObj_002b7404_object *object, void *value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8, float fvalue9, float fvalue10);
+u32 r5u_core_002b7e00(R5uObj_002b7e00_object *object, u32 value2);
+u32 r5u_core_002b8138(R5uObj_002b8138_object *object);
+u32 r5u_core_002b8608(R5uObj_002b8608_object *object, u32 value2);
+u32 r5u_core_002b88f4(R5uObj_002b88f4_object *object, u32 value2, u32 value3);
+u32 r5u_core_002b8958(R5uObj_002b8958_object *object, u32 value2, u8 value3, float fvalue4, float fvalue5);
+u32 r5u_core_002b8990(R5uObj_002b8990_object *object, u32 value2, u32 value3, u8 value4, float fvalue5, float fvalue6);
+u32 r5u_core_002b89d0(R5uObj_002b89d0_object *object, u32 value2, u32 value3, u8 value4, float fvalue5, float fvalue6);
+u32 r5u_core_002b8a10(R5uObj_002b8a10_object *object, u32 value2, u8 value3, float fvalue4, float fvalue5);
+u32 r5u_core_002b8a74(R5uObj_002b8a74_object *object, u32 value2);
+u32 r5u_core_002b8aa4(R5uObj_002b8aa4_object *object, u32 value2);
+u32 r5u_core_002b8ad4(R5uObj_002b8ad4_object *object, u32 value2, u32 value3);
+u32 r5u_core_002b8b0c(R5uObj_002b8b0c_object *object, u32 value2, u32 value3);
+u32 r5u_core_002b8b44(R5uObj_002b8b44_object *object, u32 value2, u32 value3);
+u32 r5u_core_002b8b7c(R5uObj_002b8b7c_object *object, u32 value2, u32 value3);
+u32 r5u_core_002be554(R5uObj_002be554_object *object, void *value2);
+u32 r5u_core_002bed6c(R5uObj_002bed6c_object *object);
+u32 r5u_core_002bf570(R5uObj_002bf570_object *object, s32 value2);
+u32 r5u_core_002bf5f0(R5uObj_002bf5f0_object *object, R5uObj_002bf5f0_object2 *object2, s32 value3);
+u32 r5u_core_002bf6e0(R5uObj_002bf6e0_object *object, s8 *object2);
+u32 r5u_core_002c2fe0(R5uObj_002c2fe0_value *value, u32 value2, u32 value3);
+u32 r5u_core_002c3140(R5uObj_002c3140_value *value);
+u32 r5u_core_002c3488(R5uObj_002c3488_value *value);
+u32 r5u_core_002c3548(R5uObj_002c3548_value *value, u32 value2, u32 *object3);
+u32 r5u_core_002c6880(u32 value, s32 value2, s32 value3, u32 value4, s32 *object5);
+u32 r5u_core_002c6da8(u32 value, s32 value2, s32 *object3);
+u32 r5u_core_002c7ba8(s32 value);
+u32 r5u_core_002c8e9c(s32 value, u32 value2, u32 value3);
+u64 r5u_core_002af690(R5uObj_002af690_value *value, u32 value2, u32 value3, u32 value4, u32 value5, float fvalue6, float fvalue7, float fvalue8);
+u64 r5u_core_002af774(R5uObj_002af774_value *value, u32 value2, u32 value3, u32 value4, u32 value5, float fvalue6);
+u32 r5u_core_002bed10(R5uObj_002bed10_object *object);
+u32 r5u_core_002c3384(R5uObj_002c3384_value *value, u32 *object2, u32 *object3, u32 *object4);
+u32 r5u_core_002c3428(R5uObj_002c3428_value *value, u32 value2);
+u32 r5u_core_002c85dc(s32 value);
+void *fn_str_returned_at_002ab720(void *value, R5uObj_002ab720_object2 *object2);
+u32 r5u_core_0029993c(u32 value, u32 value2, R5uObj_0029993c_object3 *object3);
+void *r5u_core_0029e178(void *value, R5uObj_0029e178_object2 *object2);
+void *r5u_core_0029e244(void *value, R5uObj_0029e244_object2 *object2);
+void *r5u_core_0029e2bc(void *value, R5uObj_0029e2bc_object2 *object2);
+void *r5u_core_0029e330(void *value, R5uObj_0029e330_object2 *object2);
+void *r5u_core_0029e3a8(void *value, R5uObj_0029e3a8_object2 *object2);
+void *r5u_core_0029e420(void *value, R5uObj_0029e420_object2 *object2);
+void *r5u_core_0029e494(void *value, R5uObj_0029e494_object2 *object2);
+void *r5u_core_0029e508(void *value, R5uObj_0029e508_object2 *object2);
+void *r5u_core_0029e57c(void *value, R5uObj_0029e57c_object2 *object2);
+void *r5u_core_0029e5f0(void *value, R5uObj_0029e5f0_object2 *object2);
+void *r5u_core_0029e664(void *value, R5uObj_0029e664_object2 *object2);
+void *r5u_core_0029e6d8(void *value, R5uObj_0029e6d8_object2 *object2);
+void *r5u_core_0029ef1c(void *value, R5uObj_0029ef1c_object2 *object2);
+void *r5u_core_002a0748(void *value, R5uObj_002a0748_object2 *object2);
+void *r5u_core_002ac28c(void *value, u32 value2, R5uObj_002ac28c_object3 *object3);
+void *r5u_core_002ada10(void *value, u32 value2, R5uObj_002ada10_object3 *object3);
+void *r5u_core_002b0168(void *value, u32 value2, R5uObj_002b0168_object3 *object3);
+u32 r5u_core_002bd4e8(R5uObj_002bd4e8_value *value, R5uObj_002bd4e8_object2 *object2);
+void fn_adhoc_system_0029d7f8(u32 value, s32 value2, R5uObj_0029d7f8_object3 *object3);
+void fn_str_hbinaryreader_002b2414(u32 *object, u32 value2, s32 value3, R5uObj_002b2414_object4 *object4);
+void fn_str_hbinarywriter_002b17e4(u32 *object, u32 value2, s32 value3, R5uObj_002b17e4_object4 *object4);
+void fn_str_pdiext_sound_enginehandlemax_002c4e2c(s32 value, s32 value2);
+void fn_str_pdiext_sound_mp3handlemax_002c06b8(s32 value, s32 value2);
+void fn_str_pdiext_sound_streamhandlemax_002b66a4(s32 value, s32 value2);
+void fn_str_randomshuffle_00297404(R5uObj_00297404_object *object);
+u32 fn_str_readbyte_002b2654(R5uObj_002b2654_object *object);
+u32 fn_str_readchar_002af034(R5uObj_002af034_object *object);
+void fn_str_sgxinstrumentfiles_002c602c(s32 value, s32 value2);
+u32 fn_str_stushort_002a7e14(R5uObj_002a7e14_object *object);
+u32 fn_str_writeint_002b1b2c(R5uObj_002b1b2c_object *object);
+void r5u_core_0029609c(u32 *object, u32 value2, s32 value3, R5uObj_0029609c_object4 *object4);
+void r5u_core_00296310(u32 *object, u32 value2, s32 value3, R5uObj_00296310_object4 *object4);
+void r5u_core_00296448(u32 *object, u32 value2, s32 value3, R5uObj_00296448_object4 *object4);
+void r5u_core_00296b10(u32 value, u32 value2, s32 value3, R5uObj_00296b10_object4 *object4);
+void r5u_core_00296ba0(R5uObj_00296ba0_value *value, R5uObj_00296ba0_object2 *object2);
+void r5u_core_002971c4(u32 value, u32 value2, s32 value3, R5uObj_002971c4_object4 *object4);
+void r5u_core_00298340(R5uObj_00298340_value *value);
+void r5u_core_00298efc(R5uObj_00298efc_value *value);
+void r5u_core_00299dcc(R5uObj_00299dcc_object *object);
+void r5u_core_00299ee4(R5uObj_00299ee4_object *object);
+void r5u_core_00299fec(R5uObj_00299fec_object *object);
+void r5u_core_0029a20c(R5uObj_0029a20c_object *object, u32 value2, s32 value3);
+void r5u_core_0029ccac(u32 value, s32 value2, R5uObj_0029ccac_object3 *object3);
+void *r5u_core_0029d8f0(R5uObj_0029d8f0_object *object, u8 value2);
+void r5u_core_0029d91c(R5uObj_0029d91c_object *object, R5uObj_0029d91c_value2 *value2);
+void *r5u_core_0029d95c(R5uObj_0029d95c_object *object, u8 value2);
+void r5u_core_0029d988(R5uObj_0029d988_object *object, u32 value2);
+void *r5u_core_0029d99c(R5uObj_0029d99c_object *object, u8 value2);
+void r5u_core_0029d9c8(R5uObj_0029d9c8_object *object, u32 value2);
+void *r5u_core_0029d9dc(R5uObj_0029d9dc_object *object, s16 value2);
+void *r5u_core_0029da8c(R5uObj_0029da8c_object *object, u32 value2);
+void r5u_core_0029dad8(R5uObj_0029dad8_object *object, u16 *object2);
+void *r5u_core_0029db3c(R5uObj_0029db3c_object *object, s32 value2);
+void r5u_core_0029db84(R5uObj_0029db84_object *object, u32 *object2);
+void *r5u_core_0029dbe4(R5uObj_0029dbe4_object *object, u32 value2);
+void r5u_core_0029dc2c(R5uObj_0029dc2c_object *object, u32 *object2);
+void *r5u_core_0029dc8c(R5uObj_0029dc8c_object *object, u32 value2, u32 value3, s32 value4);
+void r5u_core_0029dcf8(R5uObj_0029dcf8_object *object, R5uObj_0029dcf8_object2 *object2);
+void *r5u_core_0029dd7c(R5uObj_0029dd7c_object *object, u32 value2, u32 value3, u32 value4);
+void r5u_core_0029dde8(R5uObj_0029dde8_object *object, R5uObj_0029dde8_object2 *object2);
+void r5u_core_0029dee4(R5uObj_0029dee4_object *object, R5uObj_0029dee4_object2 *object2);
+void r5u_core_0029df40(R5uObj_0029df40_object *object, GT_PTR32(u8) *object2);
+u64 r5u_core_0029e854(R5uObj_0029e854_object *object);
+float r5u_core_0029e898(R5uObj_0029e898_object *object);
+u64 r5u_core_0029e8dc(R5uObj_0029e8dc_object *object);
+u32 r5u_core_0029e920(R5uObj_0029e920_object *object);
+u32 r5u_core_0029e964(R5uObj_0029e964_object *object);
+u32 r5u_core_0029e9a8(R5uObj_0029e9a8_object *object);
+u64 r5u_core_0029e9ec(R5uObj_0029e9ec_object *object);
+u32 r5u_core_0029ea30(R5uObj_0029ea30_object *object);
+u32 r5u_core_0029ea74(R5uObj_0029ea74_object *object);
+u32 r5u_core_0029eab8(R5uObj_0029eab8_object *object);
+u32 r5u_core_0029eafc(R5uObj_0029eafc_object *object);
+u32 r5u_core_0029f568(u8 *object, u32 value2, R5uObj_0029f568_object3 *object3);
+u32 r5u_core_0029f5e4(u8 *object, u32 value2, R5uObj_0029f5e4_object3 *object3);
+u32 r5u_core_0029f660(u8 *object, u32 value2, R5uObj_0029f660_object3 *object3);
+u32 r5u_core_0029f6dc(u8 *object, u32 value2, R5uObj_0029f6dc_object3 *object3);
+u32 r5u_core_0029f758(u8 *object, u32 value2, R5uObj_0029f758_object3 *object3);
+u32 r5u_core_0029f7d4(u8 *object, u32 value2, R5uObj_0029f7d4_object3 *object3);
+u32 r5u_core_0029f850(u8 *object, s32 value2, R5uObj_0029f850_object3 *object3);
+u32 r5u_core_0029f928(u8 *object, s32 value2, R5uObj_0029f928_object3 *object3);
+u32 r5u_core_0029faf8(u8 *object, u32 value2, R5uObj_0029faf8_object3 *object3);
+u32 r5u_core_0029fc5c(u8 *object, u32 value2, R5uObj_0029fc5c_object3 *object3);
+u32 r5u_core_0029fcd8(u8 *object, u32 value2, R5uObj_0029fcd8_object3 *object3);
+u32 r5u_core_0029fd54(u8 *object, u32 value2, R5uObj_0029fd54_object3 *object3);
+u32 r5u_core_0029fdd0(u8 *object, u32 value2, R5uObj_0029fdd0_object3 *object3);
+u32 r5u_core_0029fe4c(u8 *object, u32 value2, R5uObj_0029fe4c_object3 *object3);
+u32 r5u_core_0029fec8(u8 *object, u32 value2, R5uObj_0029fec8_object3 *object3);
+void r5u_core_002a08e0(u32 *object, s32 value2, R5uObj_002a08e0_object3 *object3);
+void r5u_core_002a0a54(u32 *object, s32 value2, R5uObj_002a0a54_object3 *object3);
+void r5u_core_002a0b5c(u32 *object, s32 value2, R5uObj_002a0b5c_object3 *object3);
+void r5u_core_002a13c4(u32 *object, s32 value2, R5uObj_002a13c4_object3 *object3);
+void r5u_core_002a175c(u32 *object, s32 value2, R5uObj_002a175c_object3 *object3);
+void r5u_core_002a4088(u32 *object, s32 value2, R5uObj_002a4088_object3 *object3);
+void r5u_core_002a4d20(u32 *object, s32 value2, R5uObj_002a4d20_object3 *object3);
+void r5u_core_002a57d4(R5uObj_002a57d4_value *value);
+void *r5u_core_002a5b68(u32 value, u8 *object2);
+void r5u_core_002a6cf4(u32 value, R5uObj_002a6cf4_object2 *object2);
+u32 r5u_core_002a82dc(R5uObj_002a82dc_object *object);
+u32 r5u_core_002a87a8(R5uObj_002a87a8_object *object);
+void r5u_core_002a9510(R5uObj_002a9510_value *value);
+void r5u_core_002a9580(R5uObj_002a9580_value *value);
+u32 r5u_core_002ab9c8(R5uObj_002ab9c8_object *object);
+void r5u_core_002ac0e8(u32 value, u32 value2, s32 value3, R5uObj_002ac0e8_object4 *object4);
+void r5u_core_002ac178(R5uObj_002ac178_value *value, R5uObj_002ac178_object2 *object2);
+u32 r5u_core_002ac488(R5uObj_002ac488_value *value, u8 *object2, u32 value3, R5uObj_002ac488_object4 *object4);
+u32 r5u_core_002ac508(R5uObj_002ac508_value *value, u8 *object2, u32 value3, R5uObj_002ac508_object4 *object4);
+u32 r5u_core_002ac588(R5uObj_002ac588_value *value, u8 *object2, u32 value3, R5uObj_002ac588_object4 *object4);
+u32 r5u_core_002ac60c(R5uObj_002ac60c_value *value, u8 *object2, u32 value3, R5uObj_002ac60c_object4 *object4);
+u32 r5u_core_002ac6cc(R5uObj_002ac6cc_value *value, u8 *object2, u32 value3, R5uObj_002ac6cc_object4 *object4);
+u32 r5u_core_002ac788(R5uObj_002ac788_value *value, u8 *object2, u32 value3, R5uObj_002ac788_object4 *object4);
+u32 r5u_core_002ac824(R5uObj_002ac824_value *value, u8 *object2, u32 value3, R5uObj_002ac824_object4 *object4);
+u32 r5u_core_002ac8a8(R5uObj_002ac8a8_value *value, u8 *object2, u32 value3, R5uObj_002ac8a8_object4 *object4);
+u32 r5u_core_002ac92c(R5uObj_002ac92c_value *value, u8 *object2, u32 value3, R5uObj_002ac92c_object4 *object4);
+u32 r5u_core_002ac9ac(R5uObj_002ac9ac_value *value, u8 *object2, u32 value3, R5uObj_002ac9ac_object4 *object4);
+u32 r5u_core_002aca30(R5uObj_002aca30_value *value, u8 *object2, u32 value3, R5uObj_002aca30_object4 *object4);
+u32 r5u_core_002acab0(R5uObj_002acab0_value *value, u8 *object2, u32 value3, R5uObj_002acab0_object4 *object4);
+u32 r5u_core_002acd64(R5uObj_002acd64_value *value, u8 *object2, u32 value3, R5uObj_002acd64_object4 *object4);
+u32 r5u_core_002acde4(R5uObj_002acde4_value *value, u8 *object2, u32 value3, R5uObj_002acde4_object4 *object4);
+u32 r5u_core_002ace64(R5uObj_002ace64_value *value, u8 *object2, u32 value3, R5uObj_002ace64_object4 *object4);
+u32 r5u_core_002acee4(R5uObj_002acee4_value *value, u8 *object2, u32 value3, R5uObj_002acee4_object4 *object4);
+u32 r5u_core_002acf64(R5uObj_002acf64_value *value, u8 *object2, u32 value3, R5uObj_002acf64_object4 *object4);
+void r5u_core_002ad02c(R5uObj_002ad02c_object *object);
+void r5u_core_002ad86c(u32 value, u32 value2, s32 value3, R5uObj_002ad86c_object4 *object4);
+void r5u_core_002ad8fc(R5uObj_002ad8fc_value *value, R5uObj_002ad8fc_object2 *object2);
+u32 r5u_core_002adc0c(R5uObj_002adc0c_value *value, u8 *object2, u32 value3, R5uObj_002adc0c_object4 *object4);
+u32 r5u_core_002adc8c(R5uObj_002adc8c_value *value, u8 *object2, u32 value3, R5uObj_002adc8c_object4 *object4);
+u32 r5u_core_002add0c(R5uObj_002add0c_value *value, u8 *object2, u32 value3, R5uObj_002add0c_object4 *object4);
+u32 r5u_core_002add90(R5uObj_002add90_value *value, u8 *object2, u32 value3, R5uObj_002add90_object4 *object4);
+u32 r5u_core_002ade50(R5uObj_002ade50_value *value, u8 *object2, u32 value3, R5uObj_002ade50_object4 *object4);
+u32 r5u_core_002adf0c(R5uObj_002adf0c_value *value, u8 *object2, u32 value3, R5uObj_002adf0c_object4 *object4);
+u32 r5u_core_002adfd0(R5uObj_002adfd0_value *value, u8 *object2, u32 value3, R5uObj_002adfd0_object4 *object4);
+u32 r5u_core_002ae054(R5uObj_002ae054_value *value, u8 *object2, u32 value3, R5uObj_002ae054_object4 *object4);
+u32 r5u_core_002ae0d8(R5uObj_002ae0d8_value *value, u8 *object2, u32 value3, R5uObj_002ae0d8_object4 *object4);
+u32 r5u_core_002ae158(R5uObj_002ae158_value *value, u8 *object2, u32 value3, R5uObj_002ae158_object4 *object4);
+u32 r5u_core_002ae1dc(R5uObj_002ae1dc_value *value, u8 *object2, u32 value3, R5uObj_002ae1dc_object4 *object4);
+u32 r5u_core_002ae25c(R5uObj_002ae25c_value *value, u8 *object2, u32 value3, R5uObj_002ae25c_object4 *object4);
+u32 r5u_core_002ae510(R5uObj_002ae510_value *value, u8 *object2, u32 value3, R5uObj_002ae510_object4 *object4);
+u32 r5u_core_002ae590(R5uObj_002ae590_value *value, u8 *object2, u32 value3, R5uObj_002ae590_object4 *object4);
+u32 r5u_core_002ae610(R5uObj_002ae610_value *value, u8 *object2, u32 value3, R5uObj_002ae610_object4 *object4);
+u32 r5u_core_002ae690(R5uObj_002ae690_value *value, u8 *object2, u32 value3, R5uObj_002ae690_object4 *object4);
+u32 r5u_core_002ae710(R5uObj_002ae710_value *value, u8 *object2, u32 value3, R5uObj_002ae710_object4 *object4);
+void r5u_core_002ae7d8(R5uObj_002ae7d8_object *object);
+u32 r5u_core_002b0248(R5uObj_002b0248_object *object);
+void r5u_core_002b03b4(u32 *object, u32 value2, s32 value3, R5uObj_002b03b4_object4 *object4);
+void r5u_core_002b04c0(s32 *object, u32 value2, s32 value3, R5uObj_002b04c0_object4 *object4);
+void r5u_core_002b05b4(u32 value, u32 value2, s32 value3, R5uObj_002b05b4_object4 *object4);
+u32 r5u_core_002b0cec(u8 *object, R5uObj_002b0cec_object2 *object2);
+u32 r5u_core_002b0e18(u8 *object, R5uObj_002b0e18_object2 *object2);
+u32 r5u_core_002b0ee8(R5uObj_002b0ee8_object *object);
+void *r5u_core_002b100c(R5uObj_002b100c_value *value);
+u32 r5u_core_002b2964(u8 *object);
+void r5u_core_002b2e80(u32 *object, u32 value2, R5uObj_002b2e80_object3 *object3);
+void r5u_core_002b6a00(R5uObj_002b6a00_object *object);
+void r5u_core_002b757c(R5uObj_002b757c_object *object, u32 value2);
+void r5u_core_002b75f0(R5uObj_002b75f0_object *object);
+void r5u_core_002b761c(R5uObj_002b761c_object *object, u32 value2);
+void r5u_core_002b7678(R5uObj_002b7678_object *object);
+void r5u_core_002b76a4(R5uObj_002b76a4_object *object, u32 value2);
+void r5u_core_002b7788(float fvalue, R5uObj_002b7788_object *object, u32 value2);
+void r5u_core_002b77b8(R5uObj_002b77b8_object *object, u32 value2, u32 value3);
+void r5u_core_002b7e30(R5uObj_002b7e30_object *object, u32 value2);
+void r5u_core_002b7ef8(R5uObj_002b7ef8_object *object, u8 value2);
+void r5u_core_002b7fd8(R5uObj_002b7fd8_object *object, u32 value2);
+void r5u_core_002b8034(float fvalue, R5uObj_002b8034_object *object, u32 value2);
+void r5u_core_002b88b4(R5uObj_002b88b4_object *object, u32 value2, u32 value3, u32 value4);
+void r5u_core_002b8bb4(R5uObj_002b8bb4_object *object, u32 value2, u32 value3);
+void r5u_core_002b8bec(R5uObj_002b8bec_object *object, u8 value2);
+void r5u_core_002b8c1c(R5uObj_002b8c1c_object *object);
+void r5u_core_002b9034(R5uObj_002b9034_object *object);
+void *r5u_core_002b9eec(R5uObj_002b9eec_object *object, u32 value2, u32 value3, u32 value4, u32 value5, u32 value6, u32 value7, u32 value8);
+void r5u_core_002baa10(R5uObj_002baa10_object *object, u32 value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8, float fvalue9, float fvalue10);
+void r5u_core_002bba18(R5uObj_002bba18_value *value, u32 value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8, float fvalue9, float fvalue10);
+void r5u_core_002bba3c(R5uObj_002bba3c_value *value, u32 value2, u32 value3, u32 value4, u32 value5, u32 value6, float fvalue7, float fvalue8, float fvalue9, float fvalue10);
+void r5u_core_002bba60(R5uObj_002bba60_object2 *object2, float fvalue, u32 value3, u32 value4, u32 value5, u32 value6, u32 value7, float fvalue8, float fvalue9, float fvalue10);
+u32 r5u_core_002bbb14(R5uObj_002bbb14_object *object);
+u32 r5u_core_002bbf20(R5uObj_002bbf20_value *value, void (*object2)(u32));
+void r5u_core_002bbfa0(float value_f, R5uObj_002bbfa0_value2 *value2, void (*object3)(float, u32));
+void r5u_core_002be460(R5uObj_002be460_object *object);
+void r5u_core_002becdc(s32 *object);
+void r5u_core_002bf2c4(R5uObj_002bf2c4_object *object);
+void r5u_core_002bf784(R5uObj_002bf784_object *object);
+s32 r5u_core_002c05f4(void);
+void r5u_core_002c0658(void);
+void r5u_core_002c253c(R5uObj_002c253c_object *object);
+void r5u_core_002c3a98(R5uObj_002c3a98_value *value);
+void r5u_core_002c4110(R5uObj_002c4110_value *value);
+void r5u_core_002c499c(s32 value, s32 value2);
+u32 r5u_core_002c4f74(R5uObj_002c4f74_object *object, R5uObj_002c4f74_value2 *value2, u32 value3, u32 value4, u32 value5, float fvalue6, float fvalue7);
+u32 r5u_core_002c5854(R5uObj_002c5854_object *object, R5uObj_002c5854_value2 *value2);
+void r5u_core_002c58c0(u32 value, R5uObj_002c58c0_value2 *value2);
+void r5u_core_002c6970(R5uObj_002c6970_object *object);
+u32 r5u_core_002c73b4(R5uObj_002c73b4_value *value);
+u32 r5u_core_002c7acc(R5uObj_002c7acc_value *value);
+u32 r5u_core_002c7c10(R5uObj_002c7c10_object *object);
+void r5u_core_002c80ec(R5uObj_002c80ec_object *object);
+void r5u_core_002c80f4(R5uObj_002c80f4_object *object);
+void r5u_core_002c813c(R5uObj_002c813c_object *object);
+u32 r5u_core_002c8504(R5uObj_002c8504_value *value);
+void r5u_core_002c86bc(R5uObj_002c86bc_object *object);
+void r5u_core_002c89d0(R5uObj_002c89d0_object *object);
+s32 r5u_core_002c8d34(u32 value, R5uObj_002c8d34_value2 *value2, u32 value3, u32 value4);
+s32 r5u_core_002c8d54(u32 value, R5uObj_002c8d54_value2 *value2, u32 value3, u32 *object4);
+void r5u_core_002c9d14(R5uObj_002c9d14_value *value);
+void r5u_core_002ca4f4(R5uObj_002ca4f4_object *object);
+void r5u_core_002ca7a8(R5uObj_002ca7a8_value *value);
+void *r5u_core_002cae34(R5uObj_002cae34_object *object);
+void *r5u_core_002caf04(R5uObj_002caf04_object *object);
+void r5u_core_002cb010(R5uObj_002cb010_value *value);
+s32 r5u_core_002cb390(R5uObj_002cb390_object *object);
+void r5u_core_002cb49c(R5uObj_002cb49c_value *value);
+u32 r5u_core_002cc39c(R5uObj_002cc39c_object *object);
+void r5u_core_002cc700(R5uObj_002cc700_value *value);
+void *r5u_core_002cc75c(R5uObj_002cc75c_value *value);
+
+#endif

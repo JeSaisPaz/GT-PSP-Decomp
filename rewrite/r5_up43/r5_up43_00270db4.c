@@ -1,0 +1,18 @@
+/* GT PSP EBOOT 0x00270db4 - leaf helper */
+#include "r5_up43.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+
+u32 r5_up43_00270db4(GenObj_up43_arg0_a31912 *object)
+{
+  GT_STORE_P(object->f_0 , gen_tbl_004cfa58);
+  gen_callee_3403e7_002579ec(((void *) object) + 0x14);
+  return gen_callee_8f6d5a_0027c36c(object);
+}

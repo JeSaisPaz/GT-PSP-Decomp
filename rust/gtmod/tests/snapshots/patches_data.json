@@ -1,0 +1,53 @@
+{
+  "format": "gt.patches.v1",
+  "mod": "data-mod",
+  "patches": [
+    {
+      "format": "gt.specdb.row.v1",
+      "table": "car_data",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "car_compact",
+          "fields": {
+            "name": "Compact",
+            "power": 120
+          }
+        },
+        {
+          "op": "delete",
+          "row": "car_old"
+        }
+      ]
+    },
+    {
+      "format": "gt.xmllist.v1",
+      "table": "carlist",
+      "ops": [
+        {
+          "op": "upsert",
+          "key": "car_compact",
+          "element": {
+            "maker": "generic",
+            "name": "Compact"
+          }
+        },
+        {
+          "op": "delete",
+          "key": "car_old"
+        }
+      ]
+    },
+    {
+      "format": "gt.strdb.v1",
+      "table": "ui_strings",
+      "ops": [
+        {
+          "op": "upsert",
+          "key": "menu.fixture_car",
+          "value": "Fixture Compact"
+        }
+      ]
+    }
+  ]
+}

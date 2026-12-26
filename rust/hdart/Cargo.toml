@@ -1,0 +1,25 @@
+[package]
+name = "hdart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The game's drawings (assets/hdart): SVG to pixels for the renderer, and the pack that ships them"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# The version the drawings were compared with (tools/hdart/compare.py). Without fonts and raster images: a drawing
+# that needs either is refused.
+resvg = { version = "=0.45.1", default-features = false }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
+
+[features]
+# hdart-pack, which only the building system runs: the library needs no zip, and so no MinGW tools for Windows.
+pack = ["dep:zip"]
+
+[[bin]]
+name = "hdart-pack"
+path = "src/main.rs"
+required-features = ["pack"]

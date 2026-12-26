@@ -1,0 +1,75 @@
+diff --git a/include/psprecomp/runtime.hpp b/include/psprecomp/runtime.hpp
+--- a/include/psprecomp/runtime.hpp
++++ b/include/psprecomp/runtime.hpp
+@@ -107,6 +107,11 @@
+     // call a pure guest math helper with an isolated stack/context.
+     [[nodiscard]] bool invoke_isolated_aot(std::uint32_t address,
+                                            AllegrexContext &ctx);
++    // Scheduler boundary for generated intra-unit loop back-edges. Called at
++    // most once per local-transfer budget; runs the configured starvation hook
++    // (virtual time / vblank / preemption) and returns false if the PSP thread
++    // context switched so the generated frame must unwind.
++    [[nodiscard]] bool loop_edge(AllegrexContext &ctx);
+     // Profiles may register native replacements for selected guest functions.
+     // Generated profile code can call this API without putting game-specific
+     // addresses or implementations in the reusable runtime.
+diff --git a/src/runtime.cpp b/src/runtime.cpp
+--- a/src/runtime.cpp
++++ b/src/runtime.cpp
+@@ -195,6 +195,10 @@
+     return same_context;
+ }
+ 
++bool Runtime::loop_edge(AllegrexContext &ctx) {
++    return run_starvation_boundary(ctx);
++}
++
+ bool Runtime::account_dispatch_work(AllegrexContext &ctx, bool allow_preemption) {
+ #if !defined(PSPRECOMP_AOT_PRODUCTION_FASTPATHS)
+     if (track_dispatch_counters_) ++dispatch_work_count_;
+diff --git a/tools/codegen_main.cpp b/tools/codegen_main.cpp
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -1135,6 +1135,18 @@
+              << "    }\n";
+     }
+ 
++    // Loop back-edge scheduler boundary: tight intra-unit loops otherwise never
++    // return to the outer dispatcher, freezing virtual time and vblank
++    // interrupts. local_transfers is already a per-frame counter; charge a
++    // scheduler hook every 2048 back-edges.
++    const auto emit_loop_edge = [&](std::uint32_t from_pc, std::uint32_t target,
++                                    const char *indent) {
++        if (target > from_pc || !function.entry_labels.contains(target)) return;
++        body << indent << "if (++local_transfers >= 2048u) { local_transfers = 0u; ctx.pc = "
++             << psprecomp::hex32(target)
++             << "u; if (!rt.loop_edge(ctx)) return; }\n";
++    };
++
+     for (const auto block_start : function.entry_labels) {
+         body << "L_" << psprecomp::hex32(block_start).substr(2) << ":\n";
+         std::uint32_t pc = block_start;
+@@ -1166,6 +1178,7 @@
+                     if (likely_branch) {
+                         body << "    if (" << condition << ") {\n"
+                              << emit_regular(slot, pc + 4u);
++                        emit_loop_edge(pc, target, "        ");
+                         emit_target(body, target, function.entry_labels, "        ", function.executable_base, function.unit_span_bytes, function.direct_entry_ids, function.import_stubs, function.valid_units);
+                         body << "    }\n";
+                         emit_target(body, fallthrough, function.entry_labels, "    ", function.executable_base, function.unit_span_bytes, function.direct_entry_ids, function.import_stubs, function.valid_units);
+@@ -1173,6 +1186,7 @@
+                         body << "    { const bool branch_taken = " << condition << ";\n"
+                              << emit_regular(slot, pc + 4u)
+                              << "      if (branch_taken) {\n";
++                        emit_loop_edge(pc, target, "          ");
+                         emit_target(body, target, function.entry_labels, "          ", function.executable_base, function.unit_span_bytes, function.direct_entry_ids, function.import_stubs, function.valid_units);
+                         body << "      }\n";
+                         emit_target(body, fallthrough, function.entry_labels, "      ", function.executable_base, function.unit_span_bytes, function.direct_entry_ids, function.import_stubs, function.valid_units);
+@@ -1186,6 +1200,7 @@
+                     }
+                     body << emit_regular(slot, pc + 4u);
+                     if (decoded.kind == psprecomp::OpcodeKind::J) {
++                        emit_loop_edge(pc, target, "    ");
+                         emit_target(body, target, function.entry_labels, "    ", function.executable_base, function.unit_span_bytes, function.direct_entry_ids, function.import_stubs, function.valid_units);
+                     } else if (function.entry_labels.contains(target)) {
+                         // Fixed same-unit JAL: the destination is already a C++

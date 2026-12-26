@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+</defs>
+<path fill="#b4d2e1" fill-rule="evenodd" d="M0 0H8V8H0ZM1 1V7H7V1Z"/><path fill="#b4d2e1" fill-opacity="0.502" fill-rule="evenodd" d="M1 1H7V7H1ZM2 2V6H6V2Z"/>
+</svg>

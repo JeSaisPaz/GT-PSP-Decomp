@@ -1,0 +1,81 @@
+diff --git a/include/psprecomp/allegrex_context.hpp b/include/psprecomp/allegrex_context.hpp
+--- a/include/psprecomp/allegrex_context.hpp
++++ b/include/psprecomp/allegrex_context.hpp
+@@ -7,6 +7,7 @@
+ #include <cmath>
+ #include <limits>
+ 
++#include "fpu_ops.hpp"
+ #include "vfpu.hpp"
+ 
+ namespace psprecomp {
+diff --git a/tools/codegen_main.cpp b/tools/codegen_main.cpp
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -357,48 +357,50 @@
+         else out << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, " << psprecomp::hex32(d.word) << "u, \"unsupported CTC1 control register\"); return;\n";
+         break;
+     case psprecomp::OpcodeKind::AddS:
+-        out << "    ctx.fpr[" << d.sa << "] = ctx.fpr[" << d.rd << "] + ctx.fpr[" << d.rt << "];\n";
++        out << "    { const std::uint32_t fs = ctx.fpr_bits(" << d.rd << "); const std::uint32_t ft = ctx.fpr_bits(" << d.rt << "); "
++            << "ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_add_bits_fcr(fs, ft, ctx.fcr31)); }\n";
+         break;
+     case psprecomp::OpcodeKind::SubS:
+-        out << "    ctx.fpr[" << d.sa << "] = ctx.fpr[" << d.rd << "] - ctx.fpr[" << d.rt << "];\n";
++        out << "    { const std::uint32_t fs = ctx.fpr_bits(" << d.rd << "); const std::uint32_t ft = ctx.fpr_bits(" << d.rt << "); "
++            << "ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_sub_bits_fcr(fs, ft, ctx.fcr31)); }\n";
+         break;
+     case psprecomp::OpcodeKind::MulS:
+-        out << "    { const float fs = ctx.fpr[" << d.rd << "]; const float ft = ctx.fpr[" << d.rt << "]; "
+-            << "if ((std::isinf(fs) && ft == 0.0f) || (std::isinf(ft) && fs == 0.0f)) ctx.set_fpr_bits(" << d.sa << ", 0x7FC00000u); "
+-            << "else ctx.fpr[" << d.sa << "] = fs * ft; }\n";
++        out << "    { const std::uint32_t fs = ctx.fpr_bits(" << d.rd << "); const std::uint32_t ft = ctx.fpr_bits(" << d.rt << "); "
++            << "ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_mul_bits_fcr(fs, ft, ctx.fcr31)); }\n";
+         break;
+     case psprecomp::OpcodeKind::DivS:
+-        out << "    ctx.fpr[" << d.sa << "] = ctx.fpr[" << d.rd << "] / ctx.fpr[" << d.rt << "];\n";
++        out << "    { const std::uint32_t fs = ctx.fpr_bits(" << d.rd << "); const std::uint32_t ft = ctx.fpr_bits(" << d.rt << "); "
++            << "ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_div_bits_fcr(fs, ft, ctx.fcr31)); }\n";
+         break;
+     case psprecomp::OpcodeKind::SqrtS:
+-        out << "    ctx.fpr[" << d.sa << "] = std::sqrt(ctx.fpr[" << d.rd << "]);\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_sqrt_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::AbsS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpr_bits(" << d.rd << ") & 0x7FFFFFFFu);\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_abs_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::MovS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpr_bits(" << d.rd << "));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_mov_bits(ctx.fpr_bits(" << d.rd << ")));\n";
+         break;
+     case psprecomp::OpcodeKind::NegS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpr_bits(" << d.rd << ") ^ 0x80000000u);\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_neg_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::RoundWS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpu_float_to_word(ctx.fpr[" << d.rd << "], 0u));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_round_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::TruncWS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpu_float_to_word(ctx.fpr[" << d.rd << "], 1u));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_trunc_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::CeilWS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpu_float_to_word(ctx.fpr[" << d.rd << "], 2u));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_ceil_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::FloorWS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpu_float_to_word(ctx.fpr[" << d.rd << "], 3u));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_floor_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::CvtWS:
+-        out << "    ctx.set_fpr_bits(" << d.sa << ", ctx.fpu_float_to_word(ctx.fpr[" << d.rd << "], 4u));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_cvt_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::CvtSW:
+-        out << "    ctx.fpr[" << d.sa << "] = static_cast<float>(static_cast<std::int32_t>(ctx.fpr_bits(" << d.rd << ")));\n";
++        out << "    ctx.set_fpr_bits(" << d.sa << ", gt_vfpu::fpu_cvt_s_w_bits_fcr(ctx.fpr_bits(" << d.rd << "), ctx.fcr31));\n";
+         break;
+     case psprecomp::OpcodeKind::FpuCompare: {
+         const std::uint32_t condition = d.word & 0xFu;

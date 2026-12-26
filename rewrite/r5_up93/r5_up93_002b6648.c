@@ -1,0 +1,28 @@
+/* GT PSP EBOOT 0x002b6648 - leaf helper */
+#include "r5_up93.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#pragma GCC diagnostic ignored "-Wreturn-type"
+#pragma GCC diagnostic ignored "-Wstrict-aliasing"
+
+u32 r5_up93_002b6648(u32 value, u32 value2, u32 value3)
+{
+  GenObj_up93_002b6648_tmp *entry;
+  u32 word;
+  (void) value;
+  (void) value2;
+  entry = gen_callee_2ce711_002cfc5c(value3);
+  word = 0;
+  if (entry != 0)
+  {
+    word = entry->f_10;
+  }
+  return word;
+}

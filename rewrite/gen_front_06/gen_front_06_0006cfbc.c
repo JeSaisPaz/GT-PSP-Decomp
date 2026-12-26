@@ -1,0 +1,27 @@
+/* GT PSP EBOOT 0x0006cfbc - leaf helper */
+#include "gen_front_06.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+
+void gen_front_06_0006cfbc(GenObj_front_06_arg0_c7b546 *object)
+{
+  GenObj_front_06_0006cfbc_ptr *entry;
+  GenObj_front_06_0006cfbc_ptr2 *entry2;
+  GT_STORE_P(object->f_0 , gen_tbl_004bb948);
+  entry = GT_LOAD_P(void, GT_LOAD_P(GenObj_front_06_0006cfbc_ptr, object->f_c)->f_80_ptr1);
+  if (entry != 0)
+  {
+    GT_LOAD_FN(GenVfn_0006cfbc_1, GT_LOAD_P(GenVt_0006cfbc_ptr, entry->f_0)->f_2c)(entry);
+    GT_STORE_P(GT_LOAD_P(GenObj_front_06_0006cfbc_ptr, object->f_c)->f_80 , 0);
+  }
+  entry2 = (void *) GT_LOAD_P(void, object->f_10_ptr);
+  if (entry2 != 0)
+  {
+    GT_LOAD_FN(GenVfn_0006cfbc_2, GT_LOAD_P(GenVt_0006cfbc_ptr2, entry2->f_0)->f_0)(entry2, GT_LOAD_P(GenObj_front_06_0006cfbc_ptr, object->f_c));
+    GT_STORE_P(object->f_c , 0);
+    object->f_10 = 0;
+  }
+  GT_STORE_P(object->f_0 , gen_tbl_004bb428);
+  return;
+}

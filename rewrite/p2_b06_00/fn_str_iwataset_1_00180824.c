@@ -1,0 +1,66 @@
+/* GT PSP EBOOT 0x00180824 - leaf helper */
+#include "p2_b06_00.h"
+void fn_str_iwataset_1_00180824(Arg0Object_496647 *object)
+{
+  Frame_00180824 frame;
+  s32 offset;
+  s32 delta;
+  GT_STORE_P(object->ptr_0 , gen_tbl_004ca158);
+  thunk_FUN_001601f4(frame.slot_50, 0xffd4d4d4);
+  FUN_0016018c(((void *) object) + 0x10, frame.slot_50);
+  object->u32_20 = 0xffffffff;
+  FUN_00381eb8(((void *) object) + 0x30, gen_str_0049f8cc, frame.slot_7e);
+  object->u32_3c = 4;
+  object->u8_34 = 1;
+  object->u8_35 = 1;
+  object->u8_38 = 1;
+  object->f32_40 = GenBitsF32((u32) 0x3f800000);
+  object->f32_44 = GenBitsF32((u32) 0x3f800000);
+  object->u8_36 = 0;
+  object->u8_37 = 0;
+  object->u8_39 = 0;
+  object->u32_48 = 0;
+  thunk_FUN_001601f4(frame.slot_60, 0xff000000);
+  FUN_0016018c(((void *) object) + 0x50, frame.slot_60);
+  object->u32_60 = 0xffffffff;
+  object->u32_70 = 0;
+  thunk_FUN_001601f4(frame.slot_70, 0xff000000);
+  FUN_0016018c(((void *) object) + 0x80, frame.slot_70);
+  object->u32_90 = 0xffffffff;
+  object->u8_a9 = 1;
+  object->f32_c0 = GenBitsF32((u32) 0x3f800000);
+  object->u8_a8 = 1;
+  object->f32_bc = GenBitsF32((u32) 0x3f800000);
+  object->u32_c8 = 0xffffffff;
+  object->u32_a0 = 0;
+  object->u32_a4 = 0;
+  object->u32_ac = 0;
+  object->u32_b0 = 0;
+  object->u32_b4 = 0;
+  object->u32_b8 = 0;
+  object->u8_c4 = 0;
+  object->u32_cc = 0;
+  object->u32_d0 = 0;
+  object->u32_d4 = 0;
+  frame.slot_78[0] = 0;
+  offset = FUN_2dd3_00257c20(0x20, 4);
+  object->u32_d4 = offset + 0x20;
+  object->u32_cc = offset;
+  object->u32_d0 = offset;
+  FUN_003eb0ec(offset, 8, frame.slot_78, &frame.slot_7f);
+  object->u32_e4 = 0;
+  object->u32_d0 = object->u32_cc + 0x20;
+  object->u32_dc = 0;
+  object->u32_e0 = 0xffffffff;
+  object->u32_d8 = 0;
+  object->u32_e8 = 0;
+  object->u32_ec = 0;
+  frame.slot_7c = 0;
+  delta = FUN_2dd3_00257c20(0x20, 4);
+  object->u32_e4 = delta;
+  object->u32_e8 = delta;
+  object->u32_ec = delta + 0x20;
+  FUN_003eb0ec(delta, 8, &frame.slot_7c, &frame.slot_80);
+  object->u32_e8 = object->u32_e4 + 0x20;
+  return;
+}

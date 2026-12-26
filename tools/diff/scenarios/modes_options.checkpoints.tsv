@@ -1,0 +1,22 @@
+# Options, all four tabs: distance unit to mph, button list, Menu BGM 6.5 -> 5.5, Transfer Garage Data (USB wait, abort), Install data (starts, then fails: scesupPreAcc is not implemented), save.
+# save: day331
+48577074	main_menu	64906f1f24fa7a5b
+57786272	options_general	9c4a3818f8abd373
+64292770	distance_menu	da339df97e8e6ac9
+67495969	distance_mph	d666052f7d846bef
+75503967	device_tab	a18cdcb356fb6fa4
+78707166	device_menu	3fd5c7a5eaa82818
+86715164	sound_tab	19fcc4890499715c
+93121563	menu_bgm_slider	b58396cd062e3b37
+97926361	menu_bgm_55	f358226343ed8728
+102731160	other_tab	109fc09636d303c6
+108036459	usb_wait	44985652b2123d54
+110138558	abort_prompt	ab4d79cf1093ac3a
+113241657	export_failed	18b5498692059c2f
+121549955	install_prompt	5ce5588e04a53378
+125654054	install_error	28a794314e98100a
+128757153	install_failed	e12e81204c9e8c29
+135263652	cursor_ok	ae00471cf092cb78
+137365751	save_prompt	c46bff7283ab1e06
+157469163	loading_after_save	2e874078c6359fc1
+177472474	main_menu_again	e511b4075b3a91f2

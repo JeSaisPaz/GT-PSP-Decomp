@@ -1,0 +1,63 @@
+/* GT PSP EBOOT 0x00128b48 - leaf operation */
+#include "r2_leaf_ops.h"
+void r2_leaf_00128b48_op(u32 value, R2LeafOpObjAE *self, R2LeafOpObjAH *other)
+{
+    (void)value;
+    self->u16_d8 = other->u16_24;
+    self->u16_da = other->u16_26;
+    self->u16_dc = other->u16_28;
+    self->u16_de = other->u16_2a;
+    self->u16_e0 = other->u16_2c;
+    self->u16_e2 = other->u16_2e;
+    self->u16_e4 = other->u16_30;
+    self->u16_e6 = other->u16_32;
+    self->u16_e8 = other->u16_34;
+    self->u16_ea = other->u16_36;
+    self->u16_ec = other->u16_38;
+    self->u16_ee = other->u16_3a;
+    self->u16_f0 = other->u16_3c;
+    self->u16_f2 = other->u16_3e;
+    self->u16_f4 = other->u16_40;
+    self->u16_f6 = other->u16_42;
+    self->u16_f8 = other->u16_44;
+    self->u16_fa = other->u16_46;
+    self->u16_fc = other->u16_48;
+    self->u16_fe = other->u16_4a;
+    self->u16_100 = other->u16_4c;
+    self->u16_102 = other->u16_4e;
+    self->u16_104 = other->u16_50;
+    self->u16_106 = other->u16_52;
+    self->u8_c0 = other->u8_5a;
+    self->u8_c1 = other->u8_5b;
+    self->u8_c2 = other->u8_5c;
+    self->u8_c3 = other->u8_5d;
+    self->u8_c4 = other->u8_5e;
+    self->u8_c5 = other->u8_5f;
+    self->u8_c6 = other->u8_60;
+    self->u8_c7 = other->u8_61;
+    self->u8_c8 = other->u8_62;
+    self->u8_c9 = other->u8_63;
+    self->u8_ca = other->u8_64;
+    self->u8_cb = other->u8_65;
+    self->u8_cc = other->u8_66;
+    self->u8_cd = other->u8_67;
+    self->u8_ce = other->u8_68;
+    self->u8_cf = other->u8_69;
+    self->u8_d0 = other->u8_6a;
+    self->u8_d1 = other->u8_6b;
+    self->u8_d2 = other->u8_6c;
+    self->u8_d3 = other->u8_6d;
+    self->u8_d4 = other->u8_6e;
+    self->u8_d5 = other->u8_6f;
+    self->u8_d6 = other->u8_70;
+    self->u8_d7 = other->u8_71;
+    self->u16_108 = (u16)other->u8_74 * 10;
+    self->u8_160 = other->u8_58;
+    self->u16_120 = other->u16_22;
+    self->u8_bd = other->u8_57;
+    self->u8_be = other->u8_56;
+    self->u8_bf = other->u8_59;
+    self->u8_110 = other->u8_72;
+    self->u8_111 = other->u8_73;
+    return;
+}

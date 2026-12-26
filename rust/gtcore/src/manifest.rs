@@ -1,0 +1,383 @@
+//! `mod.toml` parsing, validation and auto-discovery.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::archive::{Limits, validate_entry_name};
+use crate::{
+    CoreError, E_GAME_MISMATCH, E_MANIFEST_FIELD, E_MANIFEST_IO, E_MANIFEST_PARSE, GAME_ID, Result,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PatchLevel {
+    Module,
+    Function,
+    Method,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScriptPatch {
+    pub target: String,
+    pub level: PatchLevel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    pub script: String,
+    pub export: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HookMode {
+    Before,
+    After,
+    Replace,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawHook {
+    pub function: String,
+    pub mode: HookMode,
+    pub script: String,
+    pub export: String,
+}
+
+/// Parsed `mod.toml`. Field names match the TOML exactly; unknown keys are rejected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    /// What the mod does, for its page in the Workshop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub game: String,
+    pub api: String,
+    #[serde(default)]
+    pub depends: Vec<String>,
+    #[serde(default)]
+    pub conflicts: Vec<String>,
+    #[serde(default)]
+    pub load_after: Vec<String>,
+    #[serde(default)]
+    pub load_before: Vec<String>,
+    #[serde(default, rename = "unsafe")]
+    pub is_unsafe: bool,
+    #[serde(default)]
+    pub enhancement: bool,
+    #[serde(default)]
+    pub recipes: Vec<String>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub data_entry: Option<String>,
+    #[serde(default)]
+    pub script_patches: Vec<ScriptPatch>,
+    #[serde(default)]
+    pub raw_hooks: Vec<RawHook>,
+
+    /// Caller-supplied mod root path, normalized to `/` separators.
+    #[serde(skip)]
+    pub root: String,
+    /// Auto-discovered `scripts/**/*.ts`, relative to the mod root, sorted.
+    #[serde(skip)]
+    pub scripts: Vec<String>,
+    /// Auto-discovered `patches/**/*.json`, relative to the mod root, sorted.
+    #[serde(skip)]
+    pub patches: Vec<String>,
+    /// The mod folder holds a game script under `GT.VOL/` (see [`is_game_script`]).
+    #[serde(skip)]
+    pub replaces_scripts: bool,
+}
+
+impl Manifest {
+    /// Parse and validate a `mod.toml` string. No directory discovery is performed.
+    pub fn parse_str(input: &str) -> Result<Manifest> {
+        let manifest: Manifest =
+            toml::from_str(input).map_err(|e| CoreError::new(E_MANIFEST_PARSE, e.to_string()))?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Load `<dir>/mod.toml`, validate it, and auto-discover scripts and patches.
+    pub fn load(dir: impl AsRef<Path>) -> Result<Manifest> {
+        let dir = dir.as_ref();
+        let toml_path = dir.join("mod.toml");
+        let text = fs::read_to_string(&toml_path).map_err(|e| {
+            CoreError::new(E_MANIFEST_IO, format!("{}: {e}", toml_path.display()))
+        })?;
+        let mut manifest: Manifest = toml::from_str(&text).map_err(|e| {
+            CoreError::new(E_MANIFEST_PARSE, format!("{}: {e}", toml_path.display()))
+        })?;
+        manifest.validate()?;
+        manifest.root = normalize_path(dir);
+        manifest.scripts = discover(dir, "scripts", "ts")?;
+        manifest.patches = discover(dir, "patches", "json")?;
+        manifest.replaces_scripts = holds_game_script(dir)?;
+        Ok(manifest)
+    }
+
+    /// Replace the root label stored in the manifest (used when tests load by absolute path).
+    pub fn with_root_label(mut self, label: impl Into<String>) -> Self {
+        self.root = label.into().replace('\\', "/");
+        self
+    }
+
+    /// Effective `unsafe` flag: a raw hook or a replaced game script forces it.
+    pub fn effective_unsafe(&self) -> bool {
+        self.is_unsafe || !self.raw_hooks.is_empty() || self.replaces_scripts
+    }
+
+    /// Whether the player is asked before this mod may run.
+    pub fn needs_permission(&self) -> bool {
+        !self.permissions.is_empty() || self.effective_unsafe()
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        let fail = |msg: String| Err(CoreError::new(E_MANIFEST_FIELD, msg).with_mod(&self.id));
+
+        if !is_valid_mod_id(&self.id) {
+            return fail(format!("invalid mod id '{}'", self.id));
+        }
+        for (field, text, most) in [
+            ("name", self.name.as_str(), 100),
+            ("author", self.author.as_str(), 100),
+            ("description", self.description.as_deref().unwrap_or_default(), 4000),
+        ] {
+            if text.chars().count() > most {
+                return fail(format!("{field} is longer than {most} characters"));
+            }
+            if text.chars().any(|c| steers_text(c) && !(c == '\n' && field == "description")) {
+                return fail(format!("{field} holds control characters"));
+            }
+        }
+        if self.name.trim().is_empty() {
+            return fail("name must not be empty".into());
+        }
+        if semver::Version::parse(&self.version).is_err() {
+            return fail(format!("version '{}' is not valid semver", self.version));
+        }
+        if self.author.trim().is_empty() {
+            return fail("author must not be empty".into());
+        }
+        if self.game != GAME_ID {
+            return Err(CoreError::new(
+                E_GAME_MISMATCH,
+                format!("game '{}' is not '{GAME_ID}'", self.game),
+            )
+            .with_mod(&self.id));
+        }
+        if semver::VersionReq::parse(&self.api).is_err() {
+            return fail(format!("api '{}' is not a valid semver requirement", self.api));
+        }
+
+        for (field, values) in [
+            ("depends", &self.depends),
+            ("conflicts", &self.conflicts),
+            ("load_after", &self.load_after),
+            ("load_before", &self.load_before),
+        ] {
+            for value in values {
+                if !is_valid_mod_id(value) {
+                    return fail(format!("{field}: invalid mod id '{value}'"));
+                }
+            }
+        }
+        for value in &self.recipes {
+            if value.trim().is_empty() {
+                return fail("recipes: entry must not be empty".into());
+            }
+        }
+
+        for patch in &self.script_patches {
+            if patch.target.trim().is_empty() {
+                return fail("script_patches: target must not be empty".into());
+            }
+            if !is_safe_relative_path(&patch.script) {
+                return fail(format!(
+                    "script_patches: script '{}' must be a safe relative path",
+                    patch.script
+                ));
+            }
+            if patch.export.trim().is_empty() {
+                return fail("script_patches: export must not be empty".into());
+            }
+            for (name, value) in [("class", &patch.class), ("symbol", &patch.symbol)] {
+                if let Some(value) = value
+                    && value.trim().is_empty()
+                {
+                    return fail(format!("script_patches: {name} must not be empty"));
+                }
+            }
+            let shape_ok = match patch.level {
+                PatchLevel::Module => patch.class.is_none() && patch.symbol.is_none(),
+                PatchLevel::Function => patch.class.is_none() && patch.symbol.is_some(),
+                PatchLevel::Method => patch.class.is_some() && patch.symbol.is_some(),
+            };
+            if !shape_ok {
+                return fail(format!(
+                    "script_patches: level '{:?}' has invalid class/symbol combination",
+                    patch.level
+                ));
+            }
+        }
+
+        for hook in &self.raw_hooks {
+            if hook.function.trim().is_empty() {
+                return fail("raw_hooks: function must not be empty".into());
+            }
+            if !is_safe_relative_path(&hook.script) {
+                return fail(format!(
+                    "raw_hooks: script '{}' must be a safe relative path",
+                    hook.script
+                ));
+            }
+            if hook.export.trim().is_empty() {
+                return fail("raw_hooks: export must not be empty".into());
+            }
+        }
+
+        for permission in &self.permissions {
+            if !matches!(permission.as_str(), "fs" | "json" | "net" | "mem") {
+                return fail(format!("permissions: unknown permission '{permission}'"));
+            }
+        }
+        if let Some(entry) = &self.data_entry
+            && !is_safe_relative_path(entry)
+        {
+            return fail(format!(
+                "data_entry '{}' must be a safe relative path",
+                entry
+            ));
+        }
+
+        Ok(())
+    }
+}
+
+/// Whether `c` steers a terminal or turns the direction of the text around it.
+fn steers_text(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// A mod id is also a folder name on every system and a part of an address in the Workshop, where
+/// `..` is refused.
+pub fn is_valid_mod_id(id: &str) -> bool {
+    if validate_entry_name(id, &Limits::default()).is_err() {
+        return false;
+    }
+    let mut bytes = id.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    if id.len() > 64 || !(first.is_ascii_lowercase() || first.is_ascii_digit()) {
+        return false;
+    }
+    bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn is_safe_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path.split('/').all(|part| !part.is_empty() && part != "..")
+}
+
+fn normalize_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// What the game unpacks before use, whatever the volume's directory says (0x0031437c, 0x00321968).
+const COMPRESSED_MARKS: [[u8; 4]; 2] = [[0xC5, 0xEE, 0xF7, 0xFF], [0x45, 0xDB, 0xFD, 0xFE]];
+
+/// Whether the mod file at `rel` puts a game script into `GT.VOL`. The game loads `.adc` modules
+/// by name and runs them unchecked. A file that comes already compressed may hold one, so it counts:
+/// the runtime compresses files itself, no mod needs to. The runtime matches names without case,
+/// so this does too (and `runtime/mod/mod_host.cpp` applies the same test).
+pub fn is_game_script(rel: &str, head: &[u8]) -> bool {
+    rel.split_once('/').is_some_and(|(top, rest)| {
+        top.eq_ignore_ascii_case("gt.vol")
+            && (rest.to_ascii_lowercase().ends_with(".adc")
+                || head.starts_with(b"ADCH")
+                || COMPRESSED_MARKS.iter().any(|mark| head.starts_with(mark)))
+    })
+}
+
+/// Whether a script carries a `@gtts` layout header, or anything that could pass for one. The
+/// compiler lets such a header rewrite jumps, slots and names of what the source compiles to, so
+/// the text of such a script does not say what runs. Spacing and letter case are ignored.
+pub fn has_layout_header(source: &str) -> bool {
+    let packed: String = source.chars().filter(|c| !c.is_whitespace()).collect();
+    packed.to_ascii_lowercase().contains("@gtts")
+}
+
+fn holds_game_script(root: &Path) -> Result<bool> {
+    let io = |path: &Path, e: std::io::Error| CoreError::new(E_MANIFEST_IO, format!("{}: {e}", path.display()));
+    let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, rel)) = stack.pop() {
+        for entry in fs::read_dir(&dir).map_err(|e| io(&dir, e))? {
+            let entry = entry.map_err(|e| io(&dir, e))?;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let child = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+            if entry.file_type().map_err(|e| io(&path, e))?.is_dir() {
+                // Below the top, only the GT.VOL folders matter.
+                if !rel.is_empty() || child.eq_ignore_ascii_case("gt.vol") {
+                    stack.push((path, child));
+                }
+            } else if !rel.is_empty() && path.is_file() {
+                let mut head = Vec::with_capacity(4);
+                fs::File::open(&path)
+                    .and_then(|file| file.take(4).read_to_end(&mut head))
+                    .map_err(|e| io(&path, e))?;
+                if is_game_script(&child, &head) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn discover(root: &Path, top: &str, ext: &str) -> Result<Vec<String>> {
+    let base = root.join(top);
+    let mut out = Vec::new();
+    if !base.is_dir() {
+        return Ok(out);
+    }
+    let mut stack: Vec<(PathBuf, String)> = vec![(base, top.to_string())];
+    while let Some((dir, rel)) = stack.pop() {
+        let entries = fs::read_dir(&dir).map_err(|e| {
+            CoreError::new(E_MANIFEST_IO, format!("{}: {e}", dir.display()))
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|e| {
+                CoreError::new(E_MANIFEST_IO, format!("{}: {e}", dir.display()))
+            })?;
+            let file_type = entry.file_type().map_err(|e| {
+                CoreError::new(E_MANIFEST_IO, format!("{}: {e}", entry.path().display()))
+            })?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let child_rel = format!("{rel}/{name}");
+            if file_type.is_dir() {
+                stack.push((entry.path(), child_rel));
+            } else if file_type.is_file()
+                && entry.path().extension().and_then(|e| e.to_str()) == Some(ext)
+            {
+                out.push(child_rel);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}

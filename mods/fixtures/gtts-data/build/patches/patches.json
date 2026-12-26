@@ -1,0 +1,43 @@
+{
+  "format": "gt.patches.v1",
+  "mod": "fixture-gtts-data",
+  "patches": [
+    {
+      "format": "gt.specdb.row.v1",
+      "table": "GENERIC_CAR",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "ka_01",
+          "fields": {
+            "price": 38900
+          }
+        }
+      ]
+    },
+    {
+      "format": "gt.xmllist.v1",
+      "table": "makerlist",
+      "ops": [
+        {
+          "op": "upsert",
+          "key": "ac",
+          "element": {
+            "car_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "format": "gt.strdb.v1",
+      "table": "UnistrDB",
+      "ops": [
+        {
+          "op": "upsert",
+          "key": "4",
+          "value": "6400"
+        }
+      ]
+    }
+  ]
+}

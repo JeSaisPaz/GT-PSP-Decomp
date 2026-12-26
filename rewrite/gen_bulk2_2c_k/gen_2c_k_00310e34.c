@@ -1,0 +1,39 @@
+/* GT PSP EBOOT 0x00310e34 - leaf helper */
+#include "gen_bulk2_2c_k.h"
+
+u32 *gen_2c_k_00310e34(u32 *object, u32 value2, u32 value3, u32 value4, u32 value5, u8 value6)
+{
+  GenFrame_00310e34 frame;
+  u32 *handle;
+  u32 word;
+  u32 word2;
+  u32 word3;
+  GenObj_2c_k_00310e34_ptr2 *entry;
+  GenObj_2c_k_00310e34_ptr3 *entry2;
+  u32 *handle2;
+  (void) value2;
+  gen_callee_00314534(frame.f_50, value3, value4, value5, value6);
+  handle = object;
+  handle2 = frame.f_50;
+  do
+  {
+    entry2 = (void *) handle2;
+    entry = (void *) handle;
+    word = entry2->f_4;
+    word2 = entry2->f_8;
+    word3 = entry2->f_c;
+    entry->f_0 = entry2->f_0;
+    handle2 = ((void *) entry2) + 0x10;
+    entry->f_4 = word;
+    entry->f_8 = word2;
+    entry->f_c = word3;
+    handle = &entry->f_10;
+  }
+  while (handle2 != (frame.f_50 + 0xc));
+  word = *handle2;
+  word2 = entry2->f_14;
+  entry->f_18 = entry2->f_18;
+  entry->f_10 = word;
+  entry->f_14 = word2;
+  return object;
+}

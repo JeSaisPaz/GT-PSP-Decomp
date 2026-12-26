@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "command": "new",
+  "files": [],
+  "diagnostics": [
+    {
+      "code": "E_USAGE",
+      "message": "--id is required"
+    }
+  ]
+}

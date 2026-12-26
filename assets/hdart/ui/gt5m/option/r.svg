@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="54" height="18" viewBox="0 0 54 18">
+<defs>
+<filter id="f0" filterUnits="userSpaceOnUse" x="-1.83" y="-1.59" width="56.09" height="18.87" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.3"/></filter>
+<clipPath id="c1"><path clip-rule="evenodd" d="M53.3 17.11L43.93 6.02C41.27 2.86 37.36 1.04 33.23 1.04H0L3.11 2.91C3.36 3.07 3.59 3.25 3.79 3.47L12.67 13.29C14.87 15.72 18.01 17.11 21.29 17.11Z"/></clipPath>
+<filter id="f2" filterUnits="userSpaceOnUse" x="3.22" y="3.62" width="57.9" height="20.67" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.6"/></filter>
+</defs>
+<path fill="#1a1a1a" d="M53.3 17.11L43.93 6.02C41.27 2.86 37.36 1.04 33.23 1.04H0L3.11 2.91C3.36 3.07 3.59 3.25 3.79 3.47L12.67 13.29C14.87 15.72 18.01 17.11 21.29 17.11Z"/>
+<g clip-path="url(#c1)"><path transform="translate(0.43 1.23)" fill="#afafaf" opacity="0.748" fill-rule="evenodd" filter="url(#f0)" d="M-3 -3H56V19H-3ZM53.3 17.11L43.93 6.02C41.27 2.86 37.36 1.04 33.23 1.04H0L3.11 2.91C3.36 3.07 3.59 3.25 3.79 3.47L12.67 13.29C14.87 15.72 18.01 17.11 21.29 17.11Z"/>
+<path transform="translate(-5.52 -4.87)" fill="#000000" fill-rule="evenodd" filter="url(#f2)" d="M2 2H63V26H2ZM53.3 17.11L43.93 6.02C41.27 2.86 37.36 1.04 33.23 1.04H0L3.11 2.91C3.36 3.07 3.59 3.25 3.79 3.47L12.67 13.29C14.87 15.72 18.01 17.11 21.29 17.11Z"/></g>
+<path fill="#a0a0a0" d="M49.7 15.04L43.12 7.46C40.66 4.62 37.07 2.98 33.3 2.98H7.38C6.86 2.98 6.58 3.6 6.93 3.98L13.76 11.54C15.78 13.77 18.65 15.04 21.65 15.04Z"/>
+<path fill="#090909" fill-rule="evenodd" d="M24.55 12.48V5.88H27.03C28.21 5.88 29.07 6.66 29.07 7.73C29.07 8.73 28.21 9.45 27.03 9.45C28.27 9.45 28.59 10.5 28.66 11.69C28.75 12.15 28.87 12.35 29.67 12.48H28.37C27.57 12.15 27.77 10.45 26.62 10.45H25.65V12.48ZM25.65 9.45H27.03C27.57 9.45 27.96 8.73 27.96 7.73C27.96 7.24 27.57 6.88 27.03 6.88H25.65Z"/>
+</svg>

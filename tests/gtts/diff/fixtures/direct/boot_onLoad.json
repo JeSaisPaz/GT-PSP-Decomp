@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "direct_boot_onLoad",
+  "kind": "direct",
+  "module": "extracted/vol/projects/gt5m/boot/boot.adc",
+  "entry": { "frame": "root/32:FUNCTION_DEFINE", "name": "onLoad" },
+  "args": [{ "t": "nil" }],
+  "natives": [],
+  "setup": { "objects": {}, "roots": {} },
+  "trace": { "mode": "boundary" }
+}

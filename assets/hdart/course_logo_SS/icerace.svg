@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="68" height="40" viewBox="0 0 68 40">
+<g transform="translate(-2.938 -2.898) scale(0.6010)">
+<defs>
+<filter id="ds" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="76" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="1.050"/><feOffset dx="1.600" dy="1.450"/><feComponentTransfer><feFuncA type="linear" slope="0.750"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="17" x2="0" y2="48.5"><stop offset="0" stop-color="rgb(66,109,168)"/><stop offset="0.12" stop-color="rgb(73,115,174)"/><stop offset="0.4" stop-color="rgb(118,149,192)"/><stop offset="0.7" stop-color="rgb(164,182,214)"/><stop offset="1" stop-color="rgb(200,213,236)"/></linearGradient>
+</defs>
+<g filter="url(#ds)">
+<path fill="url(#b)" d="M28 17H28.4L35 22.6V48.5H31.8L26 43.5V17Z"/>
+<path fill="url(#b)" d="M51 17.6L57 22.8 56.6 24Q53 22.6 49.4 23L51 26Q55 28.8 58.4 29.3V35.6L56 35.6 53.4 37.6 50.6 35.8H47.6L44.4 37.6 42 36 38.6 36.2 37 37Q33 33 33.2 28Q35 18.6 45 17Z"/>
+<path fill="url(#b)" d="M40 42Q46 45.4 52.6 40.4L57 45Q57 47 52 48.4Q46 49 42.4 46.4Q38 43 34.5 38.6Z"/>
+<path fill="url(#b)" d="M68.6 17H69.4L74.8 23.6H66V30H60V17.6H68.6ZM60 30H68.6V29.2L74.4 34.6 73.8 36.6H65.8V42H60ZM69.4 41.2L74.8 46.2V48.5H63L58 43V42.4H69.4Z"/>
+<g fill="rgb(230,230,230)">
+<path d="M26 17H28.3V43.5H26Z"/>
+<path d="M58 17H69V18.7H60.1V29.2H69V31H60.1V41.2H69.6V43.3H58Z"/>
+<path d="M47.2 22.4Q49.4 26.4 52.6 28.6Q56 30.4 58.4 31V34.4Q55.4 33 53.4 34.4Q51.6 33 50 32.6Q48 33 47.4 34.4Q45.6 33 43.6 33Q42.4 33.4 41.8 34.4Q41 33.4 39.6 33Q37.8 33.6 37 34.8Q37 32 38.4 31.2Q44 28.6 46 24.6Z"/>
+<path d="M20.532 52.8H21.968L24.2 58.8H22.688L21.25 54.934L19.812 58.8H18.3ZM19.592 56.76H22.908L23.132 57.96H19.368ZM33.5 52.8H36.751C37.843 52.8 38.7 53.566 38.7 54.54C38.7 55.514 37.843 56.28 36.751 56.28H33.5ZM34.9 54V55.08H36.751C37.059 55.08 37.3 54.842 37.3 54.54C37.3 54.238 37.059 54 36.751 54ZM33.5 55.08H34.9V58.8H33.5ZM35.684 55.68H37.196L38.7 58.8H37.112ZM47.4 52.8H51.5V54H48.8V55.2H51.172V56.4H48.8V57.6H51.5V58.8H47.4ZM60.6 52.8H62V58.8H60.6ZM64.4 52.8H65.8V58.8H64.4ZM60.6 52.8H62.188L65.8 58.8H64.212ZM76.282 52.8H77.718L80 58.8H78.488L77 54.887L75.512 58.8H74ZM75.304 56.76H78.696L78.925 57.96H75.075Z"/>
+</g>
+<path fill="none" stroke="rgb(230,230,230)" stroke-width="2.1" d="M51 18.1Q47.4 16.8 44 17.5Q37 19.4 34.2 26Q32.4 32 35.4 37.6Q39 43 46 42.8Q50 42.4 52.6 40.6"/>
+<path fill="none" stroke="rgb(127,156,200)" stroke-width="0.55" d="M39.4 31Q48 29.6 54.6 31M42 31.6V34M47.3 31V34M53 31.4L53.4 34M46.9 25Q46.6 27.6 44.6 30"/>
+</g>
+</g>
+</svg>

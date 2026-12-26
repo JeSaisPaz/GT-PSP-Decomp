@@ -1,0 +1,13 @@
+/* GT PSP EBOOT 0x001d73f4 - base_ctor_then_tail wrapper. */
+#include "r4_glue.h"
+
+u32 r4_tgt_00165190(void * a0, void * a1, u32 a2, u32 a3);
+u32 r4_tgt_001d7308(void * a0, void * a1, u32 a2, u32 a3);
+
+u32 r4_base_ctor_then_tail_001d73f4(void * self, void * name, u32 a2, u32 a3)
+{
+    void *me = self;
+    u32 result = r4_tgt_00165190(me, r4_data_004f2ed8, a2, a3);
+    (void)result;
+    return r4_tgt_001d7308(me, name, a2, a3);
+}

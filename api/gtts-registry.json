@@ -1,0 +1,1003 @@
+{
+  "schema": "gtts.registry.v1",
+  "apiVersion": "1.0.0",
+  "nativeTable": "gtts",
+  "modules": [
+    {
+      "id": "gtts:events",
+      "key": "events",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [
+        "game_start",
+        "menu_open",
+        "race_start",
+        "race_end",
+        "frame"
+      ],
+      "functions": [
+        {
+          "name": "on",
+          "native": "gtts_events_on",
+          "errors": [
+            "invalid_event",
+            "invalid_handler"
+          ]
+        },
+        {
+          "name": "once",
+          "native": "gtts_events_once",
+          "errors": [
+            "invalid_event",
+            "invalid_handler"
+          ]
+        },
+        {
+          "name": "off",
+          "native": "gtts_events_off",
+          "errors": [
+            "invalid_subscription"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:ui",
+      "key": "ui",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "setHudText",
+          "native": "gtts_ui_setHudText",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long"
+          ]
+        },
+        {
+          "name": "clearHudText",
+          "native": "gtts_ui_clearHudText",
+          "errors": [
+            "invalid_id",
+            "unknown_hud"
+          ]
+        },
+        {
+          "name": "notify",
+          "native": "gtts_ui_notify",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ]
+        },
+        {
+          "name": "showMessage",
+          "native": "gtts_ui_showMessage",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ]
+        },
+        {
+          "name": "confirm",
+          "native": "gtts_ui_confirm",
+          "errors": [
+            "invalid_message",
+            "text_too_long",
+            "dialog_limit"
+          ]
+        },
+        {
+          "name": "dialogResult",
+          "native": "gtts_ui_dialogResult",
+          "errors": [
+            "invalid_id",
+            "unknown_dialog"
+          ]
+        },
+        {
+          "name": "closeDialog",
+          "native": "gtts_ui_closeDialog",
+          "errors": [
+            "invalid_id",
+            "unknown_dialog"
+          ]
+        },
+        {
+          "name": "definePage",
+          "native": "gtts_ui_definePage",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_page",
+            "duplicate_page"
+          ]
+        },
+        {
+          "name": "showPage",
+          "native": "gtts_ui_showPage",
+          "errors": [
+            "invalid_id",
+            "unknown_page"
+          ]
+        },
+        {
+          "name": "hidePage",
+          "native": "gtts_ui_hidePage",
+          "errors": [
+            "invalid_id",
+            "unknown_page",
+            "page_not_open"
+          ]
+        },
+        {
+          "name": "defineMenu",
+          "native": "gtts_ui_defineMenu",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_menu",
+            "duplicate_menu"
+          ]
+        },
+        {
+          "name": "showMenu",
+          "native": "gtts_ui_showMenu",
+          "errors": [
+            "invalid_id",
+            "unknown_menu"
+          ]
+        },
+        {
+          "name": "hideMenu",
+          "native": "gtts_ui_hideMenu",
+          "errors": [
+            "invalid_id",
+            "unknown_menu",
+            "menu_not_open"
+          ]
+        },
+        {
+          "name": "menuState",
+          "native": "gtts_ui_menuState",
+          "errors": [
+            "invalid_id",
+            "unknown_menu"
+          ]
+        },
+        {
+          "name": "selectMenuItem",
+          "native": "gtts_ui_selectMenuItem",
+          "errors": [
+            "invalid_id",
+            "unknown_menu",
+            "menu_not_open",
+            "item_disabled",
+            "index_out_of_range"
+          ]
+        },
+        {
+          "name": "setFocus",
+          "native": "gtts_ui_setFocus",
+          "errors": [
+            "invalid_id",
+            "unknown_container",
+            "unknown_target",
+            "page_not_open",
+            "menu_not_open"
+          ]
+        },
+        {
+          "name": "focused",
+          "native": "gtts_ui_focused",
+          "errors": [
+            "invalid_id",
+            "unknown_container"
+          ]
+        },
+        {
+          "name": "isButtonPressed",
+          "native": "gtts_ui_isButtonPressed",
+          "errors": [
+            "unknown_button"
+          ]
+        },
+        {
+          "name": "isButtonHeld",
+          "native": "gtts_ui_isButtonHeld",
+          "errors": [
+            "unknown_button"
+          ]
+        },
+        {
+          "name": "setListItems",
+          "native": "gtts_ui_setListItems",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_list"
+          ]
+        },
+        {
+          "name": "selectListItem",
+          "native": "gtts_ui_selectListItem",
+          "errors": [
+            "invalid_id",
+            "unknown_list",
+            "index_out_of_range"
+          ]
+        },
+        {
+          "name": "selectedListItem",
+          "native": "gtts_ui_selectedListItem",
+          "errors": [
+            "invalid_id",
+            "unknown_list"
+          ]
+        },
+        {
+          "name": "onSelect",
+          "native": "gtts_ui_onSelect",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ]
+        },
+        {
+          "name": "onChange",
+          "native": "gtts_ui_onChange",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ]
+        },
+        {
+          "name": "onBack",
+          "native": "gtts_ui_onBack",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ]
+        },
+        {
+          "name": "back",
+          "native": "gtts_ui_back",
+          "errors": [
+            "invalid_id",
+            "unknown_container",
+            "page_not_open",
+            "menu_not_open"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:data",
+      "key": "data",
+      "path": "build",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "specdbUpsert",
+          "native": "gtts_data_specdbUpsert",
+          "errors": [
+            "invalid_table",
+            "invalid_row",
+            "empty_fields",
+            "invalid_fields"
+          ]
+        },
+        {
+          "name": "specdbDelete",
+          "native": "gtts_data_specdbDelete",
+          "errors": [
+            "invalid_table",
+            "invalid_row"
+          ]
+        },
+        {
+          "name": "xmlListUpsert",
+          "native": "gtts_data_xmlListUpsert",
+          "errors": [
+            "invalid_table",
+            "invalid_key",
+            "empty_fields",
+            "invalid_fields"
+          ]
+        },
+        {
+          "name": "xmlListDelete",
+          "native": "gtts_data_xmlListDelete",
+          "errors": [
+            "invalid_table",
+            "invalid_key"
+          ]
+        },
+        {
+          "name": "textKeySet",
+          "native": "gtts_data_textKeySet",
+          "errors": [
+            "invalid_table",
+            "invalid_key",
+            "invalid_text"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:cars",
+      "key": "cars",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "garageCars",
+          "native": "gtts_cars_garageCars",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "currentCar",
+          "native": "gtts_cars_currentCar",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "selectCar",
+          "native": "gtts_cars_selectCar",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "addGarageCar",
+          "native": "gtts_cars_addGarageCar",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "car_already_in_garage",
+            "garage_full",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "removeGarageCar",
+          "native": "gtts_cars_removeGarageCar",
+          "errors": [
+            "invalid_car_id",
+            "car_not_in_garage",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "carSpec",
+          "native": "gtts_cars_carSpec",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "carPrice",
+          "native": "gtts_cars_carPrice",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:gameplay",
+      "key": "gameplay",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "racePhase",
+          "native": "gtts_gameplay_racePhase",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "rules",
+          "native": "gtts_gameplay_rules",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "setLapLimit",
+          "native": "gtts_gameplay_setLapLimit",
+          "errors": [
+            "invalid_laps",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "setTimeLimit",
+          "native": "gtts_gameplay_setTimeLimit",
+          "errors": [
+            "invalid_time_limit",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "setAiDifficulty",
+          "native": "gtts_gameplay_setAiDifficulty",
+          "errors": [
+            "invalid_difficulty",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "telemetry",
+          "native": "gtts_gameplay_telemetry",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "assists",
+          "native": "gtts_gameplay_assists",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "setAssists",
+          "native": "gtts_gameplay_setAssists",
+          "errors": [
+            "unavailable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:career",
+      "key": "career",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "credits",
+          "native": "gtts_career_credits",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "day",
+          "native": "gtts_career_day",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "addCar",
+          "native": "gtts_career_addCar",
+          "errors": [
+            "unavailable"
+          ]
+        },
+        {
+          "name": "addCredits",
+          "native": "gtts_career_addCredits",
+          "errors": [
+            "invalid_credits",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "setCredits",
+          "native": "gtts_career_setCredits",
+          "errors": [
+            "invalid_credits",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "licenceRank",
+          "native": "gtts_career_licenceRank",
+          "errors": [
+            "invalid_licence",
+            "unknown_licence",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "calendarStatus",
+          "native": "gtts_career_calendarStatus",
+          "errors": [
+            "invalid_event",
+            "unknown_event",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "defineChampionship",
+          "native": "gtts_career_defineChampionship",
+          "errors": [
+            "invalid_championship",
+            "duplicate_championship",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "championshipRounds",
+          "native": "gtts_career_championshipRounds",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "recordRoundResult",
+          "native": "gtts_career_recordRoundResult",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unknown_round",
+            "invalid_entrant",
+            "invalid_position",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "championshipStandings",
+          "native": "gtts_career_championshipStandings",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "claimPrize",
+          "native": "gtts_career_claimPrize",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unknown_round",
+            "prize_not_available",
+            "prize_already_claimed",
+            "invalid_credits",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "championshipUnlocks",
+          "native": "gtts_career_championshipUnlocks",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:devtools",
+      "key": "devtools",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "log",
+          "native": "gtts_devtools_log",
+          "errors": [
+            "invalid_level",
+            "invalid_message",
+            "text_too_long"
+          ]
+        },
+        {
+          "name": "mark",
+          "native": "gtts_devtools_mark",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ]
+        },
+        {
+          "name": "assert",
+          "native": "gtts_devtools_assert",
+          "errors": [
+            "invalid_message",
+            "text_too_long",
+            "assertion_failed"
+          ]
+        },
+        {
+          "name": "state",
+          "native": "gtts_devtools_state",
+          "errors": [
+            "invalid_key",
+            "unknown_state_key"
+          ]
+        },
+        {
+          "name": "snapshot",
+          "native": "gtts_devtools_snapshot",
+          "errors": [
+            "state_unavailable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/fs",
+      "key": "unsafeFs",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "fs"
+      ],
+      "events": [],
+      "functions": [
+        {
+          "name": "readText",
+          "native": "gtts_unsafe_fs_readText",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "not_found",
+            "io_error",
+            "file_too_large",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "writeText",
+          "native": "gtts_unsafe_fs_writeText",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "io_error",
+            "file_too_large",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "list",
+          "native": "gtts_unsafe_fs_list",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "not_found",
+            "io_error",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "exists",
+          "native": "gtts_unsafe_fs_exists",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "permission_denied"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/json",
+      "key": "unsafeJson",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "json"
+      ],
+      "events": [],
+      "functions": [
+        {
+          "name": "parse",
+          "native": "gtts_unsafe_json_parse",
+          "errors": [
+            "invalid_input",
+            "invalid_json",
+            "depth_exceeded",
+            "size_exceeded",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "stringify",
+          "native": "gtts_unsafe_json_stringify",
+          "errors": [
+            "unsupported_value",
+            "depth_exceeded",
+            "size_exceeded",
+            "permission_denied"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/mem",
+      "key": "unsafeMem",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "mem"
+      ],
+      "events": [],
+      "functions": [
+        {
+          "name": "readInt",
+          "native": "gtts_unsafe_mem_readInt",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "misaligned",
+            "denied"
+          ]
+        },
+        {
+          "name": "writeInt",
+          "native": "gtts_unsafe_mem_writeInt",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "misaligned",
+            "denied"
+          ]
+        },
+        {
+          "name": "readBytes",
+          "native": "gtts_unsafe_mem_readBytes",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "denied"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/net",
+      "key": "unsafeNet",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "net"
+      ],
+      "events": [],
+      "functions": [
+        {
+          "name": "tcpConnect",
+          "native": "gtts_unsafe_net_tcpConnect",
+          "errors": [
+            "invalid_endpoint",
+            "endpoint_denied",
+            "connection_failed",
+            "resource_limit",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpSend",
+          "native": "gtts_unsafe_net_tcpSend",
+          "errors": [
+            "invalid_id",
+            "invalid_data",
+            "payload_too_large",
+            "unknown_endpoint",
+            "queue_full",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpReceive",
+          "native": "gtts_unsafe_net_tcpReceive",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "buffer_limit",
+            "unknown_endpoint",
+            "connection_closed",
+            "timeout",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpClose",
+          "native": "gtts_unsafe_net_tcpClose",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpListen",
+          "native": "gtts_unsafe_net_tcpListen",
+          "errors": [
+            "invalid_endpoint",
+            "address_in_use",
+            "resource_limit",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpAccept",
+          "native": "gtts_unsafe_net_tcpAccept",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "unknown_endpoint",
+            "timeout",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "tcpCloseListener",
+          "native": "gtts_unsafe_net_tcpCloseListener",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "udpBind",
+          "native": "gtts_unsafe_net_udpBind",
+          "errors": [
+            "invalid_endpoint",
+            "address_in_use",
+            "resource_limit",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "udpSend",
+          "native": "gtts_unsafe_net_udpSend",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "endpoint_denied",
+            "invalid_data",
+            "payload_too_large",
+            "unknown_endpoint",
+            "queue_full",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "udpReceive",
+          "native": "gtts_unsafe_net_udpReceive",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "unknown_endpoint",
+            "timeout",
+            "permission_denied"
+          ]
+        },
+        {
+          "name": "udpClose",
+          "native": "gtts_unsafe_net_udpClose",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gtts:save",
+      "key": "save",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "events": [],
+      "functions": [
+        {
+          "name": "getString",
+          "native": "gtts_save_getString",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "setString",
+          "native": "gtts_save_setString",
+          "errors": [
+            "invalid_key",
+            "invalid_value",
+            "save_limit",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "getInt",
+          "native": "gtts_save_getInt",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "setInt",
+          "native": "gtts_save_setInt",
+          "errors": [
+            "invalid_key",
+            "save_limit",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "getRecord",
+          "native": "gtts_save_getRecord",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "setRecord",
+          "native": "gtts_save_setRecord",
+          "errors": [
+            "invalid_key",
+            "invalid_value",
+            "save_limit",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "remove",
+          "native": "gtts_save_remove",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "save_unavailable"
+          ]
+        },
+        {
+          "name": "keys",
+          "native": "gtts_save_keys",
+          "errors": [
+            "save_unavailable"
+          ]
+        }
+      ]
+    }
+  ]
+}

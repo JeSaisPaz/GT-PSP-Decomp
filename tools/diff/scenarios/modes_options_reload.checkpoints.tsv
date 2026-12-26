@@ -1,0 +1,7 @@
+# Reload of the save left by modes_options (run.py modes_options; cp -r <out>/ms0 work/diff/scenario_saves/modes_options): Distance mph and Menu BGM 5.5 are still set.
+# save: modes_options
+48577074	main_menu	2eaf4a35e9ac3668
+57786272	options_general	a5bb15fd4f740b6e
+61089571	units_reloaded	1803bb4704d0c925
+72300768	sound_reloaded	1b26359c48bdf61e
+75403867	quit_prompt	22433ca27a353367

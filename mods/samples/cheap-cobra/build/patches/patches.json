@@ -1,0 +1,19 @@
+{
+  "format": "gt.patches.v1",
+  "mod": "cheap-cobra",
+  "patches": [
+    {
+      "format": "gt.specdb.row.v1",
+      "table": "GENERIC_CAR",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "ac_427_sc_66",
+          "fields": {
+            "price": 1000
+          }
+        }
+      ]
+    }
+  ]
+}

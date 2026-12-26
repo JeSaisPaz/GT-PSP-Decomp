@@ -1,0 +1,52 @@
+diff --git a/include/psprecomp/decoder.hpp b/include/psprecomp/decoder.hpp
+index 2a896d0..e9d9fd3 100644
+--- a/include/psprecomp/decoder.hpp
++++ b/include/psprecomp/decoder.hpp
+@@ -7,13 +7,13 @@ namespace psprecomp {
+ 
+ enum class OpcodeKind {
+     Nop,
+-    Addiu, Slti, Sltiu, Andi, Ori, Xori, Lui,
++    Addi, Addiu, Slti, Sltiu, Andi, Ori, Xori, Lui,
+     Add, Addu, Sub, Subu, And, Or, Xor, Nor, Slt, Sltu, Max, Min, Movz, Movn,
+     Sll, Srl, Sra, Rotr, Sllv, Srlv, Srav, Rotrv, Clz, Clo, Ext, Ins, Seb, Seh, Bitrev, Wsbh, Wsbw, Sync,
+-    Lw, Lwl, Lwr, Sw, Swl, Swr, Lh, Lhu, Sh, Lb, Lbu, Sb, Lwc1, Swc1, Cache,
++    Lw, Lwl, Lwr, Sw, Swl, Swr, Lh, Lhu, Sh, Lb, Lbu, Sb, Ll, Sc, Lwc1, Swc1, Cache,
+     Beq, Bne, Beql, Bnel, Blez, Bgtz, Blezl, Bgtzl, Bltz, Bgez, Bltzl, Bgezl, Bltzal, Bgezal, Bltzall, Bgezall, J, Jal, Jr, Jalr,
+     Mfhi, Mflo, Mthi, Mtlo,
+-    Mult, Multu, Div, Divu,
++    Mult, Multu, Div, Divu, Madd, Maddu,
+     Mfc1, Mtc1, Cfc1, Ctc1,
+     AddS, SubS, MulS, DivS, SqrtS, AbsS, MovS, NegS,
+     RoundWS, TruncWS, CeilWS, FloorWS, CvtWS, CvtSW, FpuCompare,
+diff --git a/src/decoder.cpp b/src/decoder.cpp
+index 8a11aff..c457c6c 100644
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -78,6 +78,8 @@ DecodedInstruction decode_allegrex(std::uint32_t word) {
+         case 0x19: d.kind = OpcodeKind::Multu; d.mnemonic = "multu"; break;
+         case 0x1A: d.kind = OpcodeKind::Div; d.mnemonic = "div"; break;
+         case 0x1B: d.kind = OpcodeKind::Divu; d.mnemonic = "divu"; break;
++        case 0x1C: d.kind = OpcodeKind::Madd; d.mnemonic = "madd"; break;
++        case 0x1D: d.kind = OpcodeKind::Maddu; d.mnemonic = "maddu"; break;
+         case 0x20: d.kind = OpcodeKind::Add; d.mnemonic = "add"; break;
+         case 0x21: d.kind = OpcodeKind::Addu; d.mnemonic = "addu"; break;
+         case 0x22: d.kind = OpcodeKind::Sub; d.mnemonic = "sub"; break;
+@@ -117,6 +119,7 @@ DecodedInstruction decode_allegrex(std::uint32_t word) {
+     case 0x15: d.kind = OpcodeKind::Bnel; d.mnemonic = "bnel"; break;
+     case 0x16: d.kind = OpcodeKind::Blezl; d.mnemonic = "blezl"; break;
+     case 0x17: d.kind = OpcodeKind::Bgtzl; d.mnemonic = "bgtzl"; break;
++    case 0x08: d.kind = OpcodeKind::Addi; d.mnemonic = "addi"; break;
+     case 0x09: d.kind = OpcodeKind::Addiu; d.mnemonic = "addiu"; break;
+     case 0x0A: d.kind = OpcodeKind::Slti; d.mnemonic = "slti"; break;
+     case 0x0B: d.kind = OpcodeKind::Sltiu; d.mnemonic = "sltiu"; break;
+@@ -211,7 +214,9 @@ DecodedInstruction decode_allegrex(std::uint32_t word) {
+     case 0x2A: d.kind = OpcodeKind::Swl; d.mnemonic = "swl"; break;
+     case 0x2B: d.kind = OpcodeKind::Sw; d.mnemonic = "sw"; break;
+     case 0x2E: d.kind = OpcodeKind::Swr; d.mnemonic = "swr"; break;
++    case 0x30: d.kind = OpcodeKind::Ll; d.mnemonic = "ll"; break;
+     case 0x31: d.kind = OpcodeKind::Lwc1; d.mnemonic = "lwc1"; break;
++    case 0x38: d.kind = OpcodeKind::Sc; d.mnemonic = "sc"; break;
+     case 0x32: d.kind = OpcodeKind::Lvs; d.mnemonic = "lv.s"; break;
+     case 0x39: d.kind = OpcodeKind::Swc1; d.mnemonic = "swc1"; break;
+     case 0x3A: d.kind = OpcodeKind::Svs; d.mnemonic = "sv.s"; break;

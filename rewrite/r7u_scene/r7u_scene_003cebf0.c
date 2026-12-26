@@ -1,0 +1,11 @@
+/* GT PSP EBOOT 0x003cebf0 - leaf helper */
+#include "r7u_scene.h"
+
+void r7u_scene_003cebf0(R7uObj_003cebf0_object *object, s32 value2)
+{
+  if (object->f_0 != 0)
+  {
+    object->f_0 = object->f_0 + value2;
+  }
+  return;
+}

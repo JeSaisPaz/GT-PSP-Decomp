@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_arrays_maps",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/arrays_maps.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "pick" },
+  "args": [],
+  "natives": [],
+  "trace": { "mode": "boundary" }
+}

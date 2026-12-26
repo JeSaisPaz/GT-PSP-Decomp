@@ -1,0 +1,11 @@
+# Ad Hoc Mode with the WLAN switch off: Multiplayer and Share & Trade both say the switch is OFF.
+# save: day331
+48577074	main_menu	64906f1f24fa7a5b
+56785272	adhoc_menu	d2fe8384c52c2dfa
+62891371	multiplayer_wlan_off	8dd9fc557aa2b5f6
+66995469	adhoc_after_multiplayer	1246b27e2cd101ca
+70098569	share_trade_item	520d99c7827fa43a
+74202668	share_trade_menu	456c6480b02596d1
+80308766	trade_wlan_off	9ce16c8c81b42a87
+84412865	share_trade_after	3006a7c65cd180fd
+88516964	adhoc_after_trade	e0989313e70e1703

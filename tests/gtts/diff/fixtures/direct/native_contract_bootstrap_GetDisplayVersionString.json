@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "direct_native_contract_GetDisplayVersionString",
+  "kind": "direct",
+  "module": "extracted/vol/scripts/gt5m/bootstrap.adc",
+  "entry": { "frame": "root/26:FUNCTION_DEFINE", "name": "GetDisplayVersionString" },
+  "args": [],
+  "natives": [],
+  "setup": { "objects": {}, "roots": {}, "moduleScope": true },
+  "trace": { "mode": "boundary" }
+}

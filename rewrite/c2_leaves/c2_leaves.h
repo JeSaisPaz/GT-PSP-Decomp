@@ -1,0 +1,108 @@
+/* GT PSP EBOOT 0x00257c54..0x0036a5c8 - leaf helpers (loads, stores, constants). */
+#ifndef C2_LEAVES_H
+#define C2_LEAVES_H
+#include "../include/gt_types.h"
+
+typedef struct C2LeafByte_0010 { u8 pad[16]; u8 value; } C2LeafByte_0010;
+typedef struct C2LeafByte_0014 { u8 pad[20]; u8 value; } C2LeafByte_0014;
+typedef struct C2LeafByte_0024 { u8 pad[36]; u8 value; } C2LeafByte_0024;
+typedef struct C2LeafFloat_0014 { u8 pad[20]; float value; } C2LeafFloat_0014;
+typedef struct C2LeafU32_0000 { u32 value; } C2LeafU32_0000;
+typedef struct C2LeafU32_0004 { u8 pad[4]; u32 value; } C2LeafU32_0004;
+typedef struct C2LeafU32_0014 { u8 pad[20]; u32 value; } C2LeafU32_0014;
+typedef struct C2LeafU32_0018 { u8 pad[24]; u32 value; } C2LeafU32_0018;
+typedef struct C2LeafU32_001c { u8 pad[28]; u32 value; } C2LeafU32_001c;
+typedef struct C2LeafU32_0024 { u8 pad[36]; u32 value; } C2LeafU32_0024;
+typedef struct C2LeafU32_04d0 { u8 pad[1232]; u32 value; } C2LeafU32_04d0;
+typedef struct C2LeafU32_08f8 { u8 pad[2296]; u32 value; } C2LeafU32_08f8;
+
+_Static_assert(offsetof(C2LeafByte_0010, value) == 0x10, "C2LeafByte_0010 offset");
+_Static_assert(sizeof(C2LeafByte_0010) == 17, "C2LeafByte_0010 size");
+_Static_assert(offsetof(C2LeafByte_0014, value) == 0x14, "C2LeafByte_0014 offset");
+_Static_assert(sizeof(C2LeafByte_0014) == 21, "C2LeafByte_0014 size");
+_Static_assert(offsetof(C2LeafByte_0024, value) == 0x24, "C2LeafByte_0024 offset");
+_Static_assert(sizeof(C2LeafByte_0024) == 37, "C2LeafByte_0024 size");
+_Static_assert(offsetof(C2LeafFloat_0014, value) == 0x14, "C2LeafFloat_0014 offset");
+_Static_assert(sizeof(C2LeafFloat_0014) == 24, "C2LeafFloat_0014 size");
+_Static_assert(offsetof(C2LeafU32_0000, value) == 0x0, "C2LeafU32_0000 offset");
+_Static_assert(sizeof(C2LeafU32_0000) == 4, "C2LeafU32_0000 size");
+_Static_assert(offsetof(C2LeafU32_0004, value) == 0x4, "C2LeafU32_0004 offset");
+_Static_assert(sizeof(C2LeafU32_0004) == 8, "C2LeafU32_0004 size");
+_Static_assert(offsetof(C2LeafU32_0014, value) == 0x14, "C2LeafU32_0014 offset");
+_Static_assert(sizeof(C2LeafU32_0014) == 24, "C2LeafU32_0014 size");
+_Static_assert(offsetof(C2LeafU32_0018, value) == 0x18, "C2LeafU32_0018 offset");
+_Static_assert(sizeof(C2LeafU32_0018) == 28, "C2LeafU32_0018 size");
+_Static_assert(offsetof(C2LeafU32_001c, value) == 0x1c, "C2LeafU32_001c offset");
+_Static_assert(sizeof(C2LeafU32_001c) == 32, "C2LeafU32_001c size");
+_Static_assert(offsetof(C2LeafU32_0024, value) == 0x24, "C2LeafU32_0024 offset");
+_Static_assert(sizeof(C2LeafU32_0024) == 40, "C2LeafU32_0024 size");
+_Static_assert(offsetof(C2LeafU32_04d0, value) == 0x4d0, "C2LeafU32_04d0 offset");
+_Static_assert(sizeof(C2LeafU32_04d0) == 1236, "C2LeafU32_04d0 size");
+_Static_assert(offsetof(C2LeafU32_08f8, value) == 0x8f8, "C2LeafU32_08f8 offset");
+_Static_assert(sizeof(C2LeafU32_08f8) == 2300, "C2LeafU32_08f8 size");
+
+u8 *c2_leaf_member_address_00267f80(u8 *self);
+u8 *c2_leaf_member_address_00277cc0(u8 *self);
+void c2_leaf_set_field_002815d8(C2LeafU32_0014 *self, u32 value);
+float c2_leaf_get_float_00283824(C2LeafFloat_0014 *self);
+void c2_leaf_set_byte_00291bb8(C2LeafByte_0014 *self, u8 value);
+u32 c2_leaf_return_first_002a7540(u32 value);
+void c2_leaf_set_byte_002ad488(C2LeafByte_0014 *self, u8 value);
+void c2_leaf_set_field_002be204(C2LeafU32_0004 *self, u32 value);
+void c2_leaf_set_field_002be20c(C2LeafU32_0018 *self, u32 value);
+void c2_leaf_set_field_002be214(C2LeafU32_001c *self, u32 value);
+void c2_leaf_set_field_002be6a4(C2LeafU32_0000 *self, u32 value);
+void c2_leaf_set_field_002be6d4(C2LeafU32_0000 *self, u32 value);
+u32 c2_leaf_const_002bf29c(void);
+u32 c2_leaf_const_003049d4(void);
+u32 c2_leaf_return_first_00305658(u32 value);
+void c2_leaf_set_field_003056a4(C2LeafU32_0024 *self, u32 value);
+u32 c2_leaf_const_0031c824(void);
+u8 *c2_leaf_member_address_0032a134(u8 *self);
+void c2_leaf_clear_field_0032b548(C2LeafU32_08f8 *self);
+u8 *c2_leaf_member_address_0033b8a0(u8 *self);
+u8 *c2_leaf_member_address_0033b8a8(u8 *self);
+u32 c2_leaf_const_00344be4(void);
+u32 c2_leaf_get_byte_0034df74(C2LeafByte_0024 *self);
+void c2_leaf_set_byte_00350720(C2LeafByte_0024 *self, u8 value);
+u32 c2_leaf_get_byte_00350728(C2LeafByte_0024 *self);
+u32 c2_leaf_const_00351100(void);
+u32 c2_leaf_const_00351108(void);
+void c2_leaf_set_field_0035814c(C2LeafU32_0000 *self, u32 value);
+void c2_leaf_clear_field_0035dbc8(C2LeafU32_0000 *self);
+void c2_leaf_set_field_0036ea1c(C2LeafU32_04d0 *self, u32 value);
+u32 c2_leaf_const_003739e8(void);
+u32 c2_leaf_return_first_003a81d8(u32 value);
+u32 c2_leaf_return_first_003a81e0(u32 value);
+u64 c2_leaf_return_pair_003aa250(u32 first, u32 second);
+u64 c2_leaf_return_pair_003aa264(u32 first, u32 second);
+u32 c2_leaf_return_first_003aa28c(u32 value);
+u64 c2_leaf_return_pair_003b7e54(u32 first, u32 second);
+u32 c2_leaf_return_first_003b7e8c(u32 value);
+u64 c2_leaf_return_pair_003d8c84(u32 first, u32 second);
+u32 c2_leaf_return_first_003d8c98(u32 value);
+u64 c2_leaf_return_pair_003d8cb8(u32 first, u32 second);
+u32 c2_leaf_get_byte_00415dfc(C2LeafByte_0010 *self);
+u32 c2_leaf_return_first_00441d8c(u32 value);
+u32 c2_leaf_return_first_00441d94(u32 value);
+u32 c2_leaf_return_first_00441d9c(u32 value);
+u32 c2_leaf_return_first_00441da4(u32 value);
+u64 c2_leaf_return_pair_00441f30(u32 first, u32 second);
+u64 c2_leaf_return_pair_00441f58(u32 first, u32 second);
+u64 c2_leaf_return_pair_00441f80(u32 first, u32 second);
+u64 c2_leaf_return_pair_00441fb8(u32 first, u32 second);
+u64 c2_leaf_return_pair_00442020(u32 first, u32 second);
+u64 c2_leaf_return_pair_00442034(u32 first, u32 second);
+u64 c2_leaf_return_pair_00442048(u32 first, u32 second);
+u32 c2_leaf_return_first_004427d4(u32 value);
+u32 c2_leaf_return_first_00442d64(u32 value);
+u64 c2_leaf_return_pair_004458a0(u32 first, u32 second);
+u32 c2_leaf_return_first_00446c68(u32 value);
+u64 c2_leaf_return_pair_00446c70(u32 first, u32 second);
+u64 c2_leaf_return_pair_00446c84(u32 first, u32 second);
+u64 c2_leaf_return_pair_00446c98(u32 first, u32 second);
+u64 c2_leaf_return_pair_00446cac(u32 first, u32 second);
+u32 c2_leaf_return_first_00446cc0(u32 value);
+u32 c2_leaf_return_first_00446cc8(u32 value);
+
+#endif

@@ -1,0 +1,12 @@
+# Car Dealerships: Blitz dealer, model list, car view, catalogue, buy a second BLITZ ER34 D1 SPEC (200,000 Cr), add to Favourites, autosave on quit.
+# save: day331
+48577074	main_menu	64906f1f24fa7a5b
+50679174	dealerships	3ae63d5b695f28ae
+54883373	model_list	761d877f2a53a197
+58987472	car_view	f71a68675a092f0a
+63191670	catalogue	9b05cb24de651f38
+69497969	already_owned	614b075748789544
+72601068	favourite_prompt	8b271755a3392419
+78807266	bought	81b39284822529d3
+84613065	saving	76640d456a3975ca
+94623062	garage_updated	b93e9d8d0082e87e

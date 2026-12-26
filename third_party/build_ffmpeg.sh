@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Build a minimal LGPL FFmpeg (libavcodec H.264 and ATRAC3plus decoders + libswscale)
+# as shared libraries into the gitignored work/ffmpeg-lgpl tree. Used dynamically by
+# runtime/hle/avc_decode.cpp and runtime/hle/atrac.cpp (EX-45), and by gt-at3wav
+# (tools/audio, the launcher's menu music), which is built into install/bin.
+# gt-at3wav reads the RIFF file itself, so no libavformat is built.
+#
+# No GPL components: --disable-gpl --disable-version3 and no external codecs.
+# FFmpeg 7.1.1 has a Makefile bug with only H264_SEI enabled (h2645_sei.o calls
+# ff_aom_uninit_film_grain_params but aom_film_grain.o is only listed under
+# HEVC_SEI); the sed below links it in.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+version="${FFMPEG_VERSION:-7.1.1}"
+root="${FFMPEG_ROOT:-$repo/work/ffmpeg-lgpl}"
+src="$root/ffmpeg-$version"
+build="$root/build"
+prefix="$root/install"
+tarball="$root/ffmpeg-$version.tar.xz"
+sha256="${FFMPEG_SHA256:-733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1}"
+
+mkdir -p "$root"
+if [[ ! -f "$src/configure" ]]; then
+    if [[ ! -f "$tarball" ]]; then
+        curl -fL --retry 3 -o "$tarball" "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
+    fi
+    printf '%s  %s\n' "$sha256" "$tarball" | sha256sum -c -
+    rm -rf "$src"
+    tar -xJf "$tarball" -C "$root"
+fi
+
+# Link aom_film_grain.o for H.264 SEI (FFmpeg 7.1.1 Makefile bug).
+if grep -q '^OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o$' "$src/libavcodec/Makefile"; then
+    sed -i 's/^OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o$/OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o aom_film_grain.o/' \
+        "$src/libavcodec/Makefile"
+fi
+
+mkdir -p "$build"
+cd "$build"
+# CC, AR and RANLIB as given (tools/release/build_host.sh: Zig for an older glibc).
+"$src/configure" \
+    ${CC:+--cc="$CC"} ${AR:+--ar="$AR"} ${RANLIB:+--ranlib="$RANLIB"} \
+    --prefix="$prefix" \
+    --disable-everything --disable-programs --disable-doc \
+    --disable-avformat --disable-avfilter --disable-avdevice \
+    --disable-swresample --disable-postproc --disable-network \
+    --disable-autodetect --disable-x86asm \
+    --enable-shared --enable-avcodec --enable-avutil --enable-swscale \
+    --enable-decoder=h264,atrac3p --enable-parser=h264 \
+    --disable-gpl --disable-version3 --disable-nonfree \
+    --extra-cflags='-O2 -fPIC'
+# Zig's old glibc targets link sysctl but carry no sys/sysctl.h, which configure does not check.
+if [[ -n "${CC:-}" ]] && ! echo '#include <sys/sysctl.h>' | "$CC" -E - >/dev/null 2>&1; then
+    sed -i 's/^#define HAVE_SYSCTL 1$/#define HAVE_SYSCTL 0/' config.h
+fi
+
+# FFmpeg keeps its configure line in the libraries: no folder of the building PC may travel in them.
+sed -i "s#$root#.#g; s#$repo#.#g" config.h
+# The compiler's folder may be outside both (build_host.sh with an OUT elsewhere).
+[[ ${CC:-} != /* ]] || sed -i "s#${CC%/*}/##g" config.h
+
+make -j "${JOBS:-4}"
+make install
+mkdir -p "$prefix/bin"
+# It looks for the libraries beside itself (packaged) and in ../lib (this tree).
+"${CC:-cc}" -O2 -std=c11 -Wall -Wextra -Werror -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" \
+    -o "$prefix/bin/gt-at3wav" -L"$prefix/lib" -lavcodec -lavutil -lm -Wl,-rpath,'$ORIGIN:$ORIGIN/../lib'
+echo "FFmpeg $version (LGPL, H.264 + ATRAC3plus + swscale, shared) and gt-at3wav installed to $prefix"

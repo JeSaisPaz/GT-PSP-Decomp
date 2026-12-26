@@ -1,0 +1,7 @@
+id = "b"
+name = "Cycle B"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+depends = ["a"]

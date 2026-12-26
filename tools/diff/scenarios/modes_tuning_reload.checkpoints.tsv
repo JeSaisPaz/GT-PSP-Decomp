@@ -1,0 +1,11 @@
+# Reload of the save left by modes_tuning (run.py modes_tuning; cp -r <out>/ms0 work/diff/scenario_saves/modes_tuning): the car, its Quick Tune and its Car Settings are still set.
+# save: modes_tuning
+48577074	main_menu	1cdafcbe2a0e627a
+53882373	single_player	9b2a2d5d5066d815
+61189671	car_folders	85f4989108b6c7d7
+64292770	subaru_list	16a8f845cb531dab
+67395869	car_settings_reloaded	6b1a8776c69bc26b
+73702168	quick_tune_reloaded	9afbe767a54a7cdf
+76905367	quick_tune_scrolled	4f4fd706bd8c0677
+85614065	settings_tcs	871f57a4a2868f97
+89517964	settings_top	0fda9af1743b8907

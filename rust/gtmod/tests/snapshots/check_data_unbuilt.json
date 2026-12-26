@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "command": "check",
+  "mods": [
+    {
+      "id": "data-mod",
+      "version": "0.1.0",
+      "path": "data-mod",
+      "scripts": 1,
+      "dataEntry": "scripts/data.ts"
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 5,
+    "conflicts": []
+  },
+  "diagnostics": []
+}

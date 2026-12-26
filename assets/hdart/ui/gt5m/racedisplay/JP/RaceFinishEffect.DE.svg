@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="170" height="48" viewBox="0 0 170 48">
+<defs>
+<path id="t" d="M57.881 9L78.793 9L78.903 8.637L59.409 33.415L69.925 33.415L68.162 39.22L46.582 39.22L46.471 39.583L65.733 14.984L56.063 14.984ZM81.631 9L88.705 9L79.525 39.22L72.45 39.22ZM93.931 9L108.255 9L106.437 14.984L99.429 14.984L97.611 20.967L103.652 20.967L101.816 27.011L95.775 27.011L93.847 33.357L100.798 33.357L99.017 39.22L84.75 39.22ZM112.921 9L120.288 9L112.889 33.357L119.903 33.357L118.122 39.22L103.74 39.22Z"/>
+<clipPath id="c"><use xlink:href="#t"/></clipPath>
+<filter id="b" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="2.9"/></filter>
+<mask id="m" maskUnits="userSpaceOnUse" x="-9" y="-9" width="188" height="66"><path fill="#fff" d="M-9 -9H179V57H-9Z"/><use xlink:href="#t" fill="#000"/></mask>
+</defs>
+<g mask="url(#m)"><use xlink:href="#t" fill="#fff" opacity="0.4" filter="url(#b)"/></g>
+<use xlink:href="#t" fill="#fff" opacity="0.84"/>
+<g clip-path="url(#c)"><use xlink:href="#t" fill="none" stroke="#fff" stroke-width="3.6" opacity="0.5"/></g>
+</svg>

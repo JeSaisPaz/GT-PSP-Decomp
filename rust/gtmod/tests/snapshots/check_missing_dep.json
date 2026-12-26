@@ -1,0 +1,31 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "missing-dep",
+      "version": "0.1.0",
+      "path": "missing-dep",
+      "scripts": 0,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": false,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": [
+    {
+      "code": "E_DEP_MISSING",
+      "message": "mod 'missing-dep' depends on missing mod 'ghost'",
+      "mod": "missing-dep"
+    }
+  ]
+}

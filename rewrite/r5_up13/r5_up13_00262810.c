@@ -1,0 +1,17 @@
+/* GT PSP EBOOT 0x00262810 - leaf helper */
+#include "r5_up13.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+
+void *r5_up13_00262810(void)
+{
+  void *handle;
+  handle = gen_callee_3cb09e_00257c14(8);
+  gen_callee_33dd0f_002627ec(handle);
+  return handle;
+}

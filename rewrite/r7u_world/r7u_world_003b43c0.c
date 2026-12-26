@@ -1,0 +1,7 @@
+/* GT PSP EBOOT 0x003b43c0 - leaf helper */
+#include "r7u_world.h"
+
+void r7u_world_003b43c0(void)
+{
+  return;
+}

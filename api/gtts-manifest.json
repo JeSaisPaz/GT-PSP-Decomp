@@ -1,0 +1,4054 @@
+{
+  "schema": "gtts.api.v1",
+  "name": "gtts",
+  "apiVersion": "1.0.0",
+  "apiRange": "^1",
+  "nativeTable": "gtts",
+  "generatedBy": "tools/gtts/lib/gen.mjs",
+  "modules": [
+    {
+      "id": "gtts:events",
+      "key": "events",
+      "title": "Events",
+      "description": "Typed subscriptions to the game's named events. Handlers run in deterministic registration order at frame boundaries and return result values; an error result is reported without stopping other handlers.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_events",
+      "resultType": "EventsResult",
+      "errorCodeType": "EventsErrorCode",
+      "events": [
+        "game_start",
+        "menu_open",
+        "race_start",
+        "race_end",
+        "frame"
+      ],
+      "errorCodes": [
+        {
+          "code": "invalid_event",
+          "when": "the event name is not one of the documented event names"
+        },
+        {
+          "code": "invalid_handler",
+          "when": "the handler argument is not callable"
+        },
+        {
+          "code": "invalid_subscription",
+          "when": "the subscription id does not name a live subscription"
+        }
+      ],
+      "types": [
+        {
+          "name": "EventName",
+          "kind": "union",
+          "doc": "Every game event a mod can subscribe to.",
+          "members": [
+            "game_start",
+            "menu_open",
+            "race_start",
+            "race_end",
+            "frame"
+          ]
+        },
+        {
+          "name": "GameStartPayload",
+          "kind": "interface",
+          "doc": "Payload for the game_start event; fired once when the game boots into its main loop.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"game_start\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"game_start\"."
+            }
+          ]
+        },
+        {
+          "name": "MenuOpenPayload",
+          "kind": "interface",
+          "doc": "Payload for the menu_open event; fired when a documented menu opens.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"menu_open\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"menu_open\"."
+            },
+            {
+              "name": "menuId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable identifier of the opened menu; empty string when the menu is not documented."
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "readonly": true,
+              "doc": "The language the game runs in: \"en\", \"fr\" or \"es\"."
+            }
+          ]
+        },
+        {
+          "name": "RaceStartPayload",
+          "kind": "interface",
+          "doc": "Payload for the race_start event; fired when a race session begins.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"race_start\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"race_start\"."
+            },
+            {
+              "name": "courseId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable identifier of the course; empty string when unknown."
+            }
+          ]
+        },
+        {
+          "name": "RaceEndPayload",
+          "kind": "interface",
+          "doc": "Payload for the race_end event; fired when a race session ends.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"race_end\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"race_end\"."
+            },
+            {
+              "name": "courseId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable identifier of the course; empty string when unknown."
+            },
+            {
+              "name": "finished",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Whether the race was run to its end; false after quitting."
+            },
+            {
+              "name": "position",
+              "type": "int",
+              "readonly": true,
+              "doc": "The player's place, 1 for first; 0 when not finished."
+            },
+            {
+              "name": "time",
+              "type": "string",
+              "readonly": true,
+              "doc": "The player's race time as the result board shows it; empty when not finished."
+            },
+            {
+              "name": "prize",
+              "type": "int",
+              "readonly": true,
+              "doc": "The credits the race paid."
+            }
+          ]
+        },
+        {
+          "name": "FramePayload",
+          "kind": "interface",
+          "doc": "Payload for the frame event; fired once per game frame.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"frame\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"frame\"."
+            },
+            {
+              "name": "frame",
+              "type": "int",
+              "readonly": true,
+              "doc": "Monotonic frame counter since boot."
+            }
+          ]
+        },
+        {
+          "name": "EventPayload",
+          "kind": "alias",
+          "doc": "Union of all event payloads, discriminated by kind.",
+          "type": "GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | FramePayload"
+        },
+        {
+          "name": "EventHandler",
+          "kind": "alias",
+          "type": "(payload: EventPayload) => EventsResult<nil>",
+          "doc": "Event handler callback. Returns an ok result on success or an error result that is reported without affecting other handlers."
+        },
+        {
+          "name": "SubscriptionId",
+          "kind": "alias",
+          "type": "int",
+          "doc": "Positive, monotonically increasing identifier of a live subscription; ids are never reused."
+        }
+      ],
+      "functions": [
+        {
+          "name": "on",
+          "summary": "Subscribe a handler to a named game event.",
+          "description": "Registers handler for event and returns its subscription id. Handlers for an event run in registration order at the next frame boundary that fires the event. An error result and the failing subscription are reported to the runtime error log; other handlers still run.",
+          "path": "live",
+          "params": [
+            {
+              "name": "event",
+              "type": "EventName",
+              "doc": "Documented event name to subscribe to."
+            },
+            {
+              "name": "handler",
+              "type": "EventHandler",
+              "doc": "Handler to invoke when the event fires."
+            }
+          ],
+          "returns": {
+            "type": "SubscriptionId",
+            "doc": "Subscription id accepted by off()."
+          },
+          "resultType": "EventsResult<SubscriptionId>",
+          "errors": [
+            "invalid_event",
+            "invalid_handler"
+          ],
+          "native": "gtts_events_on",
+          "example": "gtts/lib/examples/events/on.ts"
+        },
+        {
+          "name": "once",
+          "summary": "Subscribe a handler that runs for the next event only.",
+          "description": "Like on(), but the subscription is removed after its first invocation, whether the handler returns an ok or an error result. Registration order and error reporting match on().",
+          "path": "live",
+          "params": [
+            {
+              "name": "event",
+              "type": "EventName",
+              "doc": "Documented event name to subscribe to."
+            },
+            {
+              "name": "handler",
+              "type": "EventHandler",
+              "doc": "Handler to invoke once when the event next fires."
+            }
+          ],
+          "returns": {
+            "type": "SubscriptionId",
+            "doc": "Subscription id accepted by off() before the event fires."
+          },
+          "resultType": "EventsResult<SubscriptionId>",
+          "errors": [
+            "invalid_event",
+            "invalid_handler"
+          ],
+          "native": "gtts_events_once",
+          "example": "gtts/lib/examples/events/once.ts"
+        },
+        {
+          "name": "off",
+          "summary": "Cancel a live subscription.",
+          "description": "Removes the subscription named by its id. Cancelling is idempotent only through a successful call: a second off() with the same id returns invalid_subscription. Removing a subscription while handlers are running affects the next dispatch, never the current one.",
+          "path": "live",
+          "params": [
+            {
+              "name": "subscription",
+              "type": "SubscriptionId",
+              "doc": "Subscription id returned by on() or once()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "EventsResult<nil>",
+          "errors": [
+            "invalid_subscription"
+          ],
+          "native": "gtts_events_off",
+          "example": "gtts/lib/examples/events/off.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:ui",
+      "key": "ui",
+      "title": "UI",
+      "description": "High-level UI for mods: HUD text overlays, notifications and dialogs, custom pages and menus, focus, input state and lists. The module hides the game's widget, page and render-context classes; every change goes through the shared runtime native table and the live UI adapter. Identifiers match [a-z0-9][a-z0-9_.-]{0,31} and text fields are at most 256 characters.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_ui",
+      "resultType": "UiResult",
+      "errorCodeType": "UiErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_id",
+          "when": "an id argument is empty, longer than 32 characters, or contains characters outside [a-z0-9_.-]"
+        },
+        {
+          "code": "invalid_message",
+          "when": "a message, title, label or page line is empty or whitespace-only"
+        },
+        {
+          "code": "text_too_long",
+          "when": "a text, title, message or label exceeds 256 characters"
+        },
+        {
+          "code": "unknown_hud",
+          "when": "clearHudText() names a HUD slot that is not currently set"
+        },
+        {
+          "code": "invalid_page",
+          "when": "a page spec has no lines or more than 16 lines"
+        },
+        {
+          "code": "duplicate_page",
+          "when": "definePage() uses an id already defined as a page or menu"
+        },
+        {
+          "code": "unknown_page",
+          "when": "a page id has not been defined"
+        },
+        {
+          "code": "page_not_open",
+          "when": "hidePage() or setFocus() targets a page that is not currently open"
+        },
+        {
+          "code": "invalid_menu",
+          "when": "a menu spec has no items, more than 32 items, duplicate item ids, or a malformed item"
+        },
+        {
+          "code": "duplicate_menu",
+          "when": "defineMenu() uses an id already defined as a page or menu"
+        },
+        {
+          "code": "unknown_menu",
+          "when": "a menu id has not been defined"
+        },
+        {
+          "code": "menu_not_open",
+          "when": "hideMenu(), selectMenuItem() or setFocus() targets a menu that is not currently open"
+        },
+        {
+          "code": "unknown_dialog",
+          "when": "dialogResult() or closeDialog() names an unknown dialog id"
+        },
+        {
+          "code": "dialog_limit",
+          "when": "confirm() would exceed the limit of 4 open dialogs"
+        },
+        {
+          "code": "unknown_container",
+          "when": "focused() or setFocus() names a container that is neither a defined page nor a defined menu"
+        },
+        {
+          "code": "unknown_target",
+          "when": "setFocus() target is not line:<index> within a page or an item id of the menu"
+        },
+        {
+          "code": "unknown_button",
+          "when": "isButtonPressed() or isButtonHeld() names a button outside PadButton"
+        },
+        {
+          "code": "invalid_list",
+          "when": "setListItems() has no items, more than 32 items, duplicate item ids, or a malformed item"
+        },
+        {
+          "code": "unknown_list",
+          "when": "selectedListItem() or selectListItem() names a list not created by setListItems()"
+        },
+        {
+          "code": "item_disabled",
+          "when": "selectMenuItem() targets an item whose enabled flag is false"
+        },
+        {
+          "code": "index_out_of_range",
+          "when": "selectListItem() or selectMenuItem() index is outside 0..item count-1"
+        },
+        {
+          "code": "invalid_handler",
+          "when": "onSelect(), onChange() or onBack() is given a handler that is not callable"
+        }
+      ],
+      "types": [
+        {
+          "name": "PadButton",
+          "kind": "union",
+          "doc": "Named PSP pad buttons readable through the input functions; raw pad bit values are not exposed.",
+          "members": [
+            "up",
+            "down",
+            "left",
+            "right",
+            "cross",
+            "circle",
+            "square",
+            "triangle",
+            "start",
+            "select",
+            "l",
+            "r"
+          ]
+        },
+        {
+          "name": "DialogStatus",
+          "kind": "union",
+          "doc": "Lifecycle of a confirm dialog: pending while open, then confirmed or cancelled once resolved.",
+          "members": [
+            "pending",
+            "confirmed",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "DialogResult",
+          "kind": "interface",
+          "doc": "Snapshot of a confirm dialog returned by dialogResult().",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Opaque dialog id assigned by confirm()."
+            },
+            {
+              "name": "status",
+              "type": "DialogStatus",
+              "readonly": true,
+              "doc": "Current outcome of the dialog."
+            }
+          ]
+        },
+        {
+          "name": "PageSpec",
+          "kind": "interface",
+          "doc": "Declarative description of a custom page registered with definePage().",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable page id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "Non-empty page title, at most 256 characters."
+            },
+            {
+              "name": "lines",
+              "type": "string[]",
+              "readonly": true,
+              "doc": "One to 16 non-empty text lines, each at most 256 characters."
+            }
+          ]
+        },
+        {
+          "name": "MenuItem",
+          "kind": "interface",
+          "doc": "One selectable entry of a custom menu.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Item id unique within the menu, matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "readonly": true,
+              "doc": "Non-empty item label, at most 256 characters."
+            },
+            {
+              "name": "enabled",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "False when the item is shown but cannot be selected."
+            }
+          ]
+        },
+        {
+          "name": "MenuSpec",
+          "kind": "interface",
+          "doc": "Declarative description of a custom menu registered with defineMenu().",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable menu id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "Non-empty menu title, at most 256 characters."
+            },
+            {
+              "name": "items",
+              "type": "MenuItem[]",
+              "readonly": true,
+              "doc": "One to 32 menu items with unique ids."
+            }
+          ]
+        },
+        {
+          "name": "MenuState",
+          "kind": "interface",
+          "doc": "Snapshot of a custom menu returned by menuState().",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Menu id."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "Menu title from the defining spec."
+            },
+            {
+              "name": "open",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "True while the menu is open."
+            },
+            {
+              "name": "items",
+              "type": "MenuItem[]",
+              "readonly": true,
+              "doc": "Copy of the menu items in declaration order."
+            },
+            {
+              "name": "selected",
+              "type": "int",
+              "readonly": true,
+              "doc": "Selected item index in 0..items.length-1."
+            },
+            {
+              "name": "chosen",
+              "type": "string | nil",
+              "readonly": true,
+              "doc": "Id of the item last chosen with selectMenuItem(), or nil."
+            }
+          ]
+        },
+        {
+          "name": "ListItem",
+          "kind": "interface",
+          "doc": "One entry of a list or option menu managed with setListItems().",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Item id unique within the list, matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "readonly": true,
+              "doc": "Non-empty item label, at most 256 characters."
+            }
+          ]
+        },
+        {
+          "name": "UiActionKind",
+          "kind": "union",
+          "doc": "Kind of UI action delivered to a callback registered with onSelect(), onChange() or onBack().",
+          "members": [
+            "select",
+            "change",
+            "back"
+          ]
+        },
+        {
+          "name": "UiAction",
+          "kind": "interface",
+          "doc": "Typed payload passed to a UI callback handler.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "UiActionKind",
+              "readonly": true,
+              "doc": "Action kind that triggered this callback."
+            },
+            {
+              "name": "containerId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Menu or list id that produced the action; for back(), the page or menu id."
+            },
+            {
+              "name": "itemId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Item id for select/change actions; empty string for back actions."
+            },
+            {
+              "name": "index",
+              "type": "int",
+              "readonly": true,
+              "doc": "Zero-based item index for select/change actions; 0 for back actions."
+            }
+          ]
+        },
+        {
+          "name": "UiActionHandler",
+          "kind": "alias",
+          "type": "(action: UiAction) => UiResult<nil>",
+          "doc": "UI action callback. Returns an ok result on success, or an error result that is recorded without failing the triggering call or stopping other handlers."
+        },
+        {
+          "name": "ActionSubscriptionId",
+          "kind": "alias",
+          "type": "int",
+          "doc": "Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused."
+        }
+      ],
+      "functions": [
+        {
+          "name": "setHudText",
+          "summary": "Create or update a HUD text overlay slot.",
+          "description": "Sets the text of the HUD overlay slot named by id. The same id is reused across frames: updating it replaces the text without changing slot order. Hides the underlying text/widget classes; the live UI adapter forwards the slot to the runtime HUD layer and headless runs record it deterministically.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Stable HUD slot id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "doc": "Overlay text, 1 to 256 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long"
+          ],
+          "native": "gtts_ui_setHudText",
+          "example": "gtts/lib/examples/ui/setHudText.ts"
+        },
+        {
+          "name": "clearHudText",
+          "summary": "Remove a HUD text overlay slot.",
+          "description": "Removes the HUD overlay slot named by id. Clearing a slot that is not set returns unknown_hud; callers that want forget-if-present semantics should treat unknown_hud as success.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Stable HUD slot id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_hud"
+          ],
+          "native": "gtts_ui_clearHudText",
+          "example": "gtts/lib/examples/ui/clearHudText.ts"
+        },
+        {
+          "name": "notify",
+          "summary": "Show a transient notification message.",
+          "description": "Shows a short-lived notification with message. Notifications do not block gameplay or accept input; they are queued in call order and expire after the runtime's display duration. No game message class is exposed.",
+          "path": "live",
+          "params": [
+            {
+              "name": "message",
+              "type": "string",
+              "doc": "Notification text, 1 to 256 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ],
+          "native": "gtts_ui_notify",
+          "example": "gtts/lib/examples/ui/notify.ts"
+        },
+        {
+          "name": "showMessage",
+          "summary": "Show a modal message with a title and body.",
+          "description": "Shows a modal message dialog with title and message that stays until closed by the player or replaced by the runtime. Message dialogs have no result value; use confirm() when a choice is needed.",
+          "path": "live",
+          "params": [
+            {
+              "name": "title",
+              "type": "string",
+              "doc": "Dialog title, 1 to 256 characters."
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "doc": "Dialog body text, 1 to 256 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ],
+          "native": "gtts_ui_showMessage",
+          "example": "gtts/lib/examples/ui/showMessage.ts"
+        },
+        {
+          "name": "confirm",
+          "summary": "Open a confirm dialog and return its dialog id.",
+          "description": "Opens a modal two-choice dialog with title, message and the confirm and cancel labels. Returns an opaque dialog id that dialogResult() accepts. At most 4 dialogs may be open at once; opening a fifth returns dialog_limit. The status starts pending and becomes confirmed or cancelled when the player chooses.",
+          "path": "live",
+          "params": [
+            {
+              "name": "title",
+              "type": "string",
+              "doc": "Dialog title, 1 to 256 characters."
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "doc": "Dialog body text, 1 to 256 characters."
+            },
+            {
+              "name": "confirmLabel",
+              "type": "string",
+              "doc": "Label of the confirm choice, 1 to 256 characters."
+            },
+            {
+              "name": "cancelLabel",
+              "type": "string",
+              "doc": "Label of the cancel choice, 1 to 256 characters."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Opaque dialog id assigned by the runtime; pass it to dialogResult() or closeDialog()."
+          },
+          "resultType": "UiResult<string>",
+          "errors": [
+            "invalid_message",
+            "text_too_long",
+            "dialog_limit"
+          ],
+          "native": "gtts_ui_confirm",
+          "example": "gtts/lib/examples/ui/confirm.ts"
+        },
+        {
+          "name": "dialogResult",
+          "summary": "Read the current outcome of a confirm dialog.",
+          "description": "Returns the dialog's id and current status: pending while open, confirmed or cancelled after the player chooses or closeDialog() resolves it as cancelled. Polling a dialog does not change its state.",
+          "path": "live",
+          "params": [
+            {
+              "name": "dialogId",
+              "type": "string",
+              "doc": "Opaque dialog id returned by confirm()."
+            }
+          ],
+          "returns": {
+            "type": "DialogResult",
+            "doc": "Snapshot with the dialog id and current status."
+          },
+          "resultType": "UiResult<DialogResult>",
+          "errors": [
+            "invalid_id",
+            "unknown_dialog"
+          ],
+          "native": "gtts_ui_dialogResult",
+          "example": "gtts/lib/examples/ui/dialogResult.ts"
+        },
+        {
+          "name": "closeDialog",
+          "summary": "Close a confirm dialog, recording cancellation if still pending.",
+          "description": "Closes the named dialog. If it is still pending it becomes cancelled; an already confirmed, cancelled or closed dialog keeps its recorded outcome and returns ok. Unknown ids return unknown_dialog.",
+          "path": "live",
+          "params": [
+            {
+              "name": "dialogId",
+              "type": "string",
+              "doc": "Opaque dialog id returned by confirm()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_dialog"
+          ],
+          "native": "gtts_ui_closeDialog",
+          "example": "gtts/lib/examples/ui/closeDialog.ts"
+        },
+        {
+          "name": "definePage",
+          "summary": "Define a custom page of text lines.",
+          "description": "Registers a custom page identified by spec.id with a title and 1 to 16 non-empty text lines. Page ids are global to the UI module's page/menu container namespace and cannot be redefined; duplicate_page is returned if the id is already defined as a page or menu. Defining a page does not show it; call showPage().",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "PageSpec",
+              "doc": "Page id, title and lines to register."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_page",
+            "duplicate_page"
+          ],
+          "native": "gtts_ui_definePage",
+          "example": "gtts/lib/examples/ui/definePage.ts"
+        },
+        {
+          "name": "showPage",
+          "summary": "Open a custom page.",
+          "description": "Marks the defined page as open and records it in the deterministic open-page order. Showing an already open page succeeds without changing focus or order. Unknown pages return unknown_page.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a page registered with definePage()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_page"
+          ],
+          "native": "gtts_ui_showPage",
+          "example": "gtts/lib/examples/ui/showPage.ts"
+        },
+        {
+          "name": "hidePage",
+          "summary": "Close an open custom page.",
+          "description": "Closes the page and clears its focus target. Closing a page that is not open returns page_not_open; hiding never removes the definition, so showPage() can open it again.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a page registered with definePage()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_page",
+            "page_not_open"
+          ],
+          "native": "gtts_ui_hidePage",
+          "example": "gtts/lib/examples/ui/hidePage.ts"
+        },
+        {
+          "name": "defineMenu",
+          "summary": "Define a custom menu with selectable items.",
+          "description": "Registers a custom menu identified by spec.id with a title and 1 to 32 items. Each item has an id unique within the menu, a non-empty label up to 256 characters and an enabled flag. Menu ids share the page/menu container namespace; duplicate_menu is returned if the id is already defined as a page or menu.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "MenuSpec",
+              "doc": "Menu id, title and items to register."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_menu",
+            "duplicate_menu"
+          ],
+          "native": "gtts_ui_defineMenu",
+          "example": "gtts/lib/examples/ui/defineMenu.ts"
+        },
+        {
+          "name": "showMenu",
+          "summary": "Open a custom menu and reset its selection.",
+          "description": "Opens the defined menu, resets selected to 0 and chosen to nil, and records the menu in deterministic open order. If the menu is already open, showMenu() succeeds without resetting selection. Unknown menus return unknown_menu.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a menu registered with defineMenu()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_menu"
+          ],
+          "native": "gtts_ui_showMenu",
+          "example": "gtts/lib/examples/ui/showMenu.ts"
+        },
+        {
+          "name": "hideMenu",
+          "summary": "Close a custom menu.",
+          "description": "Closes the menu and clears its focus target; selected and chosen keep their recorded values so menuState() still reports them. Closing a menu that is not open returns menu_not_open. The definition stays registered.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a menu registered with defineMenu()."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_menu",
+            "menu_not_open"
+          ],
+          "native": "gtts_ui_hideMenu",
+          "example": "gtts/lib/examples/ui/hideMenu.ts"
+        },
+        {
+          "name": "menuState",
+          "summary": "Read a custom menu's state.",
+          "description": "Returns the menu's id, title, open flag, a copy of its items, the selected index and the chosen item id (nil until selectMenuItem() sets it). Reading state never mutates the menu.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a menu registered with defineMenu()."
+            }
+          ],
+          "returns": {
+            "type": "MenuState",
+            "doc": "Snapshot of the menu's open flag, items, selected index and chosen item."
+          },
+          "resultType": "UiResult<MenuState>",
+          "errors": [
+            "invalid_id",
+            "unknown_menu"
+          ],
+          "native": "gtts_ui_menuState",
+          "example": "gtts/lib/examples/ui/menuState.ts"
+        },
+        {
+          "name": "selectMenuItem",
+          "summary": "Select an item of an open menu and record it as chosen.",
+          "description": "Sets selected to index and chosen to that item's id on an open menu. The index must be within 0..item count-1 or index_out_of_range is returned; a disabled item returns item_disabled. Selecting does not close the menu.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Id of a menu registered with defineMenu()."
+            },
+            {
+              "name": "index",
+              "type": "int",
+              "doc": "Zero-based item index within the menu."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_menu",
+            "menu_not_open",
+            "item_disabled",
+            "index_out_of_range"
+          ],
+          "native": "gtts_ui_selectMenuItem",
+          "example": "gtts/lib/examples/ui/selectMenuItem.ts"
+        },
+        {
+          "name": "setFocus",
+          "summary": "Set the focused target inside an open page or menu.",
+          "description": "Sets the focus target of an open container. For a page, targetId must be 'line:<index>' with index within the page's lines; for a menu, targetId must be one of its item ids. Focusing a page or menu that is not open returns page_not_open or menu_not_open. Focus is per container and survives unrelated UI changes.",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Id of a page or menu that is currently open."
+            },
+            {
+              "name": "targetId",
+              "type": "string",
+              "doc": "Focus target: line:<index> for a page, or an item id for a menu."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_container",
+            "unknown_target",
+            "page_not_open",
+            "menu_not_open"
+          ],
+          "native": "gtts_ui_setFocus",
+          "example": "gtts/lib/examples/ui/setFocus.ts"
+        },
+        {
+          "name": "focused",
+          "summary": "Read the focused target of a page or menu.",
+          "description": "Returns the container's focus target string, or nil when nothing has been focused yet (or after hidePage()/hideMenu() cleared it). The container must be a defined page or menu; otherwise unknown_container is returned.",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Id of a defined page or menu."
+            }
+          ],
+          "returns": {
+            "type": "string | nil",
+            "doc": "Focused target id, or nil when nothing is focused."
+          },
+          "resultType": "UiResult<string | nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_container"
+          ],
+          "native": "gtts_ui_focused",
+          "example": "gtts/lib/examples/ui/focused.ts"
+        },
+        {
+          "name": "isButtonPressed",
+          "summary": "Check whether a pad button was pressed this frame.",
+          "description": "Returns true when the named PSP pad button transitioned from up to down on the current frame. The runtime reads the live pad state or, in headless runs, the deterministic scripted input plan. Button names outside PadButton return unknown_button.",
+          "path": "live",
+          "params": [
+            {
+              "name": "button",
+              "type": "PadButton",
+              "doc": "Named pad button from PadButton."
+            }
+          ],
+          "returns": {
+            "type": "boolean",
+            "doc": "True on the frame the button transitioned from up to down."
+          },
+          "resultType": "UiResult<boolean>",
+          "errors": [
+            "unknown_button"
+          ],
+          "native": "gtts_ui_isButtonPressed",
+          "example": "gtts/lib/examples/ui/isButtonPressed.ts"
+        },
+        {
+          "name": "isButtonHeld",
+          "summary": "Check whether a pad button is currently held.",
+          "description": "Returns true while the named PSP pad button is down, including the frame it was pressed. The runtime reads the live pad state or, in headless runs, the deterministic scripted input plan. Button names outside PadButton return unknown_button.",
+          "path": "live",
+          "params": [
+            {
+              "name": "button",
+              "type": "PadButton",
+              "doc": "Named pad button from PadButton."
+            }
+          ],
+          "returns": {
+            "type": "boolean",
+            "doc": "True while the button is down."
+          },
+          "resultType": "UiResult<boolean>",
+          "errors": [
+            "unknown_button"
+          ],
+          "native": "gtts_ui_isButtonHeld",
+          "example": "gtts/lib/examples/ui/isButtonHeld.ts"
+        },
+        {
+          "name": "setListItems",
+          "summary": "Create or replace the items of a list or option menu.",
+          "description": "Creates the list named listId when absent, or replaces its items. Items need unique ids within the list, 1 to 32 items total and non-empty labels up to 256 characters. Replacing items keeps the selected index if it is still in range, otherwise it resets to 0. List ids are separate from page and menu ids.",
+          "path": "live",
+          "params": [
+            {
+              "name": "listId",
+              "type": "string",
+              "doc": "Stable list id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "items",
+              "type": "ListItem[]",
+              "doc": "One to 32 list items with unique ids and non-empty labels."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_list"
+          ],
+          "native": "gtts_ui_setListItems",
+          "example": "gtts/lib/examples/ui/setListItems.ts"
+        },
+        {
+          "name": "selectListItem",
+          "summary": "Select an item in a list or option menu.",
+          "description": "Sets the list's selected index. The list must have been created by setListItems() (otherwise unknown_list) and index must be in 0..item count-1 (otherwise index_out_of_range).",
+          "path": "live",
+          "params": [
+            {
+              "name": "listId",
+              "type": "string",
+              "doc": "Stable list id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "index",
+              "type": "int",
+              "doc": "Zero-based item index within the list."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_list",
+            "index_out_of_range"
+          ],
+          "native": "gtts_ui_selectListItem",
+          "example": "gtts/lib/examples/ui/selectListItem.ts"
+        },
+        {
+          "name": "selectedListItem",
+          "summary": "Read the selected index of a list or option menu.",
+          "description": "Returns the selected index as an int. A newly created list starts at index 0. Unknown lists return unknown_list.",
+          "path": "live",
+          "params": [
+            {
+              "name": "listId",
+              "type": "string",
+              "doc": "Stable list id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Selected item index in 0..item count-1."
+          },
+          "resultType": "UiResult<int>",
+          "errors": [
+            "invalid_id",
+            "unknown_list"
+          ],
+          "native": "gtts_ui_selectedListItem",
+          "example": "gtts/lib/examples/ui/selectedListItem.ts"
+        },
+        {
+          "name": "onSelect",
+          "summary": "Register an on-select callback for a menu or list.",
+          "description": "Registers handler to run when selectMenuItem() or selectListItem() selects an item in containerId. The action has kind select, the container id, the chosen item id and its index. Callbacks run in registration order after the selection state and host notification are updated; a handler returning an error result is recorded without failing the triggering call or stopping other handlers. Returns a positive subscription id. Handlers are not persisted and are cleared with the module session.",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Menu or list id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "handler",
+              "type": "UiActionHandler",
+              "doc": "Callback invoked with the typed select action."
+            }
+          ],
+          "returns": {
+            "type": "ActionSubscriptionId",
+            "doc": "Positive id of the registered callback."
+          },
+          "resultType": "UiResult<ActionSubscriptionId>",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ],
+          "native": "gtts_ui_onSelect",
+          "example": "gtts/lib/examples/ui/onSelect.ts"
+        },
+        {
+          "name": "onChange",
+          "summary": "Register an on-change callback for a menu or list selection.",
+          "description": "Registers handler to run when the selected index of containerId changes through selectMenuItem() or selectListItem(). The action has kind change, the container id, the newly selected item id and its index. Change callbacks run before select callbacks for the same selection; a handler error is recorded without failing the triggering call or stopping other handlers.",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Menu or list id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "handler",
+              "type": "UiActionHandler",
+              "doc": "Callback invoked with the typed change action."
+            }
+          ],
+          "returns": {
+            "type": "ActionSubscriptionId",
+            "doc": "Positive id of the registered callback."
+          },
+          "resultType": "UiResult<ActionSubscriptionId>",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ],
+          "native": "gtts_ui_onChange",
+          "example": "gtts/lib/examples/ui/onChange.ts"
+        },
+        {
+          "name": "onBack",
+          "summary": "Register an on-back callback for a page or menu.",
+          "description": "Registers handler to run when back(containerId) is called for an open page or menu. The action has kind back, the container id, an empty item id and index 0. Handlers run in registration order and must call hidePage()/hideMenu() themselves if they want to close the container; errors are recorded without failing back().",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Page or menu id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "handler",
+              "type": "UiActionHandler",
+              "doc": "Callback invoked with the typed back action."
+            }
+          ],
+          "returns": {
+            "type": "ActionSubscriptionId",
+            "doc": "Positive id of the registered callback."
+          },
+          "resultType": "UiResult<ActionSubscriptionId>",
+          "errors": [
+            "invalid_id",
+            "invalid_handler"
+          ],
+          "native": "gtts_ui_onBack",
+          "example": "gtts/lib/examples/ui/onBack.ts"
+        },
+        {
+          "name": "back",
+          "summary": "Dispatch the back action for an open page or menu.",
+          "description": "Invokes registered onBack callbacks for an open page or menu in registration order. Does not automatically hide the container; handlers decide. Returns page_not_open/menu_not_open when the container is closed and unknown_container when it is not defined.",
+          "path": "live",
+          "params": [
+            {
+              "name": "containerId",
+              "type": "string",
+              "doc": "Open page or menu id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when back handlers have been dispatched."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_container",
+            "page_not_open",
+            "menu_not_open"
+          ],
+          "native": "gtts_ui_back",
+          "example": "gtts/lib/examples/ui/back.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:data",
+      "key": "data",
+      "title": "Data patches",
+      "description": "Build-time table patch declarations for SpecDB rows, XML list records and string table keys. This module runs only in gtmod build in a sandbox with no live game state; it emits typed record patches into the mod package, never mutates live tables. The generated api/gtts-docs.md carries the SpecDB column maps (named typed fields with reader evidence and f_<offset> unknown spans) and XML table list.",
+      "path": "build",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_data",
+      "resultType": "DataResult",
+      "errorCodeType": "DataErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_table",
+          "when": "table name is empty, longer than 32 characters or contains characters outside [A-Za-z0-9_]"
+        },
+        {
+          "code": "invalid_row",
+          "when": "SpecDB row id is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.:-]"
+        },
+        {
+          "code": "invalid_key",
+          "when": "XML list or text key is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.-]"
+        },
+        {
+          "code": "invalid_text",
+          "when": "text value is longer than 2048 characters"
+        },
+        {
+          "code": "invalid_fields",
+          "when": "a field name is malformed, a value is non-finite or a value kind is not string, int, double or boolean"
+        },
+        {
+          "code": "empty_fields",
+          "when": "an upsert provides no fields"
+        }
+      ],
+      "types": [
+        {
+          "name": "DataValue",
+          "kind": "alias",
+          "type": "string | int | double | boolean",
+          "doc": "Field value accepted in a build-time record patch."
+        },
+        {
+          "name": "DataFields",
+          "kind": "alias",
+          "type": "{ [field: string]: DataValue }",
+          "doc": "Named fields of a record upsert; field names match [A-Za-z_][A-Za-z0-9_]*. Use the generated SpecDB column map names in api/gtts-docs.md; unread SpecDB spans are f_<hex offset> opaque bytes."
+        }
+      ],
+      "functions": [
+        {
+          "name": "specdbUpsert",
+          "summary": "Declare a SpecDB row upsert patch.",
+          "description": "Emits an upsert operation in the gt.specdb.row.v1 patch format for table and rowId with the given fields. Allowed only during mod build (gtmod build); the emitted patch is merged at load time.",
+          "path": "build",
+          "params": [
+            {
+              "name": "table",
+              "type": "string",
+              "doc": "SpecDB table name matching [A-Za-z0-9_]{1,32} (for example GENERIC_CAR); see the generated SpecDB table reference in api/gtts-docs.md."
+            },
+            {
+              "name": "rowId",
+              "type": "string",
+              "doc": "Row id matching [A-Za-z0-9_.:-]{1,64}."
+            },
+            {
+              "name": "fields",
+              "type": "DataFields",
+              "doc": "Non-empty field map for the row."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the patch is recorded; the patch is emitted into the mod package."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_table",
+            "invalid_row",
+            "empty_fields",
+            "invalid_fields"
+          ],
+          "native": "gtts_data_specdbUpsert",
+          "example": "gtts/lib/examples/data/specdbUpsert.ts"
+        },
+        {
+          "name": "specdbDelete",
+          "summary": "Declare a SpecDB row delete patch.",
+          "description": "Emits a delete operation in the gt.specdb.row.v1 patch format for table and rowId. Allowed only during mod build.",
+          "path": "build",
+          "params": [
+            {
+              "name": "table",
+              "type": "string",
+              "doc": "SpecDB table name matching [A-Za-z0-9_]{1,32} (for example GENERIC_CAR); see the generated SpecDB table reference in api/gtts-docs.md."
+            },
+            {
+              "name": "rowId",
+              "type": "string",
+              "doc": "Row id matching [A-Za-z0-9_.:-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the delete patch is recorded."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_table",
+            "invalid_row"
+          ],
+          "native": "gtts_data_specdbDelete",
+          "example": "gtts/lib/examples/data/specdbDelete.ts"
+        },
+        {
+          "name": "xmlListUpsert",
+          "summary": "Declare an XML list record upsert patch.",
+          "description": "Emits an upsert operation in the gt.xmllist.v1 patch format for table and key, with element fields. Allowed only during mod build; the emitted patch is merged at load time.",
+          "path": "build",
+          "params": [
+            {
+              "name": "table",
+              "type": "string",
+              "doc": "XML list table name matching [A-Za-z0-9_]{1,32} (for example carlist or makerlist); see the generated XML table list in api/gtts-docs.md."
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Record key attribute value matching [A-Za-z0-9_.-]{1,64}."
+            },
+            {
+              "name": "fields",
+              "type": "DataFields",
+              "doc": "Non-empty element field map for the record."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the patch is recorded."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_table",
+            "invalid_key",
+            "empty_fields",
+            "invalid_fields"
+          ],
+          "native": "gtts_data_xmlListUpsert",
+          "example": "gtts/lib/examples/data/xmlListUpsert.ts"
+        },
+        {
+          "name": "xmlListDelete",
+          "summary": "Declare an XML list record delete patch.",
+          "description": "Emits a delete operation in the gt.xmllist.v1 patch format for table and key. Allowed only during mod build.",
+          "path": "build",
+          "params": [
+            {
+              "name": "table",
+              "type": "string",
+              "doc": "XML list table name matching [A-Za-z0-9_]{1,32}."
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Record key attribute value matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the delete patch is recorded."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_table",
+            "invalid_key"
+          ],
+          "native": "gtts_data_xmlListDelete",
+          "example": "gtts/lib/examples/data/xmlListDelete.ts"
+        },
+        {
+          "name": "textKeySet",
+          "summary": "Declare a string table key upsert patch.",
+          "description": "Emits an upsert operation in the gt.strdb.v1 patch format for table and key with value. Allowed only during mod build; the emitted patch is merged at load time.",
+          "path": "build",
+          "params": [
+            {
+              "name": "table",
+              "type": "string",
+              "doc": "String table name matching [A-Za-z0-9_]{1,32} (for example UnistrDB or japanese_StrDB)."
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "String table key; existing GTST tables use the decimal string index (for example index 4 in UnistrDB)."
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "doc": "Text value, at most 2048 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the patch is recorded."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_table",
+            "invalid_key",
+            "invalid_text"
+          ],
+          "native": "gtts_data_textKeySet",
+          "example": "gtts/lib/examples/data/textKeySet.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:cars",
+      "key": "cars",
+      "title": "Cars and garage",
+      "description": "Typed car records and live garage/collection/event-car reads and changes through game-object adapters. Static car and tuning definitions are patched through gtts:data at build time; live state is read and changed at runtime.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_cars",
+      "resultType": "CarsResult",
+      "errorCodeType": "CarsErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_car_id",
+          "when": "car id is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.-]"
+        },
+        {
+          "code": "unknown_car",
+          "when": "car id does not name a known car in the loaded car data"
+        },
+        {
+          "code": "car_already_in_garage",
+          "when": "addGarageCar() names a car already in the garage"
+        },
+        {
+          "code": "car_not_in_garage",
+          "when": "removeGarageCar() names a car not in the garage"
+        },
+        {
+          "code": "garage_full",
+          "when": "addGarageCar() would exceed the garage capacity"
+        },
+        {
+          "code": "unavailable",
+          "when": "the live car adapter is not connected (for example in a build-time sandbox)"
+        }
+      ],
+      "types": [
+        {
+          "name": "GarageView",
+          "kind": "interface",
+          "doc": "Live snapshot of the garage collection.",
+          "fields": [
+            {
+              "name": "carIds",
+              "type": "string[]",
+              "readonly": true,
+              "doc": "Car ids in garage order."
+            },
+            {
+              "name": "count",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of cars currently in the garage."
+            }
+          ]
+        },
+        {
+          "name": "CarView",
+          "kind": "interface",
+          "doc": "Live snapshot of the current event car.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Car id of the current event car."
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "readonly": true,
+              "doc": "Display name from the loaded car record; empty string when unavailable."
+            }
+          ]
+        },
+        {
+          "name": "CarSpec",
+          "kind": "interface",
+          "doc": "Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Car id / SpecDB row id."
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "readonly": true,
+              "doc": "Display name from the loaded car catalog."
+            },
+            {
+              "name": "price",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.price (u32 at offset 8) in credits."
+            },
+            {
+              "name": "year",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.year (i16 at offset 12)."
+            },
+            {
+              "name": "country",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.country (u8 at offset 18)."
+            },
+            {
+              "name": "makerId",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.maker_id (i8 at offset 19)."
+            },
+            {
+              "name": "tunerId",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned."
+            },
+            {
+              "name": "category",
+              "type": "int",
+              "readonly": true,
+              "doc": "GENERIC_CAR.category (u8 at offset 21)."
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "garageCars",
+          "summary": "Read the live garage collection.",
+          "description": "Returns the ordered car ids and count from the live garage through the car state adapter. The list is a snapshot; later garage changes are not reflected in it.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "GarageView",
+            "doc": "Snapshot of the garage ids and count."
+          },
+          "resultType": "CarsResult<GarageView>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_cars_garageCars",
+          "example": "gtts/lib/examples/cars/garageCars.ts"
+        },
+        {
+          "name": "currentCar",
+          "summary": "Read the live current event car.",
+          "description": "Returns the car id and display name of the current event car through the car state adapter.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "CarView",
+            "doc": "Snapshot of the current car."
+          },
+          "resultType": "CarsResult<CarView>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_cars_currentCar",
+          "example": "gtts/lib/examples/cars/currentCar.ts"
+        },
+        {
+          "name": "selectCar",
+          "summary": "Select a known car as the current event car.",
+          "description": "Changes the live current event car to carId. The car must exist in the loaded car data.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "Known car id matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the car is selected."
+          },
+          "resultType": "CarsResult<nil>",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ],
+          "native": "gtts_cars_selectCar",
+          "example": "gtts/lib/examples/cars/selectCar.ts"
+        },
+        {
+          "name": "addGarageCar",
+          "summary": "Add a known car to the live garage.",
+          "description": "Adds carId to the live garage collection. Fails when the car is unknown, already present or the garage is full.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "Known car id matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the car is added."
+          },
+          "resultType": "CarsResult<nil>",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "car_already_in_garage",
+            "garage_full",
+            "unavailable"
+          ],
+          "native": "gtts_cars_addGarageCar",
+          "example": "gtts/lib/examples/cars/addGarageCar.ts"
+        },
+        {
+          "name": "removeGarageCar",
+          "summary": "Remove a car from the live garage.",
+          "description": "Removes carId from the live garage collection. Fails when the car is not in the garage.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "Car id currently in the garage."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the car is removed."
+          },
+          "resultType": "CarsResult<nil>",
+          "errors": [
+            "invalid_car_id",
+            "car_not_in_garage",
+            "unavailable"
+          ],
+          "native": "gtts_cars_removeGarageCar",
+          "example": "gtts/lib/examples/cars/removeGarageCar.ts"
+        },
+        {
+          "name": "carSpec",
+          "summary": "Read live SpecDB values for a car.",
+          "description": "Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "Known car id matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "CarSpec",
+            "doc": "Live SpecDB values for the car."
+          },
+          "resultType": "CarsResult<CarSpec>",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ],
+          "native": "gtts_cars_carSpec",
+          "example": "gtts/lib/examples/cars/carSpec.ts"
+        },
+        {
+          "name": "carPrice",
+          "summary": "Read the live price of a car.",
+          "description": "Reads the GENERIC_CAR.price value for carId through the car state adapter seam. Unknown ids return unknown_car and invalid ids return invalid_car_id.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "Known car id matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Car price in credits."
+          },
+          "resultType": "CarsResult<int>",
+          "errors": [
+            "invalid_car_id",
+            "unknown_car",
+            "unavailable"
+          ],
+          "native": "gtts_cars_carPrice",
+          "example": "gtts/lib/examples/cars/carPrice.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:gameplay",
+      "key": "gameplay",
+      "title": "Gameplay rules",
+      "description": "Typed high-level session and race rules over curated gameplay adapters and the event bus. Rules apply to live race sessions; invalid values return typed error results.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_gameplay",
+      "resultType": "GameplayResult",
+      "errorCodeType": "GameplayErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_laps",
+          "when": "lap limit is outside 1..99"
+        },
+        {
+          "code": "invalid_time_limit",
+          "when": "time limit is outside 0..3600 seconds (0 disables the limit)"
+        },
+        {
+          "code": "invalid_difficulty",
+          "when": "AI difficulty is not easy, normal or hard"
+        },
+        {
+          "code": "unavailable",
+          "when": "the live gameplay adapter is not connected"
+        }
+      ],
+      "types": [
+        {
+          "name": "RacePhase",
+          "kind": "union",
+          "doc": "Lifecycle phase of the current race session.",
+          "members": [
+            "none",
+            "countdown",
+            "racing",
+            "results"
+          ]
+        },
+        {
+          "name": "Difficulty",
+          "kind": "union",
+          "doc": "AI difficulty preset for the session.",
+          "members": [
+            "easy",
+            "normal",
+            "hard"
+          ]
+        },
+        {
+          "name": "RaceRules",
+          "kind": "interface",
+          "doc": "Snapshot of the active gameplay rules for the current session.",
+          "fields": [
+            {
+              "name": "lapLimit",
+              "type": "int",
+              "readonly": true,
+              "doc": "Lap limit, 1..99."
+            },
+            {
+              "name": "timeLimitSeconds",
+              "type": "int",
+              "readonly": true,
+              "doc": "Race time limit in seconds; 0 means no limit."
+            },
+            {
+              "name": "aiDifficulty",
+              "type": "Difficulty",
+              "readonly": true,
+              "doc": "Current AI difficulty preset."
+            }
+          ]
+        },
+        {
+          "name": "RaceTelemetry",
+          "kind": "interface",
+          "doc": "Live race telemetry snapshot read through the gameplay adapter seam.",
+          "fields": [
+            {
+              "name": "phase",
+              "type": "RacePhase",
+              "readonly": true,
+              "doc": "Current race lifecycle phase."
+            },
+            {
+              "name": "speedKph",
+              "type": "double",
+              "readonly": true,
+              "doc": "Current player speed in km/h."
+            },
+            {
+              "name": "lap",
+              "type": "int",
+              "readonly": true,
+              "doc": "Current lap number, 1-based."
+            },
+            {
+              "name": "totalLaps",
+              "type": "int",
+              "readonly": true,
+              "doc": "Total configured laps for the session."
+            },
+            {
+              "name": "position",
+              "type": "int",
+              "readonly": true,
+              "doc": "Current race position, 1-based."
+            },
+            {
+              "name": "fieldSize",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of cars in the race field."
+            },
+            {
+              "name": "gapAheadSeconds",
+              "type": "double",
+              "readonly": true,
+              "doc": "Time gap in seconds to the car ahead; 0 for the leader."
+            },
+            {
+              "name": "gapBehindSeconds",
+              "type": "double",
+              "readonly": true,
+              "doc": "Time gap in seconds to the car behind; 0 for the last car."
+            }
+          ]
+        },
+        {
+          "name": "AssistSettings",
+          "kind": "interface",
+          "doc": "Driving assist switches controlled through the gameplay adapter.",
+          "fields": [
+            {
+              "name": "abs",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Anti-lock braking assist enabled."
+            },
+            {
+              "name": "tcs",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Traction control system enabled."
+            },
+            {
+              "name": "asm",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Active stability management enabled."
+            },
+            {
+              "name": "steeringAssist",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Steering assist enabled."
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "racePhase",
+          "summary": "Read the current race session phase.",
+          "description": "Returns the live lifecycle phase of the current race session through the gameplay adapter.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "RacePhase",
+            "doc": "Current race phase."
+          },
+          "resultType": "GameplayResult<RacePhase>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_racePhase",
+          "example": "gtts/lib/examples/gameplay/racePhase.ts"
+        },
+        {
+          "name": "rules",
+          "summary": "Read the active race rule snapshot.",
+          "description": "Returns the current lap limit, time limit and AI difficulty rules from the gameplay adapter.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "RaceRules",
+            "doc": "Active race rules."
+          },
+          "resultType": "GameplayResult<RaceRules>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_rules",
+          "example": "gtts/lib/examples/gameplay/rules.ts"
+        },
+        {
+          "name": "setLapLimit",
+          "summary": "Set the race lap limit.",
+          "description": "Sets the live race lap limit to laps (1..99). The change takes effect on the next rule evaluation; a rule that finishes a race earlier changes race outcomes deterministically.",
+          "path": "live",
+          "params": [
+            {
+              "name": "laps",
+              "type": "int",
+              "doc": "Lap limit from 1 to 99."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the rule is applied."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "invalid_laps",
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_setLapLimit",
+          "example": "gtts/lib/examples/gameplay/setLapLimit.ts"
+        },
+        {
+          "name": "setTimeLimit",
+          "summary": "Set the race time limit in seconds.",
+          "description": "Sets the live race time limit (0 disables the limit; otherwise 1..3600 seconds).",
+          "path": "live",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "int",
+              "doc": "Time limit in seconds, 0..3600."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the rule is applied."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "invalid_time_limit",
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_setTimeLimit",
+          "example": "gtts/lib/examples/gameplay/setTimeLimit.ts"
+        },
+        {
+          "name": "setAiDifficulty",
+          "summary": "Set the AI difficulty preset.",
+          "description": "Sets the live AI difficulty to easy, normal or hard.",
+          "path": "live",
+          "params": [
+            {
+              "name": "level",
+              "type": "Difficulty",
+              "doc": "Difficulty preset."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the rule is applied."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "invalid_difficulty",
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_setAiDifficulty",
+          "example": "gtts/lib/examples/gameplay/setAiDifficulty.ts"
+        },
+        {
+          "name": "telemetry",
+          "summary": "Read live race telemetry.",
+          "description": "Returns speed, lap, position, field size, gaps and phase from the live race telemetry adapter seam. This is a read-only snapshot; numeric fields are plain values and no game objects or pointers are exposed.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "RaceTelemetry",
+            "doc": "Current race telemetry snapshot."
+          },
+          "resultType": "GameplayResult<RaceTelemetry>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_telemetry",
+          "example": "gtts/lib/examples/gameplay/telemetry.ts"
+        },
+        {
+          "name": "assists",
+          "summary": "Read the active driving assist switches.",
+          "description": "Returns the live ABS, TCS, ASM and steering assist switches from the gameplay adapter seam.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "AssistSettings",
+            "doc": "Current assist switch state."
+          },
+          "resultType": "GameplayResult<AssistSettings>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_assists",
+          "example": "gtts/lib/examples/gameplay/assists.ts"
+        },
+        {
+          "name": "setAssists",
+          "summary": "Set the driving assist switches.",
+          "description": "Replaces the live ABS, TCS, ASM and steering assist switches with settings through the gameplay adapter seam. The change applies immediately to the active race session.",
+          "path": "live",
+          "params": [
+            {
+              "name": "settings",
+              "type": "AssistSettings",
+              "doc": "New assist switch state."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the assist switches are applied."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_setAssists",
+          "example": "gtts/lib/examples/gameplay/setAssists.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:career",
+      "key": "career",
+      "title": "Career progression",
+      "description": "Profile-scoped career progression: credits, licences and calendar status through curated state adapters. Changes stay inside the active mod profile and never touch vanilla saves.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_career",
+      "resultType": "CareerResult",
+      "errorCodeType": "CareerErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_credits",
+          "when": "credit amount or delta is negative (delta), non-finite, or outside 0..999999999"
+        },
+        {
+          "code": "invalid_licence",
+          "when": "licence id is empty, longer than 32 characters or contains characters outside [a-z0-9_-]"
+        },
+        {
+          "code": "unknown_licence",
+          "when": "licence id is not a known licence category"
+        },
+        {
+          "code": "invalid_event",
+          "when": "calendar event id is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.:-]"
+        },
+        {
+          "code": "unknown_event",
+          "when": "calendar event id is not a known event"
+        },
+        {
+          "code": "unavailable",
+          "when": "the profile-scoped career adapter is not connected"
+        },
+        {
+          "code": "invalid_championship",
+          "when": "championship spec or id is invalid (empty title, 1..16 rounds, 1..32 points, valid unlock id)"
+        },
+        {
+          "code": "duplicate_championship",
+          "when": "defineChampionship() uses an id already defined in the active profile"
+        },
+        {
+          "code": "unknown_championship",
+          "when": "championship id has not been defined"
+        },
+        {
+          "code": "invalid_round",
+          "when": "a championship round id/name/course/laps/fees/prize is invalid or duplicated"
+        },
+        {
+          "code": "unknown_round",
+          "when": "round id is not part of the championship"
+        },
+        {
+          "code": "invalid_entrant",
+          "when": "entrantId is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.:-]"
+        },
+        {
+          "code": "invalid_position",
+          "when": "finishing position is outside 1..64"
+        },
+        {
+          "code": "prize_not_available",
+          "when": "claimPrize() targets a round with no recorded result"
+        },
+        {
+          "code": "prize_already_claimed",
+          "when": "claimPrize() targets a round whose prize was already paid"
+        }
+      ],
+      "types": [
+        {
+          "name": "LicenceRank",
+          "kind": "union",
+          "doc": "Licence achievement rank.",
+          "members": [
+            "none",
+            "bronze",
+            "silver",
+            "gold"
+          ]
+        },
+        {
+          "name": "CalendarStatus",
+          "kind": "union",
+          "doc": "Status of a calendar event in the active profile.",
+          "members": [
+            "locked",
+            "available",
+            "completed"
+          ]
+        },
+        {
+          "name": "ChampionshipRound",
+          "kind": "interface",
+          "doc": "One round of a career championship.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Round id unique within the championship."
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "readonly": true,
+              "doc": "Display name."
+            },
+            {
+              "name": "courseId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Course identifier."
+            },
+            {
+              "name": "laps",
+              "type": "int",
+              "readonly": true,
+              "doc": "Lap count, 1..99."
+            },
+            {
+              "name": "entryFee",
+              "type": "int",
+              "readonly": true,
+              "doc": "Entry fee in credits."
+            },
+            {
+              "name": "prize",
+              "type": "int",
+              "readonly": true,
+              "doc": "Prize paid on first successful claim, in credits."
+            },
+            {
+              "name": "minLicence",
+              "type": "LicenceRank",
+              "readonly": true,
+              "doc": "Minimum licence rank required for entry."
+            }
+          ]
+        },
+        {
+          "name": "ChampionshipSpec",
+          "kind": "interface",
+          "doc": "Declarative championship definition with rounds, points table and optional unlock id.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Stable championship id."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "Display title."
+            },
+            {
+              "name": "rounds",
+              "type": "ChampionshipRound[]",
+              "readonly": true,
+              "doc": "One to 16 rounds with unique ids."
+            },
+            {
+              "name": "points",
+              "type": "int[]",
+              "readonly": true,
+              "doc": "Points awarded by finishing position 1..N; positions beyond the table score 0."
+            },
+            {
+              "name": "unlockId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Unlock id returned by championshipUnlocks() after every round has a recorded result; empty string disables the unlock."
+            }
+          ]
+        },
+        {
+          "name": "StandingEntry",
+          "kind": "interface",
+          "doc": "One entrant's championship standing.",
+          "fields": [
+            {
+              "name": "entrantId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Entrant id."
+            },
+            {
+              "name": "points",
+              "type": "int",
+              "readonly": true,
+              "doc": "Total championship points."
+            },
+            {
+              "name": "roundsCompleted",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of recorded round results for this entrant."
+            },
+            {
+              "name": "wins",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of recorded wins (position 1)."
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "credits",
+          "summary": "Read the profile's credit balance.",
+          "description": "Returns the current credits in the active mod profile through the career adapter.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "int",
+            "doc": "Credit balance, 0..999999999."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_career_credits",
+          "example": "gtts/lib/examples/career/credits.ts"
+        },
+        {
+          "name": "day",
+          "summary": "Read the profile's credit balance.",
+          "description": "Returns the current credits in the active mod profile through the career adapter.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "int",
+            "doc": "Credit balance, 0..999999999."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_career_day",
+          "example": "gtts/lib/examples/career/day.ts"
+        },
+        {
+          "name": "addCar",
+          "summary": "Read the profile's credit balance.",
+          "description": "Returns the current credits in the active mod profile through the career adapter.",
+          "path": "live",
+          "params": [
+            {
+              "name": "carLabel",
+              "type": "string",
+              "doc": "The car's spec database label, such as ac_427_sc_66."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Credit balance, 0..999999999."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "unavailable"
+          ],
+          "native": "gtts_career_addCar",
+          "example": "gtts/lib/examples/career/addCar.ts"
+        },
+        {
+          "name": "addCredits",
+          "summary": "Add or remove credits in the active profile.",
+          "description": "Adds delta credits (negative values spend credits) to the active mod profile. The resulting balance must stay within 0..999999999; the new balance is returned.",
+          "path": "live",
+          "params": [
+            {
+              "name": "delta",
+              "type": "int",
+              "doc": "Credit delta; may be negative."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "New credit balance."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "invalid_credits",
+            "unavailable"
+          ],
+          "native": "gtts_career_addCredits",
+          "example": "gtts/lib/examples/career/addCredits.ts"
+        },
+        {
+          "name": "setCredits",
+          "summary": "Set the profile's credit balance.",
+          "description": "Sets the active mod profile credit balance to amount (0..999999999).",
+          "path": "live",
+          "params": [
+            {
+              "name": "amount",
+              "type": "int",
+              "doc": "New credit balance, 0..999999999."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the balance is updated."
+          },
+          "resultType": "CareerResult<nil>",
+          "errors": [
+            "invalid_credits",
+            "unavailable"
+          ],
+          "native": "gtts_career_setCredits",
+          "example": "gtts/lib/examples/career/setCredits.ts"
+        },
+        {
+          "name": "licenceRank",
+          "summary": "Read the achieved rank for a licence category.",
+          "description": "Returns the best achieved rank of licenceId in the active profile.",
+          "path": "live",
+          "params": [
+            {
+              "name": "licenceId",
+              "type": "string",
+              "doc": "Licence category id matching [a-z0-9_-]{1,32}."
+            }
+          ],
+          "returns": {
+            "type": "LicenceRank",
+            "doc": "Achieved licence rank."
+          },
+          "resultType": "CareerResult<LicenceRank>",
+          "errors": [
+            "invalid_licence",
+            "unknown_licence",
+            "unavailable"
+          ],
+          "native": "gtts_career_licenceRank",
+          "example": "gtts/lib/examples/career/licenceRank.ts"
+        },
+        {
+          "name": "calendarStatus",
+          "summary": "Read the status of a calendar event in the active profile.",
+          "description": "Returns the status of eventId in the active profile's career calendar.",
+          "path": "live",
+          "params": [
+            {
+              "name": "eventId",
+              "type": "string",
+              "doc": "Calendar event id matching [A-Za-z0-9_.:-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "CalendarStatus",
+            "doc": "Event status in the active profile."
+          },
+          "resultType": "CareerResult<CalendarStatus>",
+          "errors": [
+            "invalid_event",
+            "unknown_event",
+            "unavailable"
+          ],
+          "native": "gtts_career_calendarStatus",
+          "example": "gtts/lib/examples/career/calendarStatus.ts"
+        },
+        {
+          "name": "defineChampionship",
+          "summary": "Define a championship with rounds, points table and prize values.",
+          "description": "Registers a championship in the active profile-scoped career state. Rounds have unique ids, 1..99 laps, fees/prizes within credit limits and optional unlock id. Defining an id twice returns duplicate_championship.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "ChampionshipSpec",
+              "doc": "Championship definition."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the championship is defined."
+          },
+          "resultType": "CareerResult<nil>",
+          "errors": [
+            "invalid_championship",
+            "duplicate_championship",
+            "unavailable"
+          ],
+          "native": "gtts_career_defineChampionship",
+          "example": "gtts/lib/examples/career/defineChampionship.ts"
+        },
+        {
+          "name": "championshipRounds",
+          "summary": "Read the rounds of a defined championship.",
+          "description": "Returns the ordered rounds of a defined championship from the profile-scoped career state.",
+          "path": "live",
+          "params": [
+            {
+              "name": "championshipId",
+              "type": "string",
+              "doc": "Defined championship id."
+            }
+          ],
+          "returns": {
+            "type": "ChampionshipRound[]",
+            "doc": "Ordered championship rounds."
+          },
+          "resultType": "CareerResult<ChampionshipRound[]>",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ],
+          "native": "gtts_career_championshipRounds",
+          "example": "gtts/lib/examples/career/championshipRounds.ts"
+        },
+        {
+          "name": "recordRoundResult",
+          "summary": "Record a finishing position and award championship points.",
+          "description": "Records entrantId at 1-based position in roundId of championshipId, adds the points-table award to that entrant's standing, marks the round as having a result, and returns the awarded points. Positions beyond the points table award 0.",
+          "path": "live",
+          "params": [
+            {
+              "name": "championshipId",
+              "type": "string",
+              "doc": "Defined championship id."
+            },
+            {
+              "name": "roundId",
+              "type": "string",
+              "doc": "Round id within the championship."
+            },
+            {
+              "name": "entrantId",
+              "type": "string",
+              "doc": "Entrant id matching [A-Za-z0-9_.:-]{1,64}."
+            },
+            {
+              "name": "position",
+              "type": "int",
+              "doc": "Finishing position, 1..64."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Points awarded to the entrant."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unknown_round",
+            "invalid_entrant",
+            "invalid_position",
+            "unavailable"
+          ],
+          "native": "gtts_career_recordRoundResult",
+          "example": "gtts/lib/examples/career/recordRoundResult.ts"
+        },
+        {
+          "name": "championshipStandings",
+          "summary": "Read championship standings sorted by points.",
+          "description": "Returns entrant standings sorted by points descending then entrant id ascending from the profile-scoped career state.",
+          "path": "live",
+          "params": [
+            {
+              "name": "championshipId",
+              "type": "string",
+              "doc": "Defined championship id."
+            }
+          ],
+          "returns": {
+            "type": "StandingEntry[]",
+            "doc": "Entrant standings sorted for display."
+          },
+          "resultType": "CareerResult<StandingEntry[]>",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ],
+          "native": "gtts_career_championshipStandings",
+          "example": "gtts/lib/examples/career/championshipStandings.ts"
+        },
+        {
+          "name": "claimPrize",
+          "summary": "Claim a round prize after its result is recorded.",
+          "description": "Adds the round's prize to the active profile credits and marks the round prize claimed. Fails with prize_not_available before a result is recorded and prize_already_claimed on a second claim.",
+          "path": "live",
+          "params": [
+            {
+              "name": "championshipId",
+              "type": "string",
+              "doc": "Defined championship id."
+            },
+            {
+              "name": "roundId",
+              "type": "string",
+              "doc": "Round id with a recorded result."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Prize credits paid."
+          },
+          "resultType": "CareerResult<int>",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unknown_round",
+            "prize_not_available",
+            "prize_already_claimed",
+            "invalid_credits",
+            "unavailable"
+          ],
+          "native": "gtts_career_claimPrize",
+          "example": "gtts/lib/examples/career/claimPrize.ts"
+        },
+        {
+          "name": "championshipUnlocks",
+          "summary": "Read unlock ids earned by completing all championship rounds.",
+          "description": "Returns a one-element list with the championship unlockId once every round has a recorded result; otherwise returns an empty list. An empty unlockId is never unlocked.",
+          "path": "live",
+          "params": [
+            {
+              "name": "championshipId",
+              "type": "string",
+              "doc": "Defined championship id."
+            }
+          ],
+          "returns": {
+            "type": "string[]",
+            "doc": "Unlocked ids (empty, or [unlockId])."
+          },
+          "resultType": "CareerResult<string[]>",
+          "errors": [
+            "invalid_championship",
+            "unknown_championship",
+            "unavailable"
+          ],
+          "native": "gtts_career_championshipUnlocks",
+          "example": "gtts/lib/examples/career/championshipUnlocks.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:devtools",
+      "key": "devtools",
+      "title": "Developer Tools",
+      "description": "Safe developer tools for mods: structured logging, profiling marks, assertions and read-only curated state queries. Logging, marks and assertions record devtools observations only; they never mutate game state. Text fields are at most 1024 characters. Retained log, mark and failure records are bounded to the latest 256 entries and 256 KiB per mod; older entries are dropped and the runtime exposes drop counters and clear().",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_devtools",
+      "resultType": "DevtoolsResult",
+      "errorCodeType": "DevtoolsErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_level",
+          "when": "the log level is not one of debug, info, warn or error"
+        },
+        {
+          "code": "invalid_message",
+          "when": "a message, label or assertion text is empty or whitespace-only"
+        },
+        {
+          "code": "text_too_long",
+          "when": "a message, label or assertion text exceeds 1024 characters"
+        },
+        {
+          "code": "invalid_key",
+          "when": "a state key is empty, longer than 64 characters or contains characters outside [a-z0-9_.-]"
+        },
+        {
+          "code": "unknown_state_key",
+          "when": "the curated runtime state adapter does not publish the requested key"
+        },
+        {
+          "code": "assertion_failed",
+          "when": "assert() received a false condition"
+        },
+        {
+          "code": "state_unavailable",
+          "when": "snapshot() cannot reach the runtime state adapter"
+        }
+      ],
+      "types": [
+        {
+          "name": "LogLevel",
+          "kind": "union",
+          "doc": "Severity of a structured devtools log record.",
+          "members": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        {
+          "name": "StateSnapshot",
+          "kind": "interface",
+          "doc": "Read-only snapshot of the devtools session counters and current frame.",
+          "fields": [
+            {
+              "name": "frame",
+              "type": "int",
+              "readonly": true,
+              "doc": "Current game frame reported by the state adapter, or 0 when unavailable."
+            },
+            {
+              "name": "logs",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of structured log records currently retained (at most 256)."
+            },
+            {
+              "name": "marks",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of profiling marks currently retained in this session."
+            },
+            {
+              "name": "failures",
+              "type": "int",
+              "readonly": true,
+              "doc": "Number of failed assertions currently retained in this session."
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "log",
+          "summary": "Emit a structured devtools log record.",
+          "description": "Records message at level in the devtools log. Log records are observations only and never alter game state. The message must be non-empty and at most 1024 characters.",
+          "path": "live",
+          "params": [
+            {
+              "name": "level",
+              "type": "LogLevel",
+              "doc": "Severity of the log record."
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "doc": "Log text, 1 to 1024 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "DevtoolsResult<nil>",
+          "errors": [
+            "invalid_level",
+            "invalid_message",
+            "text_too_long"
+          ],
+          "native": "gtts_devtools_log",
+          "example": "gtts/lib/examples/devtools/log.ts"
+        },
+        {
+          "name": "mark",
+          "summary": "Record a profiling marker.",
+          "description": "Records label as a profiling marker for the runtime profiler and headless logs. Marks never alter game state. The label must be non-empty and at most 1024 characters.",
+          "path": "live",
+          "params": [
+            {
+              "name": "label",
+              "type": "string",
+              "doc": "Marker label, 1 to 1024 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "DevtoolsResult<nil>",
+          "errors": [
+            "invalid_message",
+            "text_too_long"
+          ],
+          "native": "gtts_devtools_mark",
+          "example": "gtts/lib/examples/devtools/mark.ts"
+        },
+        {
+          "name": "assert",
+          "summary": "Check a condition and record a failure when it is false.",
+          "description": "Records a passing assertion when condition is true. When condition is false it records a failed assertion in the devtools failure list and returns the assertion_failed error result; it never throws and never mutates game state.",
+          "path": "live",
+          "params": [
+            {
+              "name": "condition",
+              "type": "boolean",
+              "doc": "Condition expected to hold."
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "doc": "Assertion text, 1 to 1024 characters."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value when the condition holds."
+          },
+          "resultType": "DevtoolsResult<nil>",
+          "errors": [
+            "invalid_message",
+            "text_too_long",
+            "assertion_failed"
+          ],
+          "native": "gtts_devtools_assert",
+          "example": "gtts/lib/examples/devtools/assert.ts"
+        },
+        {
+          "name": "state",
+          "summary": "Query a curated runtime state value as text.",
+          "description": "Reads a curated state key exposed by the runtime state adapter and returns it as a string. The current runtime publishes 'frame' and 'credits'; live race telemetry such as speed, lap count or race position is not exposed yet and returns unknown_state_key. Queries are read-only and never mutate game state.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Curated state key matching [a-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "State value encoded as text."
+          },
+          "resultType": "DevtoolsResult<string>",
+          "errors": [
+            "invalid_key",
+            "unknown_state_key"
+          ],
+          "native": "gtts_devtools_state",
+          "example": "gtts/lib/examples/devtools/state.ts"
+        },
+        {
+          "name": "snapshot",
+          "summary": "Take a read-only snapshot of devtools counters and the current frame.",
+          "description": "Returns frame, log count, mark count and failed assertion count for the session. Taking a snapshot never mutates game state and returns state_unavailable when the runtime state adapter is not attached.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "StateSnapshot",
+            "doc": "Snapshot of the current frame and devtools counters."
+          },
+          "resultType": "DevtoolsResult<StateSnapshot>",
+          "errors": [
+            "state_unavailable"
+          ],
+          "native": "gtts_devtools_snapshot",
+          "example": "gtts/lib/examples/devtools/snapshot.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/fs",
+      "key": "unsafeFs",
+      "title": "Unsafe Filesystem",
+      "description": "Sandboxed filesystem access for mods with the fs manifest permission and unsafe = true. Paths are relative ASCII paths using forward slashes: data/... addresses the mod's writable data directory, game/... addresses read-only game data, and any other relative path addresses the mod's own read-only folder. Absolute paths, .. segments, backslashes, NUL bytes, Windows reserved device names, trailing-dot segments and symbolic links are denied. Runtimes open paths relative to directory handles without following symlinks, read regular files in bounded chunks up to 1 MiB, and write only under data/... via atomic temporary-file replacement.",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "fs"
+      ],
+      "nativePrefix": "gtts_unsafe_fs",
+      "resultType": "UnsafeFsResult",
+      "errorCodeType": "UnsafeFsErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_path",
+          "when": "the path is empty, contains NUL or backslash, has empty segments, ends a segment with a dot, or exceeds the path limits"
+        },
+        {
+          "code": "path_denied",
+          "when": "the path is absolute, contains .. segments, uses a reserved Windows device name, is a symbolic link, or resolves outside the allowed sandbox roots for the operation"
+        },
+        {
+          "code": "not_found",
+          "when": "the requested file or directory does not exist"
+        },
+        {
+          "code": "io_error",
+          "when": "the host filesystem reported a read, write or list failure"
+        },
+        {
+          "code": "file_too_large",
+          "when": "a read file or write content exceeds 1 MiB (1048576 bytes)"
+        },
+        {
+          "code": "permission_denied",
+          "when": "the runtime did not grant the mod its declared fs permission"
+        }
+      ],
+      "types": [],
+      "functions": [
+        {
+          "name": "readText",
+          "summary": "Read a UTF-8 text file from the mod's sandbox.",
+          "description": "Reads a UTF-8 text file from the mod's own folder, game/... read-only game data, or data/... writable data. The path must be relative, contain no .. segments or backslashes, and resolve inside an allowed read root without following symbolic links; only regular files are read in bounded chunks. Files larger than 1 MiB return file_too_large.",
+          "path": "live",
+          "params": [
+            {
+              "name": "path",
+              "type": "string",
+              "doc": "Relative sandbox path (no leading slash, backslash or .. segments)."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "File contents decoded as UTF-8 text."
+          },
+          "resultType": "UnsafeFsResult<string>",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "not_found",
+            "io_error",
+            "file_too_large",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_fs_readText",
+          "example": "gtts/lib/examples/unsafe/fs/readText.ts"
+        },
+        {
+          "name": "writeText",
+          "summary": "Write a UTF-8 text file in the mod's data directory.",
+          "description": "Writes content to a path under data/... inside the mod's writable data directory, creating parent directories inside that root. Writing anywhere else (own folder, game/..., escapes) returns path_denied. Symbolic links are never followed and the file is replaced atomically via a temporary file in the validated parent directory. Content larger than 1 MiB returns file_too_large.",
+          "path": "live",
+          "params": [
+            {
+              "name": "path",
+              "type": "string",
+              "doc": "Relative data/... path inside the mod's writable data directory."
+            },
+            {
+              "name": "content",
+              "type": "string",
+              "doc": "UTF-8 text content, at most 1 MiB."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeFsResult<nil>",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "io_error",
+            "file_too_large",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_fs_writeText",
+          "example": "gtts/lib/examples/unsafe/fs/writeText.ts"
+        },
+        {
+          "name": "list",
+          "summary": "List entries of a directory in the mod's sandbox.",
+          "description": "Lists immediate child names of a directory under the mod's own folder, game/... or data/... in lexicographic order. The path follows the same sandbox rules as readText; escapes return path_denied and missing directories return not_found.",
+          "path": "live",
+          "params": [
+            {
+              "name": "path",
+              "type": "string",
+              "doc": "Relative sandbox directory path."
+            }
+          ],
+          "returns": {
+            "type": "string[]",
+            "doc": "Sorted immediate child names."
+          },
+          "resultType": "UnsafeFsResult<string[]>",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "not_found",
+            "io_error",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_fs_list",
+          "example": "gtts/lib/examples/unsafe/fs/list.ts"
+        },
+        {
+          "name": "exists",
+          "summary": "Check whether a sandbox path exists.",
+          "description": "Returns true when the relative path resolves inside the mod's own folder, game/... or data/... and exists. Paths that escape the sandbox or name symbolic links return path_denied; an allowed but missing path returns false.",
+          "path": "live",
+          "params": [
+            {
+              "name": "path",
+              "type": "string",
+              "doc": "Relative sandbox path."
+            }
+          ],
+          "returns": {
+            "type": "boolean",
+            "doc": "True when the allowed path exists."
+          },
+          "resultType": "UnsafeFsResult<boolean>",
+          "errors": [
+            "invalid_path",
+            "path_denied",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_fs_exists",
+          "example": "gtts/lib/examples/unsafe/fs/exists.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/json",
+      "key": "unsafeJson",
+      "title": "Unsafe JSON",
+      "description": "Bounded JSON parse and stringify for mods with the json manifest permission and unsafe = true. Inputs and outputs are capped at 65536 bytes and nesting at 32 levels. Values are plain JSON: strings, numbers, booleans, null, arrays and string-keyed objects. Strings must be valid UTF-8 without NUL (U+0000 is rejected; surrogate escapes must be paired). Malformed, invalid-string or over-limit input returns a typed error result and never throws.",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "json"
+      ],
+      "nativePrefix": "gtts_unsafe_json",
+      "resultType": "UnsafeJsonResult",
+      "errorCodeType": "UnsafeJsonErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_json",
+          "when": "the input is not valid JSON, contains an unpaired surrogate escape, NUL (U+0000), or invalid UTF-8 in a string"
+        },
+        {
+          "code": "invalid_input",
+          "when": "the parse input is empty or not a string"
+        },
+        {
+          "code": "depth_exceeded",
+          "when": "JSON nesting exceeds 32 levels"
+        },
+        {
+          "code": "size_exceeded",
+          "when": "the input or serialized output exceeds 65536 bytes"
+        },
+        {
+          "code": "unsupported_value",
+          "when": "stringify receives a non-finite number, a string containing NUL or invalid UTF-8, or a value outside JSON"
+        },
+        {
+          "code": "permission_denied",
+          "when": "the runtime did not grant the mod its declared json permission"
+        }
+      ],
+      "types": [
+        {
+          "name": "JsonValue",
+          "kind": "alias",
+          "type": "string | double | boolean | nil | JsonValue[] | { readonly [key: string]: JsonValue }",
+          "doc": "Plain JSON value accepted and produced by gtts:unsafe/json."
+        }
+      ],
+      "functions": [
+        {
+          "name": "parse",
+          "summary": "Parse a JSON document into plain values.",
+          "description": "Parses text as strict JSON with an input limit of 65536 bytes and a nesting limit of 32 levels. Empty input returns invalid_input, malformed JSON or strings containing NUL/invalid UTF-8/unpaired surrogates return invalid_json, and over-limit documents return depth_exceeded or size_exceeded. The result is a plain value tree with no host references.",
+          "path": "live",
+          "params": [
+            {
+              "name": "text",
+              "type": "string",
+              "doc": "JSON document text, at most 65536 bytes."
+            }
+          ],
+          "returns": {
+            "type": "JsonValue",
+            "doc": "Parsed plain JSON value."
+          },
+          "resultType": "UnsafeJsonResult<JsonValue>",
+          "errors": [
+            "invalid_input",
+            "invalid_json",
+            "depth_exceeded",
+            "size_exceeded",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_json_parse",
+          "example": "gtts/lib/examples/unsafe/json/parse.ts"
+        },
+        {
+          "name": "stringify",
+          "summary": "Serialize a plain value as JSON text.",
+          "description": "Serializes value as compact JSON text with an output limit of 65536 bytes and a nesting limit of 32 levels, stopping during construction once the limit is exceeded. Non-finite numbers, strings containing NUL or invalid UTF-8, and values outside JSON return unsupported_value. The result is plain text with no host references.",
+          "path": "live",
+          "params": [
+            {
+              "name": "value",
+              "type": "JsonValue",
+              "doc": "Plain JSON value to serialize."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Compact JSON text, at most 65536 bytes."
+          },
+          "resultType": "UnsafeJsonResult<string>",
+          "errors": [
+            "unsupported_value",
+            "depth_exceeded",
+            "size_exceeded",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_json_stringify",
+          "example": "gtts/lib/examples/unsafe/json/stringify.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/mem",
+      "key": "unsafeMem",
+      "title": "Unsafe Memory",
+      "description": "Typed read and write of declared guest/runtime memory ranges for mods with the mem manifest permission and unsafe = true. Ranges are named by the runtime memory adapter, which rejects invalid names, null data, empty or oversized ranges and duplicates; public values are integers and hex text only, never host pointers or arbitrary host addresses. Out-of-range, misaligned and undeclared accesses return typed error results.",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "mem"
+      ],
+      "nativePrefix": "gtts_unsafe_mem",
+      "resultType": "UnsafeMemResult",
+      "errorCodeType": "UnsafeMemErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_range",
+          "when": "the range name is empty, longer than 32 characters or contains characters outside [a-z0-9_.-]"
+        },
+        {
+          "code": "unknown_range",
+          "when": "the runtime memory adapter does not declare the named range"
+        },
+        {
+          "code": "out_of_range",
+          "when": "the offset/length falls outside the declared range or length is outside 1..256"
+        },
+        {
+          "code": "misaligned",
+          "when": "a 32-bit access offset is not 4-byte aligned"
+        },
+        {
+          "code": "denied",
+          "when": "the range is not readable/writable for the operation, or the mem permission was not granted"
+        }
+      ],
+      "types": [],
+      "functions": [
+        {
+          "name": "readInt",
+          "summary": "Read a signed 32-bit integer from a declared range.",
+          "description": "Reads a little-endian signed 32-bit integer at byte offset from the named declared range. The range must be readable by the mod, offset must be 4-byte aligned, and offset+4 must stay inside the range. Values are plain integers; host addresses are never exposed.",
+          "path": "live",
+          "params": [
+            {
+              "name": "range",
+              "type": "string",
+              "doc": "Declared range name matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "offset",
+              "type": "int",
+              "doc": "Byte offset inside the range; must be 4-byte aligned."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Signed 32-bit value read at offset."
+          },
+          "resultType": "UnsafeMemResult<int>",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "misaligned",
+            "denied"
+          ],
+          "native": "gtts_unsafe_mem_readInt",
+          "example": "gtts/lib/examples/unsafe/mem/readInt.ts"
+        },
+        {
+          "name": "writeInt",
+          "summary": "Write a signed 32-bit integer into a declared range.",
+          "description": "Writes a little-endian signed 32-bit integer at byte offset in the named declared range. The range must be writable by the mod, offset must be 4-byte aligned, and offset+4 must stay inside the range. Host pointers are never accepted or exposed.",
+          "path": "live",
+          "params": [
+            {
+              "name": "range",
+              "type": "string",
+              "doc": "Declared range name matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "offset",
+              "type": "int",
+              "doc": "Byte offset inside the range; must be 4-byte aligned."
+            },
+            {
+              "name": "value",
+              "type": "int",
+              "doc": "Signed 32-bit value to write."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeMemResult<nil>",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "misaligned",
+            "denied"
+          ],
+          "native": "gtts_unsafe_mem_writeInt",
+          "example": "gtts/lib/examples/unsafe/mem/writeInt.ts"
+        },
+        {
+          "name": "readBytes",
+          "summary": "Read bytes from a declared range as lowercase hex text.",
+          "description": "Reads length bytes at byte offset from the named declared range and returns them as lowercase two-digit hex with no separators. The range must be readable, length must be 1 to 256, and offset+length must stay inside the range. No host pointers or addresses are returned.",
+          "path": "live",
+          "params": [
+            {
+              "name": "range",
+              "type": "string",
+              "doc": "Declared range name matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "offset",
+              "type": "int",
+              "doc": "Byte offset inside the range."
+            },
+            {
+              "name": "length",
+              "type": "int",
+              "doc": "Number of bytes to read, 1 to 256."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Lowercase hex encoding of the bytes read."
+          },
+          "resultType": "UnsafeMemResult<string>",
+          "errors": [
+            "invalid_range",
+            "unknown_range",
+            "out_of_range",
+            "denied"
+          ],
+          "native": "gtts_unsafe_mem_readBytes",
+          "example": "gtts/lib/examples/unsafe/mem/readBytes.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:unsafe/net",
+      "key": "unsafeNet",
+      "title": "Unsafe Networking",
+      "description": "Explicit outgoing and incoming TCP and UDP endpoints for mods with the net manifest permission, unsafe = true and a closed security review. Only allowlisted endpoints are reachable (default allowlist: loopback 127.0.0.1 and localhost); ports are unprivileged (1024..65535), payloads are bounded to 4096 bytes and timeouts are 1..30000 ms. Per-mod tables are bounded to 16 live connection ends, 4 listeners with 4 pending connections each, and 4 UDP sockets; each endpoint queue is bounded to 16 messages and 16384 bytes. No raw sockets, privileged ports, packet capture, host memory or hidden background traffic are exposed. Every call returns a typed error result and never throws.",
+      "path": "live",
+      "unsafe": true,
+      "permissions": [
+        "net"
+      ],
+      "nativePrefix": "gtts_unsafe_net",
+      "resultType": "UnsafeNetResult",
+      "errorCodeType": "UnsafeNetErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_id",
+          "when": "a connection, listener or socket id is empty, longer than 32 characters or outside [a-z0-9][a-z0-9_.-]{0,31}"
+        },
+        {
+          "code": "invalid_endpoint",
+          "when": "the host is malformed, the port is outside 1024..65535, or the timeout is outside 1..30000 ms"
+        },
+        {
+          "code": "endpoint_denied",
+          "when": "the host is outside the runtime's endpoint allowlist"
+        },
+        {
+          "code": "address_in_use",
+          "when": "the listen or bind port is already in use by this mod"
+        },
+        {
+          "code": "unknown_endpoint",
+          "when": "the connection, listener or socket id is unknown or already closed"
+        },
+        {
+          "code": "connection_failed",
+          "when": "tcpConnect found no listening endpoint at the requested loopback address"
+        },
+        {
+          "code": "connection_closed",
+          "when": "tcpReceive found the peer closed and no queued data remains"
+        },
+        {
+          "code": "timeout",
+          "when": "tcpAccept or a receive found no queued data or connection within the timeout"
+        },
+        {
+          "code": "invalid_data",
+          "when": "the data payload is empty"
+        },
+        {
+          "code": "payload_too_large",
+          "when": "the data payload exceeds 4096 bytes"
+        },
+        {
+          "code": "buffer_limit",
+          "when": "maxBytes is outside 1..4096 or the next TCP message is larger than maxBytes"
+        },
+        {
+          "code": "resource_limit",
+          "when": "a per-mod endpoint table limit is reached (connections, listeners, pending accepts or UDP sockets)"
+        },
+        {
+          "code": "queue_full",
+          "when": "an endpoint queue reached 16 messages or 16384 bytes"
+        },
+        {
+          "code": "permission_denied",
+          "when": "the runtime did not grant the mod its declared net permission or player grant"
+        }
+      ],
+      "types": [
+        {
+          "name": "UdpPacket",
+          "kind": "interface",
+          "doc": "One received UDP datagram and its loopback sender endpoint.",
+          "fields": [
+            {
+              "name": "data",
+              "type": "string",
+              "readonly": true,
+              "doc": "Datagram payload, at most 4096 bytes."
+            },
+            {
+              "name": "host",
+              "type": "string",
+              "readonly": true,
+              "doc": "Sender host within the allowlist (for example 127.0.0.1)."
+            },
+            {
+              "name": "port",
+              "type": "int",
+              "readonly": true,
+              "doc": "Sender port in 1024..65535."
+            }
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "tcpConnect",
+          "summary": "Connect to an explicit loopback TCP endpoint.",
+          "description": "Connects to host:port inside the runtime's allowed endpoint list and returns an opaque connection id. The port must be unprivileged (1024..65535) and timeoutMs must be 1..30000. The headless loopback transport returns connection_failed when no listener exists at the endpoint; the runtime socket adapter must keep the same allowlist and bounds.",
+          "path": "live",
+          "params": [
+            {
+              "name": "host",
+              "type": "string",
+              "doc": "Allowed endpoint host (default allowlist: 127.0.0.1 or localhost)."
+            },
+            {
+              "name": "port",
+              "type": "int",
+              "doc": "Unprivileged destination port in 1024..65535."
+            },
+            {
+              "name": "timeoutMs",
+              "type": "int",
+              "doc": "Connect timeout in milliseconds, 1..30000."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Opaque connection id accepted by tcpSend, tcpReceive and tcpClose."
+          },
+          "resultType": "UnsafeNetResult<string>",
+          "errors": [
+            "invalid_endpoint",
+            "endpoint_denied",
+            "connection_failed",
+            "resource_limit",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpConnect",
+          "example": "gtts/lib/examples/unsafe/net/tcpConnect.ts"
+        },
+        {
+          "name": "tcpSend",
+          "summary": "Send one message on a TCP connection.",
+          "description": "Queues data as one message on the named connection. Data must be 1 to 4096 bytes. Sending on an unknown or closed connection returns unknown_endpoint; returning queue_full when the peer queue already holds 16 messages or 16384 bytes. The receiver gets one tcpReceive result per message.",
+          "path": "live",
+          "params": [
+            {
+              "name": "connectionId",
+              "type": "string",
+              "doc": "Connection id returned by tcpConnect or tcpAccept."
+            },
+            {
+              "name": "data",
+              "type": "string",
+              "doc": "Message payload, 1 to 4096 bytes."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeNetResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_data",
+            "payload_too_large",
+            "unknown_endpoint",
+            "queue_full",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpSend",
+          "example": "gtts/lib/examples/unsafe/net/tcpSend.ts"
+        },
+        {
+          "name": "tcpReceive",
+          "summary": "Receive one message from a TCP connection.",
+          "description": "Returns the next message queued on the connection, truncated to maxBytes (maxBytes must be 1..4096). If the next message is larger than maxBytes it returns buffer_limit and leaves it queued. Returned data is plain text with no host references. In the headless loopback transport an empty queue returns timeout immediately; the runtime adapter waits up to timeoutMs before timing out.",
+          "path": "live",
+          "params": [
+            {
+              "name": "connectionId",
+              "type": "string",
+              "doc": "Connection id returned by tcpConnect or tcpAccept."
+            },
+            {
+              "name": "maxBytes",
+              "type": "int",
+              "doc": "Maximum message bytes to return, 1..4096."
+            },
+            {
+              "name": "timeoutMs",
+              "type": "int",
+              "doc": "Receive timeout in milliseconds, 1..30000."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Received message text, at most maxBytes bytes."
+          },
+          "resultType": "UnsafeNetResult<string>",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "buffer_limit",
+            "unknown_endpoint",
+            "connection_closed",
+            "timeout",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpReceive",
+          "example": "gtts/lib/examples/unsafe/net/tcpReceive.ts"
+        },
+        {
+          "name": "tcpClose",
+          "summary": "Close a TCP connection.",
+          "description": "Closes the connection and notifies the peer. Closing an unknown or already closed connection returns unknown_endpoint. The id is never reused.",
+          "path": "live",
+          "params": [
+            {
+              "name": "connectionId",
+              "type": "string",
+              "doc": "Connection id returned by tcpConnect or tcpAccept."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeNetResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpClose",
+          "example": "gtts/lib/examples/unsafe/net/tcpClose.ts"
+        },
+        {
+          "name": "tcpListen",
+          "summary": "Listen for incoming TCP connections on an unprivileged port.",
+          "description": "Creates a loopback TCP listener on port (1024..65535) and returns an opaque listener id. The listener accepts incoming connections through tcpAccept. If the port is already listening in this mod, address_in_use is returned. Privileged ports are rejected with invalid_endpoint.",
+          "path": "live",
+          "params": [
+            {
+              "name": "port",
+              "type": "int",
+              "doc": "Unprivileged listen port in 1024..65535."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Opaque listener id accepted by tcpAccept and tcpCloseListener."
+          },
+          "resultType": "UnsafeNetResult<string>",
+          "errors": [
+            "invalid_endpoint",
+            "address_in_use",
+            "resource_limit",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpListen",
+          "example": "gtts/lib/examples/unsafe/net/tcpListen.ts"
+        },
+        {
+          "name": "tcpAccept",
+          "summary": "Accept one incoming TCP connection.",
+          "description": "Returns the next pending connection id for the listener, or timeout when none is queued. The returned id is used with tcpSend, tcpReceive and tcpClose. Unknown or closed listeners return unknown_endpoint.",
+          "path": "live",
+          "params": [
+            {
+              "name": "listenerId",
+              "type": "string",
+              "doc": "Listener id returned by tcpListen."
+            },
+            {
+              "name": "timeoutMs",
+              "type": "int",
+              "doc": "Accept timeout in milliseconds, 1..30000."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Opaque connection id for the accepted connection."
+          },
+          "resultType": "UnsafeNetResult<string>",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "unknown_endpoint",
+            "timeout",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpAccept",
+          "example": "gtts/lib/examples/unsafe/net/tcpAccept.ts"
+        },
+        {
+          "name": "tcpCloseListener",
+          "summary": "Close a TCP listener.",
+          "description": "Closes the listener so no new connections are queued. Unaccepted pending connections are dropped and their clients receive connection_closed; already accepted connections keep working until closed. Closing an unknown or already closed listener returns unknown_endpoint.",
+          "path": "live",
+          "params": [
+            {
+              "name": "listenerId",
+              "type": "string",
+              "doc": "Listener id returned by tcpListen."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeNetResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_tcpCloseListener",
+          "example": "gtts/lib/examples/unsafe/net/tcpCloseListener.ts"
+        },
+        {
+          "name": "udpBind",
+          "summary": "Bind a loopback UDP socket to an unprivileged port.",
+          "description": "Creates a UDP socket bound to port (1024..65535) and returns an opaque socket id. Datagrams sent to that loopback port are queued for udpReceive. If the port is already bound by this mod, address_in_use is returned.",
+          "path": "live",
+          "params": [
+            {
+              "name": "port",
+              "type": "int",
+              "doc": "Unprivileged bind port in 1024..65535."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Opaque socket id accepted by udpSend, udpReceive and udpClose."
+          },
+          "resultType": "UnsafeNetResult<string>",
+          "errors": [
+            "invalid_endpoint",
+            "address_in_use",
+            "resource_limit",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_udpBind",
+          "example": "gtts/lib/examples/unsafe/net/udpBind.ts"
+        },
+        {
+          "name": "udpSend",
+          "summary": "Send one UDP datagram from a bound socket.",
+          "description": "Sends data (1 to 4096 bytes) from the bound socket to host:port inside the allowed endpoint list. UDP delivery is fire-and-forget: sending succeeds even when no socket is bound at the destination, and returns queue_full when the destination queue already holds 16 datagrams or 16384 bytes. The receiver sees the sender's loopback host and bound port.",
+          "path": "live",
+          "params": [
+            {
+              "name": "socketId",
+              "type": "string",
+              "doc": "Socket id returned by udpBind."
+            },
+            {
+              "name": "host",
+              "type": "string",
+              "doc": "Allowed destination host (default allowlist: 127.0.0.1 or localhost)."
+            },
+            {
+              "name": "port",
+              "type": "int",
+              "doc": "Unprivileged destination port in 1024..65535."
+            },
+            {
+              "name": "data",
+              "type": "string",
+              "doc": "Datagram payload, 1 to 4096 bytes."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeNetResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "endpoint_denied",
+            "invalid_data",
+            "payload_too_large",
+            "unknown_endpoint",
+            "queue_full",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_udpSend",
+          "example": "gtts/lib/examples/unsafe/net/udpSend.ts"
+        },
+        {
+          "name": "udpReceive",
+          "summary": "Receive one UDP datagram from a bound socket.",
+          "description": "Returns the next queued datagram with its loopback sender host and port, or timeout when none is queued. Payloads are bounded to 4096 bytes and never contain host pointers or addresses.",
+          "path": "live",
+          "params": [
+            {
+              "name": "socketId",
+              "type": "string",
+              "doc": "Socket id returned by udpBind."
+            },
+            {
+              "name": "timeoutMs",
+              "type": "int",
+              "doc": "Receive timeout in milliseconds, 1..30000."
+            }
+          ],
+          "returns": {
+            "type": "UdpPacket",
+            "doc": "Datagram payload and sender endpoint."
+          },
+          "resultType": "UnsafeNetResult<UdpPacket>",
+          "errors": [
+            "invalid_id",
+            "invalid_endpoint",
+            "unknown_endpoint",
+            "timeout",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_udpReceive",
+          "example": "gtts/lib/examples/unsafe/net/udpReceive.ts"
+        },
+        {
+          "name": "udpClose",
+          "summary": "Close a bound UDP socket.",
+          "description": "Closes the socket so no further datagrams are queued and the port can be bound again. Closing an unknown or already closed socket returns unknown_endpoint.",
+          "path": "live",
+          "params": [
+            {
+              "name": "socketId",
+              "type": "string",
+              "doc": "Socket id returned by udpBind."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value on success."
+          },
+          "resultType": "UnsafeNetResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_endpoint",
+            "permission_denied"
+          ],
+          "native": "gtts_unsafe_net_udpClose",
+          "example": "gtts/lib/examples/unsafe/net/udpClose.ts"
+        }
+      ]
+    },
+    {
+      "id": "gtts:save",
+      "key": "save",
+      "title": "Save Data",
+      "description": "Safe per-mod, profile-scoped key/value and small structured record storage inside the active profile's extended-save sidecar. No permission or unsafe flag is needed. Keys match [A-Za-z0-9_.-]{1,64}; a mod may store at most 128 keys and 64 KiB total, strings at most 4096 bytes, and records 1..16 fields (field names [A-Za-z_][A-Za-z0-9_]{0,31}, record at most 4096 bytes). Vanilla saves are never read or written; without an attached profile/sidecar the runtime adapter returns save_unavailable.",
+      "path": "live",
+      "unsafe": false,
+      "permissions": [],
+      "nativePrefix": "gtts_save",
+      "resultType": "SaveResult",
+      "errorCodeType": "SaveErrorCode",
+      "events": [],
+      "errorCodes": [
+        {
+          "code": "invalid_key",
+          "when": "key is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.-]"
+        },
+        {
+          "code": "key_not_found",
+          "when": "the requested key is not stored for this mod in the active profile"
+        },
+        {
+          "code": "invalid_value",
+          "when": "a string exceeds 4096 bytes or a record is empty, has more than 16 fields, an invalid field name, or exceeds 4096 bytes"
+        },
+        {
+          "code": "type_mismatch",
+          "when": "getString()/getInt()/getRecord() reads a key stored with a different value type"
+        },
+        {
+          "code": "save_limit",
+          "when": "storing the key would exceed 128 keys or 65536 bytes for this mod"
+        },
+        {
+          "code": "save_unavailable",
+          "when": "no profile extended-save sidecar is attached to the runtime"
+        }
+      ],
+      "types": [
+        {
+          "name": "SaveValue",
+          "kind": "alias",
+          "type": "string | int | boolean",
+          "doc": "Scalar value stored in a save record field."
+        },
+        {
+          "name": "SaveRecord",
+          "kind": "alias",
+          "type": "{ [field: string]: SaveValue }",
+          "doc": "Small structured record of 1..16 named scalar fields."
+        }
+      ],
+      "functions": [
+        {
+          "name": "getString",
+          "summary": "Read a stored string from the active profile's mod save data.",
+          "description": "Returns the string stored under key for this mod in the active profile's extended-save sidecar. Missing keys return key_not_found; keys stored as another type return type_mismatch.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "string",
+            "doc": "Stored string value."
+          },
+          "resultType": "SaveResult<string>",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_getString",
+          "example": "gtts/lib/examples/save/getString.ts"
+        },
+        {
+          "name": "setString",
+          "summary": "Store a string in the active profile's mod save data.",
+          "description": "Stores value (at most 4096 bytes) under key for this mod in the active profile's extended-save sidecar, replacing an existing key. Caps are 128 keys and 64 KiB per mod.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "doc": "String value, at most 4096 bytes."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when stored."
+          },
+          "resultType": "SaveResult<nil>",
+          "errors": [
+            "invalid_key",
+            "invalid_value",
+            "save_limit",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_setString",
+          "example": "gtts/lib/examples/save/setString.ts"
+        },
+        {
+          "name": "getInt",
+          "summary": "Read a stored integer from the active profile's mod save data.",
+          "description": "Returns the int stored under key for this mod in the active profile's extended-save sidecar. Missing keys return key_not_found; type mismatch returns type_mismatch.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "int",
+            "doc": "Stored integer value."
+          },
+          "resultType": "SaveResult<int>",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_getInt",
+          "example": "gtts/lib/examples/save/getInt.ts"
+        },
+        {
+          "name": "setInt",
+          "summary": "Store an integer in the active profile's mod save data.",
+          "description": "Stores value under key for this mod in the active profile's extended-save sidecar, replacing an existing key. Caps are 128 keys and 64 KiB per mod.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            },
+            {
+              "name": "value",
+              "type": "int",
+              "doc": "Integer value."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when stored."
+          },
+          "resultType": "SaveResult<nil>",
+          "errors": [
+            "invalid_key",
+            "save_limit",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_setInt",
+          "example": "gtts/lib/examples/save/setInt.ts"
+        },
+        {
+          "name": "getRecord",
+          "summary": "Read a small structured record from the active profile's mod save data.",
+          "description": "Returns the SaveRecord stored under key for this mod in the active profile's extended-save sidecar. Missing keys return key_not_found; keys stored as another type return type_mismatch.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "SaveRecord",
+            "doc": "Stored record object."
+          },
+          "resultType": "SaveResult<SaveRecord>",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "type_mismatch",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_getRecord",
+          "example": "gtts/lib/examples/save/getRecord.ts"
+        },
+        {
+          "name": "setRecord",
+          "summary": "Store a small structured record in the active profile's mod save data.",
+          "description": "Stores record (1..16 scalar fields, field names [A-Za-z_][A-Za-z0-9_]{0,31}, serialized size at most 4096 bytes) under key for this mod in the active profile's extended-save sidecar.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            },
+            {
+              "name": "record",
+              "type": "SaveRecord",
+              "doc": "Record fields."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when stored."
+          },
+          "resultType": "SaveResult<nil>",
+          "errors": [
+            "invalid_key",
+            "invalid_value",
+            "save_limit",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_setRecord",
+          "example": "gtts/lib/examples/save/setRecord.ts"
+        },
+        {
+          "name": "remove",
+          "summary": "Remove a stored key from the active profile's mod save data.",
+          "description": "Deletes key for this mod in the active profile's extended-save sidecar. Missing keys return key_not_found.",
+          "path": "live",
+          "params": [
+            {
+              "name": "key",
+              "type": "string",
+              "doc": "Key matching [A-Za-z0-9_.-]{1,64}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when removed."
+          },
+          "resultType": "SaveResult<nil>",
+          "errors": [
+            "invalid_key",
+            "key_not_found",
+            "save_unavailable"
+          ],
+          "native": "gtts_save_remove",
+          "example": "gtts/lib/examples/save/remove.ts"
+        },
+        {
+          "name": "keys",
+          "summary": "List all saved keys for this mod in the active profile.",
+          "description": "Returns this mod's stored keys in lexicographic order from the active profile's extended-save sidecar.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "string[]",
+            "doc": "Stored keys in lexicographic order."
+          },
+          "resultType": "SaveResult<string[]>",
+          "errors": [
+            "save_unavailable"
+          ],
+          "native": "gtts_save_keys",
+          "example": "gtts/lib/examples/save/keys.ts"
+        }
+      ]
+    }
+  ]
+}

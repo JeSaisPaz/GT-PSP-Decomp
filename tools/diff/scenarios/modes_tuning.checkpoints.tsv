@@ -1,0 +1,22 @@
+# Car selection, add a Subaru IMPREZA WRX STi spec C to Favourites, Quick Tune (front ride height -2, front damper 4), Car Settings (MT, rear tyres Racing R1, TCS 2), then the Save icon. Starts from the save left by modes_dealer_buy.
+# save: modes_dealer_buy
+48577074	main_menu	37c3f4e100af9d63
+53882373	single_player	3f535685d3312778
+61189671	car_folders	85f4989108b6c7d7
+64292770	subaru_list	62177161366f0707
+72701168	favourite_prompt	c29f4da4235d34e5
+74803267	favourite_added	6a833504f08eb5cc
+77906367	car_settings	04c2fec35e1e5c6a
+84212665	quick_tune	c9cb92686ba523aa
+93321763	ride_height	687b0c77657e00cd
+99828261	damper	5fb0c913d0f224bb
+107836259	tuned	d397c9a969399552
+119547956	transmission_mt	2d5c894039f7de8c
+126054454	rear_tyres_r1	ff97bce4b997130c
+132560952	tcs_2	149c5277ec576881
+144973349	car_confirmed	66990c95b47140bb
+147075449	quit_cursor	1895941c56d9f03a
+152180547	main_menu_updated	1c839f7bec61cb27
+160588945	save_icon	811a84b9643ba763
+162691045	saving	0467a10f82d32e36
+177706041	saved	2ddd66f0e10bc298

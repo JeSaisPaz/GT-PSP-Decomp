@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="16" viewBox="0 0 20 16">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="13.8"><stop offset="0" stop-color="#f4f4f4"/><stop offset="0.4" stop-color="#e4e4e4"/><stop offset="1" stop-color="#d0d0d0"/></linearGradient>
+<linearGradient id="k0" gradientUnits="userSpaceOnUse" x1="0" y1="5.1" x2="0" y2="7"><stop offset="0" stop-color="#080808"/><stop offset="1" stop-color="#6c6c6c"/></linearGradient>
+<linearGradient id="k1" gradientUnits="userSpaceOnUse" x1="0" y1="8.1" x2="0" y2="10"><stop offset="0" stop-color="#080808"/><stop offset="1" stop-color="#6c6c6c"/></linearGradient>
+<linearGradient id="k2" gradientUnits="userSpaceOnUse" x1="0" y1="11.1" x2="0" y2="13"><stop offset="0" stop-color="#080808"/><stop offset="1" stop-color="#6c6c6c"/></linearGradient>
+</defs>
+<path fill="#060606" d="M15.6 3H16.8V14.8H4V13.8H15.6Z"/>
+<rect fill="url(#g)" x="3" y="2" width="12.7" height="11.8"/>
+<rect fill="#ffffff" fill-opacity="0.6" x="3" y="2" width="12.7" height="0.8"/>
+<rect fill="url(#k0)" x="4" y="5.1" width="2.9" height="1.9"/><rect fill="url(#k1)" x="4" y="8.1" width="2.9" height="1.9"/><rect fill="url(#k2)" x="4" y="11.1" width="2.9" height="1.9"/><rect fill="url(#k0)" x="8" y="5.1" width="2.9" height="1.9"/><rect fill="url(#k1)" x="8" y="8.1" width="2.9" height="1.9"/><rect fill="url(#k2)" x="8" y="11.1" width="2.9" height="1.9"/><rect fill="url(#k0)" x="12" y="5.1" width="2.9" height="1.9"/><rect fill="url(#k1)" x="12" y="8.1" width="2.9" height="1.9"/><rect fill="url(#k2)" x="12" y="11.1" width="2.9" height="1.9"/>
+</svg>

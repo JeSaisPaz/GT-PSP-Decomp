@@ -1,0 +1,13 @@
+id = "base"
+name = "Base Mod"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+recipes = ["base-recipe"]
+
+[[script_patches]]
+target = "menu"
+level = "module"
+script = "scripts/hello.ts"
+export = "patchMenu"

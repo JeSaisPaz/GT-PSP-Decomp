@@ -1,0 +1,19 @@
+/* GT PSP EBOOT 0x002bb7d4 - leaf helper */
+#include "r5_up98.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#pragma GCC diagnostic ignored "-Wreturn-type"
+#pragma GCC diagnostic ignored "-Wstrict-aliasing"
+
+void r5_up98_002bb7d4(u32 value, u32 value2)
+{
+  gen_callee_21f2e1_002bb770(value, 0, value2);
+  return;
+}

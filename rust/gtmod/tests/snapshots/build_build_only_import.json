@@ -1,0 +1,27 @@
+{
+  "ok": false,
+  "command": "build",
+  "mod": {
+    "id": "build-only",
+    "version": "0.1.0"
+  },
+  "artifacts": {
+    "scripts": [
+      "build/adc/scripts/main.adc"
+    ],
+    "patches": null
+  },
+  "data": {
+    "entry": null,
+    "patches": [],
+    "patchCount": 0
+  },
+  "diagnostics": [
+    {
+      "code": "E_BUILD_ONLY_MODULE",
+      "message": "scripts/main.ts imports build-only gtts:data; use it only from data_entry",
+      "mod": "build-only",
+      "file": "scripts/main.ts"
+    }
+  ]
+}

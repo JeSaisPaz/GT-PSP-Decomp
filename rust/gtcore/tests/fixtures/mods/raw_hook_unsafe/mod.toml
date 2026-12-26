@@ -1,0 +1,13 @@
+id = "hook_mod"
+name = "Raw Hook Mod"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+unsafe = false
+
+[[raw_hooks]]
+function = "GameMain"
+mode = "before"
+script = "scripts/hook.ts"
+export = "beforeMain"

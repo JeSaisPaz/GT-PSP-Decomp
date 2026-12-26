@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "command": "build",
+  "mod": {
+    "id": "hello-mod",
+    "version": "0.1.0"
+  },
+  "artifacts": {
+    "scripts": [
+      "build/adc/scripts/main.adc"
+    ],
+    "patches": null
+  },
+  "data": {
+    "entry": null,
+    "patches": [],
+    "patchCount": 0
+  },
+  "diagnostics": []
+}

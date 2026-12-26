@@ -1,0 +1,53 @@
+/* C ABI between the generated HLE shims (tools/native/gen_hle_shims.py -> gt_native_shims.c) and
+ * the native host (native_host.cpp). The rewrite calls imports as gen_callee_<stub ELF VA>; each
+ * shim packs its arguments into PSP argument registers and calls gt_native_import_call. */
+#ifndef GT_NATIVE_HLE_H
+#define GT_NATIVE_HLE_H
+
+#include "gt_guest_abi.h"
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct GtNativeImport {
+    uint32_t nid;
+    uint32_t stub_va;    /* ELF VA of the import stub; guest address = GT_GUEST_LOAD_BASE + stub_va */
+    const char *library;
+    const char *name;    /* trace name (tools/trace/imports.json) */
+    uint32_t code_args;  /* bit i: argument register i holds a code address */
+} GtNativeImport;
+
+/* Index = HLE import slot = ELF import-stub scan order (generated from tools/native/imports.json). */
+extern const GtNativeImport gt_native_imports[];
+extern const uint32_t gt_native_import_count;
+
+/* Runs HLE import `slot` with PSP argument registers regs[0..nregs) = a0..t3 (unused registers are
+ * passed as 0) and returns v1:v0. On a guest fiber a blocking call parks the calling thread until
+ * the HLE scheduler resumes it. */
+GT_GUEST_ABI uint64_t gt_native_import_call(uint32_t slot, const uint32_t *regs, uint32_t nregs);
+
+/* GT_POLL() (rewrite/include/gt_types.h) at the back-edge of a loop that waits for state an
+ * interrupt, alarm or another thread changes: every 2048 calls on a guest fiber it advances guest
+ * time, runs due vblank/alarm/interrupt handlers and may switch threads, like the recompiled build's
+ * loop-edge check. */
+GT_GUEST_ABI void gt_native_poll(void);
+
+/* Called by the link's trap stubs (tools/native/build_link.py --trap-unresolved) when native code
+ * reaches an address without a rewrite: stops the guest with the symbol's name; does not return. */
+GT_GUEST_ABI void gt_native_trap(const char *symbol);
+
+/* gt_k0() (rewrite/include/gt_types.h): $k0 of the current guest thread, its kernel context (guest
+ * address, set when the HLE creates the thread); NULL without a current thread. */
+GT_GUEST_ABI uint32_t *gt_native_k0(void);
+
+/* gt_stack_address() (rewrite/include/gt_types.h): the current guest thread's guest stack pointer. */
+GT_GUEST_ABI uint32_t gt_native_sp(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

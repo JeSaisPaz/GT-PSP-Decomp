@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "command": "check",
+  "mods": [
+    {
+      "id": "budget-under",
+      "version": "1.0.0",
+      "path": "tests/fixtures/budget/under",
+      "scripts": 1,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true,
+    "budget": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "budget": {
+    "budgetUs": 100000.0,
+    "estimatedUs": 0.6602896903500001,
+    "overBudget": false,
+    "nativeBodyIncluded": false,
+    "modelVersion": "gtts-cost-release-v1",
+    "note": "estimated VM script CPU time; native body time excluded",
+    "handlers": [
+      {
+        "mod": "budget-under",
+        "handler": "frame",
+        "script": "scripts/main.ts",
+        "counts": {
+          "instructions": 10,
+          "steps": 1,
+          "nativeCalls": 0,
+          "allocations": 0
+        },
+        "estimatedUs": 0.6602896903500001,
+        "overBudget": false
+      }
+    ]
+  },
+  "diagnostics": []
+}

@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gtts-trace-v1",
+  "title": "GTTS Adhoc VM differential trace",
+  "description": "Engine-agnostic trace emitted by or adapted from each Adhoc VM (gtts, readable, recompiled oracle) for one module/entry/native-fixture run. Agreed with GttsVm1 (G1/G2) on 2026-12-17. Addresses are never recorded: object identity is a per-run id plus the alias relation in `objects`; numeric values compare by type and bits. Wall time, allocations and trace scheduling are not part of the schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["traceFormat", "harnessVersion", "engine", "adhoc_vm", "module", "entry", "inputs", "events", "result"],
+  "properties": {
+    "traceFormat": { "const": "gtts-trace-v1" },
+    "harnessVersion": { "type": "string" },
+    "engine": { "enum": ["gtts", "readable", "recompiled"] },
+    "adhoc_vm": { "type": "string" },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "frame": { "type": "string" },
+        "name": { "type": "string" }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["args"],
+      "properties": {
+        "args": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "nativeFixture": { "type": "string" },
+        "nativeFixtureSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "value": { "oneOf": [{ "$ref": "#/$defs/value" }, { "type": "null" }] },
+        "error": { "oneOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }] }
+      }
+    }
+  },
+  "$defs": {
+    "value": {
+      "description": "Canonical value. Numbers carry Adhoc kind and exact IEEE/unsigned bits in lowercase hex; objects are references into the event's `objects` map (alias = same id).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t"],
+          "properties": { "t": { "enum": ["nil", "void", "undef"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t", "v"],
+          "properties": { "t": { "const": "bool" }, "v": { "type": "boolean" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t", "kind", "bits"],
+          "properties": {
+            "t": { "const": "num" },
+            "kind": { "enum": ["int", "long", "ulong", "float", "double"] },
+            "bits": { "type": "string", "pattern": "^0x[0-9a-f]{1,16}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t", "v"],
+          "properties": {
+            "t": { "enum": ["string", "symbol"] },
+            "v": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t", "id"],
+          "properties": {
+            "t": { "const": "ref" },
+            "id": { "type": "string", "pattern": "^o[0-9A-Za-z]+$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["t", "id", "live"],
+          "properties": {
+            "t": { "const": "weak" },
+            "id": { "type": "string", "pattern": "^o[0-9A-Za-z]+$" },
+            "live": { "type": "boolean" }
+          }
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "caught"],
+      "properties": {
+        "code": { "type": ["string", "integer"] },
+        "message": { "type": "string" },
+        "errorClass": {
+          "enum": ["vm_error", "eboot_assert_fault", "host_error", "exception"],
+          "description": "Canonical outcome class. eboot_assert_fault = the EBOOT release-build assert stub (0x257b7c, an empty no-op) was reached and execution then faulted; code is EBOOT_ASSERT and assert names the release assert string (HValue, HObject, ...)."
+        },
+        "assert": {
+          "type": "string",
+          "description": "EBOOT release-assert message when errorClass is eboot_assert_fault (e.g. HValue, HObject)."
+        },
+        "pc": { "type": "integer", "minimum": 0 },
+        "line": { "type": "integer", "minimum": 0 },
+        "frame": { "type": "string" },
+        "caught": { "type": "boolean" },
+        "catchPc": { "type": ["integer", "null"], "minimum": 0 },
+        "threadId": { "type": "integer" }
+      }
+    },
+    "thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "id": { "type": "integer" },
+        "state": { "enum": ["ready", "running", "yield", "done", "error"] },
+        "pc": { "type": "integer", "minimum": 0 },
+        "line": { "type": "integer", "minimum": 0 },
+        "callDepth": { "type": "integer", "minimum": 0 },
+        "basePc": { "type": "integer", "minimum": 0 },
+        "resultSlot": { "type": "integer", "minimum": 0 },
+        "exception": { "oneOf": [{ "$ref": "#/$defs/value" }, { "type": "null" }] }
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frameId", "pc", "stack", "locals"],
+      "properties": {
+        "frameId": { "type": "string" },
+        "name": { "type": "string" },
+        "pc": { "type": "integer", "minimum": 0 },
+        "basePc": { "type": "integer", "minimum": 0 },
+        "resultSlot": { "type": "integer" },
+        "stack": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "locals": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "captured": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "scope": { "type": "array", "items": { "$ref": "#/$defs/value" } }
+      }
+    },
+    "objectNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["array", "map", "object", "class", "module", "closure", "string", "symbol", "number", "native", "weak", "other"]
+        },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "entries": {
+          "type": "array",
+          "description": "Map/object entries. Array order is preserved; the comparator sorts entries by canonical key.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "value"],
+            "properties": {
+              "key": { "$ref": "#/$defs/value" },
+              "value": { "$ref": "#/$defs/value" }
+            }
+          }
+        },
+        "fields": {
+          "type": "object",
+          "description": "Object/class/module symbol fields. Order is not observable; comparator sorts keys.",
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "string": { "type": "string" },
+        "symbol": { "type": "string" },
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "nativeId": { "type": "string" },
+        "target": { "$ref": "#/$defs/value" },
+        "live": { "type": "boolean" }
+      }
+    },
+    "nativeCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "argc", "args"],
+      "properties": {
+        "id": { "type": "string" },
+        "fn": { "type": "string" },
+        "argc": { "type": "integer", "minimum": 0 },
+        "args": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        "out": { "oneOf": [{ "$ref": "#/$defs/value" }, { "type": "null" }] },
+        "ret": { "oneOf": [{ "$ref": "#/$defs/value" }, { "type": "null" }] },
+        "mutated": {
+          "type": "array",
+          "description": "Mutations visible to the caller after the call, path relative to the native arguments (argN / out) with field/index steps, in deterministic path order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "value"],
+            "properties": {
+              "path": { "type": "string" },
+              "value": { "$ref": "#/$defs/value" }
+            }
+          }
+        },
+        "framePointer": { "type": "boolean" },
+        "nested": { "type": "boolean" },
+        "error": { "oneOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }] }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "kind"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0 },
+        "kind": { "enum": ["state", "native_call", "error", "exception", "thread", "boundary", "instruction"] },
+        "boundary": {
+          "enum": ["entry", "instruction", "frame_boundary", "native_return", "yield", "exception", "completion", "error"]
+        },
+        "thread": { "$ref": "#/$defs/thread" },
+        "frames": { "type": "array", "items": { "$ref": "#/$defs/frame" } },
+        "roots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["globals"],
+          "properties": {
+            "globals": { "$ref": "#/$defs/value" },
+            "thread": { "$ref": "#/$defs/value" },
+            "stacks": { "type": "array", "items": { "$ref": "#/$defs/value" } }
+          }
+        },
+        "objects": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/objectNode" }
+        },
+        "nativeCalls": { "type": "array", "items": { "$ref": "#/$defs/nativeCall" } },
+        "error": { "oneOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }] }
+      }
+    }
+  }
+}

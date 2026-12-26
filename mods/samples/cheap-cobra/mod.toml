@@ -1,0 +1,17 @@
+id = "cheap-cobra"
+name = "Cheap Cobra"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+The AC 427 S/C costs 1,000 credits instead of 423,200.
+
+Buy it when AC Cars is one of today's dealerships. A car you bought stays in your preset's save after you turn the mod off. A mod that changes the same car's price or year cannot be on in the same preset: the launcher says so.
+
+Français : l'AC 427 S/C coûte 1 000 crédits au lieu de 423 200, quand AC Cars fait partie des concessionnaires du jour. Une voiture achetée reste dans la sauvegarde du préréglage.
+
+Español: el AC 427 S/C cuesta 1000 créditos en vez de 423 200, cuando AC Cars está entre los concesionarios del día. El coche comprado se queda en la partida del perfil.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"
+data_entry = "scripts/data.ts"

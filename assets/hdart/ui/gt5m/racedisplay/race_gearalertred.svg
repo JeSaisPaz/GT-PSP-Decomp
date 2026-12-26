@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8" viewBox="0 0 8 8">
+<defs>
+<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="4.1" cy="4.2" r="3"><stop offset="0" stop-color="#d01c06"/><stop offset=".6" stop-color="#b41c0a"/><stop offset="1" stop-color="#74130a"/></radialGradient>
+<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="4"><stop offset="0" stop-color="#ffb0a0" stop-opacity="0.22"/><stop offset="1" stop-color="#ffb0a0" stop-opacity="0"/></linearGradient>
+</defs>
+<circle cx="4" cy="4" r="2.95" fill="url(#g)"/>
+<circle cx="4" cy="4" r="2.95" fill="url(#h)"/>
+</svg>

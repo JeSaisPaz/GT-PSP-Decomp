@@ -1,0 +1,22 @@
+/* GT PSP EBOOT 0x003fe82c - leaf helper */
+#include "gen_bulk2_3d_m.h"
+
+void gen_3d_m_003fe82c(void *value, s32 value2, void *value3)
+{
+  s32 offset;
+  if (value2 != 0)
+  {
+    offset = 0;
+    do
+    {
+      offset = offset + 1;
+      if (value != 0)
+      {
+        gen_callee_00216718(value, value3);
+      }
+      value = ((void *) value) + 4;
+    }
+    while (value2 != offset);
+  }
+  return;
+}

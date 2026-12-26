@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="50" viewBox="0 0 60 50">
+<filter id="s" filterUnits="userSpaceOnUse" x="0" y="0" width="60" height="50" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.135"/></filter>
+<path filter="url(#s)" opacity="0.955" transform="translate(2.11 2.12)" d="M5.21 34.22L25.17 1.74H37.78L44.58 34.22H33.11L32.76 29H19.36L16.5 34.22ZM29.76 10.34L23.22 22H31.51Z"/>
+<path fill="#fff" d="M5.21 34.22L25.17 1.74H37.78L44.58 34.22H33.11L32.76 29H19.36L16.5 34.22ZM29.76 10.34L23.22 22H31.51Z"/>
+</svg>

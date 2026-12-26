@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "command": "check",
+  "mods": [
+    {
+      "id": "hello-mod",
+      "version": "0.1.0",
+      "path": "hello-mod",
+      "scripts": 1,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": []
+}

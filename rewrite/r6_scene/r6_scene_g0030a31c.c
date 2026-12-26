@@ -1,0 +1,25 @@
+/* GT PSP EBOOT 0x0030a31c - r6_scene_g0030a31c */
+#include "r6_scene.h"
+
+typedef struct R6SceneF0030a31c_p_a0 {
+    u8 pad_000[4];
+    u8 field_4;
+    u8 pad_005[227];
+    u8 field_e8;
+} R6SceneF0030a31c_p_a0;
+_Static_assert(__builtin_offsetof(R6SceneF0030a31c_p_a0, field_4) == 4, "r6scenef0030a31c_p_a0 field_4");
+_Static_assert(__builtin_offsetof(R6SceneF0030a31c_p_a0, field_e8) == 232, "r6scenef0030a31c_p_a0 field_e8");
+_Static_assert(sizeof(R6SceneF0030a31c_p_a0) >= 233, "r6scenef0030a31c_p_a0 size");
+
+extern void r6_scene_ext_00330888(const void *a0);
+extern u32 r6_scene_ext_00330b24(const void *a0);
+
+void r6_scene_g0030a31c(R6SceneF0030a31c_p_a0 * p_a0);
+
+void r6_scene_g0030a31c(R6SceneF0030a31c_p_a0 * p_a0)
+{
+    r6_scene_ext_00330888(&p_a0->field_4);
+    p_a0->field_e8 = 0;
+    r6_scene_ext_00330b24(&p_a0->field_4);
+    return;
+}

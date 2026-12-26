@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="28" viewBox="0 0 200 28">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="1.5" y2="19.5"><stop offset="0" stop-color="#585858"/><stop offset="0.1111" stop-color="#565656"/><stop offset="0.3333" stop-color="#484848"/><stop offset="0.6111" stop-color="#323232"/><stop offset="0.6386" stop-color="#323232"/><stop offset="0.6392" stop-color="#252525"/><stop offset="1" stop-color="#1d1d1d"/></linearGradient>
+<linearGradient id="l1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="1.5" y2="27.5"><stop offset="0" stop-color="#8b8b8b"/><stop offset="0.0769" stop-color="#8b8b8b"/><stop offset="0.1538" stop-color="#858585"/><stop offset="0.4231" stop-color="#616161"/><stop offset="0.4421" stop-color="#616161"/><stop offset="0.4425" stop-color="#4d4d4d"/><stop offset="0.9421" stop-color="#4a4a4a"/><stop offset="0.9425" stop-color="#4d4d4d"/><stop offset="0.9806" stop-color="#4d4d4d"/><stop offset="0.981" stop-color="#1e1e1e"/><stop offset="1" stop-color="#1e1e1e"/></linearGradient>
+</defs>
+<path fill="#aaaaaa" d="M91 20.5L97.25 1.38C97.52 0.56 98.29 0 99.15 0H184.38C185.67 0 186.82 0.83 187.23 2.06L193.3 20.5Z"/>
+<path fill="url(#l0)" d="M91.9 20.5L98.06 2.03C98.26 1.41 98.84 1 99.48 1H183.97C185.09 1 186.09 1.72 186.44 2.78L192.3 20.5Z"/>
+<path fill="#aaaaaa" d="M0 1.6C0 0.72 0.72 0 1.6 0H87.32C88.62 0 89.77 0.83 90.18 2.07L96.2 20.5H194.74C195.8 20.5 196.82 20.92 197.57 21.67L199.81 23.91C200.19 24.29 200.4 24.8 200.4 25.33V28H0Z"/>
+<path fill="url(#l1)" d="M0 2.2C0 1.54 0.54 1 1.2 1H86.91C88.04 1 89.04 1.72 89.39 2.79L95.5 21.5H194.1C195.07 21.5 196 21.85 196.73 22.49L199.28 24.72C199.49 24.91 199.66 25.13 199.78 25.38L201 28H0Z"/>
+<path fill="#4b4b4b" d="M0 25.9H8V28H0Z"/>
+</svg>

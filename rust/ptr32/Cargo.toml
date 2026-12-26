@@ -1,0 +1,16 @@
+[package]
+name = "ptr32"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "GT Beyond G1 pointer-width transform, layout parity and folder gate"
+
+[[bin]]
+name = "gt-ptr32"
+path = "src/main.rs"
+
+[dependencies]
+clang-sys = { version = "=1.9.1", features = ["runtime", "clang_18_0"] }
+serde_json = "1.0.157"
+sha2 = "=0.11.3"

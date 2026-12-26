@@ -1,0 +1,6 @@
+/* GT PSP EBOOT 0x000a5024 - adapted Range 2 operation */
+#include "r2_rem_ops.h"
+u32 r2_rem_000a5024_op(R2B01ObjA *self)
+{
+    return self->u32_1ac;
+}

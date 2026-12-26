@@ -1,0 +1,16 @@
+id = "dev-overlay"
+name = "Session Report"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+Day, credits and this session's races in the news line of the main menu.
+
+Shows your career day, your credits, and how many races you finished and what they paid since you started the game. It only reads: nothing in your game changes.
+
+Français : le jour, les crédits, les courses terminées et leurs primes depuis le lancement du jeu, dans le bandeau du menu principal. Ne modifie rien.
+
+Español: el día, los créditos, las carreras terminadas y sus premios desde que arrancaste el juego, en la línea de noticias del menú principal. No cambia nada.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

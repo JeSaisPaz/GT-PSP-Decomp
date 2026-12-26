@@ -1,0 +1,16 @@
+id = "sample-championship"
+name = "Sunday Cup"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A top-three finish wins 50,000 credits and an AC 427 S/C.
+
+Finish 1st, 2nd or 3rd in a race that pays prize money: 50,000 credits and an AC 427 S/C are added to your career, once each time you start the game. The news line of the main menu says what you can win and, afterwards, your winning time. What you win stays in your preset's save.
+
+Français : terminez 1er, 2e ou 3e d'une course dotée d'une prime : vous gagnez 50 000 crédits et une AC 427 S/C, une fois à chaque lancement du jeu. Vos gains restent dans la sauvegarde du préréglage.
+
+Español: termina 1.º, 2.º o 3.º en una carrera con premio: ganas 50 000 créditos y un AC 427 S/C, una vez cada vez que arrancas el juego. Lo ganado se queda en la partida del perfil.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

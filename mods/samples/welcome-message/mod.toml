@@ -1,0 +1,16 @@
+id = "welcome-message"
+name = "Welcome Message"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A greeting in the news line of the main menu.
+
+At each visit of the main menu, the news line says "Hello from a GTTS mod!" in the game's language. It changes nothing else.
+
+Français : un bonjour dans le bandeau d'informations du menu principal, dans la langue du jeu. Rien d'autre ne change.
+
+Español: un saludo en la línea de noticias del menú principal, en el idioma del juego. No cambia nada más.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

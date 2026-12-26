@@ -1,0 +1,763 @@
+{
+  "schemaVersion": 1,
+  "description": "Direct fixtures that are not valid game contexts without module-root builtins, VFS module loading, or real object arguments. These are never counted as PASS; real game-route traces are required.",
+  "generatedFrom": "work/gtts-diff/scripts71-threeway.json",
+  "entries": [
+    {
+      "script": "projects/gt5m/race/DetailUtil.adc",
+      "function": "createQuickCarInfo",
+      "frame": "root/27:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "context_object_args",
+      "missing": [
+        "non-nil context/root object with callable translate method",
+        "game route arguments"
+      ],
+      "reason": "all engines currently match EBOOT_ASSERT/HObject early because direct fixture supplies nil object args; passing requires object/context fixture or real game-route trace",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        }
+      }
+    },
+    {
+      "script": "projects/gt5m/race/PrizeRootImpl.adc",
+      "function": "GetOrderText",
+      "frame": "root/9:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "context_object_args",
+      "missing": [
+        "non-nil context/root object with callable translate method",
+        "game route arguments"
+      ],
+      "reason": "all engines currently match EBOOT_ASSERT/HObject early because direct fixture supplies nil object args; passing requires object/context fixture or real game-route trace",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 16,
+          "line": 56
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 16,
+          "line": 56
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 16,
+          "line": 56
+        }
+      }
+    },
+    {
+      "script": "projects/gt5m/race/QuickArcadeRootImpl.adc",
+      "function": "createQuickCarInfo",
+      "frame": "root/28:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "context_object_args",
+      "missing": [
+        "non-nil context/root object with callable translate method",
+        "game route arguments"
+      ],
+      "reason": "all engines currently match EBOOT_ASSERT/HObject early because direct fixture supplies nil object args; passing requires object/context fixture or real game-route trace",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        }
+      }
+    },
+    {
+      "script": "projects/gt5m/race/QuickDriftAttackRootImpl.adc",
+      "function": "createQuickCarInfo",
+      "frame": "root/28:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "context_object_args",
+      "missing": [
+        "non-nil context/root object with callable translate method",
+        "game route arguments"
+      ],
+      "reason": "all engines currently match EBOOT_ASSERT/HObject early because direct fixture supplies nil object args; passing requires object/context fixture or real game-route trace",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        }
+      }
+    },
+    {
+      "script": "projects/gt5m/race/QuickTimeAttackRootImpl.adc",
+      "function": "createQuickCarInfo",
+      "frame": "root/28:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "context_object_args",
+      "missing": [
+        "non-nil context/root object with callable translate method",
+        "game route arguments"
+      ],
+      "reason": "all engines currently match EBOOT_ASSERT/HObject early because direct fixture supplies nil object args; passing requires object/context fixture or real game-route trace",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 3,
+          "line": 352
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/bootstrap.adc",
+      "function": "initModules",
+      "frame": "root/36:FUNCTION_DEFINE",
+      "args": [],
+      "category": "vfs_require",
+      "missing": [
+        "pdistd module (VFS/require loader)"
+      ],
+      "reason": "REQUIRE \"pdistd\" needs game module loader/VFS; oracle fresh VM faults HValue after REQUIRE, engines raise MODULE_NOT_FOUND; real game route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "MODULE_NOT_FOUND",
+          "message": "can't open module : pdistd or relational modules",
+          "errorClass": "vm_error",
+          "assert": null,
+          "pc": 2,
+          "line": 123
+        },
+        "readable": {
+          "code": "MODULE_NOT_FOUND",
+          "message": "can't open module : pdistd or relational modules",
+          "errorClass": "vm_error",
+          "assert": null,
+          "pc": 2,
+          "line": 123
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 17,
+          "line": 131
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/bootstrap_phase2.adc",
+      "function": "initSound",
+      "frame": "root/4:FUNCTION_DEFINE",
+      "args": [],
+      "category": "vfs_module_load",
+      "missing": [
+        "sound_module.load('init_sound') / sound_module::InitializeSound"
+      ],
+      "reason": "sound_module.load/InitializeSound needs VFS module loader to load init_sound.adc definitions; direct oracle lacks loaded module and asserts HValue line73; real game route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 5,
+          "line": 72
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 5,
+          "line": 72
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 7,
+          "line": 73
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/global_status/packed_global_status.adc",
+      "function": "get_wrapper",
+      "frame": "root/8:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT pdiext builtins STStructure/STInt/STObject/ByteData/STUInt",
+        "gtengine::MCarParameter/MCarCollection/MCalendar/MController module globals"
+      ],
+      "reason": "oracle module-scope system init resolves EBOOT builtins then asserts HValue at line56 missing gtengine globals; readable/gtts lack EBOOT module-root builtins so assert earlier; real module-root/pdistd route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 50
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 50
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 38,
+          "line": 56
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/global_status/packed_global_status.adc",
+      "function": "CreateStructure",
+      "frame": "root/17:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin STStructure",
+        "GlobalStatus/GameConfig/GameOption/UserProfile module globals"
+      ],
+      "reason": "oracle resolves builtin STStructure then asserts HValue at its first missing script module global (line211/43/48/47); readable/gtts lack module-root builtin/global setup; real module-root route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 9,
+          "line": 211
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/global_status/packed_global_status.adc",
+      "function": "CreateStructure",
+      "frame": "root/29:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin STStructure",
+        "GlobalStatus/GameConfig/GameOption/UserProfile module globals"
+      ],
+      "reason": "oracle resolves builtin STStructure then asserts HValue at its first missing script module global (line211/43/48/47); readable/gtts lack module-root builtin/global setup; real module-root route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 9,
+          "line": 211
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/global_status/packed_global_status.adc",
+      "function": "CreateStructure",
+      "frame": "root/40:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin STStructure",
+        "GlobalStatus/GameConfig/GameOption/UserProfile module globals"
+      ],
+      "reason": "oracle resolves builtin STStructure then asserts HValue at its first missing script module global (line211/43/48/47); readable/gtts lack module-root builtin/global setup; real module-root route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 9,
+          "line": 211
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/global_status/packed_global_status.adc",
+      "function": "CreateStructure",
+      "frame": "root/51:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin STStructure",
+        "GlobalStatus/GameConfig/GameOption/UserProfile module globals"
+      ],
+      "reason": "oracle resolves builtin STStructure then asserts HValue at its first missing script module global (line211/43/48/47); readable/gtts lack module-root builtin/global setup; real module-root route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 207
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 9,
+          "line": 211
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/init_sound.adc",
+      "function": "CreateSoundRuntimeParameterStructure",
+      "frame": "root/12990:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "STStructure/STInt/... EBOOT builtins",
+        "main::pdiext::MSystemBGM::getContextSize module tree"
+      ],
+      "reason": "oracle resolves builtins then asserts HValue line304 unresolved main::pdiext::MSystemBGM::getContextSize; readable/gtts assert earlier; real pdistd/pdiext module route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 279
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 279
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 144,
+          "line": 304
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/packed_main_loop.adc",
+      "function": "CreateStructure",
+      "frame": "root/108:FUNCTION_DEFINE",
+      "args": [],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin STStructure",
+        "GameContext module/global"
+      ],
+      "reason": "oracle resolves STStructure then asserts HValue line39 unresolved GameContext; readable/gtts assert at pc0; real module-root route needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 38
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 0,
+          "line": 38
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 39
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/util/GamePlanImpl.adc",
+      "function": "generateEntry_SHUFFLE",
+      "frame": "root/100:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin Array",
+        "real game args/module globals (entry_generate)"
+      ],
+      "reason": "oracle resolves builtin Array and asserts HObject on CALL Array(nil) at pc7; readable/gtts lack Array builtin so assert HValue earlier; real module-root/context args needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1565
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1565
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 7,
+          "line": 1565
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/util/GamePlanImpl.adc",
+      "function": "generateEntry_ONE_MAKE",
+      "frame": "root/106:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin Array",
+        "real game args/module globals (entry_generate)"
+      ],
+      "reason": "oracle resolves builtin Array and asserts HObject on CALL Array(nil) at pc7; readable/gtts lack Array builtin so assert HValue earlier; real module-root/context args needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1589
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1589
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 7,
+          "line": 1589
+        }
+      }
+    },
+    {
+      "script": "scripts/gt5m/util/GamePlanImpl.adc",
+      "function": "generateEntry_SPEC_DB",
+      "frame": "root/118:FUNCTION_DEFINE",
+      "args": [
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        },
+        {
+          "t": "nil"
+        }
+      ],
+      "category": "module_root_builtins",
+      "missing": [
+        "EBOOT builtin Array",
+        "real game args/module globals (entry_generate)"
+      ],
+      "reason": "oracle resolves builtin Array and asserts HObject on CALL Array(nil) at pc7; readable/gtts lack Array builtin so assert HValue earlier; real module-root/context args needed",
+      "current": {
+        "threeWay": "INCONCLUSIVE",
+        "gtts": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1663
+        },
+        "readable": {
+          "code": "EBOOT_ASSERT",
+          "message": "HValue",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HValue",
+          "pc": 5,
+          "line": 1663
+        },
+        "recompiled": {
+          "code": "EBOOT_ASSERT",
+          "message": "HObject",
+          "errorClass": "eboot_assert_fault",
+          "assert": "HObject",
+          "pc": 7,
+          "line": 1663
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+/* GT PSP EBOOT 0x00078a5c - leaf helper */
+#include "gen_front_06.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+
+void gen_front_06_00078a5c(void)
+{
+  return;
+}

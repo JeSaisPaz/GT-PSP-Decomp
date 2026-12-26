@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "command": "new",
+  "mod": {
+    "id": "hello-mod",
+    "name": "Hello Mod",
+    "path": "hello-mod"
+  },
+  "files": [
+    "mod.toml",
+    "scripts/main.ts"
+  ],
+  "diagnostics": []
+}

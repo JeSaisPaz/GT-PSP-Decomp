@@ -1,0 +1,9 @@
+[package]
+name = "gtts-vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "GTTS Adhoc v12 script VM (safe Rust core)"
+
+[dependencies]

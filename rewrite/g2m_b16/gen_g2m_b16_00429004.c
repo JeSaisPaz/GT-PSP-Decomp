@@ -1,0 +1,25 @@
+/* GT PSP EBOOT 0x00429004 - leaf helper */
+#include "g2m_b16.h"
+void gen_g2m_b16_00429004(Arg0Object_a8dcaf *value, void *value2)
+{
+  void *cursor;
+  s32 offset;
+  void *aux_ptr;
+  aux_ptr = (void *) GT_LOAD_P(void, value->voidptr_14);
+  if ((value->u32_18 & 1) != 0)
+  {
+    aux_ptr = (void *) ((__INTPTR_TYPE__) GenPmfLookupPtr(GT_LOAD_P(void, *((GT_PTR32(void) *) (value2 + (((s32) value->u32_18) >> 1)))), aux_ptr));
+  }
+  cursor = (void *) ((__INTPTR_TYPE__) ((FnPtr_00429004_ptr_0) aux_ptr)(0, gt_u32_from_ptr(value2)));
+  offset = ((s32) value->u32_20) >> 1;
+  if ((value->u32_20 & 1) == 0)
+  {
+    aux_ptr = (void *) GT_LOAD_P(void, value->voidptr_1c);
+  }
+  else
+  {
+    aux_ptr = (void *) ((__INTPTR_TYPE__) GenPmfLookupPtr(GT_LOAD_P(void, *((GT_PTR32(void) *) (cursor + offset))), GT_LOAD_P(void, value->voidptr_1c)));
+  }
+  ((FnPtr_00429004_ptr_1) aux_ptr)(cursor + offset);
+  return;
+}

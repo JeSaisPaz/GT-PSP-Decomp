@@ -1,0 +1,56 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "budget-over",
+      "version": "1.0.0",
+      "path": "tests/fixtures/budget/over",
+      "scripts": 1,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true,
+    "budget": false
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "budget": {
+    "budgetUs": 10.0,
+    "estimatedUs": 330.41936578285004,
+    "overBudget": true,
+    "nativeBodyIncluded": false,
+    "modelVersion": "gtts-cost-release-v1",
+    "note": "estimated VM script CPU time; native body time excluded",
+    "handlers": [
+      {
+        "mod": "budget-over",
+        "handler": "frame",
+        "script": "scripts/main.ts",
+        "counts": {
+          "instructions": 6512,
+          "steps": 1,
+          "nativeCalls": 0,
+          "allocations": 0
+        },
+        "estimatedUs": 330.41936578285004,
+        "overBudget": true
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "E_BUDGET_OVER",
+      "message": "frame budget exceeded: aggregate estimated 330.419us > budget 10.000us; offending mod 'budget-over' handler 'frame' (330.419us > budget 10.000us)",
+      "mod": "budget-over",
+      "file": "scripts/main.ts"
+    }
+  ]
+}

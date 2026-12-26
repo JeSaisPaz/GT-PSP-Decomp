@@ -1,0 +1,29 @@
+{
+  "schema": "gt.fixture.assert.v1",
+  "module": "gtts:ui",
+  "note": "Executed by gt_headless/gtmod once B2-B6 mod runtime and gt_headless profile loading exist; UI state is asserted through the runtime UI host recorder.",
+  "expected": {
+    "hud": {
+      "lap_time": "00:00.000"
+    },
+    "menus": {
+      "pause_menu": {
+        "open": true,
+        "selected": 1,
+        "chosen": "quit"
+      }
+    },
+    "pages": {
+      "help_page": {
+        "open": true,
+        "focus": "line:0"
+      }
+    }
+  },
+  "noModBaseline": {
+    "hud": {},
+    "menus": {},
+    "pages": {},
+    "frameHash": "baseline"
+  }
+}

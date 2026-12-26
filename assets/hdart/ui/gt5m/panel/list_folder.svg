@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="76" viewBox="0 0 100 76">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="3.5" y2="16.5"><stop offset="0" stop-color="#6d6d6d"/><stop offset="0.0769" stop-color="#4e4e4e"/><stop offset="0.7692" stop-color="#282828"/><stop offset="0.8073" stop-color="#282828"/><stop offset="0.8081" stop-color="#313131"/><stop offset="0.8842" stop-color="#313131"/><stop offset="0.885" stop-color="#2f2f2f"/><stop offset="0.9612" stop-color="#2f2f2f"/><stop offset="0.9619" stop-color="#363636"/><stop offset="1" stop-color="#363636"/></linearGradient>
+<linearGradient id="l1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="17.5" y2="72.5"><stop offset="0" stop-color="#626262"/><stop offset="0.009" stop-color="#626262"/><stop offset="0.0092" stop-color="#292929"/><stop offset="0.0182" stop-color="#292929"/><stop offset="0.0545" stop-color="#1d1d1d"/><stop offset="0.1455" stop-color="#0b0b0b"/><stop offset="0.2545" stop-color="#020202"/><stop offset="0.4727" stop-color="#000000"/><stop offset="0.5818" stop-color="#020202"/><stop offset="0.6909" stop-color="#0a0a0a"/><stop offset="0.8" stop-color="#171717"/><stop offset="0.9091" stop-color="#292929"/><stop offset="1" stop-color="#3c3c3c"/></linearGradient>
+</defs>
+<path fill="url(#l0)" d="M7.5 17.5V14.58C7.5 14.43 7.53 14.29 7.6 14.15L12.53 3.82C12.7 3.48 13.05 3.25 13.43 3.25H43.23C43.62 3.25 43.97 3.48 44.13 3.83L47.6 11.21C47.68 11.39 47.86 11.5 48.05 11.5H89.74C90.47 11.5 91.08 12.06 91.13 12.79L91.5 17.5Z"/>
+<path fill="url(#l1)" d="M4.15 17.93C4.13 17.43 4.54 17.01 5.04 17.01H93.59C94.09 17.01 94.5 17.43 94.49 17.93L93.07 71.52C93.05 72.07 92.61 72.5 92.07 72.5H6.54C6 72.5 5.56 72.07 5.54 71.52Z"/>
+</svg>

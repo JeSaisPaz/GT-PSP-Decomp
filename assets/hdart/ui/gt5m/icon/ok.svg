@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="2.4" x2="0" y2="37.6"><stop offset="0" stop-color="#709767"/><stop offset="0.3" stop-color="#497137"/><stop offset="0.5" stop-color="#335b1e"/><stop offset="1" stop-color="#406133"/></linearGradient>
+<linearGradient id="r" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="38"><stop offset="0" stop-color="#dbfdcf"/><stop offset="0.2" stop-color="#89a97e" stop-opacity="1"/><stop offset="0.5" stop-color="#669160" stop-opacity="0.547"/><stop offset="0.9" stop-color="#6da361" stop-opacity="0.42"/><stop offset="1" stop-color="#a4df8e" stop-opacity="0.813"/></linearGradient>
+</defs>
+<circle fill="#080808" cx="20" cy="20" r="18.9"/><circle fill="url(#g)" cx="20" cy="20" r="17.8"/>
+<circle fill="none" stroke="url(#r)" stroke-width="1.1" cx="20" cy="20" r="17.25"/>
+<g transform="translate(-.6 -.6)" opacity="0.499" filter="url(#a)"><path fill="#000000" fill-rule="evenodd" d="M14.3 18.4L18.5 22L25.6 14.8L25.7 18L18.6 24.8L14.8 21.6Z"/></g>
+<path fill="#e8e8e8" fill-rule="evenodd" d="M14.3 18.4L18.5 22L25.6 14.8L25.7 18L18.6 24.8L14.8 21.6Z"/>
+</svg>

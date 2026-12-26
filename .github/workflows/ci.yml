@@ -1,0 +1,28 @@
+# Compile check, with nothing from the disc: every rewritten function, and the Rust tools.
+# The runtime links against code generated from a player's own disc, so it is not built here.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Rewritten C (Zig 0.17.1)
+        run: |
+          zig=zig-x86_64-linux-0.17.1
+          curl -fsSL --retry 3 -O "https://ziglang.org/download/0.17.1/$zig.tar.xz"
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $zig.tar.xz" | sha256sum -c -
+          tar -xJf "$zig.tar.xz"
+          python3 tools/native/build_game.py --zig "$zig/zig" --compile-only --out work/check --jobs "$(nproc)"
+      - name: Rust tools
+        run: cargo check --locked --workspace --all-targets --manifest-path rust/Cargo.toml

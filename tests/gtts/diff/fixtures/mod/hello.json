@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_hello",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/hello.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "hello" },
+  "args": [],
+  "natives": [],
+  "trace": { "mode": "boundary" }
+}

@@ -1,0 +1,27 @@
+{
+  "ok": false,
+  "command": "build",
+  "mod": {
+    "id": "live-data",
+    "version": "0.1.0"
+  },
+  "artifacts": {
+    "scripts": [
+      "build/adc/scripts/data.adc"
+    ],
+    "patches": null
+  },
+  "data": {
+    "entry": "scripts/data.ts",
+    "patches": [],
+    "patchCount": 0
+  },
+  "diagnostics": [
+    {
+      "code": "E_SANDBOX_IMPORT",
+      "message": "data entry may only use gtts:data; imported gtts:events/on",
+      "mod": "live-data",
+      "file": "scripts/data.ts"
+    }
+  ]
+}

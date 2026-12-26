@@ -1,0 +1,7 @@
+{
+  "schema": "gt.patch.strdb.v1",
+  "format": "gt.strdb.v1",
+  "description": "GTST v1 string table patch. The key is the decimal string index (0..count-1 for replace/delete, count appends on upsert).",
+  "table_path": "specdb/GT_PSP_JP2817/{table}.sdb",
+  "ops": ["upsert", "delete"]
+}

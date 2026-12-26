@@ -1,0 +1,85 @@
+# runtime/ge: PSP GE display-list processor.
+set(GT_GE_SOURCES engine.cpp state.cpp vertex.cpp gemath.cpp)
+set(_gt_ge_has_texture OFF)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/texture.cpp")
+    list(APPEND GT_GE_SOURCES texture.cpp hdtex.cpp)
+    set(_gt_ge_has_texture ON)
+endif()
+
+add_library(ge STATIC ${GT_GE_SOURCES})
+target_include_directories(ge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(ge PUBLIC cxx_std_20)
+find_package(ZLIB REQUIRED)
+find_package(Threads REQUIRED)
+target_link_libraries(ge PRIVATE ZLIB::ZLIB Threads::Threads)
+if(_gt_ge_has_texture)
+    target_compile_definitions(ge PUBLIC GT_GE_HAVE_TEXTURE=1)
+endif()
+if(NOT MSVC)
+    target_compile_options(ge PRIVATE -Wall -Wextra)
+endif()
+
+# Exact-mode software renderer (GETexOpus): library ge_softraster.
+add_subdirectory(softraster)
+
+set(_gt_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(_gt_ge_tests "")
+foreach(_t engine vertex texture hdtex)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/${_t}_tests.cpp")
+        add_executable(ge_${_t}_tests "tests/${_t}_tests.cpp")
+        target_link_libraries(ge_${_t}_tests PRIVATE ge ZLIB::ZLIB)
+        target_compile_definitions(ge_${_t}_tests PRIVATE GT_REPO_ROOT="${_gt_repo_root}")
+        add_test(NAME ge_${_t}_tests COMMAND ge_${_t}_tests)
+        list(APPEND _gt_ge_tests ge_${_t}_tests)
+    endif()
+endforeach()
+
+# Software renderer tests (GETexOpus).
+if(EXISTS "${_gt_repo_root}/tools/ge/softraster.cpp" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/texture_softraster_tests.cpp")
+    add_executable(ge_texture_softraster_tests tests/texture_softraster_tests.cpp "${_gt_repo_root}/tools/ge/softraster.cpp")
+    target_link_libraries(ge_texture_softraster_tests PRIVATE ge_softraster)
+    add_test(NAME ge_texture_softraster_tests COMMAND ge_texture_softraster_tests)
+    list(APPEND _gt_ge_tests ge_texture_softraster_tests)
+endif()
+
+# ge_replay: replays a PPSSPP .ppdmp frame dump through GeEngine.
+find_path(GT_ZSTD_INCLUDE zstd.h)
+find_library(GT_ZSTD_LIBRARY zstd)
+if(GT_ZSTD_INCLUDE AND GT_ZSTD_LIBRARY)
+    set(_replay_sources "${_gt_repo_root}/tools/ge/replay.cpp")
+    if(EXISTS "${_gt_repo_root}/tools/ge/softraster.cpp")
+        list(APPEND _replay_sources "${_gt_repo_root}/tools/ge/softraster.cpp")
+    endif()
+    add_executable(ge_replay ${_replay_sources})
+    target_include_directories(ge_replay PRIVATE "${GT_ZSTD_INCLUDE}" "${_gt_repo_root}/tools/ge")
+    target_link_libraries(ge_replay PRIVATE ge_softraster "${GT_ZSTD_LIBRARY}")
+    list(APPEND _gt_ge_tests ge_replay)
+    foreach(_dump title_frame menu_frame)
+        set(_f "${_gt_repo_root}/work/ppsspp/${_dump}.ppdmp")
+        if(EXISTS "${_f}")
+            add_test(NAME ge_replay_${_dump} COMMAND ge_replay "${_f}" --strict)
+        endif()
+    endforeach()
+    # First GE list of the boot path (static .rodata list) from a PPSSPP RAM capture.
+    set(_cap "${_gt_repo_root}/work/ppsspp/capture_first_ge/ram_user_ram.bin")
+    if(EXISTS "${_cap}")
+        add_test(NAME ge_replay_first_list COMMAND ge_replay --list "${_cap}" 0x08800000 0x08C95980 --strict)
+    endif()
+endif()
+
+
+# hwcompare: PSP hardware-truth cases (tools/hw/ge) vs GeEngine + softraster.
+if(EXISTS "${_gt_repo_root}/tools/hw/ge/hwcompare.cpp" AND EXISTS "${_gt_repo_root}/tools/ge/softraster.cpp")
+    add_executable(ge_hwcompare "${_gt_repo_root}/tools/hw/ge/hwcompare.cpp" "${_gt_repo_root}/tools/ge/softraster.cpp")
+    target_include_directories(ge_hwcompare PRIVATE "${_gt_repo_root}/tools/ge")
+    target_link_libraries(ge_hwcompare PRIVATE ge_softraster)
+    list(APPEND _gt_ge_tests ge_hwcompare)
+endif()
+
+# ge_bench: times recorded race frames without the game.
+if(UNIX)
+    add_executable(ge_bench "${_gt_repo_root}/tools/ge/bench.cpp")
+    target_link_libraries(ge_bench PRIVATE ge_softraster)
+endif()
+
+add_custom_target(ge_tests DEPENDS ${_gt_ge_tests})

@@ -1,0 +1,11 @@
+/* GT PSP EBOOT 0x001d3250 - leaf helper */
+#include "g2m_b07.h"
+float gen_g2m_b07_001d3250(float fvalue, float fvalue2, float fvalue3)
+{
+  fvalue3 = GenMulF(fvalue3, 0.5f);
+  if (!((fvalue) < (0.5f)))
+  {
+    return FUN_001d3154(GenSubF(GenAddF(fvalue, fvalue), 1.0f), GenAddF(fvalue3, fvalue2), fvalue3);
+  }
+  return FUN_001d31ac(GenAddF(fvalue, fvalue), fvalue2, fvalue3);
+}

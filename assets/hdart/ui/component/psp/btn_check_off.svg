@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="5" y2="27"><stop offset="0" stop-color="#000000"/><stop offset="0.3636" stop-color="#141414"/><stop offset="0.6818" stop-color="#414141"/><stop offset="1" stop-color="#414141"/></linearGradient>
+<filter id="f1" filterUnits="userSpaceOnUse" x="4.7" y="3" width="22.6" height="24" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.5"/></filter>
+<linearGradient id="l2" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="8" y2="23"><stop offset="0" stop-color="#090909"/><stop offset="0.2333" stop-color="#040404"/><stop offset="1" stop-color="#262626"/></linearGradient>
+<filter id="f3" filterUnits="userSpaceOnUse" x="6.5" y="5.5" width="19" height="19.5" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.5"/></filter>
+<filter id="f4" filterUnits="userSpaceOnUse" x="7.8" y="7.5" width="16.4" height="4.2" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.3"/></filter>
+</defs>
+<path fill="url(#l0)" d="M4.7 9.55C4.7 6.87 6.87 4.7 9.55 4.7H22.45C25.13 4.7 27.3 6.87 27.3 9.55V22.45C27.3 25.13 25.13 27.3 22.45 27.3H9.55C6.87 27.3 4.7 25.13 4.7 22.45Z"/>
+<path fill="#020202" filter="url(#f1)" d="M6.7 7.79C6.7 6.25 7.95 5 9.49 5H22.52C24.05 5 25.3 6.25 25.3 7.79V22.21C25.3 23.75 24.05 25 22.52 25H9.49C7.95 25 6.7 23.75 6.7 22.21Z"/>
+<path fill="url(#l2)" filter="url(#f3)" d="M8.5 9.5C8.5 8.4 9.4 7.5 10.5 7.5H21.5C22.6 7.5 23.5 8.4 23.5 9.5V21C23.5 22.1 22.6 23 21.5 23H10.5C9.4 23 8.5 22.1 8.5 21Z"/>
+<path fill="#2a2a2a" filter="url(#f4)" d="M9.2 9.5C9.2 9.17 9.47 8.9 9.8 8.9H22.2C22.53 8.9 22.8 9.17 22.8 9.5V9.7C22.8 10.03 22.53 10.3 22.2 10.3H9.8C9.47 10.3 9.2 10.03 9.2 9.7Z"/>
+</svg>

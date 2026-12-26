@@ -1,0 +1,27 @@
+{
+  "ok": false,
+  "command": "build",
+  "mod": {
+    "id": "bad-script",
+    "version": "0.1.0"
+  },
+  "artifacts": {
+    "scripts": [],
+    "patches": null
+  },
+  "data": {
+    "entry": null,
+    "patches": [],
+    "patchCount": 0
+  },
+  "diagnostics": [
+    {
+      "code": "E_COMPILE",
+      "message": "throw is not supported",
+      "mod": "bad-script",
+      "file": "scripts/main.ts",
+      "line": 2,
+      "col": 3
+    }
+  ]
+}

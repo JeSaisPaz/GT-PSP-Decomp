@@ -1,0 +1,21 @@
+{
+  "sceIoOpen": [0],
+  "sceIoOpenAsync": [0],
+  "sceIoRemove": [0],
+  "sceIoMkdir": [0],
+  "sceIoRmdir": [0],
+  "sceIoChdir": [0],
+  "sceIoDopen": [0],
+  "sceIoGetstat": [0],
+  "sceIoRename": [0, 1],
+  "sceKernelCreateThread": [0],
+  "sceKernelCreateSema": [0],
+  "sceKernelCreateMutex": [0],
+  "sceKernelCreateMsgPipe": [0],
+  "sceKernelCreateEventFlag": [0],
+  "sceKernelCreateCallback": [0],
+  "sceKernelLoadModule": [0],
+  "sceKernelLoadModuleMs": [0],
+  "sceKernelLoadExec": [0],
+  "sceKernelFindModuleByName": [0]
+}

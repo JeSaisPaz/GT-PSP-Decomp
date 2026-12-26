@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="42" viewBox="0 0 96 42">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" y1="0" y2="0" x1="14" x2="91"><stop offset="0" stop-color="#eb6b07"/><stop offset="1" stop-color="#f7a138"/></linearGradient>
+<linearGradient id="l1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="3" y2="35"><stop offset="0" stop-color="#ea7524"/><stop offset="1" stop-color="#ed7c2c"/></linearGradient>
+<linearGradient id="l2" gradientUnits="userSpaceOnUse" x1="20.62" y1="22.26" x2="58.41" y2="63.05"><stop offset="0" stop-color="#eb6b07"/><stop offset="1" stop-color="#ffa503"/></linearGradient>
+<linearGradient id="l3" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="2" y2="20"><stop offset="0" stop-color="#ffffff" stop-opacity="0.314"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.063"/></linearGradient>
+<clipPath id="c4"><path clip-rule="evenodd" d="M8.89 6.35C9.49 3.52 12 1.49 14.9 1.49H81.1C84 1.49 86.51 3.52 87.11 6.35L92.4 31.06C92.79 32.92 91.38 34.67 89.48 34.67H6.52C4.62 34.67 3.21 32.92 3.6 31.06Z"/></clipPath>
+<linearGradient id="l5" gradientUnits="userSpaceOnUse" y1="0" y2="0" x1="8" x2="88"><stop offset="0" stop-color="#ffffff" stop-opacity="0.087"/><stop offset="0.2" stop-color="#ffffff" stop-opacity="0.696"/><stop offset="0.4625" stop-color="#ffffff" stop-opacity="1"/><stop offset="0.725" stop-color="#ffffff" stop-opacity="0.801"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.213"/></linearGradient>
+<filter id="f6" filterUnits="userSpaceOnUse" x="1.96" y="1.06" width="92.08" height="35.67" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.25"/></filter>
+</defs>
+<path fill="url(#l0)" d="M2 31V33C2 37 5 38.05 13 38.78C24 40.39 36 41.09 48 41.09C60 41.09 72 40.39 83 38.78C91 38.05 94 37 94 33V31Z"/>
+<path fill="url(#l1)" d="M6.79 6.35C7.44 3.1 10.29 0.77 13.6 0.77H82.4C85.71 0.77 88.56 3.1 89.21 6.35L94.29 31.74C94.75 34.07 92.97 36.26 90.58 36.26H5.42C3.03 36.26 1.25 34.07 1.71 31.74Z"/>
+<path fill="url(#l2)" d="M8.89 6.35C9.49 3.52 12 1.49 14.9 1.49H81.1C84 1.49 86.51 3.52 87.11 6.35L92.4 31.06C92.79 32.92 91.38 34.67 89.48 34.67H6.52C4.62 34.67 3.21 32.92 3.6 31.06Z"/>
+<g clip-path="url(#c4)"><path fill="url(#l3)" d="M-5 -5V18.84C14 21.57 28.59 21.97 45.51 17.45C50.35 16.45 63.09 13.26 71.62 13.26C78.62 13.26 90 13.86 101 15.26V-5Z"/>
+<path transform="translate(0 -0.81)" fill="url(#l5)" fill-rule="evenodd" filter="url(#f6)" d="M1 0H95V38H1ZM8.89 6.35C9.49 3.52 12 1.49 14.9 1.49H81.1C84 1.49 86.51 3.52 87.11 6.35L92.4 31.06C92.79 32.92 91.38 34.67 89.48 34.67H6.52C4.62 34.67 3.21 32.92 3.6 31.06Z"/></g>
+</svg>

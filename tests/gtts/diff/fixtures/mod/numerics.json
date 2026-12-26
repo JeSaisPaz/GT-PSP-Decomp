@@ -1,0 +1,17 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_numerics",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/numerics.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "numerics" },
+  "args": [
+    { "t": "num", "kind": "int", "bits": "0x00000001" },
+    { "t": "num", "kind": "long", "bits": "0x0000000000000002" },
+    { "t": "num", "kind": "ulong", "bits": "0x0000000000000003" },
+    { "t": "num", "kind": "float", "bits": "0x3fc00000" },
+    { "t": "num", "kind": "double", "bits": "0x4004000000000000" }
+  ],
+  "natives": [],
+  "trace": { "mode": "boundary" }
+}

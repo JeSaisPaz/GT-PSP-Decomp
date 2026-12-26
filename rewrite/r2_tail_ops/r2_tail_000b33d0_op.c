@@ -1,0 +1,71 @@
+/* GT PSP EBOOT 0x000b33d0 - adapted operation */
+#include "r2_tail_ops.h"
+
+void r2_tail_000b33d0_op(GenObj_t17_arg0_53e5b5 *ctx, GenObj_t17_arg1_e71ead *arg_b)
+{
+  GenFrame_000b33d0 frame;
+  float old_z;
+  float old_y;
+  float old_x;
+  r2_fn_003458ac(arg_b->f_10, &frame.f_30, &frame.f_2c);
+  ctx->f_4 = 0.0f;
+  ctx->f_0 = GenNegF(frame.f_2c);
+  ctx->f_8 = frame.f_30;
+  ctx->f_c = 0.0f;
+  ctx->f_10 = 0.0f;
+  ctx->f_1c = 0.0f;
+  ctx->f_14 = 1.0f;
+  ctx->f_18 = 0.0f;
+  ctx->f_20 = GenNegF(frame.f_30);
+  ctx->f_28 = GenNegF(frame.f_2c);
+  ctx->f_2c = 0.0f;
+  ctx->f_24 = 0.0f;
+  ctx->f_30 = arg_b->f_4;
+  ctx->f_34 = arg_b->f_8;
+  old_x = arg_b->f_c;
+  ctx->f_3c = 1.0f;
+  ctx->f_38 = old_x;
+  ctx->f_40 = ctx->f_0;
+  ctx->f_44 = ctx->f_4;
+  ctx->f_48 = ctx->f_8;
+  ctx->f_4c = ctx->f_c;
+  ctx->f_50 = ctx->f_10;
+  ctx->f_54 = ctx->f_14;
+  ctx->f_58 = ctx->f_18;
+  ctx->f_5c = ctx->f_1c;
+  ctx->f_60 = ctx->f_20;
+  ctx->f_64 = ctx->f_24;
+  ctx->f_68 = ctx->f_28;
+  ctx->f_6c = ctx->f_2c;
+  ctx->f_70 = ctx->f_30;
+  ctx->f_74 = ctx->f_34;
+  ctx->f_78 = ctx->f_38;
+  ctx->f_7c = ctx->f_3c;
+  old_x = ctx->f_70;
+  old_y = ctx->f_74;
+  old_z = ctx->f_78;
+  ctx->f_70 = GenNegF(GenAddF(GenAddF(GenMulF(ctx->f_40, old_x), GenMulF(ctx->f_44, old_y)), GenMulF(ctx->f_48, old_z)));
+  ctx->f_7c = 1.0f;
+  ctx->f_74 = GenNegF(GenAddF(GenAddF(GenMulF(old_x, ctx->f_50), GenMulF(old_y, ctx->f_54)), GenMulF(old_z, ctx->f_58)));
+  ctx->f_78 = GenNegF(GenAddF(GenAddF(GenMulF(old_x, ctx->f_60), GenMulF(old_y, ctx->f_64)), GenMulF(old_z, ctx->f_68)));
+  old_x = ctx->f_44;
+  old_y = ctx->f_48;
+  old_z = ctx->f_58;
+  ctx->f_44 = ctx->f_50;
+  ctx->f_58 = ctx->f_64;
+  ctx->f_50 = old_x;
+  ctx->f_48 = ctx->f_60;
+  ctx->f_60 = old_y;
+  ctx->f_64 = old_z;
+  ctx->f_4c = 0.0f;
+  ctx->f_6c = 0.0f;
+  ctx->f_5c = 0.0f;
+  ctx->f_80 = arg_b->f_20;
+  ctx->f_84 = arg_b->f_24;
+  ctx->f_188 = 0.0f;
+  frame.f_28 = GenNegF(arg_b->f_64);
+  frame.f_20 = GenNegF(arg_b->f_6c);
+  frame.f_24 = GenNegF(arg_b->f_68);
+  r2_fn_000b2758(ctx, &frame.f_28);
+  return;
+}

@@ -1,0 +1,7 @@
+{
+  "schema": "gt.patch.xmllist.v1",
+  "format": "gt.xmllist.v1",
+  "description": "XML list record patch. The table name is the path stem under textdata/gt5m; table_schemas maps each table pattern to root/element/key attributes and the volume path template. Entries with mode=document (license/*) validate the root and allow zero-patch passthrough only.",
+  "tables_file": "runtime/mod/tables/table_schemas.json",
+  "ops": ["upsert", "delete"]
+}

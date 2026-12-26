@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="92" height="48" viewBox="0 0 92 48">
+<defs>
+<linearGradient id="a" gradientUnits="userSpaceOnUse" x1="0" y1="46" x2="0" y2="1"><stop offset="0" stop-color="#bababa" stop-opacity="0.045"/><stop offset="0.35" stop-color="#bababa" stop-opacity="0.12"/><stop offset="0.65" stop-color="#c0c0c0" stop-opacity="0.33"/><stop offset="1" stop-color="#c6c6c6" stop-opacity="0.55"/></linearGradient>
+</defs>
+<path fill="none" stroke="url(#a)" stroke-width="2" d="M1.4 46A44.6 44.6 0 0 1 90.6 46"/>
+<g transform="rotate(0 46 46)"><path fill="#010101" d="M43 3H49V14H43Z"/><path fill="#fff" d="M45 4H47V13H45Z"/><path fill="#51514f" opacity="1" d="M44.4 4H45V13H44.4ZM47 4H47.6V13H47Z"/></g>
+<g transform="rotate(-45 46 46)"><path fill="#010101" d="M43 3H49V14H43Z"/><path fill="#9c9c9c" d="M45 4H47V13H45Z"/><path fill="#51514f" opacity="0" d="M44.4 4H45V13H44.4ZM47 4H47.6V13H47Z"/></g>
+<g transform="rotate(45 46 46)"><path fill="#010101" d="M43 3H49V14H43Z"/><path fill="#9c9c9c" d="M45 4H47V13H45Z"/><path fill="#51514f" opacity="0" d="M44.4 4H45V13H44.4ZM47 4H47.6V13H47Z"/></g>
+<path fill="#010101" d="M3 43.75H14V46H13V48H4V46H3ZM78 43.75H89V46H88V48H79V46H78Z"/>
+<path fill="#fff" d="M4 46H13V48H4ZM79 46H88V48H79Z"/>
+<g fill="none" stroke="#51514f" stroke-width="1.9"><path d="M36 28H50.5C54.6 28.4 57 31 57.1 35V38.4H61"/><path d="M35 34H39.6V38C39.8 42 42.6 44.3 46.6 44.5H60"/></g>
+<g fill="#51514f" transform="translate(48.2 36.2)"><circle r="3.7"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(0) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(36) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(72) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(108) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(144) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(180) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(216) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(252) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(288) scale(.93)"/><path d="M0 -3C1.6 -4.2 2 -5.4 1.7 -6.8C3 -5.6 3.7 -4 2.9 -1.6Z" transform="rotate(324) scale(.93)"/></g>
+</svg>

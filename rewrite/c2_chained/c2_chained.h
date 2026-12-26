@@ -1,0 +1,126 @@
+/* GT PSP EBOOT 0x00257c54..0x0046fdac - pointer chains and two-field stores. */
+#ifndef C2_CHAINED_H
+#define C2_CHAINED_H
+#include "../include/gt_types.h"
+
+typedef struct C2Chain2_0004_0000 { u32 f_0000; u32 f_0004; } C2Chain2_0004_0000;
+typedef struct C2ChainP32_0004 { u8 pad[4]; u32 value; } C2ChainP32_0004;
+typedef struct C2ChainP32_0010 { u8 pad[16]; u32 value; } C2ChainP32_0010;
+typedef struct C2ChainP32_0038 { u8 pad[56]; u32 value; } C2ChainP32_0038;
+typedef struct C2ChainP32_003c { u8 pad[60]; u32 value; } C2ChainP32_003c;
+typedef struct C2ChainP32_02b8 { u8 pad[696]; u32 value; } C2ChainP32_02b8;
+typedef struct C2ChainP32_0320 { u8 pad[800]; u32 value; } C2ChainP32_0320;
+typedef struct C2ChainPF_0244 { u8 pad[580]; float value; } C2ChainPF_0244;
+typedef struct C2ChainPF_0250 { u8 pad[592]; float value; } C2ChainPF_0250;
+typedef struct C2ChainPF_0254 { u8 pad[596]; float value; } C2ChainPF_0254;
+typedef struct C2ChainPF_0258 { u8 pad[600]; float value; } C2ChainPF_0258;
+typedef struct C2ChainPF_0260 { u8 pad[608]; float value; } C2ChainPF_0260;
+typedef struct C2ChainPF_0264 { u8 pad[612]; float value; } C2ChainPF_0264;
+typedef struct C2ChainPF_028c { u8 pad[652]; float value; } C2ChainPF_028c;
+typedef struct C2ChainPF_0290 { u8 pad[656]; float value; } C2ChainPF_0290;
+typedef struct C2ChainPF_0298 { u8 pad[664]; float value; } C2ChainPF_0298;
+typedef struct C2ChainOVoid_0000 { GT_PTR32(void) ptr; } C2ChainOVoid_0000;
+typedef struct C2ChainO_0000_P32_0010 { GT_PTR32(C2ChainP32_0010) ptr; } C2ChainO_0000_P32_0010;
+typedef struct C2ChainO_0000_P32_0038 { GT_PTR32(C2ChainP32_0038) ptr; } C2ChainO_0000_P32_0038;
+typedef struct C2ChainO_0000_P32_003c { GT_PTR32(C2ChainP32_003c) ptr; } C2ChainO_0000_P32_003c;
+typedef struct C2ChainO_0000_PF_0244 { GT_PTR32(C2ChainPF_0244) ptr; } C2ChainO_0000_PF_0244;
+typedef struct C2ChainO_0000_PF_0250 { GT_PTR32(C2ChainPF_0250) ptr; } C2ChainO_0000_PF_0250;
+typedef struct C2ChainO_0000_PF_0254 { GT_PTR32(C2ChainPF_0254) ptr; } C2ChainO_0000_PF_0254;
+typedef struct C2ChainO_0000_PF_0258 { GT_PTR32(C2ChainPF_0258) ptr; } C2ChainO_0000_PF_0258;
+typedef struct C2ChainO_0000_PF_0260 { GT_PTR32(C2ChainPF_0260) ptr; } C2ChainO_0000_PF_0260;
+typedef struct C2ChainO_0000_PF_0264 { GT_PTR32(C2ChainPF_0264) ptr; } C2ChainO_0000_PF_0264;
+typedef struct C2ChainO_0000_PF_028c { GT_PTR32(C2ChainPF_028c) ptr; } C2ChainO_0000_PF_028c;
+typedef struct C2ChainO_0000_PF_0290 { GT_PTR32(C2ChainPF_0290) ptr; } C2ChainO_0000_PF_0290;
+typedef struct C2ChainO_0000_PF_0298 { GT_PTR32(C2ChainPF_0298) ptr; } C2ChainO_0000_PF_0298;
+typedef struct C2ChainO_0004_P32_02b8 { u8 pad[4]; GT_PTR32(C2ChainP32_02b8) ptr; } C2ChainO_0004_P32_02b8;
+typedef struct C2ChainO_0004_P32_0320 { u8 pad[4]; GT_PTR32(C2ChainP32_0320) ptr; } C2ChainO_0004_P32_0320;
+typedef struct C2ChainO_0018_P32_0004 { u8 pad[24]; GT_PTR32(C2ChainP32_0004) ptr; } C2ChainO_0018_P32_0004;
+
+_Static_assert(offsetof(C2Chain2_0004_0000, f_0000) == 0x0, "C2Chain2_0004_0000 field offset");
+_Static_assert(sizeof(C2Chain2_0004_0000) == 8, "C2Chain2_0004_0000 size");
+_Static_assert(offsetof(C2ChainP32_0004, value) == 0x4, "C2ChainP32_0004 field offset");
+_Static_assert(sizeof(C2ChainP32_0004) == 8, "C2ChainP32_0004 size");
+_Static_assert(offsetof(C2ChainP32_0010, value) == 0x10, "C2ChainP32_0010 field offset");
+_Static_assert(sizeof(C2ChainP32_0010) == 20, "C2ChainP32_0010 size");
+_Static_assert(offsetof(C2ChainP32_0038, value) == 0x38, "C2ChainP32_0038 field offset");
+_Static_assert(sizeof(C2ChainP32_0038) == 60, "C2ChainP32_0038 size");
+_Static_assert(offsetof(C2ChainP32_003c, value) == 0x3c, "C2ChainP32_003c field offset");
+_Static_assert(sizeof(C2ChainP32_003c) == 64, "C2ChainP32_003c size");
+_Static_assert(offsetof(C2ChainP32_02b8, value) == 0x2b8, "C2ChainP32_02b8 field offset");
+_Static_assert(sizeof(C2ChainP32_02b8) == 700, "C2ChainP32_02b8 size");
+_Static_assert(offsetof(C2ChainP32_0320, value) == 0x320, "C2ChainP32_0320 field offset");
+_Static_assert(sizeof(C2ChainP32_0320) == 804, "C2ChainP32_0320 size");
+_Static_assert(offsetof(C2ChainPF_0244, value) == 0x244, "C2ChainPF_0244 field offset");
+_Static_assert(sizeof(C2ChainPF_0244) == 584, "C2ChainPF_0244 size");
+_Static_assert(offsetof(C2ChainPF_0250, value) == 0x250, "C2ChainPF_0250 field offset");
+_Static_assert(sizeof(C2ChainPF_0250) == 596, "C2ChainPF_0250 size");
+_Static_assert(offsetof(C2ChainPF_0254, value) == 0x254, "C2ChainPF_0254 field offset");
+_Static_assert(sizeof(C2ChainPF_0254) == 600, "C2ChainPF_0254 size");
+_Static_assert(offsetof(C2ChainPF_0258, value) == 0x258, "C2ChainPF_0258 field offset");
+_Static_assert(sizeof(C2ChainPF_0258) == 604, "C2ChainPF_0258 size");
+_Static_assert(offsetof(C2ChainPF_0260, value) == 0x260, "C2ChainPF_0260 field offset");
+_Static_assert(sizeof(C2ChainPF_0260) == 612, "C2ChainPF_0260 size");
+_Static_assert(offsetof(C2ChainPF_0264, value) == 0x264, "C2ChainPF_0264 field offset");
+_Static_assert(sizeof(C2ChainPF_0264) == 616, "C2ChainPF_0264 size");
+_Static_assert(offsetof(C2ChainPF_028c, value) == 0x28c, "C2ChainPF_028c field offset");
+_Static_assert(sizeof(C2ChainPF_028c) == 656, "C2ChainPF_028c size");
+_Static_assert(offsetof(C2ChainPF_0290, value) == 0x290, "C2ChainPF_0290 field offset");
+_Static_assert(sizeof(C2ChainPF_0290) == 660, "C2ChainPF_0290 size");
+_Static_assert(offsetof(C2ChainPF_0298, value) == 0x298, "C2ChainPF_0298 field offset");
+_Static_assert(sizeof(C2ChainPF_0298) == 668, "C2ChainPF_0298 size");
+#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 4
+_Static_assert(offsetof(C2ChainOVoid_0000, ptr) == 0x0, "C2ChainOVoid_0000 field offset");
+_Static_assert(sizeof(C2ChainOVoid_0000) == 4, "C2ChainOVoid_0000 size");
+_Static_assert(offsetof(C2ChainO_0000_P32_0010, ptr) == 0x0, "C2ChainO_0000_P32_0010 field offset");
+_Static_assert(sizeof(C2ChainO_0000_P32_0010) == 4, "C2ChainO_0000_P32_0010 size");
+_Static_assert(offsetof(C2ChainO_0000_P32_0038, ptr) == 0x0, "C2ChainO_0000_P32_0038 field offset");
+_Static_assert(sizeof(C2ChainO_0000_P32_0038) == 4, "C2ChainO_0000_P32_0038 size");
+_Static_assert(offsetof(C2ChainO_0000_P32_003c, ptr) == 0x0, "C2ChainO_0000_P32_003c field offset");
+_Static_assert(sizeof(C2ChainO_0000_P32_003c) == 4, "C2ChainO_0000_P32_003c size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0244, ptr) == 0x0, "C2ChainO_0000_PF_0244 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0244) == 4, "C2ChainO_0000_PF_0244 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0250, ptr) == 0x0, "C2ChainO_0000_PF_0250 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0250) == 4, "C2ChainO_0000_PF_0250 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0254, ptr) == 0x0, "C2ChainO_0000_PF_0254 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0254) == 4, "C2ChainO_0000_PF_0254 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0258, ptr) == 0x0, "C2ChainO_0000_PF_0258 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0258) == 4, "C2ChainO_0000_PF_0258 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0260, ptr) == 0x0, "C2ChainO_0000_PF_0260 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0260) == 4, "C2ChainO_0000_PF_0260 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0264, ptr) == 0x0, "C2ChainO_0000_PF_0264 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0264) == 4, "C2ChainO_0000_PF_0264 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_028c, ptr) == 0x0, "C2ChainO_0000_PF_028c field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_028c) == 4, "C2ChainO_0000_PF_028c size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0290, ptr) == 0x0, "C2ChainO_0000_PF_0290 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0290) == 4, "C2ChainO_0000_PF_0290 size");
+_Static_assert(offsetof(C2ChainO_0000_PF_0298, ptr) == 0x0, "C2ChainO_0000_PF_0298 field offset");
+_Static_assert(sizeof(C2ChainO_0000_PF_0298) == 4, "C2ChainO_0000_PF_0298 size");
+_Static_assert(offsetof(C2ChainO_0004_P32_02b8, ptr) == 0x4, "C2ChainO_0004_P32_02b8 field offset");
+_Static_assert(sizeof(C2ChainO_0004_P32_02b8) == 8, "C2ChainO_0004_P32_02b8 size");
+_Static_assert(offsetof(C2ChainO_0004_P32_0320, ptr) == 0x4, "C2ChainO_0004_P32_0320 field offset");
+_Static_assert(sizeof(C2ChainO_0004_P32_0320) == 8, "C2ChainO_0004_P32_0320 size");
+_Static_assert(offsetof(C2ChainO_0018_P32_0004, ptr) == 0x18, "C2ChainO_0018_P32_0004 field offset");
+_Static_assert(sizeof(C2ChainO_0018_P32_0004) == 28, "C2ChainO_0018_P32_0004 size");
+#endif
+
+u32 c2_chain_ptr_field_get_00277db0(C2ChainO_0018_P32_0004 *self);
+C2ChainPF_0258 *c2_chain_ptr_set_float_002b4738(float value, C2ChainO_0000_PF_0258 *self);
+C2ChainPF_0260 *c2_chain_ptr_set_float_002b4768(float value, C2ChainO_0000_PF_0260 *self);
+C2ChainPF_0250 *c2_chain_ptr_set_float_002b4784(float value, C2ChainO_0000_PF_0250 *self);
+C2ChainPF_0254 *c2_chain_ptr_set_float_002b479c(float value, C2ChainO_0000_PF_0254 *self);
+C2ChainPF_0264 *c2_chain_ptr_set_float_002b47b4(float value, C2ChainO_0000_PF_0264 *self);
+C2ChainPF_028c *c2_chain_ptr_set_float_002b4810(float value, C2ChainO_0000_PF_028c *self);
+C2ChainPF_0290 *c2_chain_ptr_set_float_002b4828(float value, C2ChainO_0000_PF_0290 *self);
+C2ChainPF_0298 *c2_chain_ptr_set_float_002b4840(float value, C2ChainO_0000_PF_0298 *self);
+C2ChainPF_0244 *c2_chain_ptr_set_float_002b4970(float value, C2ChainO_0000_PF_0244 *self);
+C2ChainP32_0320 *c2_chain_ptr_set_field_002ed1a0(C2ChainO_0004_P32_0320 *self, u32 value);
+C2ChainP32_02b8 *c2_chain_ptr_set_field_002ed28c(C2ChainO_0004_P32_02b8 *self, u32 value);
+C2ChainP32_0010 *c2_chain_ptr_set_field_002ee828(C2ChainO_0000_P32_0010 *self, u32 value);
+C2ChainP32_0038 *c2_chain_ptr_set_field_002ee948(C2ChainO_0000_P32_0038 *self, u32 value);
+C2ChainP32_003c *c2_chain_ptr_set_field_002ee960(C2ChainO_0000_P32_003c *self, u32 value);
+u8 *c2_chain_ptr_member_address_002ee96c(C2ChainOVoid_0000 *self);
+u8 *c2_chain_ptr_member_address_0030580c(C2ChainOVoid_0000 *self);
+void c2_chain_set_two_fields_0031c95c(C2Chain2_0004_0000 *self, u32 first, u32 second);
+void c2_chain_set_two_fields_0031d8d4(C2Chain2_0004_0000 *self, u32 first, u32 second);
+
+#endif

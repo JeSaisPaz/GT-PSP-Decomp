@@ -1,0 +1,250 @@
+diff --git a/include/psprecomp/allegrex_context.hpp b/include/psprecomp/allegrex_context.hpp
+index ea481f2..a4fcced 100644
+--- a/include/psprecomp/allegrex_context.hpp
++++ b/include/psprecomp/allegrex_context.hpp
+@@ -7,6 +7,8 @@
+ #include <cmath>
+ #include <limits>
+ 
++#include "vfpu.hpp"
++
+ namespace psprecomp {
+ 
+ #if defined(_MSC_VER)
+@@ -25,10 +27,13 @@ struct alignas(16) AllegrexContext {
+     std::array<float, 32> fpr{};
+     std::uint32_t fcr31{};
+ 
+-    // VFPU is represented as 128 scalar lanes for now. The physical PSP
+-    // register views overlap; the final lowering layer will provide S/V/M views.
+-    std::array<float, 128> vfpu{};
+-    std::array<std::uint32_t, 16> vfpu_ctrl{};
++    std::array<std::uint32_t, 128> vfpu{};
++    std::array<std::uint32_t, 16> vfpu_ctrl{
++        gt_vfpu::kIdentityPrefix, gt_vfpu::kIdentityPrefix, 0u, 0x3Fu,
++        0u, 0u, 0u, 0x7772CEABu,
++        0x3F800001u, 0x3F800002u, 0x3F800004u, 0x3F800008u,
++        0x3F800000u, 0x3F800000u, 0x3F800000u, 0x3F800000u,
++    };
+ 
+ 
+     [[nodiscard]] PSPRECOMP_CONTEXT_FORCEINLINE std::uint32_t fpr_bits(std::uint32_t index) const noexcept {
+@@ -122,6 +127,7 @@ struct alignas(16) AllegrexContext {
+         }
+     }
+ 
++#if 0
+     static constexpr std::size_t vfpu_scalar_index(std::uint32_t scalar_register) noexcept {
+         // PSP scalar register encoding is 0YYMMMXX.  The storage below uses
+         // contiguous 4x4 matrices: matrix * 16 + Y * 4 + X.
+@@ -1412,6 +1418,54 @@ struct alignas(16) AllegrexContext {
+         vfpu_ctrl[1] = 0xE4u;
+         vfpu_ctrl[2] = 0u;
+     }
++#endif
++
++    [[nodiscard]] PSPRECOMP_CONTEXT_FORCEINLINE bool execute_vfpu_word(std::uint32_t word) noexcept {
++        return gt_vfpu::execute_register(vfpu.data(), vfpu_ctrl.data(), word);
++    }
++
++    PSPRECOMP_CONTEXT_FORCEINLINE void set_vfpu_scalar_bits(std::uint32_t scalar_register,
++                                                           std::uint32_t value) noexcept {
++        if (scalar_register < 128u) {
++            vfpu[gt_vfpu::scalar_index(scalar_register)] = value;
++        } else if (scalar_register < 144u) {
++            vfpu_ctrl[scalar_register - 128u] = value;
++        }
++    }
++
++    template <std::uint32_t ScalarRegister>
++    PSPRECOMP_CONTEXT_FORCEINLINE void set_vfpu_scalar_bits_ct(std::uint32_t value) noexcept {
++        static_assert(ScalarRegister < 144u);
++        if constexpr (ScalarRegister < 128u) {
++            vfpu[gt_vfpu::scalar_index(ScalarRegister)] = value;
++        } else {
++            vfpu_ctrl[ScalarRegister - 128u] = value;
++        }
++    }
++
++    template <std::uint32_t ScalarRegister>
++    [[nodiscard]] PSPRECOMP_CONTEXT_FORCEINLINE std::uint32_t vfpu_scalar_bits_ct() const noexcept {
++        static_assert(ScalarRegister < 144u);
++        if constexpr (ScalarRegister < 128u) {
++            return vfpu[gt_vfpu::scalar_index(ScalarRegister)];
++        } else {
++            return vfpu_ctrl[ScalarRegister - 128u];
++        }
++    }
++
++    [[nodiscard]] PSPRECOMP_CONTEXT_FORCEINLINE std::uint32_t vfpu_scalar_bits(
++        std::uint32_t scalar_register) const noexcept {
++        if (scalar_register < 128u) return vfpu[gt_vfpu::scalar_index(scalar_register)];
++        if (scalar_register < 144u) return vfpu_ctrl[scalar_register - 128u];
++        return 0u;
++    }
++
++    PSPRECOMP_CONTEXT_FORCEINLINE void vfpu_mtvc(std::uint32_t index, std::uint32_t value) noexcept {
++        if (index < 3u) vfpu_ctrl[index] = value & 0x000FFFFFu;
++        else if (index == 3u) vfpu_ctrl[3] = value & 0x3Fu;
++        else if (index == 4u) vfpu_ctrl[4] = value;
++        else if (index >= 8u && index < 16u) vfpu_ctrl[index] = (value & 0x000FFFFFu) | 0x3F800000u;
++    }
+ 
+     [[nodiscard]] bool execute_signed_add(std::uint32_t destination, std::uint32_t source_a,
+                                           std::uint32_t source_b) noexcept {
+diff --git a/tools/codegen_main.cpp b/tools/codegen_main.cpp
+index 79612a5..d6bd0df 100644
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -83,7 +83,95 @@ std::string reg(std::uint32_t index) {
+     return "ctx.gpr[" + std::to_string(index) + "]";
+ }
+ 
++bool is_vfpu_register_word(std::uint32_t word) {
++    const std::uint32_t p = word >> 26u;
++    return p == 0x18u || p == 0x19u || p == 0x1Bu ||
++           p == 0x34u || p == 0x37u || p == 0x3Cu || p == 0x3Fu;
++}
++
++bool is_vfpu_memory_word(std::uint32_t word) {
++    const std::uint32_t p = word >> 26u;
++    return p == 0x32u || p == 0x35u || p == 0x36u ||
++           p == 0x3Au || p == 0x3Du || p == 0x3Eu;
++}
++
++std::string vfpu_hex(std::uint32_t value) {
++    std::ostringstream s;
++    s << "0x" << std::hex << std::uppercase << std::setw(8) << std::setfill('0') << value << "u";
++    return s.str();
++}
++
++std::string emit_vfpu_memory(const psprecomp::DecodedInstruction &d, std::uint32_t pc) {
++    const std::uint32_t w = d.word;
++    const std::uint32_t prime = w >> 26u;
++    const std::int32_t off = static_cast<std::int16_t>(w & 0xFFFCu);
++    const std::uint32_t rs = (w >> 21u) & 31u;
++    const std::string base = (rs == 0u) ? "0u" : ("ctx.gpr[" + std::to_string(rs) + "]");
++    std::ostringstream out;
++    if (prime == 0x32u || prime == 0x3Au) {
++        const std::uint32_t field = ((w >> 16u) & 0x1Fu) | ((w & 3u) << 5u);
++        if (prime == 0x32u)
++            out << "    ctx.vfpu[gt_vfpu::scalar_index(" << field << "u)] = "
++                << "rt.memory().aot_load32(" << base << " + static_cast<std::uint32_t>(" << off << "));\n";
++        else
++            out << "    rt.memory().aot_store32(" << base << " + static_cast<std::uint32_t>(" << off
++                << "), ctx.vfpu[gt_vfpu::scalar_index(" << field << "u)]);\n";
++        return out.str();
++    }
++    const std::uint32_t field = ((w >> 16u) & 0x1Fu) | ((w & 1u) << 5u);
++    if (prime == 0x36u || prime == 0x3Eu) {
++        out << "    { const std::uint32_t vfpu_addr = " << base
++            << " + static_cast<std::uint32_t>(" << off << ");\n"
++            << "      if ((vfpu_addr & 15u) != 0u) { rt.unsupported(" << vfpu_hex(pc)
++            << ", " << vfpu_hex(w) << ", \"unaligned VFPU quad access\"); return; }\n";
++        if (prime == 0x36u) {
++            for (std::uint32_t i = 0; i < 4; ++i)
++                out << "      ctx.vfpu[gt_vfpu::vector_lane_index(" << field << "u, 4u, " << i
++                    << "u)] = rt.memory().aot_load32(vfpu_addr + " << (4u * i) << "u);\n";
++        } else {
++            for (std::uint32_t i = 0; i < 4; ++i)
++                out << "      rt.memory().aot_store32(vfpu_addr + " << (4u * i)
++                    << "u, ctx.vfpu[gt_vfpu::vector_lane_index(" << field << "u, 4u, " << i << "u)]);\n";
++        }
++        out << "    }\n";
++        return out.str();
++    }
++    const bool right = ((w >> 1u) & 1u) != 0u;
++    const bool store = (prime == 0x3Du);
++    out << "    { const std::uint32_t vfpu_addr = (" << base
++        << " + static_cast<std::uint32_t>(" << off << ")) & ~3u;\n"
++        << "      const std::uint32_t vfpu_w = (vfpu_addr >> 2u) & 3u;\n";
++    if (!store) {
++        if (!right)
++            out << "      for (std::uint32_t vfpu_i = 0u; vfpu_i <= vfpu_w; ++vfpu_i)\n"
++                << "        ctx.vfpu[gt_vfpu::vector_lane_index(" << field
++                << "u, 4u, 3u - vfpu_i)] = rt.memory().aot_load32(vfpu_addr - 4u * vfpu_i);\n";
++        else
++            out << "      for (std::uint32_t vfpu_i = 0u; vfpu_i <= 3u - vfpu_w; ++vfpu_i)\n"
++                << "        ctx.vfpu[gt_vfpu::vector_lane_index(" << field
++                << "u, 4u, vfpu_i)] = rt.memory().aot_load32(vfpu_addr + 4u * vfpu_i);\n";
++    } else {
++        if (!right)
++            out << "      for (std::uint32_t vfpu_i = 0u; vfpu_i <= vfpu_w; ++vfpu_i)\n"
++                << "        rt.memory().aot_store32(vfpu_addr - 4u * vfpu_i, ctx.vfpu[gt_vfpu::vector_lane_index("
++                << field << "u, 4u, 3u - vfpu_i)]);\n";
++        else
++            out << "      for (std::uint32_t vfpu_i = 0u; vfpu_i <= 3u - vfpu_w; ++vfpu_i)\n"
++                << "        rt.memory().aot_store32(vfpu_addr + 4u * vfpu_i, ctx.vfpu[gt_vfpu::vector_lane_index("
++                << field << "u, 4u, vfpu_i)]);\n";
++    }
++    out << "    }\n";
++    return out.str();
++}
++
+ std::string emit_regular(const psprecomp::DecodedInstruction &d, std::uint32_t pc) {
++    if (is_vfpu_register_word(d.word)) {
++        std::ostringstream v;
++        v << "    if (!ctx.execute_vfpu_word(" << vfpu_hex(d.word) << ")) { rt.unsupported("
++          << vfpu_hex(pc) << ", " << vfpu_hex(d.word) << ", \"vfpu unhandled\"); return; }\n";
++        return v.str();
++    }
++    if (is_vfpu_memory_word(d.word)) return emit_vfpu_memory(d, pc);
+     const auto imm = static_cast<std::int32_t>(d.immediate);
+     const auto uimm = static_cast<std::uint16_t>(d.immediate);
+     std::ostringstream out;
+@@ -457,24 +545,28 @@ std::string emit_regular(const psprecomp::DecodedInstruction &d, std::uint32_t p
+         break;
+     }
+     case psprecomp::OpcodeKind::Mtv: {
+-        const std::uint32_t scalar_register = d.word & 0xFFu;
+-        if (scalar_register >= 144u) {
+-            out << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+-                << psprecomp::hex32(d.word)
+-                << "u, \"mtv register out of range\"); return;\n";
++        const std::uint32_t raw = d.word & 0xFFu;
++        const bool is_ctl = (raw & 0x80u) != 0u;
++        const std::uint32_t idx = raw & 0x7Fu;
++        if (is_ctl) {
++            out << "    ctx.vfpu_mtvc(" << idx << "u, " << reg(d.rt) << ");\n";
+         } else {
+-            out << "    ctx.set_vfpu_scalar_bits(" << scalar_register << "u, " << reg(d.rt) << ");\n";
++            out << "    ctx.set_vfpu_scalar_bits(" << idx << "u, " << reg(d.rt) << ");\n";
+         }
+         break;
+     }
+     case psprecomp::OpcodeKind::Mfv: {
+-        const std::uint32_t scalar_register = d.word & 0xFFu;
+-        if (scalar_register >= 144u) {
+-            out << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+-                << psprecomp::hex32(d.word)
+-                << "u, \"mfv register out of range\"); return;\n";
+-        } else {
+-            out << "    ctx.set_gpr(" << d.rt << ", ctx.vfpu_scalar_bits(" << scalar_register << "u));\n";
++        const std::uint32_t raw = d.word & 0xFFu;
++        const bool is_ctl = (raw & 0x80u) != 0u;
++        const std::uint32_t idx = raw & 0x7Fu;
++        if (d.rt != 0u) {
++            if (is_ctl) {
++                out << "    if (" << idx << "u < 16u) ctx.set_gpr(" << d.rt
++                    << ", ctx.vfpu_ctrl[" << idx << "u]);\n";
++            } else {
++                out << "    ctx.set_gpr(" << d.rt
++                    << ", ctx.vfpu[gt_vfpu::scalar_index(" << idx << "u)]);\n";
++            }
+         }
+         break;
+     }
+@@ -1173,9 +1265,11 @@ std::string emit_function_source(const GeneratedFunctionInput &function,
+                 break;
+             }
+ 
++            const bool vfpu_word_handled = is_vfpu_register_word(decoded.word) ||
++                                           is_vfpu_memory_word(decoded.word);
+             if (decoded.kind == psprecomp::OpcodeKind::Syscall ||
+-                decoded.kind == psprecomp::OpcodeKind::Vfpu ||
+-                decoded.kind == psprecomp::OpcodeKind::Unsupported) {
++                (!vfpu_word_handled && (decoded.kind == psprecomp::OpcodeKind::Vfpu ||
++                                        decoded.kind == psprecomp::OpcodeKind::Unsupported))) {
+                 body << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
+                      << psprecomp::hex32(decoded.word) << "u, \""
+                      << cpp_escape(decoded.mnemonic) << " not lowered yet\"); return;\n";

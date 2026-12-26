@@ -1,0 +1,102 @@
+{
+  "schema": "gtts-bench-canonical-v1",
+  "description": "Canonical gtts-vm benchmark workloads (G5). Each fixture is a synthetic ADCH012 function entry `bench`; fake host responses are deterministic. Counts are deterministic and must match expected_counts exactly.",
+  "fixture_generator": "tools/gtts/bench/gen_fixtures.mjs",
+  "cost_model": "runtime/bench/cost_model.json",
+  "workloads": [
+    {
+      "name": "callback_empty",
+      "category": "callback",
+      "fixture": "tests/gtts/bench/fixtures/callback_empty.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [],
+      "expected_counts": { "instructions": 2, "steps": 1, "native_calls": 0, "allocations": 0 },
+      "expected_result": { "type": "int", "canonical": "int:0" }
+    },
+    {
+      "name": "arithmetic_loop",
+      "category": "arithmetic_branch_loop",
+      "fixture": "tests/gtts/bench/fixtures/arithmetic_loop.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [],
+      "expected_counts": { "instructions": 288, "steps": 1, "native_calls": 0, "allocations": 0 },
+      "expected_result": { "type": "int", "canonical": "int:210" }
+    },
+    {
+      "name": "calls_closures",
+      "category": "calls_closures",
+      "fixture": "tests/gtts/bench/fixtures/calls_closures.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [],
+      "expected_counts": { "instructions": 49, "steps": 1, "native_calls": 0, "allocations": 1 },
+      "expected_result": { "type": "int", "canonical": "int:4" }
+    },
+    {
+      "name": "arrays_maps_strings",
+      "category": "arrays_maps_strings",
+      "fixture": "tests/gtts/bench/fixtures/arrays_maps_strings.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [],
+      "expected_counts": { "instructions": 24, "steps": 1, "native_calls": 0, "allocations": 2 },
+      "expected_result": { "type": "int", "canonical": "int:49" }
+    },
+    {
+      "name": "objects_methods",
+      "category": "objects_methods",
+      "fixture": "tests/gtts/bench/fixtures/objects_methods.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [],
+      "expected_counts": { "instructions": 53, "steps": 1, "native_calls": 0, "allocations": 1 },
+      "expected_result": { "type": "int", "canonical": "int:10" }
+    },
+    {
+      "name": "error_catch",
+      "category": "error_catch",
+      "fixture": "tests/gtts/bench/fixtures/error_catch.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": ["bench_error"],
+      "expected_counts": { "instructions": 5, "steps": 1, "native_calls": 1, "allocations": 0 },
+      "expected_result": { "type": "int", "canonical": "int:99" }
+    },
+    {
+      "name": "native_heavy",
+      "category": "native_heavy_hook",
+      "fixture": "tests/gtts/bench/fixtures/native_heavy.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": ["bench_native"],
+      "expected_counts": { "instructions": 50, "steps": 1, "native_calls": 12, "allocations": 0 },
+      "expected_result": { "type": "int", "canonical": "int:0" }
+    },
+    {
+      "name": "library_example",
+      "category": "library_example",
+      "fixture": "tests/gtts/bench/fixtures/library_example.adc",
+      "fn": "bench",
+      "iters": 50,
+      "warmup": 5,
+      "natives": [
+        "gtts_events_on",
+        "gtts_events_emit",
+        "gtts_cars_current",
+        "gtts_ui_hud_text",
+        "gtts_gameplay_lap"
+      ],
+      "expected_counts": { "instructions": 22, "steps": 1, "native_calls": 5, "allocations": 0 },
+      "expected_result": { "type": "int", "canonical": "int:0" }
+    }
+  ]
+}

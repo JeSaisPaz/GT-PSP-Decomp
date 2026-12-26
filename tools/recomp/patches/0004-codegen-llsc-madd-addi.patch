@@ -1,0 +1,46 @@
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -93,6 +93,13 @@
+     case psprecomp::OpcodeKind::Cache:
+         out << psprecomp::codegen::memory_ordering_statement(d.kind);
+         break;
++    case psprecomp::OpcodeKind::Addi:
++        out << "    { const std::int64_t signed_result = static_cast<std::int64_t>(static_cast<std::int32_t>(" << reg(d.rs)
++            << ")) + " << imm << "ll;\n"
++            << "      if (signed_result < std::numeric_limits<std::int32_t>::min() || signed_result > std::numeric_limits<std::int32_t>::max()) { rt.arithmetic_overflow("
++            << psprecomp::hex32(pc) << "u, " << psprecomp::hex32(d.word) << "u); return; }\n"
++            << "      ctx.set_gpr(" << d.rt << ", static_cast<std::uint32_t>(static_cast<std::int32_t>(signed_result))); }\n";
++        break;
+     case psprecomp::OpcodeKind::Addiu: out << "    ctx.set_gpr(" << d.rt << ", " << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "));\n"; break;
+     case psprecomp::OpcodeKind::Slti: out << "    ctx.set_gpr(" << d.rt << ", static_cast<std::int32_t>(" << reg(d.rs) << ") < " << imm << " ? 1u : 0u);\n"; break;
+     case psprecomp::OpcodeKind::Sltiu: out << "    ctx.set_gpr(" << d.rt << ", " << reg(d.rs) << " < static_cast<std::uint32_t>(" << imm << ") ? 1u : 0u);\n"; break;
+@@ -180,6 +187,8 @@
+     case psprecomp::OpcodeKind::Lwl: out << "    ctx.set_gpr(" << d.rt << ", rt.memory().aot_load_word_left(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << "));\n"; break;
+     case psprecomp::OpcodeKind::Lwr: out << "    ctx.set_gpr(" << d.rt << ", rt.memory().aot_load_word_right(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << "));\n"; break;
+     case psprecomp::OpcodeKind::Sw: out << "    rt.memory().aot_store32(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << ");\n"; break;
++    case psprecomp::OpcodeKind::Ll: out << "    ctx.set_gpr(" << d.rt << ", rt.memory().aot_load32(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << ")));\n"; break;
++    case psprecomp::OpcodeKind::Sc: out << "    rt.memory().aot_store32(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << "); ctx.set_gpr(" << d.rt << ", 1u);\n"; break;
+     case psprecomp::OpcodeKind::Swl: out << "    rt.memory().aot_store_word_left(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << ");\n"; break;
+     case psprecomp::OpcodeKind::Swr: out << "    rt.memory().aot_store_word_right(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "), " << reg(d.rt) << ");\n"; break;
+     case psprecomp::OpcodeKind::Lh: out << "    ctx.set_gpr(" << d.rt << ", static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(rt.memory().aot_load16(" << reg(d.rs) << " + static_cast<std::uint32_t>(" << imm << "))))));\n"; break;
+@@ -231,6 +240,20 @@
+                 << "else { ctx.lo = dividend / divisor; ctx.hi = dividend % divisor; } }\n";
+         }
+         break;
++    case psprecomp::OpcodeKind::Madd:
++        out << "    { const std::uint64_t accumulator = (static_cast<std::uint64_t>(ctx.hi) << 32u) | ctx.lo; "
++            << "const std::int64_t product = static_cast<std::int64_t>(static_cast<std::int32_t>(" << reg(d.rs) << ")) * "
++            << "static_cast<std::int64_t>(static_cast<std::int32_t>(" << reg(d.rt) << ")); "
++            << "const std::uint64_t result = accumulator + static_cast<std::uint64_t>(product); "
++            << "ctx.lo = static_cast<std::uint32_t>(result); ctx.hi = static_cast<std::uint32_t>(result >> 32u); }\n";
++        break;
++    case psprecomp::OpcodeKind::Maddu:
++        out << "    { const std::uint64_t accumulator = (static_cast<std::uint64_t>(ctx.hi) << 32u) | ctx.lo; "
++            << "const std::uint64_t product = static_cast<std::uint64_t>(" << reg(d.rs) << ") * "
++            << "static_cast<std::uint64_t>(" << reg(d.rt) << "); "
++            << "const std::uint64_t result = accumulator + product; "
++            << "ctx.lo = static_cast<std::uint32_t>(result); ctx.hi = static_cast<std::uint32_t>(result >> 32u); }\n";
++        break;
+     case psprecomp::OpcodeKind::Mfc1:
+         out << "    ctx.set_gpr(" << d.rt << ", std::bit_cast<std::uint32_t>(ctx.fpr[" << d.rd << "]));\n";
+         break;

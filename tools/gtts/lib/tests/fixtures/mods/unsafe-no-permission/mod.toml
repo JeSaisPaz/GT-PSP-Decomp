@@ -1,0 +1,8 @@
+id = "fixture-unsafe-no-permission"
+name = "Unsafe without permission fixture"
+version = "0.1.0"
+author = "gtts-lib tests"
+game = "UCES01245@2.00"
+api = "^1"
+unsafe = false
+permissions = []

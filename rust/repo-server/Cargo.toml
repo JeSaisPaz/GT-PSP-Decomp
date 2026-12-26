@@ -1,0 +1,31 @@
+[package]
+name = "repo-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "GT Beyond mod repository service: OAuth, scanning, moderation and ratings"
+
+[dependencies]
+gtcore = { path = "../gtcore" }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
+hyper = { version = "=1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", features = ["server-graceful", "tokio"] }
+tower-service = "=0.3.3"
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+getrandom = "=0.4.4"
+subtle = "=2.6.1"
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+socket2 = { version = "=0.6.7", features = ["all"] }
+
+[dev-dependencies]
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+gtmod = { path = "../gtmod" }

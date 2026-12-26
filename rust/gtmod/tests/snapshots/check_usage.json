@@ -1,0 +1,22 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": [
+    {
+      "code": "E_USAGE",
+      "message": "usage: gtmod check [dir]... [--mod <dir>] [--json]"
+    }
+  ]
+}

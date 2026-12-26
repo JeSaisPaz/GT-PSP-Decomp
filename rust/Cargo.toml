@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["gtcore", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "LicenseRef-MITNC-1.0"
+rust-version = "1.99"
+
+# The disc check hashes 1 GB; unoptimised SHA-256 takes minutes in a debug build.
+[profile.dev.package.sha2]
+opt-level = 3
+
+# A faster blur; see its Cargo.toml.
+[patch.crates-io]
+resvg = { path = "../third_party/resvg" }

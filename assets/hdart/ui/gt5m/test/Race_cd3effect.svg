@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="48" viewBox="0 0 40 48">
+<defs>
+<path id="t" d="M11.99 15.792C14.413 10.157 20.2 5.615 25.763 5.615C31.282 5.615 34.67 9.801 33.026 15.21C32.139 18.128 30.358 21.069 27.533 22.864C30.208 24.375 30.37 27.983 29.291 31.535C27.415 37.705 20.602 42.437 14.283 42.437C8.064 42.437 4.458 37.495 6.336 31.315L13.192 31.315C12.355 34.067 13.645 36.437 16.313 36.437C19.189 36.437 21.855 33.457 22.81 30.315C23.762 27.182 21.478 24.905 18.169 25.618L19.728 20.488C22.311 21.101 25.542 18.715 26.454 15.716C27.16 13.392 25.925 11.467 23.626 11.467C21.562 11.467 19.612 13.557 18.918 15.792Z"/>
+<mask id="m" maskUnits="userSpaceOnUse" x="-9" y="-9" width="58" height="66"><path fill="#fff" d="M-9 -9H49V57H-9Z"/><use xlink:href="#t" fill="#000"/></mask>
+<filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+<filter id="e" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation=".5"/></filter>
+</defs>
+<use xlink:href="#t" fill="#000" opacity="0.09"/>
+<g mask="url(#m)"><use xlink:href="#t" fill="#fff" opacity="0.8" filter="url(#b)"/>
+<use xlink:href="#t" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" filter="url(#e)" opacity="0.3"/>
+<use xlink:href="#t" fill="#fff" opacity="0.65" transform="translate(-0.65 -0.85)"/></g>
+</svg>

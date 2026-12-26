@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notes": "Drops calls whose timing differs (polling loops, vblank waits, clock reads). arg_masks ignores arg indices per name; argc compares first N args.",
+  "ignore_calls": [
+    "sceKernelCpuSuspendIntr",
+    "sceKernelCpuResumeIntr",
+    "sceDisplayWaitVblank",
+    "sceDisplayWaitVblankCB",
+    "sceDisplayWaitVblankStart",
+    "sceDisplayWaitVblankStartCB",
+    "sceCtrlReadBufferPositive",
+    "sceCtrlReadBufferNegative",
+    "sceCtrlPeekBufferPositive",
+    "sceCtrlPeekBufferNegative",
+    "sceRtcGetCurrentTick",
+    "sceRtcGetCurrentClockLocalTime",
+    "sceKernelLibcGettimeofday",
+    "sceKernelLibcClock",
+    "sceKernelLibcTime",
+    "sceKernelGetSystemTimeLow",
+    "sceKernelGetSystemTimeWide"
+  ],
+  "arg_masks": {
+    "sceKernelDelayThread": [1],
+    "sceIoLseek": [1],
+    "sceGeListSync": [1]
+  },
+  "argc": {
+    "0x9ace131e": 0,
+    "0x01562ba3": 1,
+    "0x090ccb3f": 1,
+    "0x2d53f36e": 2,
+    "0xd8b73127": 1,
+    "0xe81caf8f": 3
+  },
+  "state_hashes": ["ram_hash", "data_hash"],
+  "ignore_states": [],
+  "ignore_hashes": {},
+  "context": 3
+}

@@ -1,0 +1,40 @@
+/* GT PSP EBOOT 0x001f0e00 - leaf helper */
+#include "b07_proj_03.h"
+void gen_b07_proj_03_001f0e00(u32 value, Arg1Object_f7dede *object2, float fvalue3)
+{
+  Frame_001f0e00 frame;
+  s32 state;
+  u32 *aux_ptr;
+  frame.slot_2c = 0xffffffff;
+  GT_STORE_P(frame.slot_30 , gen_arru8_00570fdc);
+  GT_STORE_P(frame.slot_38 , gen_arru8_00570fdc);
+  GT_STORE_P(frame.slot_34 , gen_tbl_004c99d8);
+  GT_STORE_P(frame.slot_28 , &frame.slot_38);
+  GT_LOAD_FN(Vcall_001f0e00_1, GT_LOAD_P(Vtable_001f0e00_object2, object2->ptr_0)->ptr_8)(object2, &frame.slot_34, gt_ptr_from_u32(*((u32 *) (((void *) object2) + 0x0))), fvalue3);
+  aux_ptr = (void *) (GT_LOAD_P(u8, frame.slot_30) + (-0xc));
+  GT_STORE_P(frame.slot_34 , gen_tbl_004c9990);
+  if (aux_ptr != gen_arru32_00570fd0)
+  {
+    state = FUN_0035c804(GT_LOAD_P(u8, frame.slot_30) + (-4), 0xffffffff);
+    if (state < 1)
+    {
+      FUN_0038142c(aux_ptr, frame.slot_3e);
+    }
+  }
+  FUN_001e8f44(&frame.slot_3c, object2, &frame.slot_38);
+  FUN_001eef68(value, &frame.slot_3c);
+  if ((GT_LOAD_P(u8, frame.slot_3c) + (-0xc)) != gen_arru8_00570fd0)
+  {
+    state = FUN_0035c804(GT_LOAD_P(u8, frame.slot_3c) + (-4), 0xffffffff);
+    if (state < 1)
+    {
+      FUN_0038142c(GT_LOAD_P(u8, frame.slot_3c) + (-0xc), &frame.slot_3f);
+    }
+  }
+  aux_ptr = (void *) (GT_LOAD_P(u8, frame.slot_38) + (-0xc));
+  if ((aux_ptr != gen_arru32_00570fd0) && ((state = FUN_0035c804(GT_LOAD_P(u8, frame.slot_38) + (-4), 0xffffffff), state < 1)))
+  {
+    FUN_0038142c(aux_ptr, &frame.slot_40);
+  }
+  return;
+}

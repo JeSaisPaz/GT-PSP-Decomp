@@ -1,0 +1,194 @@
+diff --git a/src/elf32.cpp b/src/elf32.cpp
+index 92585ef..51eaf94 100644
+--- a/src/elf32.cpp
++++ b/src/elf32.cpp
+@@ -51,6 +51,7 @@ static_assert(sizeof(ModuleInfo32) == 52);
+ static_assert(sizeof(Rel32) == 8);
+ 
+ constexpr std::uint32_t kPtLoad = 1u;
++constexpr std::uint32_t kPtPspRel2 = 0x700000A1u;
+ constexpr std::uint32_t kShtNobits = 8u;
+ constexpr std::uint32_t kRMips32 = 2u;
+ constexpr std::uint32_t kRMips26 = 4u;
+@@ -292,6 +293,144 @@ RelocationStats Elf32Image::apply_relocations(GuestMemory &memory, std::uint32_t
+             memory.store32(patch_address, op);
+         }
+     }
++    // Stripped PSP PRX files carry relocations as a PT_PSPREL2 compressed
++    // segment rather than SHT_PSPREL sections. Decode that stream directly.
++    for (std::size_t rel_index = 0; rel_index < segments_.size(); ++rel_index) {
++        const auto &segment = segments_[rel_index];
++        if (segment.type != kPtPspRel2) continue;
++        const auto stream = checked_span(segment.offset, segment.file_size);
++        if (stream.size() < 4u) continue;
++        const unsigned flag_bits = stream[2];
++        const unsigned type_bits = stream[3];
++        unsigned seg_bits = 1u;
++        while ((1u << seg_bits) < rel_index) ++seg_bits;
++        if (flag_bits + seg_bits + type_bits > 16u) continue;
++        std::size_t cursor = 4u;
++        if (cursor >= stream.size()) continue;
++        const std::uint8_t *flag_table = stream.data() + cursor;
++        const std::size_t flag_table_size = flag_table[0];
++        if (flag_table_size == 0u || cursor + flag_table_size > stream.size()) continue;
++        cursor += flag_table_size;
++        if (cursor >= stream.size()) continue;
++        const std::uint8_t *type_table = stream.data() + cursor;
++        const std::size_t type_table_size = type_table[0];
++        if (type_table_size == 0u || cursor + type_table_size > stream.size()) continue;
++        cursor += type_table_size;
++        const unsigned shift_total = type_bits + seg_bits + flag_bits;
++        const std::uint32_t flag_mask = (1u << flag_bits) - 1u;
++        const std::uint32_t seg_mask = (1u << seg_bits) - 1u;
++        const std::uint32_t type_mask = (1u << type_bits) - 1u;
++        std::uint32_t offset_segment = 0u;
++        std::uint32_t relocation_base = 0u;
++        std::uint32_t last_type = 0u;
++        std::int32_t low16 = 0;
++        while (cursor + 2u <= stream.size()) {
++            const std::uint16_t command = static_cast<std::uint16_t>(
++                stream[cursor] | (static_cast<unsigned>(stream[cursor + 1u]) << 8u));
++            cursor += 2u;
++            const std::uint32_t flag_index = command & flag_mask;
++            const std::uint32_t seg_index = (command >> flag_bits) & seg_mask;
++            const std::uint32_t type_index = (command >> (flag_bits + seg_bits)) & type_mask;
++            if (flag_index >= flag_table_size || type_index >= type_table_size) break;
++            const std::uint32_t flag = flag_table[flag_index];
++            const std::uint32_t rtype = type_table[type_index];
++            if ((flag & 1u) == 0u) {
++                offset_segment = seg_index;
++                if ((flag & 6u) == 0u) {
++                    relocation_base = command >> (seg_bits + flag_bits);
++                } else if ((flag & 6u) == 4u) {
++                    if (cursor + 4u > stream.size()) break;
++                    relocation_base = load_u32(stream.data() + cursor);
++                    cursor += 4u;
++                } else {
++                    break;
++                }
++                continue;
++            }
++            if (seg_index >= segments_.size()) break;
++            const std::uint32_t relocate_to = segment_addresses[seg_index];
++            if ((flag & 6u) == 0u) {
++                std::int32_t delta = static_cast<std::int16_t>(command);
++                if (command & 0x8000u) {
++                    delta >>= shift_total;
++                    delta |= static_cast<std::int32_t>(0xffff0000u);
++                } else {
++                    delta >>= shift_total;
++                }
++                relocation_base += static_cast<std::uint32_t>(delta);
++            } else if ((flag & 6u) == 2u) {
++                std::int32_t delta = static_cast<std::int16_t>(command);
++                delta >>= shift_total;
++                if (cursor + 2u > stream.size()) break;
++                const std::uint16_t low = static_cast<std::uint16_t>(
++                    stream[cursor] | (static_cast<unsigned>(stream[cursor + 1u]) << 8u));
++                cursor += 2u;
++                delta = (delta << 16) | low;
++                relocation_base += static_cast<std::uint32_t>(delta);
++            } else if ((flag & 6u) == 4u) {
++                if (cursor + 4u > stream.size()) break;
++                relocation_base = load_u32(stream.data() + cursor);
++                cursor += 4u;
++            } else {
++                break;
++            }
++            if ((flag & 0x38u) == 0u) {
++                low16 = 0;
++            } else if ((flag & 0x38u) == 8u) {
++                if (last_type != 4u) low16 = 0;
++            } else if ((flag & 0x38u) == 0x10u) {
++                if (cursor + 2u > stream.size()) break;
++                low16 = static_cast<std::int16_t>(stream[cursor] | (static_cast<unsigned>(stream[cursor + 1u]) << 8u));
++                cursor += 2u;
++            } else {
++                break;
++            }
++            if (offset_segment >= segment_addresses.size()) break;
++            const std::uint32_t patch_address = relocation_base + segment_addresses[offset_segment];
++            if (!memory.contains(patch_address, 4u) || (patch_address & 3u) != 0u) {
++                ++stats.invalid;
++                continue;
++            }
++            const std::uint32_t original = memory.load32(patch_address);
++            std::uint32_t op = original;
++            ++stats.total;
++            switch (rtype) {
++            case 0u:
++                break;
++            case 1u:
++            case 5u:
++                op = (op & 0xFFFF0000u) | ((op + relocate_to) & 0xFFFFu);
++                ++stats.r_mips_lo16;
++                break;
++            case 2u:
++                op += relocate_to;
++                ++stats.r_mips_32;
++                break;
++            case 3u:
++            case 6u:
++            case 7u:
++                op = (op & 0xFC000000u) |
++                     (((op & 0x03FFFFFFu) + (relocate_to >> 2u)) & 0x03FFFFFFu);
++                if (rtype == 6u) op = (op & ~0xFC000000u) | 0x08000000u;
++                else if (rtype == 7u) op = (op & ~0xFC000000u) | 0x0C000000u;
++                ++stats.r_mips_26;
++                break;
++            case 4u: {
++                std::uint32_t value = ((op & 0xFFFFu) << 16u) +
++                                      static_cast<std::uint32_t>(low16) + relocate_to;
++                if (value & 0x8000u) value += 0x00010000u;
++                op = (op & 0xFFFF0000u) | ((value >> 16u) & 0xFFFFu);
++                ++stats.r_mips_hi16;
++                break;
++            }
++            default:
++                ++stats.unsupported;
++                continue;
++            }
++            if (op != original) memory.store32(patch_address, op);
++            last_type = rtype;
++        }
++    }
+     return stats;
+ }
+ 
+diff --git a/include/psprecomp/runtime.hpp b/include/psprecomp/runtime.hpp
+--- a/include/psprecomp/runtime.hpp
++++ b/include/psprecomp/runtime.hpp
+@@ -319,6 +319,7 @@
+     std::uint32_t generated_unit_span_{};
+     bool generated_unit_layout_valid_{true};
+     std::uint32_t direct_base_{};
++    std::uint32_t isolated_aot_depth_{};
+     std::uint32_t chain_depth_{};
+     std::uint32_t chain_depth_limit_{};
+     // Set only when a scheduler safe-point actually changes PSP execution
+diff --git a/src/runtime.cpp b/src/runtime.cpp
+--- a/src/runtime.cpp
++++ b/src/runtime.cpp
+@@ -207,10 +207,12 @@
+ }
+ 
+ bool Runtime::loop_edge(AllegrexContext &ctx) {
++    if (isolated_aot_depth_ != 0u) return true;
+     return run_starvation_boundary(ctx);
+ }
+ 
+ bool Runtime::account_dispatch_work(AllegrexContext &ctx, bool allow_preemption) {
++    if (isolated_aot_depth_ != 0u) return true;
+ #if !defined(PSPRECOMP_AOT_PRODUCTION_FASTPATHS)
+     if (track_dispatch_counters_) ++dispatch_work_count_;
+ #endif
+@@ -377,7 +379,9 @@
+     const RecompiledFunction function = lookup_function(address);
+     if (function == nullptr) return false;
+     ctx.pc = address;
++    ++isolated_aot_depth_;
+     function(*this, ctx);
++    --isolated_aot_depth_;
+     ctx.gpr[0] = 0u;
+     return true;
+ }

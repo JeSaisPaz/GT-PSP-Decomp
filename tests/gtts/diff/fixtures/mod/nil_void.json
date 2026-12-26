@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_nil_void",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/nil_void.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "makeNil" },
+  "args": [],
+  "natives": [],
+  "trace": { "mode": "boundary" }
+}

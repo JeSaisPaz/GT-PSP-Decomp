@@ -1,0 +1,22 @@
+/* GT PSP EBOOT 0x002bca7c - leaf helper */
+#include "r5_up100.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#pragma GCC diagnostic ignored "-Wreturn-type"
+#pragma GCC diagnostic ignored "-Wstrict-aliasing"
+
+void r5_up100_002bca7c(u32 value, u32 value2, u32 value3, u8 value4)
+{
+  GenFrame_002bca7c frame;
+  frame.f_20 = 0;
+  frame.f_1c = 0;
+  gen_callee_d9079e_002bca14(value, value2, &frame.f_20, value3, value4);
+  return;
+}

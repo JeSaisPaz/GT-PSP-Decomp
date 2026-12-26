@@ -1,0 +1,8 @@
+/* GT PSP EBOOT 0x00320a0c - set the object's vtable to 0x4d5620. */
+#include "r6_scene.h"
+
+const void *r6_scene_set_vtable_5620(R6SceneVtblObj *self)
+{
+    GT_STORE_P(self->vtbl , (const void *)r6_scene_vtable_004d5620);
+    return GT_LOAD_P(const void, self->vtbl);
+}

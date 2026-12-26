@@ -1,0 +1,34 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "no-perm",
+      "version": "0.1.0",
+      "path": "no-perm",
+      "scripts": 1,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": false,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": [
+    {
+      "code": "E_MISSING_PERMISSION",
+      "message": "importing gtts:unsafe/fs requires declared permission \"fs\"",
+      "mod": "no-perm",
+      "file": "scripts/main.ts",
+      "line": 1,
+      "col": 1
+    }
+  ]
+}

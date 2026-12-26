@@ -1,0 +1,1528 @@
+{
+  "schema": "gt.patch.specdb.v1",
+  "format": "gt.specdb.row.v1",
+  "description": "SpecDB record patch schema with real per-table column maps derived from the game own readers. Named fields carry the reader evidence; unread gaps use f_<hex offset> typed bytes with explicit size so every row byte is covered. Row payloads on disc are opaque bytes; $raw carries an exact hex row.",
+  "raw_field": "$raw",
+  "table_path": "specdb/GT_PSP_JP2817/{table}.dbt",
+  "field_types": [
+    "u8",
+    "i8",
+    "u16",
+    "i16",
+    "u32",
+    "i32",
+    "u64",
+    "i64",
+    "f32",
+    "f64",
+    "bytes"
+  ],
+  "unknown_field_prefix": "f_",
+  "tables": {
+    "ALLOW_ENTRY": {
+      "row_size": 480,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 480,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "ARCADEINFO_NORMAL": {
+      "row_size": 65,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 65,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "ASCC": {
+      "row_size": 25,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 25,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "BRAKE": {
+      "row_size": 6,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 6,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "BRAKECONTROLLER": {
+      "row_size": 11,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 11,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "CAR_NAME_american": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_big5": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_british": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_french": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_german": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_italian": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_japanese": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_korean": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CAR_NAME_spanish": {
+      "row_size": 12,
+      "fields": [
+        {
+          "name": "name_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_name (0x12d1ec -> 0x12ca28) reads u32 at 0x00 and resolves it through StrDB (db+0x1f0); MSpecDB.getCarName"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "short_name_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "specdb_core_code_strdb_short (0x12ca9c -> 0x12ca28) reads u32 at 0x08 and resolves it through StrDB; MSpecDB.getCarShortName"
+        }
+      ]
+    },
+    "CHASSIS": {
+      "row_size": 29,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "u16",
+          "doc": "read as u16 by FUN_0012e7dc; name not established"
+        },
+        {
+          "name": "f_02",
+          "offset": 2,
+          "type": "u16",
+          "doc": "read as u16 by FUN_0012e818; name not established"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "length",
+          "offset": 8,
+          "type": "u16",
+          "doc": "spec_car_spec_length (0x12ea38) reads u16 at 0x08; MSpecDB.getCarCatalogLength returns it in mm"
+        },
+        {
+          "name": "height",
+          "offset": 10,
+          "type": "u16",
+          "doc": "spec_car_spec_height (0x12ea74) reads u16 at 0x0a; MSpecDB.getCarCatalogHeight returns it in mm"
+        },
+        {
+          "name": "mass",
+          "offset": 12,
+          "type": "u16",
+          "doc": "spec_car_spec_ms (0x12eaec) reads u16 at 0x0c; MSpecDB.getCarCatalogMs formats it as kg"
+        },
+        {
+          "name": "f_0e",
+          "offset": 14,
+          "type": "bytes",
+          "size": 9,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_17",
+          "offset": 23,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012e908; name not established"
+        },
+        {
+          "name": "f_18",
+          "offset": 24,
+          "type": "bytes",
+          "size": 5,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "CLUTCH": {
+      "row_size": 8,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "COMPUTER": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "COURSE": {
+      "row_size": 26,
+      "fields": [
+        {
+          "name": "code_text_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "spec_race_ctx_name_from_code (0x12d2dc -> 0x12d2b0) passes the u32 at 0x00 to UnistrDB (db+0x1ec) for the crs/<name>.cinf path"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "u32",
+          "doc": "copied as a u32 word by FUN_0012c5cc; name not established"
+        },
+        {
+          "name": "f_08",
+          "offset": 8,
+          "type": "u32",
+          "doc": "copied as a u32 word by FUN_0012c5cc; name not established"
+        },
+        {
+          "name": "f_0c",
+          "offset": 12,
+          "type": "u32",
+          "doc": "copied as a u32 word by FUN_0012c5cc; name not established"
+        },
+        {
+          "name": "f_10",
+          "offset": 16,
+          "type": "u32",
+          "doc": "copied as a u32 word by FUN_0012c5cc; name not established"
+        },
+        {
+          "name": "condition",
+          "offset": 20,
+          "type": "u8",
+          "doc": "MSpecDB.getCourseCondition -> specdb_field_from_code (0x12c69c) reads u8 at 0x14"
+        },
+        {
+          "name": "max_entry",
+          "offset": 21,
+          "type": "u8",
+          "doc": "MSpecDB.getCourseMaxEntry -> specdb_flag_from_code (0x12c67c) reads u8 at 0x15"
+        },
+        {
+          "name": "f_16",
+          "offset": 22,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "DEFAULT_PARAM": {
+      "row_size": 37,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 37,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "DEFAULT_PARTS": {
+      "row_size": 208,
+      "fields": [
+        {
+          "name": "brake_code",
+          "offset": 0,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=1 BRAKE) at 0x00; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "brakecontroller_code",
+          "offset": 8,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=2 BRAKECONTROLLER) at 0x08; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "suspension_code",
+          "offset": 16,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=3 SUSPENSION) at 0x10; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "ascc_code",
+          "offset": 24,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=4 ASCC) at 0x18; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "tcsc_code",
+          "offset": 32,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=5 TCSC) at 0x20; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "chassis_code",
+          "offset": 40,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=6 CHASSIS) at 0x28; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "racingmodify_code",
+          "offset": 48,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=7 RACINGMODIFY) at 0x30; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "lightweight_code",
+          "offset": 56,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=8 LIGHTWEIGHT) at 0x38; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "steer_code",
+          "offset": 64,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=9 STEER) at 0x40; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "drivetrain_code",
+          "offset": 72,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=10 DRIVETRAIN) at 0x48; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "gear_code",
+          "offset": 80,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=11 GEAR) at 0x50; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "engine_code",
+          "offset": 88,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=12 ENGINE) at 0x58; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "natune_code",
+          "offset": 96,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=13 NATUNE) at 0x60; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "turbinekit_code",
+          "offset": 104,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=14 TURBINEKIT) at 0x68; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "portpolish_code",
+          "offset": 112,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=15 PORTPOLISH) at 0x70; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "enginebalance_code",
+          "offset": 120,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=16 ENGINEBALANCE) at 0x78; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "displacement_code",
+          "offset": 128,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=17 DISPLACEMENT) at 0x80; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "computer_code",
+          "offset": 136,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=18 COMPUTER) at 0x88; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "intercooler_code",
+          "offset": 144,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=19 INTERCOOLER) at 0x90; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "muffler_code",
+          "offset": 152,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=20 MUFFLER) at 0x98; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "clutch_code",
+          "offset": 160,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=21 CLUTCH) at 0xa0; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "flywheel_code",
+          "offset": 168,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=22 FLYWHEEL) at 0xa8; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "propellershaft_code",
+          "offset": 176,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=23 PROPELLERSHAFT) at 0xb0; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "lsd_code",
+          "offset": 184,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=24 LSD) at 0xb8; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "fronttire_code",
+          "offset": 192,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=25 FRONTTIRE) at 0xc0; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        },
+        {
+          "name": "reartire_code",
+          "offset": 200,
+          "type": "u64",
+          "doc": "64-bit SpecDB code (low u32 row key, high u32 table id=26 REARTIRE) at 0xc8; copied into CarSpec by spec_car_spec_bind_code (0x131098)"
+        }
+      ]
+    },
+    "DISPLACEMENT": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "DRIVETRAIN": {
+      "row_size": 21,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 14,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_0e",
+          "offset": 14,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012ef20; name not established"
+        },
+        {
+          "name": "drivetrain_present",
+          "offset": 15,
+          "type": "u8",
+          "doc": "spec_car_spec_has_variation (0x12e944) checks byte at 0x0f == 1 before MSpecDB.getCarDriveTrain returns a label"
+        },
+        {
+          "name": "drivetrain_type",
+          "offset": 16,
+          "type": "u8",
+          "doc": "spec_car_spec_variation (0x12e890) reads u8 at 0x10; index into the drivetrain name table used by MSpecDB.getCarDriveTrain"
+        },
+        {
+          "name": "f_11",
+          "offset": 17,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012e8cc; name not established"
+        },
+        {
+          "name": "f_12",
+          "offset": 18,
+          "type": "bytes",
+          "size": 3,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "ENEMY_CARS": {
+      "row_size": 24,
+      "fields": [
+        {
+          "name": "car_code",
+          "offset": 0,
+          "type": "u64",
+          "doc": "code pair (low u32 row key, high u32 table id) at offsets 0/4 read by specdb_core_code_to_name (0x12c918) and specdb_core_parse_code64 (0x12cb60); resolves to a GENERIC_CAR row"
+        },
+        {
+          "name": "default_parts_code",
+          "offset": 8,
+          "type": "u64",
+          "doc": "code pair at offsets 8/12 read by the ENEMY_CARS branch of spec_car_spec_bind_code (0x131640); resolves to a DEFAULT_PARTS row"
+        },
+        {
+          "name": "f_10",
+          "offset": 16,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "ENGINE": {
+      "row_size": 118,
+      "fields": [
+        {
+          "name": "engine_sound_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "spec_car_spec_label_value (0x131c2c) returns u32 at 0x00; MSpecDB.findCarCodeByEngineSoundID compares it to the requested engine sound id"
+        },
+        {
+          "name": "displacement_text_id",
+          "offset": 4,
+          "type": "u32",
+          "doc": "spec_car_spec_get_name_d (0x132324) resolves u32 at 0x04 through UnistrDB (MSpecDB.getCarCatalogDisplacement)"
+        },
+        {
+          "name": "cylinder_layout_text_id",
+          "offset": 8,
+          "type": "u32",
+          "doc": "UnistrDB text id at 0x08; engine row 1403 id 1 is \"L4\" (UnistrDB)"
+        },
+        {
+          "name": "valve_text_id",
+          "offset": 12,
+          "type": "u32",
+          "doc": "UnistrDB text id at 0x0c; engine row 1403 id 2 is \"DOHC\" (UnistrDB)"
+        },
+        {
+          "name": "aspiration_text_id",
+          "offset": 16,
+          "type": "u32",
+          "doc": "UnistrDB text id at 0x10; engine row 1403 id 3 is \"NA\" (UnistrDB)"
+        },
+        {
+          "name": "power_rpm_text_id",
+          "offset": 20,
+          "type": "u32",
+          "doc": "spec_car_spec_get_name_b (0x13228c) resolves u32 at 0x14 through UnistrDB (MSpecDB.getCarCatalogPSRPM)"
+        },
+        {
+          "name": "torque_rpm_text_id",
+          "offset": 24,
+          "type": "u32",
+          "doc": "spec_car_spec_get_name_c (0x1322d8) resolves u32 at 0x18 through UnistrDB (MSpecDB.getCarCatalogTQRPM)"
+        },
+        {
+          "name": "f_1c",
+          "offset": 28,
+          "type": "bytes",
+          "size": 2,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "power_ps",
+          "offset": 30,
+          "type": "u16",
+          "doc": "spec_car_spec_ps (0x12e988) reads u16 at 0x1e; MSpecDB.getCarCatalogPS converts it for display"
+        },
+        {
+          "name": "torque",
+          "offset": 32,
+          "type": "u16",
+          "doc": "spec_car_spec_tq (0x12e9e0) reads u16 at 0x20; MSpecDB.getCarCatalogTQ converts it for display"
+        },
+        {
+          "name": "f_22",
+          "offset": 34,
+          "type": "bytes",
+          "size": 84,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "ENGINEBALANCE": {
+      "row_size": 9,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 9,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "FLYWHEEL": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "FRONTTIRE": {
+      "row_size": 59,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 59,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "GEAR": {
+      "row_size": 45,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 34,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_22",
+          "offset": 34,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012ece0; name not established"
+        },
+        {
+          "name": "f_23",
+          "offset": 35,
+          "type": "u8",
+          "doc": "read as u8 and classified by FUN_0012e598/0x12e5e0/0x12e644/0x12e688; name not established"
+        },
+        {
+          "name": "f_24",
+          "offset": 36,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012e6f4; name not established"
+        },
+        {
+          "name": "f_25",
+          "offset": 37,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "GENERIC_CAR": {
+      "row_size": 25,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "price",
+          "offset": 8,
+          "type": "u32",
+          "doc": "MSpecDB.getCarPrice -> specdb_price_from_code (0x12ce08) reads u32 at 0x08; getCarSellPrice divides it by 4"
+        },
+        {
+          "name": "year",
+          "offset": 12,
+          "type": "i16",
+          "doc": "MSpecDB.getCarYear -> specdb_year_from_code (0x12ce28) reads signed 16-bit at 0x0c"
+        },
+        {
+          "name": "f_0e",
+          "offset": 14,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "country",
+          "offset": 18,
+          "type": "u8",
+          "doc": "MSpecDB.getCarCountry -> specdb_country_from_code (0x12ce48) reads u8 at 0x12"
+        },
+        {
+          "name": "maker_id",
+          "offset": 19,
+          "type": "i8",
+          "doc": "specdb_core_parse_code64 (0x12cebc) output 1; car maker name uses specdb_maker_name_from_id when tuner_id < 0"
+        },
+        {
+          "name": "tuner_id",
+          "offset": 20,
+          "type": "i8",
+          "doc": "specdb_core_parse_code64 (0x12cebc) output 2; fn_str_carmakername uses specdb_tuner_name_from_id when >= 0"
+        },
+        {
+          "name": "category",
+          "offset": 21,
+          "type": "u8",
+          "doc": "MSpecDB.getCarCategory -> specdb_category_from_code (0x12cd98) reads u8 at 0x15"
+        },
+        {
+          "name": "f_16",
+          "offset": 22,
+          "type": "bytes",
+          "size": 3,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "INTERCOOLER": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "LIGHTWEIGHT": {
+      "row_size": 6,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 6,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "LSD": {
+      "row_size": 27,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 27,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "MAKER": {
+      "row_size": 4,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "MODEL_INFO": {
+      "row_size": 59,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "u32",
+          "doc": "copied raw as word 0 by FUN_0012d3d0; name not established"
+        },
+        {
+          "name": "f_04",
+          "offset": 4,
+          "type": "f32",
+          "doc": "loaded as f32 by FUN_0012d3d0 (lwc1 at row+4); name not established"
+        },
+        {
+          "name": "f_08",
+          "offset": 8,
+          "type": "f32",
+          "doc": "loaded as f32 by FUN_0012d3d0 (lwc1 at row+8); name not established"
+        },
+        {
+          "name": "f_0c",
+          "offset": 12,
+          "type": "f32",
+          "doc": "loaded as f32 by FUN_0012d3d0 (lwc1 at row+0x0c); name not established"
+        },
+        {
+          "name": "f_10",
+          "offset": 16,
+          "type": "f32",
+          "doc": "loaded as f32 by FUN_0012d3d0 (lwc1 at row+0x10); name not established"
+        },
+        {
+          "name": "f_14",
+          "offset": 20,
+          "type": "f32",
+          "doc": "loaded as f32 by FUN_0012d3d0 (lwc1 at row+0x14); name not established"
+        },
+        {
+          "name": "f_18",
+          "offset": 24,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 0; name not established"
+        },
+        {
+          "name": "f_1c",
+          "offset": 28,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 1; name not established"
+        },
+        {
+          "name": "f_20",
+          "offset": 32,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 2; name not established"
+        },
+        {
+          "name": "f_24",
+          "offset": 36,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 3; name not established"
+        },
+        {
+          "name": "f_28",
+          "offset": 40,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 4; name not established"
+        },
+        {
+          "name": "f_2c",
+          "offset": 44,
+          "type": "u32",
+          "doc": "passed to UnistrDB by FUN_0012d3d0 as text id 5; name not established"
+        },
+        {
+          "name": "f_30",
+          "offset": 48,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_34",
+          "offset": 52,
+          "type": "u16",
+          "doc": "read as u16 by FUN_0012d3d0 at row+0x34; name not established"
+        },
+        {
+          "name": "f_36",
+          "offset": 54,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d3d0 at row+0x36; name not established"
+        },
+        {
+          "name": "f_37",
+          "offset": 55,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d3d0 at row+0x37; name not established"
+        },
+        {
+          "name": "f_38",
+          "offset": 56,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d3d0 at row+0x38; name not established"
+        },
+        {
+          "name": "f_39",
+          "offset": 57,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d3d0 at row+0x39; name not established"
+        },
+        {
+          "name": "f_3a",
+          "offset": 58,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d3d0 at row+0x3a; name not established"
+        }
+      ]
+    },
+    "MUFFLER": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "NATUNE": {
+      "row_size": 11,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 11,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "NOS": {
+      "row_size": 8,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "PORTPOLISH": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "PROPELLERSHAFT": {
+      "row_size": 8,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 8,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "RACE": {
+      "row_size": 157,
+      "fields": [
+        {
+          "name": "course_code",
+          "offset": 0,
+          "type": "u64",
+          "doc": "course code pair at offsets 0/4 checked by spec_race_ctx_load_code (0x12dca0) and returned by spec_race_ctx_value (0x12d970); table 34 COURSE"
+        },
+        {
+          "name": "f_08",
+          "offset": 8,
+          "type": "u64",
+          "doc": "read as u64 by FUN_0012d900 and tested against -1 by FUN_0012cf8c; name not established"
+        },
+        {
+          "name": "f_10",
+          "offset": 16,
+          "type": "bytes",
+          "size": 6,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "prize_0",
+          "offset": 22,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+0*2 and multiplies by 100 credits (position index 0)"
+        },
+        {
+          "name": "prize_1",
+          "offset": 24,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+1*2 and multiplies by 100 credits (position index 1)"
+        },
+        {
+          "name": "prize_2",
+          "offset": 26,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+2*2 and multiplies by 100 credits (position index 2)"
+        },
+        {
+          "name": "prize_3",
+          "offset": 28,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+3*2 and multiplies by 100 credits (position index 3)"
+        },
+        {
+          "name": "prize_4",
+          "offset": 30,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+4*2 and multiplies by 100 credits (position index 4)"
+        },
+        {
+          "name": "prize_5",
+          "offset": 32,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+5*2 and multiplies by 100 credits (position index 5)"
+        },
+        {
+          "name": "prize_6",
+          "offset": 34,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+6*2 and multiplies by 100 credits (position index 6)"
+        },
+        {
+          "name": "prize_7",
+          "offset": 36,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+7*2 and multiplies by 100 credits (position index 7)"
+        },
+        {
+          "name": "prize_8",
+          "offset": 38,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+8*2 and multiplies by 100 credits (position index 8)"
+        },
+        {
+          "name": "prize_9",
+          "offset": 40,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+9*2 and multiplies by 100 credits (position index 9)"
+        },
+        {
+          "name": "prize_10",
+          "offset": 42,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+10*2 and multiplies by 100 credits (position index 10)"
+        },
+        {
+          "name": "prize_11",
+          "offset": 44,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+11*2 and multiplies by 100 credits (position index 11)"
+        },
+        {
+          "name": "prize_12",
+          "offset": 46,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+12*2 and multiplies by 100 credits (position index 12)"
+        },
+        {
+          "name": "prize_13",
+          "offset": 48,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+13*2 and multiplies by 100 credits (position index 13)"
+        },
+        {
+          "name": "prize_14",
+          "offset": 50,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+14*2 and multiplies by 100 credits (position index 14)"
+        },
+        {
+          "name": "prize_15",
+          "offset": 52,
+          "type": "u16",
+          "doc": "spec_race_ctx_prize (0x12d990) reads u16 at 0x16+15*2 and multiplies by 100 credits (position index 15)"
+        },
+        {
+          "name": "f_36",
+          "offset": 54,
+          "type": "bytes",
+          "size": 34,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_58",
+          "offset": 88,
+          "type": "u16",
+          "doc": "read as u16 by FUN_0012d6d0; name not established"
+        },
+        {
+          "name": "entry_count",
+          "offset": 90,
+          "type": "u8",
+          "doc": "spec_race_ctx_entry_count (0x12d784) reads u8 at 0x5a"
+        },
+        {
+          "name": "laps",
+          "offset": 91,
+          "type": "u8",
+          "doc": "spec_race_ctx_laps (0x12d790) reads u8 at 0x5b"
+        },
+        {
+          "name": "f_5c",
+          "offset": 92,
+          "type": "bytes",
+          "size": 58,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_96",
+          "offset": 150,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d730; name not established"
+        },
+        {
+          "name": "f_97",
+          "offset": 151,
+          "type": "bytes",
+          "size": 3,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_9a",
+          "offset": 154,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012d760; name not established"
+        },
+        {
+          "name": "f_9b",
+          "offset": 155,
+          "type": "bytes",
+          "size": 2,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "RACINGMODIFY": {
+      "row_size": 29,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 6,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "f_06",
+          "offset": 6,
+          "type": "u16",
+          "doc": "read as u16 by FUN_0012e854; name not established"
+        },
+        {
+          "name": "width",
+          "offset": 8,
+          "type": "u16",
+          "doc": "spec_car_spec_width (0x12eab0) reads u16 at 0x08; MSpecDB.getCarCatalogWidth returns it in mm"
+        },
+        {
+          "name": "f_0a",
+          "offset": 10,
+          "type": "u8",
+          "doc": "read as u8 by FUN_0012efe0; name not established"
+        },
+        {
+          "name": "f_0b",
+          "offset": 11,
+          "type": "bytes",
+          "size": 18,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "REARTIRE": {
+      "row_size": 57,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 57,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "STEER": {
+      "row_size": 40,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 40,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "SUPERCHARGER": {
+      "row_size": 7,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 7,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "SUSPENSION": {
+      "row_size": 147,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 147,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TCSC": {
+      "row_size": 11,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 11,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TIRECOMPOUND": {
+      "row_size": 123,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 123,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TIREFORCEVOL": {
+      "row_size": 18,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 18,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TIRESIZE": {
+      "row_size": 4,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TUNER": {
+      "row_size": 4,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "TURBINEKIT": {
+      "row_size": 18,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 18,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "VARIATION": {
+      "row_size": 24,
+      "fields": [
+        {
+          "name": "model_code_text_id",
+          "offset": 0,
+          "type": "u32",
+          "doc": "spec_car_spec_get_code (0x132154) reads u32 at 0x00 and resolves it through UnistrDB (MSpecDB.getCarModelCode)"
+        },
+        {
+          "name": "variation_number",
+          "offset": 4,
+          "type": "u32",
+          "doc": "FUN_00131d44 matches row u32 at 0x04 against selection index + 1"
+        },
+        {
+          "name": "f_08",
+          "offset": 8,
+          "type": "bytes",
+          "size": 4,
+          "doc": "unknown bytes (no named game reader)"
+        },
+        {
+          "name": "color_name_text_id",
+          "offset": 12,
+          "type": "u32",
+          "doc": "spec_car_spec_get_name_a (0x132238) resolves u32 at 0x0c through UnistrDB (MSpecDB.getCarColorName)"
+        },
+        {
+          "name": "variation_flags",
+          "offset": 16,
+          "type": "u32",
+          "doc": "spec_car_spec_find_flag (0x131ec4/0x131f44) reads u32 at 0x10 and tests the requested mask"
+        },
+        {
+          "name": "color_rgb",
+          "offset": 20,
+          "type": "u32",
+          "doc": "spec_car_spec_get_prop (0x131f64/0x131f44) reads u32 at 0x14; MSpecDB.getCarColorRGB passes it to spec_rgba_from_color"
+        }
+      ]
+    },
+    "WHEEL": {
+      "row_size": 3,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 3,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    },
+    "WING": {
+      "row_size": 6,
+      "fields": [
+        {
+          "name": "f_00",
+          "offset": 0,
+          "type": "bytes",
+          "size": 6,
+          "doc": "unknown bytes (no named game reader)"
+        }
+      ]
+    }
+  }
+}

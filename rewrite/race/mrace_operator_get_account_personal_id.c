@@ -1,0 +1,27 @@
+/* GT PSP EBOOT 0x00022700 - mrace_operator_get_account_personal_id. */
+#include "race.h"
+
+void mrace_operator_get_account_personal_id(GtHValue *out, GtAdhocContext *ctx, s32 argc, GT_PTR32(GtHObject) *argv)
+{
+    GtHValue self;
+    GtHValue result;
+    RaceOperatorHandle *h;
+    u64 personal_id;
+    s32 slot;
+
+    if (argc < 1)
+        return;
+    adhoc_as_class_000208e4(&self, ctx);
+    if (GT_LOAD_P(GtHObject, self.object) == 0)
+        gt_hvalue_throw(s_MRaceOperator_00495b4c);
+    h = GT_LOAD_P(RaceOperatorHandle, ((MRaceOperator *)GT_LOAD_P(GtHObject, self.object))->handle);
+    gt_hvalue_release(&self);
+    if (GT_LOAD_P(GtHObject, argv[0]) == 0)
+        gt_hvalue_throw(s_HObject_00495b24);
+    slot = GT_LOAD_FN(GtFn_GtHObjectVtbl_to_int, GT_LOAD_P(const GtHObjectVtbl, GT_LOAD_P(GtHObject, argv[0])->vtbl)->to_int)(GT_LOAD_P(GtHObject, argv[0]));
+    personal_id = race_operator_get_account_personal_id(h, slot);
+    gt_hvalue_new_long_00259ee8(&result, gt_ptr_from_u32(0), (u32) personal_id, (u32) (personal_id >> 32));
+    if (out != &result)
+        gt_hvalue_assign(out, GT_LOAD_P(GtHObject, result.object));
+    gt_hvalue_release(&result);
+}

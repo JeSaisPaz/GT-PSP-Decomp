@@ -1,0 +1,70 @@
+{
+  "schema": "gtts-opt-fixtures-v1",
+  "passOrder": ["inline_helpers", "const_fold", "dead_code", "jump_threading", "stack_scope", "opcode_choice"],
+  "fixtures": [
+    {
+      "name": "hot_loop",
+      "file": "hot_loop.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "const_fold",
+      "expect": { "type": "int", "value": 100 }
+    },
+    {
+      "name": "pass_const_fold",
+      "file": "pass_const_fold.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "const_fold",
+      "expect": { "type": "int", "value": 45 }
+    },
+    {
+      "name": "pass_dead_code",
+      "file": "pass_dead_code.ts",
+      "entry": "bench",
+      "hot": false,
+      "pass": "dead_code",
+      "expect": { "type": "int", "value": 9 }
+    },
+    {
+      "name": "pass_jump_threading",
+      "file": "pass_jump_threading.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "jump_threading",
+      "expect": { "type": "int", "value": 2 }
+    },
+    {
+      "name": "pass_stack_scope",
+      "file": "pass_stack_scope.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "stack_scope",
+      "expect": { "type": "int", "value": 4 }
+    },
+    {
+      "name": "pass_opcode_choice",
+      "file": "pass_opcode_choice.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "opcode_choice",
+      "expect": { "type": "int", "value": 7 }
+    },
+    {
+      "name": "pass_inline_helpers",
+      "file": "pass_inline_helpers.ts",
+      "entry": "bench",
+      "hot": true,
+      "pass": "inline_helpers",
+      "expect": { "type": "int", "value": 6 }
+    },
+    {
+      "name": "pass_inline_helpers2",
+      "file": "pass_inline_helpers2.ts",
+      "entry": "bench",
+      "hot": false,
+      "pass": "inline_helpers",
+      "expect": { "type": "int", "value": 5 }
+    }
+  ]
+}

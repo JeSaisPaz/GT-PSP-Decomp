@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="170" height="48" viewBox="0 0 170 48">
+<defs>
+<path id="t" d="M54.798 9.118C53.55 8.964 52.374 8.637 51.069 8.637C42.684 8.637 33.835 15.47 31.284 23.868C28.65 32.539 33.074 39.824 41.595 39.824C42.873 39.824 44.24 39.31 45.553 39.16L47.386 33.128C46.247 33.41 45.123 33.53 44.033 33.53C39.315 33.53 37.546 28.911 39.078 23.868C40.551 19.017 45.144 14.69 49.756 14.69C50.883 14.69 51.997 14.752 52.997 15.044ZM58.821 9L75.859 9L74.022 15.047L68.945 15.047L61.601 39.22L54.412 39.22L61.755 15.047L56.984 15.047ZM67.81 39.22L84.54 9L91.977 9L90.832 39.22L83.219 39.22L83.894 34.203L77.43 34.203L74.821 39.22ZM80.335 29.009L83.843 29.009L85.521 17.706ZM102.531 9L112.28 9C117.457 9 120.982 12.536 119.483 17.471C117.94 22.549 112.949 26.957 108.045 26.957L104.328 26.957L100.603 39.22L93.35 39.22ZM105.907 21.759L106.808 21.759C109.026 21.759 111.321 19.844 112.009 17.579C112.616 15.582 111.213 14.134 109.124 14.134L108.224 14.134ZM124.181 9L141.219 9L139.382 15.047L134.305 15.047L126.961 39.22L119.772 39.22L127.115 15.047L122.344 15.047Z"/>
+<clipPath id="c"><use xlink:href="#t"/></clipPath>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="9" x2="0" y2="39.2"><stop offset="0" stop-color="#ffffff"/><stop offset="0.03" stop-color="#f7f7f7"/><stop offset="0.11" stop-color="#eaeaea"/><stop offset="0.2" stop-color="#d8d8d8"/><stop offset="0.3" stop-color="#cbcbcb"/><stop offset="0.4" stop-color="#c1c1c1"/><stop offset="0.51" stop-color="#b7b7b7"/><stop offset="0.56" stop-color="#ababab"/><stop offset="0.7" stop-color="#acacac"/><stop offset="0.78" stop-color="#b5b5b5"/><stop offset="0.86" stop-color="#c5c5c5"/><stop offset="0.91" stop-color="#d3d3d3"/><stop offset="1" stop-color="#dcdcdc"/></linearGradient>
+<filter id="b" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="1.2"/></filter>
+</defs>
+<use xlink:href="#t" transform="translate(1.06 1.08)" opacity="0.67" filter="url(#b)"/>
+<g clip-path="url(#c)"><rect width="190" height="48" x="-10" fill="url(#g)"/><rect width="190" height="48" x="-10" fill="#fff" opacity="0.62"/>
+<g transform="translate(1.45 0)"><g clip-path="url(#c)"><rect width="190" height="48" x="-10" fill="url(#g)"/><rect width="190" height="48" x="-10" fill="#fff" opacity="0.25"/>
+<g transform="translate(-2.8 0)"><g clip-path="url(#c)"><rect width="190" height="48" x="-10" fill="url(#g)"/></g></g></g></g></g>
+</svg>

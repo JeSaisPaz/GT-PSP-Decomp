@@ -1,0 +1,36 @@
+--- a/include/psprecomp/runtime.hpp
++++ b/include/psprecomp/runtime.hpp
+@@ -107,6 +107,11 @@
+     // call a pure guest math helper with an isolated stack/context.
+     [[nodiscard]] bool invoke_isolated_aot(std::uint32_t address,
+                                            AllegrexContext &ctx);
++    // One outer dispatch at ctx.pc for a host that runs guest threads on its own stacks: as one
++    // iteration of run(), without its hooks. The chain depth is this call's own, because another
++    // thread's generated frames may be suspended inside a scheduler boundary. False when no
++    // function is registered at ctx.pc.
++    [[nodiscard]] bool dispatch(AllegrexContext &ctx);
+     // Scheduler boundary for generated intra-unit loop back-edges. Called at
+     // most once per local-transfer budget; runs the configured starvation hook
+     // (virtual time / vblank / preemption) and returns false if the PSP thread
+--- a/src/runtime.cpp
++++ b/src/runtime.cpp
+@@ -386,6 +386,19 @@
+     return true;
+ }
+ 
++bool Runtime::dispatch(AllegrexContext &ctx) {
++    const RecompiledFunction function = lookup_function(ctx.pc);
++    if (function == nullptr) return false;
++    const std::uint32_t outer_depth = chain_depth_;
++    chain_depth_ = 0u;
++    chain_context_invalidated_ = false;
++    function(*this, ctx);
++    ctx.gpr[0] = 0u;
++    chain_depth_ = outer_depth;
++    (void)account_dispatch_work(ctx, true);
++    return true;
++}
++
+ std::vector<std::pair<std::string, std::uint64_t>> Runtime::hle_histogram() const {
+     std::vector<std::pair<std::string, std::uint64_t>> entries(hle_histogram_.begin(), hle_histogram_.end());
+     std::sort(entries.begin(), entries.end(), [](const auto &left, const auto &right) {

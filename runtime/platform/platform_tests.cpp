@@ -1,0 +1,575 @@
+#include "platform/input.hpp"
+#include "platform/audio.hpp"
+#include "platform/gpu_ge.hpp"
+#include "platform/gpu_ge_motion.hpp"
+#include "platform/window.hpp"
+#include "ge/vertex.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char *what) {
+    if (!condition) {
+        std::fprintf(stderr, "FAIL: %s\n", what);
+        ++failures;
+    }
+}
+
+// The mirror looks back: what the camera does forwards it does the other way round.
+gt::platform::FrameDraws drive(float camera, int meshes, int mirror_meshes) {
+    gt::platform::FrameDraws f;
+    for (int i = 0; i < meshes + mirror_meshes; ++i) {
+        const bool mirror = i >= meshes;
+        gt::platform::GeDraw d{};
+        for (int k = 0; k < 3; ++k) d.world[k][k] = 1.0f;
+        d.world[0][3] = static_cast<float>(i);
+        d.world[2][3] = mirror ? -camera : camera;
+        d.proj[0][0] = d.proj[1][1] = 1.0f;
+        d.proj[2][3] = d.proj[3][2] = -1.0f;
+        d.vp_scale[0] = mirror ? 84.0f : 240.0f;
+        f.draws.push_back(d);
+        f.ids.push_back(static_cast<uint64_t>(mirror ? 100 + i - meshes : i + 1));
+        f.contents.push_back(0);
+    }
+    return f;
+}
+
+void test_camera_cuts() {
+    using gt::platform::find_motion;
+    const auto a = drive(0.0f, 3, 2), b = drive(0.7f, 3, 2), c = drive(1.4f, 3, 4), jump = drive(12.0f, 3, 4);
+    const auto first = find_motion(a, b, nullptr), second = find_motion(b, c, &first);
+    check(first.known && !first.cut && second.known, "camera motion is found");
+    check(!second.cut, "more meshes in the mirror than in the picture are no cut");
+    check(find_motion(c, jump, &second).cut, "a camera that jumps is a cut");
+}
+
+// Camera 0.7 m a frame; mesh 1 also drives 1 m by itself, mesh 2 is a wheel, mesh 9 is new in the newer frame.
+void test_partners() {
+    using gt::platform::find_motion;
+    auto a = drive(0.0f, 8, 0), b = drive(0.7f, 8, 0);
+    b.draws[1].world[0][3] += 1.0f;
+    b.draws[2].world[0][0] = b.draws[2].world[1][1] = std::cos(1.0f);
+    b.draws[2].world[0][1] = -std::sin(1.0f);
+    b.draws[2].world[1][0] = std::sin(1.0f);
+    b.draws.push_back(b.draws[3]);
+    b.ids.push_back(9);
+    b.contents.push_back(0);
+    const auto m = find_motion(a, b, nullptr);
+    const auto at = [&](int mesh, int axis) { return m.from[static_cast<size_t>(mesh)].world[axis][3]; };
+    check(!m.cut && m.matched == 8, "eight of nine meshes have a partner");
+    check(std::fabs(at(1, 0) - 1.0f) < 1e-4f, "a mesh that moves by itself comes from where it was");
+    check(m.from[2].world[0][0] == b.draws[2].world[0][0], "a fast wheel is not turned between frames");
+    check(std::fabs(at(8, 2)) < 1e-4f, "a new mesh moves with the camera");
+}
+
+void test_picture_times() {
+    using gt::platform::pictures_per_frame;
+    using gt::platform::picture_time;
+    const float frame = 1.0f / 59.94f, late = frame * 1.3f;
+    check(pictures_per_frame(120, frame) == 2 && pictures_per_frame(240, late) == 4 && pictures_per_frame(120, 2 * frame) == 4 &&
+              pictures_per_frame(144, frame) == 0,
+          "pictures of a game frame");
+    check(picture_time(120, frame, 0.0002f) == 0.5f && picture_time(120, frame, 1.0f / 120) == 1.0f, "120: half way, then there");
+    check(picture_time(240, frame, 2.0f / 240 - 0.0005f) == 0.75f && picture_time(240, frame, 1.0f) == 1.0f, "240: quarters, never past");
+    check(std::fabs(picture_time(144, frame, 0.5f * frame) - 0.5f) < 1e-4f && picture_time(144, frame, late) == 1.0f,
+          "144 runs with the clock");
+}
+
+// A white triangle over the whole picture, or its top left corner only.
+struct Triangle final : gt::ge::GeVertexSource {
+    gt::ge::VertexLayout layout;
+    gt::ge::TransformState transform;
+    float size;
+    Triangle(bool perspective, float s) : size(s) {
+        layout.weight_type = 1;  // so that decode() is asked
+        transform.projection[11] = perspective ? -1.0f : 0.0f;
+        transform.projection[15] = perspective ? 0.0f : 1.0f;
+    }
+    void decode(gt::ge::GeVertex *out) const override {
+        for (int i = 0; i < 3; ++i) {
+            const float x = i == 1 ? size : 0.0f, y = i == 2 ? size : 0.0f;
+            out[i] = {};
+            out[i].x16 = static_cast<int32_t>(x * 16.0f);
+            out[i].y16 = static_cast<int32_t>(y * 16.0f);
+            out[i].clip_x = x / 240.0f - 1.0f;
+            out[i].clip_y = 1.0f - y / 136.0f;
+        }
+    }
+    gt::ge::GeRawVertices raw() const override { return {nullptr, nullptr, 3, &layout, nullptr, &transform}; }
+};
+
+void test_effects_surface() {
+    using namespace gt::ge;
+    constexpr uint32_t kFirst = 0x04000000, kSecond = 0x04088000, kDepth = 0x04110000, kOtherDepth = 0x04154000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{.effects = {.vignette = true}});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: effects not tested: %s\n", e.what());
+        return;
+    }
+    const auto draw = [&](uint32_t colour, uint32_t depth, bool perspective, float size) {
+        GeState s;
+        s.fb_addr = colour;
+        s.fb_stride = 512;
+        s.depth_addr = depth;
+        s.vp_xscale = s.vp_xcenter = 240.0f;
+        s.vp_yscale = -136.0f;
+        s.vp_ycenter = 136.0f;
+        gpu->begin_frame(colour, 512, PixelFormat::Rgba8888);
+        gpu->set_state(s);
+        gpu->draw_ge_source(Primitive::Triangles, std::make_unique<Triangle>(perspective, size).get(), 3);
+    };
+    const auto corner = [&](uint32_t colour) {
+        uint32_t w = 0, h = 0;
+        return gpu->read_framebuffer(colour, PixelFormat::Rgba8888, w, h)[2 * 480 + 2] & 0xFFu;
+    };
+    const auto dark = [](uint32_t c) { return c > 100 && c < 240; };
+
+    draw(kFirst, kDepth, true, 1000.0f);
+    draw(kFirst, kOtherDepth, false, 20.0f);
+    gpu->present(kFirst, 512, PixelFormat::Rgba8888);
+    check(corner(kFirst) == 255, "what is drawn over the scene with another depth buffer has no effects");
+
+    draw(kFirst, kDepth, true, 1000.0f);
+    draw(kSecond, kDepth, false, 1000.0f);
+    gpu->present(kFirst, 512, PixelFormat::Rgba8888);
+    check(dark(corner(kFirst)), "the scene has its effects when another picture is drawn after it");
+    check(corner(kSecond) == 255, "the other picture has none");
+
+    draw(kSecond, kDepth, true, 1000.0f);
+    draw(kFirst, kDepth, true, 1000.0f);
+    gpu->present(kFirst, 512, PixelFormat::Rgba8888);
+    check(dark(corner(kFirst)) && dark(corner(kSecond)), "two scenes in two pictures both have effects");
+}
+
+// Menu changes: the game reads its picture back in the middle of a frame, which is drawn into what is on display.
+void test_picture_on_display() {
+    using namespace gt::ge;
+    constexpr uint32_t kFirst = 0x04000000, kDepth = 0x04110000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    const std::string log = (std::filesystem::temp_directory_path() / "gt_platform_tests_pictures").string();
+    SDL_setenv_unsafe("GT_PICTURE_LOG", log.c_str(), 1);
+    gt::platform::Window window;
+    bool shows = false;
+    try {
+        if (!window.create("test", {})) throw std::runtime_error(SDL_GetError());
+        gt::platform::GpuGe gpu(guest, &window, {.pictures_per_second = 240});
+        GeState s;
+        s.fb_addr = kFirst;
+        s.fb_stride = 512;
+        s.depth_addr = kDepth;
+        const auto fill = [&](uint32_t rgba) {
+            uint32_t w = 0, h = 0;
+            gpu.begin_frame(kFirst, 512, PixelFormat::Rgba8888);
+            gpu.set_state(s);
+            gpu.clear({.color = true, .alpha = true, .rgba = rgba});
+            (void)gpu.read_framebuffer(kFirst, PixelFormat::Rgba8888, w, h);
+        };
+        for (int i = 0; i < 5; ++i) {
+            fill(0xFF000000u);
+            SDL_Delay(20);
+            fill(0xFFFFFFFFu);
+            gpu.clear({.color = true, .alpha = true, .rgba = 0xFFFFFFFFu});
+            gpu.present(kFirst, 512, PixelFormat::Rgba8888);
+            SDL_Delay(20);
+        }
+        shows = gpu.pictures().first > 10;
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: pictures on display not tested: %s\n", e.what());
+    }
+    SDL_unsetenv_unsafe("GT_PICTURE_LOG");
+    if (shows) {
+        std::ifstream in(log + ".rgba", std::ios::binary);
+        const std::vector<char> px{std::istreambuf_iterator<char>(in), {}};
+        size_t black = 0;
+        for (size_t i = 0; i + 4 <= px.size(); i += 240 * 136 * 4) black += px[i] == 0;
+        check(!px.empty() && black == 0, "a picture that is being drawn is not shown");
+    }
+    std::filesystem::remove(log);
+    std::filesystem::remove(log + ".rgba");
+}
+
+// The last game frame is drawn again while the next one is made, which may already have replaced its textures.
+void test_textures_drawn_again() {
+    using namespace gt::ge;
+    constexpr uint32_t kFirst = 0x04000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{.pictures_per_second = 240});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: textures not tested: %s\n", e.what());
+        return;
+    }
+    const auto picture = [&](uint32_t rgba) {
+        const std::vector<uint32_t> px(64, rgba);
+        const TextureLevel level{reinterpret_cast<const uint8_t *>(px.data()), 8, 8};
+        return gpu->upload_texture({&level, 1, 0, 0});
+    };
+    const auto draw = [&](TextureHandle texture) {
+        GeState s;
+        s.fb_addr = kFirst;
+        s.fb_stride = 512;
+        s.texture_enable = true;
+        s.texture = texture;
+        s.tex_func = 3;
+        GeVertex corner[2]{};
+        for (GeVertex &v : corner) v.through = true;
+        corner[1].x16 = 480 * 16;
+        corner[1].y16 = 272 * 16;
+        gpu->begin_frame(kFirst, 512, PixelFormat::Rgba8888);
+        gpu->set_state(s);
+        gpu->draw_ge(Primitive::Sprites, corner, 2);
+    };
+    const TextureHandle red = picture(0xFF0000FFu);
+    for (int i = 0; i < 3; ++i) {  // the first takes over what guest memory holds: it cannot be drawn again
+        draw(red);
+        gpu->present(kFirst, 512, PixelFormat::Rgba8888);
+    }
+    gpu->release_texture(red);
+    uint32_t w = 0, h = 0;
+    for (int i = 0; i < 4; ++i) {  // more submits than frames wait their turn
+        draw(picture(0xFF00FF00u));
+        (void)gpu->read_framebuffer(kFirst, PixelFormat::Rgba8888, w, h);
+    }
+    gt::platform::GpuGe::Between b;
+    const std::vector<uint32_t> again = gpu->read_between(1.0f, b);
+    check(!again.empty() && (again[136 * 480 + 240] & 0xFFFFFFu) == 0xFFu, "a frame that is drawn again keeps its textures");
+}
+
+// A drawing of four times the size that covers 10x8 of the game's 16x8 texture: red, then white at half alpha.
+void test_drawing() {
+    using namespace gt::ge;
+    constexpr uint32_t kFrame = 0x04000000, kWidth = 40, kHeight = 32;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: drawings not tested: %s\n", e.what());
+        return;
+    }
+    std::vector<uint32_t> px(kWidth * kHeight);
+    for (uint32_t i = 0; i < px.size(); ++i) px[i] = i % kWidth < kWidth / 2 ? 0xFF0000FFu : 0x80808080u;
+    const TextureLevel level{reinterpret_cast<const uint8_t *>(px.data()), kWidth, kHeight};
+    TextureUpload up{&level, 1, 0, 0};
+    up.hd = up.drawing = true;
+    up.share_u = 10.0f / 16.0f;
+
+    std::fill(vram.begin(), vram.end(), uint8_t{0xFF});  // a white screen shows a dark fringe
+    GeState s;
+    s.fb_addr = kFrame;
+    s.fb_stride = 512;
+    s.texture_enable = true;
+    s.texture = gpu->upload_texture(up);
+    s.tex_func = 3;
+    s.tex_use_alpha = true;
+    s.blend_enable = true;
+    s.blend_src = 2;
+    s.blend_dst = 3;
+    GeVertex corner[2]{};
+    for (GeVertex &v : corner) v.through = true;
+    corner[1].x16 = 160 * 16;
+    corner[1].y16 = 128 * 16;
+    corner[1].s_raw = 10.0f / 16.0f;
+    corner[1].t_raw = 1.0f;
+    gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
+    gpu->set_state(s);
+    gpu->draw_ge(Primitive::Sprites, corner, 2);
+    uint32_t w = 0, h = 0;
+    const std::vector<uint32_t> out = gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
+    const auto at = [&](uint32_t x) { return out[64 * w + x] & 0xFFFFFFu; };
+    check(out.size() >= size_t{128} * w && w >= 162, "the frame with a drawing is read");
+    check(at(1) == 0xFFu && at(77) == 0xFFu, "a drawing starts where the game's picture does, and red does not run in from its end");
+    check(at(82) == 0xFFFFFFu && at(120) == 0xFFFFFFu, "the half-transparent part has no dark fringe");
+    const uint32_t before = at(79) >> 8 & 255u, after = at(80) >> 8 & 255u;
+    check(before < 128 && after > 128, "the edge inside a drawing is where the game's texture has it");
+    check(at(159) == 0xFFFFFFu && at(161) == 0xFFFFFFu, "a drawing ends without its first column");
+}
+
+void menu_keys_work(const char *what) {
+    const auto has = [](uint32_t button, const std::string &source) {
+        return (", " + gt::input_binding_text(button) + ",").find(", " + source + ",") != std::string::npos;
+    };
+    check(has(gt::kCtrlCross, "Return") && has(gt::kCtrlCross, "PadA") && has(gt::kCtrlCircle, "Escape") &&
+              has(gt::kCtrlCircle, "PadB") && has(gt::kCtrlUp, "Up") && has(gt::kCtrlUp, "PadDpadUp") &&
+              has(gt::kCtrlDown, "Down") && has(gt::kCtrlLeft, "Left") && has(gt::kCtrlRight, "PadDpadRight"),
+          what);
+}
+
+void test_bindings(const std::filesystem::path &path) {
+    using namespace gt;
+    input_use_default_controls();
+    check(input_binding_text(kCtrlCross) == "Return, Z, PadA", "default cross");
+    check(input_binding_text(kCtrlStart) == "P, PadStart", "keyboard start is P");
+    check(input_control_text(kCtrlCross, 1) == "Return, PadRightTrigger, Z, PadA" &&
+              input_control_text(kCtrlSquare, -1) == "A, PadLeftTrigger, PadX" &&
+              input_control_text(kCtrlR, 0) == "E, PadRightShoulder" && input_control_text(0, 1) == "PadRightTrigger" &&
+              input_control_text(0, 0).empty(),
+          "the pedals are named with what they do");
+    check(input_bind(kCtrlCross, "W") && input_binding_text(kCtrlCross) == "Return, PadA, W", "a key replaces the key");
+    check(input_bind(kCtrlSquare, "w"), "bind W to square");
+    check(input_binding_text(kCtrlCross) == "Return, PadA" && input_binding_text(kCtrlSquare) == "PadX, W",
+          "a source has one owner, and the row shows it");
+    check(input_bind(kCtrlSquare, "padr2") && input_binding_text(kCtrlSquare) == "W, PadRightTrigger" &&
+              input_binding_text(kCtrlR) == "E, PadRightShoulder" &&
+              input_control_text(kCtrlCross, 1) == input_binding_text(kCtrlCross),
+          "a pad button replaces the pad button");
+    const std::string square = input_binding_text(kCtrlSquare);
+    for (const char *source : {"Return", "enter", "Escape", "Up", "PadA", "PadDpadLeft", ";", ",", "-", "#",
+                               "None", "", "PadFoo", "turbo"})
+        check(!input_bind(kCtrlSquare, source), source);
+    check(input_binding_text(kCtrlSquare) == square, "a refused source changes nothing");
+    for (const auto button : {kCtrlSquare, kCtrlTriangle, kCtrlL, kCtrlCross, kCtrlCircle, kCtrlUp}) {
+        input_bind(button, "Space");
+        input_bind(button, "PadLeftStick");
+        menu_keys_work("menu keys stay whatever is bound");
+    }
+    check(input_button_bit("square") == kCtrlSquare && input_button_bit("turbo") == 0, "button names");
+
+    // What is written reads back the same.
+    check(input_save_controls(path.string()), "save controls.ini");
+    const std::string before = input_binding_text(kCtrlUp) + "|" + input_binding_text(kCtrlSquare);
+    input_use_default_controls();
+    check(input_load_controls(path.string()), "load what was saved");
+    check(input_binding_text(kCtrlUp) + "|" + input_binding_text(kCtrlSquare) == before, "saved file reloads");
+    {
+        std::ofstream out(path);
+        out << "[controls]\ncross = Space\nsquare = Return, PadA, F1\nstart = None\n";
+    }
+    check(input_load_controls(path.string()) && input_binding_text(kCtrlCross) == "Return, PadA, Space" &&
+              input_binding_text(kCtrlSquare) == "F1" && input_binding_text(kCtrlStart).empty(),
+          "a hand edit cannot move the menu keys");
+    menu_keys_work("menu keys after a hand edit");
+    // A damaged file is kept aside before it is replaced.
+    { std::ofstream(path) << "cross = NotAKey\n"; }
+    check(input_save_controls(path.string()) && std::filesystem::exists(path.string() + ".bad"), "damaged file kept");
+
+    const auto l_and_r = [&](const char *l, const char *r) {
+        std::ofstream(path) << "[controls]\nl = " << l << "\nr = " << r << "\n";
+        return input_load_controls(path.string()) ? input_binding_text(kCtrlL) + "|" + input_binding_text(kCtrlR) : "";
+    };
+    check(l_and_r("Q, PadLeftShoulder, PadLeftTrigger", "E, PadRightShoulder, PadRightTrigger") ==
+              "Q, PadLeftShoulder|E, PadRightShoulder", "the first release's default frees the triggers");
+    check(l_and_r("W, PadLeftShoulder, PadLeftTrigger", "E, PadRightShoulder, PadRightTrigger") ==
+              "W, PadLeftShoulder, PadLeftTrigger|E, PadRightShoulder, PadRightTrigger", "a changed file stays");
+    std::filesystem::remove(path.string() + ".bad");
+}
+
+void test_stick() {
+    using gt::stick_to_u8;
+    check(stick_to_u8(3000, 20, 100) == 128 && stick_to_u8(-6000, 20, 100) == 128, "inside the dead zone");
+    check(stick_to_u8(32767, 20, 100) == 255 && stick_to_u8(-32768, 20, 100) == 0, "full travel");
+    check(stick_to_u8(16384, 0, 200) == 255 && stick_to_u8(-16384, 0, 200) == 0, "200 % is full at half travel");
+    check(stick_to_u8(16384, 20, 100) == 192, "linear outside the dead zone");
+
+    using gt::pedal_to_u8;
+    check(pedal_to_u8(0, 100) == 0 && pedal_to_u8(-5, 100) == 0 && pedal_to_u8(600, 30) == 0, "pedal released");
+    check(pedal_to_u8(32767, 100) == 255 && pedal_to_u8(32767, 30) == 255 && pedal_to_u8(8192, 100) == 64, "pedal, linear");
+    check(pedal_to_u8(9830, 30) == 255 && pedal_to_u8(4926, 30) == 128, "full at 30 %, linear up to there");
+}
+
+// Press-to-set with a made-up gamepad.
+void test_capture(const std::filesystem::path &path) {
+    using namespace gt;
+    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    SDL_Joystick *pad = id ? SDL_OpenJoystick(id) : nullptr;
+    check(pad != nullptr, "virtual gamepad");
+    if (pad == nullptr) return;
+    for (const int axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER})
+        SDL_SetJoystickVirtualAxis(pad, axis, SDL_JOYSTICK_AXIS_MIN);
+    const auto press = [&](int button, bool down) {
+        SDL_SetJoystickVirtualButton(pad, button, down);
+        SDL_UpdateJoysticks();
+        return poll();
+    };
+    std::filesystem::remove(path);
+    input_load_controls(path.string()); // missing: defaults, and captures are written there
+    input_use_default_controls();
+
+    check(press(SDL_GAMEPAD_BUTTON_SOUTH, true).buttons == kCtrlCross, "the pad works");
+    input_begin_capture(kCtrlSquare); // the button that opened the row is still held
+    check(input_capture_state() == CaptureState::Waiting && poll().buttons == 0, "the game is muted");
+    press(SDL_GAMEPAD_BUTTON_SOUTH, false);
+    check(press(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true).buttons == 0, "muted until released");
+    check(input_capture_state() == CaptureState::Done &&
+              input_binding_text(kCtrlSquare) == "A, PadLeftShoulder" &&
+              input_binding_text(kCtrlL) == "Q",
+          "captured, and taken from L");
+    check(poll().buttons == 0, "still muted while held");
+    check(press(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false).buttons == 0, "released");
+    check(press(SDL_GAMEPAD_BUTTON_EAST, true).buttons == kCtrlCircle, "the game hears the pad again");
+    press(SDL_GAMEPAD_BUTTON_EAST, false);
+    check(std::filesystem::exists(path), "a capture is saved");
+
+    input_begin_capture(kCtrlSquare);
+    press(SDL_GAMEPAD_BUTTON_SOUTH, true);
+    check(input_capture_state() == CaptureState::Refused, "a menu button is refused");
+    press(SDL_GAMEPAD_BUTTON_SOUTH, false);
+    input_begin_capture(kCtrlSquare);
+    check(input_capture_press("Escape") && input_capture_state() == CaptureState::Cancelled, "escape cancels");
+    check(input_binding_text(kCtrlSquare) == "A, PadLeftShoulder", "refused and cancelled change nothing");
+    poll();
+
+    SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTX, 16384);
+    SDL_UpdateJoysticks();
+    check(poll().lx == 192, "stick at its defaults");
+    input_set_stick(0, 200);
+    check(poll().lx == 255, "stick sensitivity");
+    input_set_stick(20, 100);
+
+    // The triggers: pedals, until a button has them. The joystick axis goes from -32768 to 32767.
+    const auto trigger = [&](int axis, double pressed) {
+        SDL_SetJoystickVirtualAxis(pad, axis, static_cast<Sint16>(std::lround(pressed * 65535.0) - 32768));
+        SDL_UpdateJoysticks();
+        return poll();
+    };
+    CtrlState state = trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.5);
+    check(state.accel >= 126 && state.accel <= 128 && state.brake == 0 && state.buttons == 0, "R2 accelerates, half way");
+    input_set_pedals(50);
+    check(poll().accel >= 254, "full at half way");
+    input_set_pedals(100);
+    trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.0);
+    state = trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 1.0);
+    check(state.brake == 255 && state.accel == 0 && state.buttons == 0, "L2 brakes");
+    input_bind(kCtrlTriangle, "PadLeftTrigger");
+    state = poll();
+    check(state.brake == 0 && state.buttons == kCtrlTriangle, "a trigger on a button is no pedal");
+    trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 0.0);
+    SDL_CloseJoystick(pad);
+    SDL_DetachVirtualJoystick(id);
+    std::filesystem::remove(path);
+}
+
+} // namespace
+
+int main() {
+    using namespace gt::platform;
+
+    const WindowSize native2 = Window::internal_size(2);
+    check(native2.width == 960 && native2.height == 544, "internal_size(2)");
+    const WindowSize native3 = Window::internal_size(3);
+    check(native3.width == 1440 && native3.height == 816, "internal_size(3)");
+
+    Rect r = fit_rect(480, 272, 960, 544, false);
+    check(r.x == 0 && r.y == 0 && r.w == 960 && r.h == 544, "fit_rect exact fit");
+    r = fit_rect(480, 272, 1920, 1080, true);
+    check(r.w == 1440 && r.h == 816 && r.x == 240 && r.y == 132, "fit_rect integer scale");
+    r = fit_rect(480, 272, 1000, 1000, false);
+    check(r.w == 1000 && r.h == 566 && r.x == 0 && r.y == 217, "fit_rect fit");
+    r = fit_rect(0, 272, 1000, 1000, false);
+    check(r.w == 0 && r.h == 0, "fit_rect zero source");
+
+    // The mouse: the picture's corners and centre are the game's; the bars beside it are nothing.
+    using P = std::pair<int, int>;
+    check(window_to_game(0, 0, 1920, 1088, false) == P{0, 0} && window_to_game(1919, 1087, 1920, 1088, false) == P{479, 271} &&
+              window_to_game(960, 544, 1920, 1088, false) == P{240, 136},
+          "window_to_game corners and centre");
+    check(window_to_game(0, 217, 1000, 1000, false) == P{0, 0} && window_to_game(999, 782, 1000, 1000, false) == P{479, 271},
+          "window_to_game below a bar");
+    check(!window_to_game(0, 216, 1000, 1000, false) && !window_to_game(999, 783, 1000, 1000, false) &&
+              !window_to_game(-1, 500, 1000, 1000, false) && !window_to_game(5, 5, 0, 0, false),
+          "window_to_game beside the picture");
+    check(window_to_game(240, 132, 1920, 1080, true) == P{0, 0} && !window_to_game(239, 132, 1920, 1080, true) &&
+              window_to_game(480, 268, 1920, 1080, true, 2) == P{0, 0} && !window_to_game(479, 268, 1920, 1080, true, 2),
+          "window_to_game integer scale");
+
+    if (SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "SDL_VIDEODRIVER") == nullptr) {
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
+    }
+
+    Window window;
+    WindowOptions options;
+    options.headless = true;
+    options.internal_scale = 2;
+    check(window.create("test", options), "headless window create");
+    check(window.options().internal_scale == 2, "window options");
+    window.destroy();
+
+    const std::string defaults = gt::input_default_controls();
+    check(defaults.find("cross = Return, Z, PadA") != std::string::npos, "default controls text");
+
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "gt_platform_tests_controls.ini";
+    {
+        std::ofstream out(path);
+        out << "[controls]\n";
+        out << "cross = Z, PadA\n";
+        out << "circle = X\n";
+    }
+    check(gt::input_load_controls(path.string()), "load valid controls.ini");
+    {
+        std::ofstream out(path);
+        out << "[controls]\n";
+        out << "cross = NotAKey\n";
+    }
+    check(!gt::input_load_controls(path.string()), "reject invalid controls.ini");
+    check(!gt::input_load_controls((path.string() + ".missing")), "missing controls.ini");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    gt::input_use_default_controls();
+
+    SDL_InitSubSystem(SDL_INIT_EVENTS);
+    const gt::CtrlState state = gt::poll();
+    check(state.lx <= 255 && state.ly <= 255, "poll returns values");
+    check(state.buttons == 0u, "no buttons pressed in tests");
+
+    const std::filesystem::path bindings = std::filesystem::temp_directory_path() / "gt_platform_tests_bind.ini";
+    test_bindings(bindings);
+    test_stick();
+    test_camera_cuts();
+    test_partners();
+    test_picture_times();
+    test_effects_surface();
+    test_picture_on_display();
+    test_textures_drawn_again();
+    test_drawing();
+    test_capture(bindings);
+    gt::input_use_default_controls();
+
+    gt::AudioOutput audio;
+    check(!audio.open(0, 2), "audio rejects rate 0");
+    const bool opened = audio.open(44100, 2);
+    if (opened) {
+        std::vector<int16_t> tone(882);
+        for (size_t i = 0; i < 441; ++i) {
+            const int16_t s = static_cast<int16_t>(std::sin(2.0 * 3.14159 * 440.0 * i / 44100.0) * 4000.0);
+            tone[i * 2] = s;
+            tone[i * 2 + 1] = s;
+        }
+        check(audio.push(tone.data(), 441), "audio push");
+        check(audio.queued_bytes() > 441 * 2 * sizeof(int16_t), "audio queue has a reserve in front");
+        audio.flush();
+        check(audio.queued_bytes() == 0, "audio flush");
+        audio.close();
+        check(!audio.is_open(), "audio close");
+    }
+
+    if (failures == 0) std::printf("platform_tests: all checks passed\n");
+    return failures == 0 ? 0 : 1;
+}

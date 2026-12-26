@@ -1,0 +1,76 @@
+# Named rewrite symbols the headers do not map to an EBOOT address, resolved by tools/native/build_link.py
+# to the canonical definition of elf_va. Columns: name, elf_va, evidence.
+# gt_ctor_NN: rewrite/adhoc/instr_factory.c case NN calls gt_ctor_NN; the original factory 0x002a9b10
+# (decomp/c/002a9b10_FUN_002a9b10.c) calls elf_va in the same case.
+name	elf_va	evidence
+gt_ctor_00	0x00260cc8	instr factory 0x002a9b10 case 0x00
+gt_ctor_01	0x00260d88	instr factory 0x002a9b10 case 0x01
+gt_ctor_02	0x00260b7c	instr factory 0x002a9b10 case 0x02
+gt_ctor_03	0x00260e8c	instr factory 0x002a9b10 case 0x03
+gt_ctor_04	0x00260ff0	instr factory 0x002a9b10 case 0x04
+gt_ctor_05	0x00261154	instr factory 0x002a9b10 case 0x05
+gt_ctor_06	0x002612b0	instr factory 0x002a9b10 case 0x06
+gt_ctor_07	0x002613f0	instr factory 0x002a9b10 case 0x07
+gt_ctor_08	0x00261584	instr factory 0x002a9b10 case 0x08
+gt_ctor_09	0x00261680	instr factory 0x002a9b10 case 0x09
+gt_ctor_0a	0x00260a4c	instr factory 0x002a9b10 case 0x0a
+gt_ctor_0b	0x002617e0	instr factory 0x002a9b10 case 0x0b
+gt_ctor_0c	0x0026198c	instr factory 0x002a9b10 case 0x0c
+gt_ctor_0d	0x00261a54	instr factory 0x002a9b10 case 0x0d
+gt_ctor_0e	0x00261b1c	instr factory 0x002a9b10 case 0x0e
+gt_ctor_0f	0x00261be4	instr factory 0x002a9b10 case 0x0f
+gt_ctor_10	0x00261cac	instr factory 0x002a9b10 case 0x10
+gt_ctor_11	0x002608d0	instr factory 0x002a9b10 case 0x11
+gt_ctor_12	0x00261d74	instr factory 0x002a9b10 case 0x12
+gt_ctor_13	0x00261e3c	instr factory 0x002a9b10 case 0x13
+gt_ctor_14	0x002607a0	instr factory 0x002a9b10 case 0x14
+gt_ctor_15	0x00261f0c	instr factory 0x002a9b10 case 0x15
+gt_ctor_16	0x00262060	instr factory 0x002a9b10 case 0x16
+gt_ctor_17	0x00262110	instr factory 0x002a9b10 case 0x17
+gt_ctor_18	0x00262204	instr factory 0x002a9b10 case 0x18
+gt_ctor_19	0x00262300	instr factory 0x002a9b10 case 0x19
+gt_ctor_1a	0x002623c0	instr factory 0x002a9b10 case 0x1a
+gt_ctor_1b	0x00262478	instr factory 0x002a9b10 case 0x1b
+gt_ctor_1c	0x00260624	instr factory 0x002a9b10 case 0x1c
+gt_ctor_1d	0x00262548	instr factory 0x002a9b10 case 0x1d
+gt_ctor_1e	0x00262750	instr factory 0x002a9b10 case 0x1e
+gt_ctor_1f	0x00262810	instr factory 0x002a9b10 case 0x1f
+gt_ctor_20	0x002628c8	instr factory 0x002a9b10 case 0x20
+gt_ctor_21	0x00262998	instr factory 0x002a9b10 case 0x21
+gt_ctor_22	0x00262afc	instr factory 0x002a9b10 case 0x22
+gt_ctor_23	0x00262c60	instr factory 0x002a9b10 case 0x23
+gt_ctor_24	0x00262e04	instr factory 0x002a9b10 case 0x24
+gt_ctor_25	0x00262f68	instr factory 0x002a9b10 case 0x25
+gt_ctor_26	0x0026310c	instr factory 0x002a9b10 case 0x26
+gt_ctor_27	0x00263270	instr factory 0x002a9b10 case 0x27
+gt_ctor_28	0x00263480	instr factory 0x002a9b10 case 0x28
+gt_ctor_29	0x002635e4	instr factory 0x002a9b10 case 0x29
+gt_ctor_2a	0x00263740	instr factory 0x002a9b10 case 0x2a
+gt_ctor_2b	0x00263810	instr factory 0x002a9b10 case 0x2b
+gt_ctor_2c	0x002638e0	instr factory 0x002a9b10 case 0x2c
+gt_ctor_2d	0x002639e4	instr factory 0x002a9b10 case 0x2d
+gt_ctor_2e	0x00263abc	instr factory 0x002a9b10 case 0x2e
+gt_ctor_2f	0x00263b7c	instr factory 0x002a9b10 case 0x2f
+gt_ctor_30	0x00263c80	instr factory 0x002a9b10 case 0x30
+gt_ctor_31	0x00263de4	instr factory 0x002a9b10 case 0x31
+gt_ctor_32	0x00263ebc	instr factory 0x002a9b10 case 0x32
+gt_ctor_33	0x00263f7c	instr factory 0x002a9b10 case 0x33
+gt_ctor_34	0x00264070	instr factory 0x002a9b10 case 0x34
+gt_ctor_35	0x00264120	instr factory 0x002a9b10 case 0x35
+gt_ctor_36	0x00264214	instr factory 0x002a9b10 case 0x36
+gt_ctor_37	0x00264310	instr factory 0x002a9b10 case 0x37
+gt_ctor_38	0x002643d0	instr factory 0x002a9b10 case 0x38
+gt_ctor_39	0x00264480	instr factory 0x002a9b10 case 0x39
+gt_ctor_3a	0x0026457c	instr factory 0x002a9b10 case 0x3a
+gt_ctor_3b	0x0026464c	instr factory 0x002a9b10 case 0x3b
+gt_ctor_3c	0x0026472c	instr factory 0x002a9b10 case 0x3c
+gt_ctor_3d	0x002647fc	instr factory 0x002a9b10 case 0x3d
+gt_ctor_3e	0x002648f0	instr factory 0x002a9b10 case 0x3e
+gt_ctor_3f	0x002649ec	instr factory 0x002a9b10 case 0x3f
+gt_ctor_40	0x00264ab4	instr factory 0x002a9b10 case 0x40
+gt_ctor_41	0x00264b7c	instr factory 0x002a9b10 case 0x41
+gt_ctor_42	0x00264c3c	instr factory 0x002a9b10 case 0x42
+gt_symvec_ref	0x002719e0	adhoc.h prototype comment; same body as the EBOOT function
+gt_symvec_last_ref	0x00271a14	adhoc.h prototype comment; same body as the EBOOT function
+gt_hmodule_find_member	0x00279a34	adhoc.h prototype comment
+calendar_inc_date	0x00013a0c	rewrite/race/calendar_inc_date.c names the address

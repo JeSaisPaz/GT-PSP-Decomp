@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "game": "UCES01245@2.00",
+  "api_version": "1.0.0",
+  "mods": [
+    {
+      "id": "base",
+      "name": "Base Mod",
+      "version": "1.0.0",
+      "path": "tests/fixtures/mods/valid/base",
+      "order": 0,
+      "unsafe": false,
+      "enhancement": false,
+      "permissions": [],
+      "scripts": [
+        "scripts/hello.ts",
+        "scripts/nested/log.ts"
+      ],
+      "patches": [
+        "patches/car.json"
+      ],
+      "script_patches": [
+        {
+          "target": "menu",
+          "level": "module",
+          "script": "scripts/hello.ts",
+          "export": "patchMenu"
+        }
+      ],
+      "raw_hooks": [],
+      "recipes": [
+        "base-recipe"
+      ],
+      "data_dir": "data/base"
+    },
+    {
+      "id": "addon",
+      "name": "Addon Mod",
+      "version": "1.2.0",
+      "path": "tests/fixtures/mods/valid/addon",
+      "order": 1,
+      "unsafe": false,
+      "enhancement": true,
+      "permissions": [],
+      "scripts": [
+        "scripts/events.ts"
+      ],
+      "patches": [
+        "patches/car.json"
+      ],
+      "script_patches": [
+        {
+          "target": "race",
+          "level": "function",
+          "symbol": "startRace",
+          "script": "scripts/events.ts",
+          "export": "patchRace"
+        }
+      ],
+      "raw_hooks": [],
+      "recipes": [
+        "addon-recipe"
+      ],
+      "data_dir": "data/addon"
+    }
+  ]
+}

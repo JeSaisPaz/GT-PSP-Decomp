@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="150" height="114" viewBox="0 0 150 114">
+<g transform="translate(0.25 -0.025)">
+<defs>
+<linearGradient id="o" gradientUnits="userSpaceOnUse" x1="50" y1="40" x2="100" y2="74"><stop offset="0" stop-color="rgb(226,226,226)"/><stop offset="0.3" stop-color="rgb(180,180,180)"/><stop offset="0.6" stop-color="rgb(160,160,160)"/><stop offset="1" stop-color="rgb(156,156,156)"/></linearGradient>
+<linearGradient id="i" gradientUnits="userSpaceOnUse" x1="52" y1="42" x2="96" y2="72"><stop offset="0" stop-color="rgb(238,238,238)"/><stop offset="0.25" stop-color="rgb(224,224,224)"/><stop offset="0.5" stop-color="rgb(184,184,184)"/><stop offset="0.75" stop-color="rgb(148,148,148)"/><stop offset="1" stop-color="rgb(124,124,124)"/></linearGradient>
+<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="80" y1="77" x2="113" y2="53"><stop offset="0" stop-color="rgb(244,244,244)" stop-opacity="0"/><stop offset="0.2" stop-color="rgb(244,244,244)" stop-opacity="0.703"/><stop offset="0.7" stop-color="rgb(232,232,232)" stop-opacity="0.749"/><stop offset="1" stop-color="rgb(192,192,192)" stop-opacity="0"/></linearGradient>
+<linearGradient id="p" gradientUnits="userSpaceOnUse" x1="72" y1="44" x2="104" y2="52"><stop offset="0" stop-color="rgb(224,224,224)"/><stop offset="0.4" stop-color="rgb(192,192,192)"/><stop offset="1" stop-color="rgb(140,140,140)"/></linearGradient>
+<linearGradient id="u" gradientUnits="userSpaceOnUse" x1="46" y1="46" x2="52" y2="52"><stop offset="0" stop-color="rgb(86,132,188)"/><stop offset="0.35" stop-color="rgb(92,152,200)"/><stop offset="0.6" stop-color="rgb(44,108,160)"/><stop offset="1" stop-color="rgb(48,74,120)"/></linearGradient>
+<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="42" y1="0" x2="108" y2="0"><stop offset="0" stop-color="rgb(240,240,240)"/><stop offset="0.4" stop-color="rgb(220,220,220)"/><stop offset="0.8" stop-color="rgb(184,184,184)"/><stop offset="1" stop-color="rgb(196,196,196)"/></linearGradient>
+</defs>
+<ellipse fill="url(#o)" cx="74.5" cy="57" rx="39.6" ry="21"/><!--fix-->
+<ellipse fill="none" stroke="rgb(106,106,106)" stroke-opacity="0.7" stroke-width="0.8" cx="74.5" cy="57" rx="37.6" ry="19.3"/><!--fix-->
+<ellipse fill="url(#i)" cx="74.5" cy="57" rx="36.8" ry="18.6"/><!--fix-->
+<path fill="none" stroke="url(#w)" stroke-width="1.1" d="M80 77.2Q103 75 111.6 62Q113.4 58.6 112.8 53"/><!--fix-->
+<path fill="url(#p)" d="M75.4 40.8Q95 41.6 107 50.6V52.6H69.6Z"/><!--fix-->
+<path fill="none" stroke="rgb(60,60,60)" stroke-width="0.9" d="M75.4 40.9Q95 41.8 106.6 50.4"/><!--fix-->
+<g fill="none" stroke="rgb(70,70,70)" stroke-width="0.95"><path d="M58.6 42.6L51.8 53.6"/><path d="M64.6 41L57 53"/><path d="M71.8 41Q69.4 45.8 60 48.8"/><path d="M75.4 41Q72 48.6 63.6 50.8"/></g><!--fix-->
+<path fill="url(#u)" d="M56 43.2Q49 45.4 42.2 51.8L51.6 52.2 55 47Z"/><!--fix-->
+<path fill="none" stroke="rgb(76,76,76)" stroke-width="0.9" d="M43 62.6H107.6"/><!--fix-->
+<path fill="none" stroke="rgb(218,218,218)" stroke-width="0.9" d="M75 51.6H107.6"/><!--fix-->
+<path fill="none" stroke="url(#t)" stroke-width="1.3" stroke-miterlimit="2" d="M42.1 59.6V55.5H49.7V57.96H42.1M54.6 59.6L56.23 55.5H60.37L62 59.6M55.49 58.29H61.11M75.8 55.99Q74.24 55.5 72.29 55.5Q68 55.5 68 57.55Q68 59.6 72.29 59.6Q74.24 59.6 75.8 59.11V57.63H72.68M81.4 59.6L83.03 55.5H87.17L88.8 59.6M82.29 58.29H87.91M94.4 59.6V55.5L101 59.6V55.5M105.9 55.5V59.6"/><!--fix-->
+<path fill="none" stroke="rgb(86,86,86)" stroke-width="1" stroke-miterlimit="2" d="M43 59.3V55.2H50.6V57.66H43M55.5 59.3L57.13 55.2H61.27L62.9 59.3M56.39 57.99H62.01M76.7 55.69Q75.14 55.2 73.19 55.2Q68.9 55.2 68.9 57.25Q68.9 59.3 73.19 59.3Q75.14 59.3 76.7 58.81V57.33H73.58M82.3 59.3L83.93 55.2H88.07L89.7 59.3M83.19 57.99H88.81M95.3 59.3V55.2L101.9 59.3V55.2M106.8 55.2V59.3"/><!--fix-->
+<path fill="none" stroke="rgb(116,116,116)" stroke-width="0.9" stroke-dasharray="0.9 4.1" d="M70.4 50.4H105"/><!--fix-->
+<path fill="none" stroke="rgb(80,80,80)" stroke-width="1.2" stroke-dasharray="0.9 4.1" d="M44.2 63.3H103"/><!--fix-->
+<path fill="none" stroke="rgb(128,128,128)" stroke-opacity="0.5" stroke-width="1.8" stroke-dasharray="0.8 1" d="M56 69Q65 71.4 75 71.4Q86 71.4 94 69"/><!--fix-->
+</g>
+</svg>

@@ -1,0 +1,13 @@
+id = "b"
+name = "Module Overlap B"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+
+[[script_patches]]
+target = "menu"
+level = "function"
+symbol = "draw"
+script = "scripts/b.ts"
+export = "drawB"

@@ -1,0 +1,7 @@
+id = "fixture-gtts-net-not-unsafe"
+name = "GTTS net missing unsafe flag fixture"
+version = "0.1.0"
+author = "gtts-lib"
+game = "UCES01245@2.00"
+api = "^1"
+permissions = ["net"]

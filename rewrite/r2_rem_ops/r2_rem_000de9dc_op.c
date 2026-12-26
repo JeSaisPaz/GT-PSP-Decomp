@@ -1,0 +1,272 @@
+/* GT PSP EBOOT 0x000de9dc - leaf helper */
+#include "r2_rem_ops.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#pragma GCC diagnostic ignored "-Wreturn-type"
+#pragma GCC diagnostic ignored "-Wstrict-aliasing"
+
+void r2_rem_000de9dc_op(GenObj_rem_arg0_4704a6 *object, void *value2)
+{
+  GenFrame_000de9dc frame;
+  void *handle;
+  void *handle2;
+  GenObj_rem_000de9dc_tmp3 *handle3;
+  GenObj_rem_000de9dc_ptr *entry;
+  s32 offset;
+  void *handle4;
+  void *handle5;
+  void *handle6;
+  void *handle7;
+  void *handle8;
+  void *handle9;
+  void *handle10;
+  void *handle11;
+  void *handle12;
+  void *handle13;
+  void *handle14;
+  void *handle15;
+  void *handle16;
+  u32 result;
+  u32 result2;
+  void *handle17;
+  GenObj_rem_000de9dc_tmp3 *offset2;
+  u32 off_a;
+  u32 off_b;
+  GT_STORE_P(object->f_0_ptr1 , value2);
+  gen_callee_a3bb82_000d25dc(((void *) object) + 4);
+  gen_callee_a3bb82_000d25dc(((void *) object) + 0xc);
+  object->f_30 = 3;
+  object->f_80 = 0;
+  object->f_88 = 0;
+  object->f_84 = 0;
+  object->f_8c = 0;
+  object->f_34 = 0xffffffff;
+  object->f_90 = 0;
+  object->f_94 = 0;
+  object->f_a8 = 0;
+  object->f_ac = 0;
+  object->f_a0 = 0x1e;
+  object->f_a4 = 0;
+  object->f_b8 = 0;
+  object->f_bc = 0;
+  object->f_25 = 1;
+  object->f_27 = 1;
+  object->f_14 = 0;
+  object->f_18 = 0;
+  object->f_1c = 0;
+  object->f_1d = 0;
+  object->f_1e = 0;
+  object->f_1f = 0;
+  object->f_20 = 0;
+  object->f_21 = 0;
+  object->f_22 = 0;
+  object->f_23 = 0;
+  object->f_24 = 0;
+  object->f_26 = 0;
+  object->f_28 = 0;
+  object->f_38 = 0;
+  object->f_3c = 0;
+  object->f_40 = 0;
+  object->f_44 = 0;
+  object->f_45 = 0;
+  object->f_48 = 0;
+  object->f_4c = 0;
+  object->f_98 = 0;
+  object->f_b0 = 0;
+  GT_STORE_P(object->f_c0 , 0);
+  object->f_c4 = 0;
+  gen_callee_43eac0_00324dcc(((void *) object) + 0xc8);
+  gen_callee_43eac0_00324dcc(((void *) object) + 0xf0);
+  object->f_118 = 0;
+  object->f_11c = 0;
+  object->f_124 = 0;
+  object->f_128 = 0;
+  object->f_12c = 0;
+  object->f_130 = 0;
+  object->f_134 = 0;
+  object->f_138_u32 = 0;
+  object->f_13c_u32 = 0;
+  object->f_140_u32 = 0;
+  object->f_144 = 0;
+  object->f_148 = 0;
+  object->f_14c = 0;
+  object->f_150 = 0;
+  object->f_154 = 0;
+  gen_callee_21aa56_002cc4ac(((void *) object) + 0x158);
+  GT_STORE_P(object->f_5e0 , gen_tbl_004c0160);
+  object->f_58c = 1;
+  GT_STORE_P(object->f_5d8 , gen_tbl_004c0140);
+  object->f_590 = 0;
+  object->f_594 = 0;
+  object->f_598 = 0;
+  object->f_59c = 0;
+  object->f_5a0 = 0;
+  object->f_5a4 = 0;
+  object->f_5a8 = 0;
+  object->f_5ac = 0;
+  object->f_5b0 = 0;
+  object->f_5b4 = 0;
+  object->f_5b5 = 0;
+  object->f_5b6 = 0;
+  object->f_5b7 = 0;
+  object->f_5b8 = 0;
+  object->f_5b9 = 0;
+  object->f_5ba = 0;
+  object->f_5bb = 0;
+  object->f_5bc = 0;
+  object->f_5bd = 0;
+  object->f_5be = 0;
+  object->f_5bf = 0;
+  object->f_5c0 = 0;
+  object->f_5c1 = 0;
+  object->f_5c4 = 0;
+  object->f_5c8 = 0;
+  object->f_5cc = 0;
+  object->f_5d0 = 0;
+  object->f_5d4 = 0;
+  object->f_5dc = 0;
+  object->f_5e4 = 0;
+  gen_callee_43eac0_00324dcc(((void *) object) + 0x5e8);
+  handle = gen_callee_0c0786_0035e344(0x314);
+  gen_callee_efe849_000ce9b0(handle);
+  GT_STORE_P(object->f_610_ptr2 , (void *) handle);
+  if ((gen_u8_00571fe8 == '\0') && ((handle2 = gen_callee_156196_0036041c(gen_arrs8_00571fe8), handle2 != 0)))
+  {
+    GT_STORE_P(gen_ptr_00571ff0 , gen_tbl_004bf748);
+    gen_callee_a3228d_00360494(gen_arru8_00571fe8);
+  }
+  GT_STORE_P(object->f_614 , gen_arru8_00571ff0);
+  object->f_618 = object->f_610;
+  object->f_648 = 6000;
+  offset = 3;
+  object->f_61c = 0;
+  object->f_620 = 0;
+  object->f_624 = 0;
+  object->f_628 = 0;
+  object->f_62c = 0;
+  object->f_630 = 0;
+  object->f_634 = 0;
+  object->f_63c = 0;
+  object->f_640 = 0;
+  object->f_644 = 0;
+  object->f_64c = 0;
+  object->f_650 = 0;
+  object->f_654 = 0;
+  object->f_65c = 0;
+  object->f_664 = 0;
+  object->f_660 = 0;
+  gen_callee_762b46_0038ad84(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1640))));
+  gen_callee_762b46_0038ad84(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1656))));
+  gen_callee_762b46_0038ad84(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1672))));
+  object->f_6a0 = 0;
+  object->f_69c = 0;
+  object->f_698 = 0;
+  gen_callee_762b46_0038ad84(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1700))));
+  object->f_6c0 = 0xffffffff;
+  object->f_6c4 = 0xffffffff;
+  object->f_6b4 = 0;
+  object->f_6b8 = 0;
+  object->f_6c8 = 0;
+  gen_callee_79e11c_00324d34(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1740))));
+  object->f_6f8 = 1;
+  object->f_704 = 0;
+  object->f_70c = 0;
+  object->f_714 = 0;
+  object->f_700 = 0;
+  object->f_708 = 0;
+  object->f_710 = 0;
+  gen_callee_9281c3_003165b4(((GenObj_rem_arg0_4704a6 *)(void *)(((u8 *)(object)) + (1816))));
+  object->f_77c = 0;
+  object->f_780 = 0;
+  handle4 = gen_callee_0c0786_0035e344(0x38);
+  gen_callee_56e250_000faa94(handle4);
+  GT_STORE_P(object->f_14_ptr2 , (void *) handle4);
+  handle5 = gen_callee_0c0786_0035e344(8);
+  gen_callee_6249fb_000f9f8c(handle5);
+  GT_STORE_P(object->f_18_ptr2 , (void *) handle5);
+  offset2 = (GenObj_rem_000de9dc_tmp3 *) gen_callee_7e7948_0036061c(0xbe8);
+  offset2->f_4 = 4;
+  handle2 = (GenObj_rem_000de9dc_tmp3 *) (void *) (((u8 *) offset2) + 8);
+  do
+  {
+    offset = offset + (-1);
+    gen_callee_c2b65b_000e50f0(handle2);
+    handle2 = ((void *)(((u8 *)(handle2)) + (0x2f8)));
+  }
+  while (offset != (-1));
+  GT_STORE_P(object->f_c0_ptr1 , (GenObj_rem_000de9dc_tmp3 *) (void *) (((u8 *) offset2) + 8));
+  handle6 = gen_callee_7e7948_0036061c(0x10);
+  GT_STORE_P(object->f_12c_ptr2 , (void *) handle6);
+  handle7 = gen_callee_0c0786_0035e344(0x120);
+  GT_STORE_P(object->f_130_ptr2 , (void *) handle7);
+  gen_callee_e5cf48_00332018(handle7, 0, 0x120);
+  entry = gen_callee_7e7948_0036061c(8);
+  GT_STORE_P(object->f_138_ptr3 , (void *) entry);
+  entry->f_6 = 0;
+  entry->f_0 = 0;
+  entry->f_2 = 0;
+  entry->f_4 = 0;
+  entry = gen_callee_7e7948_0036061c(8);
+  GT_STORE_P(object->f_140_ptr3 , (void *) entry);
+  entry->f_6 = 0;
+  entry->f_0 = 0;
+  entry->f_2 = 0;
+  entry->f_4 = 0;
+  entry = gen_callee_7e7948_0036061c(8);
+  GT_STORE_P(object->f_13c_ptr3 , (void *) entry);
+  entry->f_6 = 0;
+  entry->f_0 = 0;
+  entry->f_2 = 0;
+  entry->f_4 = 0;
+  handle8 = gen_callee_7e7948_0036061c(0x20);
+  GT_STORE_P(object->f_598_ptr2 , (void *) handle8);
+  gen_callee_e5cf48_00332018(handle8, 0, 0x20);
+  handle9 = gen_callee_0c0786_0035e344(8);
+  gen_callee_f0049b_000f1670(handle9);
+  GT_STORE_P(object->f_154_ptr2 , (void *) handle9);
+  handle10 = gen_callee_0c0786_0035e344(4);
+  gen_callee_dab98e_000cebc0(handle10, object);
+  GT_STORE_P(object->f_61c_ptr2 , (void *) handle10);
+  handle11 = gen_callee_0c0786_0035e344(8);
+  gen_callee_443e3a_000cea68(handle11, object, object->f_18);
+  GT_STORE_P(object->f_620_ptr2 , (void *) handle11);
+  handle12 = gen_callee_0c0786_0035e344(0x15c);
+  gen_callee_098bdb_000cae6c(handle12);
+  GT_STORE_P(object->f_62c_ptr2 , (void *) handle12);
+  handle13 = gen_callee_0c0786_0035e344(0x80);
+  gen_callee_be6d83_000e3730(handle13);
+  GT_STORE_P(object->f_634_ptr2 , (void *) handle13);
+  handle14 = gen_callee_7e7948_0036061c(0x340);
+  GT_STORE_P(object->f_644_ptr2 , (void *) handle14);
+  gen_callee_e5cf48_00332018(handle14, 0, 0x340);
+  handle15 = gen_callee_7e7948_0036061c(0xe0);
+  GT_STORE_P(object->f_77c_ptr2 , (void *) handle15);
+  handle16 = gen_callee_7e7948_0036061c(0x20);
+  GT_STORE_P(object->f_780_ptr2 , (void *) handle16);
+  off_a = 0;
+  off_b = 0;
+  do
+  {
+    *((u32 *) (void *) (((u8 *) GT_LOAD_P(void, object->f_77c_ptr1)) + off_a + 0x20U)) = 0xffffffff;
+    off_a = off_a + 0x38U;
+    *((u32 *) (void *) (((u8 *) GT_LOAD_P(void, object->f_780_ptr1)) + off_b)) = 0xffffffff;
+    off_b = off_b + 8U;
+  }
+  while (off_a != 0xe0U);
+  result = gen_callee_56b65f_0032a314(2, 0);
+  result2 = gen_callee_2fae6c_0032a134(result);
+  frame.f_2c = 0x3000;
+  frame.f_30 = 0;
+  gen_callee_a75b7f_00315f10((void *) ((u8 *) object + 0x718), &frame.f_30, result2);
+  handle17 = gen_callee_5f075a_000dffb8();
+  GT_STORE_P(object->f_63c_ptr2 , (void *) handle17);
+  gen_callee_2f31bd_000e137c(handle17, value2);
+  return;
+}

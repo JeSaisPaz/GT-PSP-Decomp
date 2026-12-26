@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20" height="12" viewBox="0 0 20 12">
+<defs>
+<g id="t" stroke-width="0.6"><path d="M5.087 8.72L6.293 8.72L6.293 3.224L5.087 3.224ZM6.176 5.744L10.532 8.72L12.17 8.72L7.661 5.75L11.765 3.224L10.145 3.224L6.176 5.744Z"/><path d="M13.498 8.72L14.722 8.72L14.722 3.224L13.498 3.224Z"/></g>
+</defs>
+<rect x="2" y="2" width="18" height="10" rx=".8" opacity=".75"/>
+<rect x="1" y="1" width="18" height="10" rx=".8" fill="#e7a923"/>
+<path fill="#f8c14b" d="M1 2V1.8A.8 .8 0 0 1 1.8 1H18.2A.8 .8 0 0 1 19 1.8V2Z"/>
+<path fill="#f3b838" d="M1 2H18V10H1Z"/>
+<use xlink:href="#t" stroke="#000"/>
+</svg>

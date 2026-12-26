@@ -1,0 +1,6 @@
+id = "fixture-gtts-ui"
+name = "GTTS UI fixture"
+version = "0.1.0"
+author = "gtts-lib"
+game = "UCES01245@2.00"
+api = "^1"

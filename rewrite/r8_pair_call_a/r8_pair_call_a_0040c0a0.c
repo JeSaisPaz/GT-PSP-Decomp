@@ -1,0 +1,12 @@
+/* GT PSP EBOOT 0x0040c0a0 - pair call A: copies the pair at 0x00489c20 and *source to the frame, calls 0x0040bf98 */
+#include "r8_pair_call_a.h"
+
+void r8_pair_call_a_0040c0a0(R8PairCallOwner *owner, const char *name, const R8PairCallPair *source,
+                           u32, u32, u32, u32, u32 callee_arg)
+{
+    R8PairCallPair first = r8_pca_static_00489c20;
+    R8PairCallPair second = *source;
+    r8_pca_callee_0040bf98(owner, name, &first, &second,
+                                     second.first, second.second, first.second, callee_arg);
+    return;
+}

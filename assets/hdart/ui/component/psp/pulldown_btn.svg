@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="1.5" y2="16.5"><stop offset="0" stop-color="#171717"/><stop offset="0.0667" stop-color="#323232"/><stop offset="0.1333" stop-color="#292929"/><stop offset="0.2" stop-color="#171717"/><stop offset="0.2667" stop-color="#0b0b0b"/><stop offset="0.3333" stop-color="#040404"/><stop offset="0.4" stop-color="#010101"/><stop offset="0.4667" stop-color="#000000"/><stop offset="0.5333" stop-color="#000000"/><stop offset="0.6" stop-color="#000000"/><stop offset="0.6667" stop-color="#000000"/><stop offset="0.7333" stop-color="#000000"/><stop offset="0.8" stop-color="#000000"/><stop offset="0.8667" stop-color="#020202"/><stop offset="0.9333" stop-color="#212223"/><stop offset="1" stop-color="#111212"/></linearGradient>
+</defs>
+<path fill="url(#l0)" d="M1 1H17V17H1Z"/>
+<g fill="#000000" opacity="0.302" fill-rule="evenodd"><path d="M0 1H1V17H0Z"/><path d="M17 1H18V17H17Z"/></g>
+<path fill="#000000" opacity="0.651" d="M0 0H18V1H0Z"/>
+<path fill="#737373" opacity="0.443" d="M0 17H18V18H0Z"/>
+<path fill="#c8c8c8" d="M4.9 7H13.1L9 11.1Z"/>
+</svg>

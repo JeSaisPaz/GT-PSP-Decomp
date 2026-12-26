@@ -1,0 +1,33 @@
+/* GT PSP EBOOT 0x00256638 - cast template: convert a source holder to this class. */
+#include "adhoc.h"
+
+u32 adhoc_cast_00256638(void *out_slot, void *source_slot);
+extern void *gt_cast_class_00256490(void *out_slot, u32 zero);
+
+u32 adhoc_cast_00256638(void *out_slot, void *source_slot)
+{
+    GtAdhocObject *source;
+    GtAdhocObject *made GT_SLOT_INIT;
+    void *cls;
+    u32 holds;
+
+    source = GT_LOAD_P(GtAdhocObject, *(GT_PTR32(GtAdhocObject) *)(void *)source_slot);
+    if (source == 0) {
+        gt_holder_assign(out_slot, 0);
+        return 1;
+    }
+    cls = gt_cast_class_00256490(out_slot, 0);
+    if (gt_object_matches_group_272f20(source, cls)) {
+        gt_holder_assign(out_slot, source);
+        return 1;
+    }
+    made = 0;
+        gt_holder_init_empty(&made);
+    holds = 0;
+    if (made != 0) {
+        gt_holder_assign(out_slot, made);
+        holds = 1;
+    }
+    gt_holder_release(&made);
+    return holds;
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="8"><stop offset="0" stop-color="#2b2b2b"/><stop offset="0.062" stop-color="#2b2b2b"/><stop offset="0.188" stop-color="#353535"/><stop offset="0.312" stop-color="#3a3a3a"/><stop offset="0.438" stop-color="#3a3a3a"/><stop offset="0.562" stop-color="#3a3a3a"/><stop offset="0.688" stop-color="#3b3b3b"/><stop offset="0.812" stop-color="#4c4c4c"/><stop offset="0.938" stop-color="#6a6a6a"/><stop offset="1" stop-color="#6a6a6a"/></linearGradient>
+</defs>
+<rect fill="url(#g)" fill-opacity="0.4" x="0" y="0" width="8" height="8" rx="2"/>
+</svg>

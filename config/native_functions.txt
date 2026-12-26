@@ -1,0 +1,2 @@
+# Functions gt_native runs natively in tools/native/play.sh, ELF addresses; every other function runs
+# recompiled. The set passes the main menu and race checkpoints of race_suzuka_east_native unchanged.

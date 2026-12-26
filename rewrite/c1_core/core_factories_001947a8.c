@@ -1,0 +1,15 @@
+/* GT PSP EBOOT 0x001947a8 - assign new object via factory 0x00194758 */
+#include "c1_core.h"
+
+extern void ext_00194758(GtCoreHolder *);
+extern void ext_00257ad8(GtCoreHolder *, void *);
+extern u32 ext_002579ec(GtCoreHolder *);
+
+u32 core_factories_001947a8(GtCoreHolder *out)
+{
+    GtCoreHolder tmp;
+    ext_00194758(&tmp);
+    if (out != &tmp)
+        ext_00257ad8(out, GT_LOAD_P(void, tmp.value));
+    return ext_002579ec(&tmp);
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<defs>
+<path id="t" d="M9.232 12.218L10.316 12.218L10.316 4.414L9.232 4.414ZM4.234 10.74L11.517 10.74L11.517 9.74L4.234 9.74ZM5.007 10.236L9.77 5.095L9.77 4.414L9.098 4.414L4.234 9.664L4.234 10.236Z"/>
+</defs>
+<use xlink:href="#t" stroke="#000" stroke-width="1.362" stroke-linejoin="round"/>
+<use xlink:href="#t" fill="#fff" stroke="#fff" stroke-width="0.596"/>
+</svg>

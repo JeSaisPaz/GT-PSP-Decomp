@@ -1,0 +1,76 @@
+--- a/include/psprecomp/runtime.hpp
++++ b/include/psprecomp/runtime.hpp
+@@ -112,6 +112,12 @@
+     // (virtual time / vblank / preemption) and returns false if the PSP thread
+     // context switched so the generated frame must unwind.
+     [[nodiscard]] bool loop_edge(AllegrexContext &ctx);
++    // B7 raw hooks: generated function entries call this single branch. When
++    // no prologue hook is installed it returns false with no state change, so
++    // the inactive path is vanilla-identical.
++    using RawHookPrologueFn = bool (*)(Runtime &, AllegrexContext &, std::uint32_t);
++    void set_raw_hook_prologue(RawHookPrologueFn fn) noexcept;
++    [[nodiscard]] bool raw_hook_prologue(AllegrexContext &ctx, std::uint32_t pc) noexcept;
+     // Profiles may register native replacements for selected guest functions.
+     // Generated profile code can call this API without putting game-specific
+     // addresses or implementations in the reusable runtime.
+--- a/src/runtime.cpp
++++ b/src/runtime.cpp
+@@ -98,6 +98,17 @@
+ void set_runtime_pre_dispatch_hook(RuntimePreDispatchHook hook) noexcept {
+     g_pre_dispatch_hook = hook;
+ }
++namespace {
++Runtime::RawHookPrologueFn g_raw_hook_prologue = nullptr;
++}  // namespace
++
++void Runtime::set_raw_hook_prologue(RawHookPrologueFn fn) noexcept {
++    g_raw_hook_prologue = fn;
++}
++
++bool Runtime::raw_hook_prologue(AllegrexContext &ctx, std::uint32_t pc) noexcept {
++    return g_raw_hook_prologue != nullptr && g_raw_hook_prologue(*this, ctx, pc);
++}
+ void set_runtime_post_dispatch_hook(RuntimePostDispatchHook hook) noexcept {
+     g_post_dispatch_hook = hook;
+ }
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -1026,6 +1026,7 @@
+     std::uint32_t address{};
+     std::set<std::uint32_t> instructions;
+     std::set<std::uint32_t> entry_labels;
++    const std::set<std::uint32_t> *function_entries{};
+     std::uint32_t executable_base{};
+     std::uint32_t unit_span_bytes{};
+     const std::map<std::uint32_t, std::uint16_t> *direct_entry_ids{};
+@@ -1149,6 +1150,10 @@
+ 
+     for (const auto block_start : function.entry_labels) {
+         body << "L_" << psprecomp::hex32(block_start).substr(2) << ":\n";
++        if (function.function_entries != nullptr && function.function_entries->contains(block_start)) {
++            body << "    if (rt.raw_hook_prologue(ctx, " << psprecomp::hex32(block_start)
++                 << "u)) return;\n";
++        }
+         std::uint32_t pc = block_start;
+         while (function.instructions.contains(pc)) {
+             if (pc != block_start && function.entry_labels.contains(pc)) {
+@@ -1666,6 +1671,11 @@
+ 
+     std::set<std::uint32_t> valid_unit_buckets;
+     for (const auto &unit : units) valid_unit_buckets.insert(unit.bucket);
++    std::set<std::uint32_t> function_entries;
++    for (const auto &[seed, source] : program.seeds) {
++        (void)source;
++        function_entries.insert(seed);
++    }
+ 
+     // assign the same compact entry ids used by each unit's dense
+     // dispatcher globally before emission. Fixed cross-unit edges can pass the
+@@ -1706,6 +1716,7 @@
+             executable_base + unit.bucket * unit_span_bytes,
+             unit.instructions,
+             unit.entries,
++            &function_entries,
+             executable_base,
+             unit_span_bytes,
+             &direct_entry_ids,

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt-beyond.local/schemas/mod.schema.json",
+  "title": "GT Beyond mod.toml manifest",
+  "description": "Structural schema for mod.toml; semantic checks (safe paths, raw-hook unsafe coercion, dependency/API/order resolution) are enforced by gtcore.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "author", "game", "api"],
+  "properties": {
+    "id": { "$ref": "#/$defs/modId" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "author": { "type": "string", "minLength": 1 },
+    "game": { "const": "UCES01245@2.00" },
+    "api": { "type": "string", "minLength": 1 },
+    "depends": { "$ref": "#/$defs/modIdList" },
+    "conflicts": { "$ref": "#/$defs/modIdList" },
+    "load_after": { "$ref": "#/$defs/modIdList" },
+    "load_before": { "$ref": "#/$defs/modIdList" },
+    "unsafe": { "type": "boolean" },
+    "enhancement": { "type": "boolean" },
+    "recipes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "script_patches": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scriptPatch" }
+    },
+    "raw_hooks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rawHook" }
+    }
+  },
+  "$defs": {
+    "modId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "modIdList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/modId" }
+    },
+    "scriptPatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "level", "script", "export"],
+      "properties": {
+        "target": { "type": "string", "minLength": 1 },
+        "level": { "enum": ["module", "function", "method"] },
+        "class": { "type": "string", "minLength": 1 },
+        "symbol": { "type": "string", "minLength": 1 },
+        "script": { "type": "string", "minLength": 1 },
+        "export": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "level": { "const": "module" } }, "required": ["level"] },
+          "then": {
+            "allOf": [
+              { "not": { "required": ["class"] } },
+              { "not": { "required": ["symbol"] } }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "level": { "const": "function" } }, "required": ["level"] },
+          "then": {
+            "required": ["symbol"],
+            "not": { "required": ["class"] }
+          }
+        },
+        {
+          "if": { "properties": { "level": { "const": "method" } }, "required": ["level"] },
+          "then": { "required": ["class", "symbol"] }
+        }
+      ]
+    },
+    "rawHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["function", "mode", "script", "export"],
+      "properties": {
+        "function": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["before", "after", "replace"] },
+        "script": { "type": "string", "minLength": 1 },
+        "export": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

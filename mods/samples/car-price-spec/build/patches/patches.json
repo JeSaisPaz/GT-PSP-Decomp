@@ -1,0 +1,32 @@
+{
+  "format": "gt.patches.v1",
+  "mod": "car-price-spec",
+  "patches": [
+    {
+      "format": "gt.specdb.row.v1",
+      "table": "GENERIC_CAR",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "ka_01",
+          "fields": {
+            "price": 5000
+          }
+        }
+      ]
+    },
+    {
+      "format": "gt.specdb.row.v1",
+      "table": "CHASSIS",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "ch_ka_01_a",
+          "fields": {
+            "mass": 700
+          }
+        }
+      ]
+    }
+  ]
+}

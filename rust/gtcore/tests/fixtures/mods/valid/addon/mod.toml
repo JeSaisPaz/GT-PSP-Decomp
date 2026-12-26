@@ -1,0 +1,17 @@
+id = "addon"
+name = "Addon Mod"
+version = "1.2.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+depends = ["base"]
+load_after = ["base"]
+enhancement = true
+recipes = ["addon-recipe"]
+
+[[script_patches]]
+target = "race"
+level = "function"
+symbol = "startRace"
+script = "scripts/events.ts"
+export = "patchRace"

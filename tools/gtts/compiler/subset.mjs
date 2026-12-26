@@ -1,0 +1,229 @@
+// TypeScript subset checker and front-end program setup for gtts build.
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+
+const require = createRequire(new URL('../../adhoc/package.json', import.meta.url));
+export const ts = require('typescript');
+
+export class CompileError extends Error {
+  constructor(diagnostics) {
+    super(diagnostics[0] ? diagnostics[0].message : 'compile failed');
+    this.diagnostics = diagnostics;
+  }
+}
+
+export function makeDiagnostic(file, line, col, code, message) {
+  return { file, line, col, code, message };
+}
+
+export function diagAtNode(sourceFile, fileLabel, node, code, message) {
+  const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  return makeDiagnostic(fileLabel, pos.line + 1, pos.character + 1, code, message);
+}
+
+export function createFrontEnd(inputPath, sourceText, libPaths, fileLabel = inputPath) {
+  const absInput = resolve(inputPath);
+  const absLibs = (Array.isArray(libPaths) ? libPaths : [libPaths]).filter(Boolean).map((p) => resolve(p));
+  const options = {
+    noEmit: true,
+    strict: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Node10,
+  };
+  const host = ts.createCompilerHost(options);
+  const files = new Map([[absInput, sourceText]]);
+  for (const absLib of absLibs) files.set(absLib, readFileSync(absLib, 'utf8'));
+  const origGetSourceFile = host.getSourceFile.bind(host);
+  const origFileExists = host.fileExists.bind(host);
+  const origReadFile = host.readFile.bind(host);
+  host.getSourceFile = (fileName, languageVersion, onError, shouldCreate) => {
+    const key = resolve(fileName);
+    if (files.has(key)) {
+      return ts.createSourceFile(fileName, files.get(key), languageVersion, true, ts.ScriptKind.TS);
+    }
+    return origGetSourceFile(fileName, languageVersion, onError, shouldCreate);
+  };
+  host.fileExists = (fileName) => files.has(resolve(fileName)) || origFileExists(fileName);
+  host.readFile = (fileName) => {
+    const key = resolve(fileName);
+    return files.has(key) ? files.get(key) : origReadFile(fileName);
+  };
+  const program = ts.createProgram([...absLibs, absInput], options, host);
+  const sourceFile = program.getSourceFile(absInput);
+  if (!sourceFile) {
+    throw new CompileError([makeDiagnostic(fileLabel, 1, 1, 'READ_ERROR', 'could not parse input')]);
+  }
+  return { program, sourceFile, options, fileLabel, absInput, absLib: absLibs[0], absLibs };
+}
+
+const HOST_APIS = new Set([
+  'eval', 'Function', 'console', 'window', 'document', 'process', 'require',
+  'module', 'exports', 'global', 'globalThis', 'setTimeout', 'setInterval',
+  'clearTimeout', 'clearInterval', 'fetch', 'XMLHttpRequest', 'Date',
+  'RegExp', 'JSON', 'Math', 'Promise', 'Symbol', 'Proxy', 'Reflect',
+  'WeakMap', 'WeakSet', 'Map', 'Set',
+]);
+
+const DENIED_STATEMENTS = [
+  [ts.SyntaxKind.TryStatement, 'UNSUPPORTED_TRY', 'try/catch is not supported'],
+  [ts.SyntaxKind.ThrowStatement, 'UNSUPPORTED_THROW', 'throw is not supported'],
+  [ts.SyntaxKind.WithStatement, 'UNSUPPORTED_WITH', 'with is not supported'],
+  [ts.SyntaxKind.DebuggerStatement, 'UNSUPPORTED_DEBUGGER', 'debugger is not supported'],
+  [ts.SyntaxKind.EnumDeclaration, 'UNSUPPORTED_ENUM', 'enum is not supported'],
+  [ts.SyntaxKind.ModuleDeclaration, 'UNSUPPORTED_NAMESPACE', 'namespaces are not supported'],
+  [ts.SyntaxKind.ImportEqualsDeclaration, 'UNSUPPORTED_IMPORT', 'import = is not supported'],
+  [ts.SyntaxKind.SwitchStatement, 'UNSUPPORTED_SWITCH', 'switch is not supported'],
+];
+
+const DENIED_EXPRESSIONS = [
+  [ts.SyntaxKind.YieldExpression, 'UNSUPPORTED_GENERATOR', 'yield is not supported'],
+  [ts.SyntaxKind.AwaitExpression, 'UNSUPPORTED_ASYNC', 'await is not supported'],
+  [ts.SyntaxKind.SpreadElement, 'UNSUPPORTED_SPREAD', 'spread elements are not supported'],
+  [ts.SyntaxKind.SpreadAssignment, 'UNSUPPORTED_SPREAD', 'spread assignments are not supported'],
+  [ts.SyntaxKind.TaggedTemplateExpression, 'UNSUPPORTED_TAGGED_TEMPLATE', 'tagged templates are not supported'],
+  [ts.SyntaxKind.TemplateExpression, 'UNSUPPORTED_TEMPLATE', 'template interpolation is not supported'],
+  [ts.SyntaxKind.DeleteExpression, 'UNSUPPORTED_EXPRESSION', 'delete is not supported'],
+  [ts.SyntaxKind.TypeOfExpression, 'UNSUPPORTED_EXPRESSION', 'typeof is not supported'],
+  [ts.SyntaxKind.VoidExpression, 'UNSUPPORTED_VOID_EXPR', 'void expressions are not supported'],
+];
+
+function findDenied(table, kind) {
+  for (const item of table) {
+    if (item[0] === kind) return item;
+  }
+  return null;
+}
+
+export function checkSubset(sourceFile, fileLabel, options = {}) {
+  const diagnostics = [];
+  const exactMode = options.mode === 'exact';
+  const declaredNames = new Set();
+  const collectDeclared = (node) => {
+    if (node.name && ts.isIdentifier(node.name)) {
+      const k = node.kind;
+      if (k === ts.SyntaxKind.VariableDeclaration || k === ts.SyntaxKind.Parameter ||
+          k === ts.SyntaxKind.FunctionDeclaration || k === ts.SyntaxKind.ClassDeclaration) {
+        declaredNames.add(node.name.text);
+      }
+    }
+    ts.forEachChild(node, collectDeclared);
+  };
+  collectDeclared(sourceFile);
+  const add = (node, code, message) => {
+    diagnostics.push(diagAtNode(sourceFile, fileLabel, node, code, message));
+  };
+
+  const visit = (node) => {
+    const kind = node.kind;
+    if (node.modifiers) {
+      for (const mod of node.modifiers) {
+        if (mod.kind === ts.SyntaxKind.AsyncKeyword) {
+          add(node, 'UNSUPPORTED_ASYNC', 'async is not supported');
+        }
+        if (mod.kind === ts.SyntaxKind.Decorator) {
+          add(mod, 'UNSUPPORTED_DECORATOR', 'decorators are not supported');
+        }
+      }
+    }
+    if (node.asteriskToken) {
+      if (kind === ts.SyntaxKind.FunctionDeclaration || kind === ts.SyntaxKind.FunctionExpression ||
+          kind === ts.SyntaxKind.MethodDeclaration) {
+        add(node, 'UNSUPPORTED_GENERATOR', 'generator functions are not supported');
+      }
+    }
+    if (kind === ts.SyntaxKind.VariableDeclaration || kind === ts.SyntaxKind.Parameter) {
+      if (node.name && ts.isObjectBindingPattern(node.name) || node.name && ts.isArrayBindingPattern(node.name)) {
+        add(node.name, 'UNSUPPORTED_DESTRUCTURING', 'destructuring is not supported');
+      }
+    }
+    if (kind === ts.SyntaxKind.ForInStatement || kind === ts.SyntaxKind.ForOfStatement) {
+      add(node, 'UNSUPPORTED_LOOP', 'for..in and for..of are not supported');
+    }
+    if (kind === ts.SyntaxKind.ClassExpression) {
+      add(node, 'UNSUPPORTED_CLASS_EXPR', 'class expressions are not supported');
+    }
+    if (kind === ts.SyntaxKind.ComputedPropertyName) {
+      const parent = node.parent;
+      const inObjectLiteral = parent && ts.isPropertyAssignment(parent) && parent.name === node &&
+        parent.parent && ts.isObjectLiteralExpression(parent.parent);
+      if (!inObjectLiteral) add(node, 'UNSUPPORTED_COMPUTED', 'computed property names are only supported in object literals');
+    }
+    const stmt = findDenied(DENIED_STATEMENTS, kind);
+    if (stmt) add(node, stmt[1], stmt[2]);
+    const expr = findDenied(DENIED_EXPRESSIONS, kind);
+    if (expr) add(node, expr[1], expr[2]);
+    if (kind === ts.SyntaxKind.Identifier) {
+      const parent = node.parent;
+      const isPropName = parent && (
+        (parent.kind === ts.SyntaxKind.PropertyAccessExpression && parent.name === node) ||
+        (parent.kind === ts.SyntaxKind.PropertyAssignment && parent.name === node) ||
+        (parent.kind === ts.SyntaxKind.PropertyDeclaration && parent.name === node) ||
+        (parent.kind === ts.SyntaxKind.MethodDeclaration && parent.name === node)
+      );
+      const inType = parent && (ts.isTypeReferenceNode(parent) || ts.isQualifiedName(parent) || ts.isTypeNode(parent));
+      if (!exactMode && node.text.startsWith('__') && !isPropName && !inType) {
+        add(node, 'UNSUPPORTED_INTRINSIC', "internal compiler intrinsic '" + node.text + "' is not available in mod mode");
+      } else if (node.text === 'eval' && !isPropName && !inType) {
+        add(node, 'UNSUPPORTED_EVAL', 'eval is not allowed');
+      } else if (HOST_APIS.has(node.text) && !isPropName && !inType && !declaredNames.has(node.text)) {
+        add(node, 'UNSUPPORTED_HOST_API', "host JS API '" + node.text + "' is not available");
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return diagnostics;
+}
+
+function expressionIsBooleanAtStart(sourceFile, checker, start) {
+  const booleanLike = ts.TypeFlags.Boolean | ts.TypeFlags.BooleanLiteral;
+  let found = false;
+  const visit = (node) => {
+    if (found || node.end < start || node.pos > start) return;
+    if (node.getStart(sourceFile) === start) {
+      const type = checker.getTypeAtLocation(node);
+      if ((type.flags & booleanLike) !== 0) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+export function typescriptDiagnostics(frontEnd) {
+  const result = [];
+  const items = [
+    ...frontEnd.program.getSyntacticDiagnostics(frontEnd.sourceFile),
+    ...frontEnd.program.getSemanticDiagnostics(frontEnd.sourceFile),
+  ];
+  const checker = frontEnd.program.getTypeChecker();
+  for (const d of items) {
+    if (!d.file || resolve(d.file.fileName) !== frontEnd.absInput) continue;
+    // The Adhoc builtins augment Boolean with a call signature so decompiled
+    // code can invoke dynamic AdhocVal values. Under official strict TS that
+    // makes any boolean truthiness check look like an uncalled function
+    // (TS2774); suppress it only when the checked expression is boolean.
+    if (d.code === 2774 && d.start !== undefined &&
+        expressionIsBooleanAtStart(frontEnd.sourceFile, checker, d.start)) {
+      continue;
+    }
+    let pos = { line: 0, character: 0 };
+    if (d.start !== undefined) {
+      pos = frontEnd.sourceFile.getLineAndCharacterOfPosition(d.start);
+    }
+    result.push(makeDiagnostic(
+      frontEnd.fileLabel,
+      pos.line + 1,
+      pos.character + 1,
+      'TS' + d.code,
+      ts.flattenDiagnosticMessageText(d.messageText, ' '),
+    ));
+  }
+  return result;
+}

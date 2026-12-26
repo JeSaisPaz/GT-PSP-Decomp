@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="20" viewBox="0 0 32 20">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="19.4"><stop offset="0" stop-color="#0e3c7f"/><stop offset="0.55" stop-color="#0c3a7c"/><stop offset="0.8" stop-color="#1c5494"/><stop offset="1" stop-color="#2b6caa"/></linearGradient>
+<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.12"/></linearGradient>
+</defs>
+<rect fill="url(#g)" x="1" y="1" width="30" height="18.4" rx="9.2"/>
+<rect fill="url(#h)" x="5.6" y="3" width="21" height="4.8" rx="2.4" filter="url(#a)"/>
+<g transform="translate(-.6 -.5)" opacity="0.6" filter="url(#a)"><circle fill="#000000" cx="16" cy="6.4" r="2.1"/><path fill="#000000" d="M13 9.2H18V15.2L19.2 16.9H12.8L14.2 15.2V10.9H13Z"/></g>
+<circle fill="#f0f0ee" cx="16" cy="6.4" r="2.1"/><path fill="#f0f0ee" d="M13 9.2H18V15.2L19.2 16.9H12.8L14.2 15.2V10.9H13Z"/>
+</svg>

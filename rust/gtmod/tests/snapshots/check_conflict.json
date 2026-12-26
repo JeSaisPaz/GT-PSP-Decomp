@@ -1,0 +1,49 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "mod-a",
+      "version": "0.1.0",
+      "path": "mod-a",
+      "scripts": 1,
+      "dataEntry": "scripts/data.ts"
+    },
+    {
+      "id": "mod-b",
+      "version": "0.1.0",
+      "path": "mod-b",
+      "scripts": 1,
+      "dataEntry": "scripts/data.ts"
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": false
+  },
+  "patches": {
+    "count": 2,
+    "conflicts": [
+      {
+        "code": "E_PATCH_CONFLICT",
+        "key": "gt.specdb.row.v1:car_data:car_row",
+        "mod": "mod-a",
+        "otherMod": "mod-b",
+        "format": "gt.specdb.row.v1",
+        "table": "car_data",
+        "record": "car_row"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "E_PATCH_CONFLICT",
+      "message": "table patch conflict on gt.specdb.row.v1:car_data:car_row between 'mod-a' and 'mod-b'",
+      "mod": "mod-a",
+      "key": "gt.specdb.row.v1:car_data:car_row"
+    }
+  ]
+}

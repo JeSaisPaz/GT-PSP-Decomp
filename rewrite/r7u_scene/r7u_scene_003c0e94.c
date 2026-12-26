@@ -1,0 +1,8 @@
+/* GT PSP EBOOT 0x003c0e94 - leaf helper */
+#include "r7u_scene.h"
+
+void r7u_scene_003c0e94(R7uObj_003c0e94_object *object)
+{
+  GT_STORE_P(object->f_0 , &r7u_ptr_004bbf88);
+  return;
+}

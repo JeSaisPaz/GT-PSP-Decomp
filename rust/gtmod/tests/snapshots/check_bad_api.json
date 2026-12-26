@@ -1,0 +1,31 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "bad-api",
+      "version": "0.1.0",
+      "path": "bad-api",
+      "scripts": 0,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": false,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": [
+    {
+      "code": "E_API_INCOMPATIBLE",
+      "message": "mod 'bad-api' requires api '^2', host api is 1.0.0",
+      "mod": "bad-api"
+    }
+  ]
+}

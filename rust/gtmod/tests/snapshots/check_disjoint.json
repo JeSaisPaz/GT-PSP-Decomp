@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "command": "check",
+  "mods": [
+    {
+      "id": "mod-a",
+      "version": "0.1.0",
+      "path": "mod-a",
+      "scripts": 1,
+      "dataEntry": "scripts/data.ts"
+    },
+    {
+      "id": "mod-c",
+      "version": "0.1.0",
+      "path": "mod-c",
+      "scripts": 1,
+      "dataEntry": "scripts/data.ts"
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": true,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 2,
+    "conflicts": []
+  },
+  "diagnostics": []
+}

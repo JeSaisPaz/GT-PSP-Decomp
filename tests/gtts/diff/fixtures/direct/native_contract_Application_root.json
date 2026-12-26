@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "direct_native_contract_Application_root",
+  "kind": "direct",
+  "module": "extracted/vol/scripts/gt5m/Application.adc",
+  "entry": { "frame": "root", "name": "" },
+  "args": [],
+  "natives": [],
+  "setup": { "objects": {}, "roots": {}, "moduleScope": true },
+  "trace": { "mode": "boundary" }
+}

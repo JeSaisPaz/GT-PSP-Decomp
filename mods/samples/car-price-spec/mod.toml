@@ -1,0 +1,17 @@
+id = "car-price-spec"
+name = "Light Ford Ka"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+The Ford Ka costs 5,000 credits instead of 12,920 and weighs 700 kg instead of 965 kg.
+
+Buy it when Ford is one of today's dealerships. While the mod is on, a Ka you already own is lighter too. A mod that changes the same car's price or weight cannot be on in the same preset: the launcher says so.
+
+Français : la Ford Ka coûte 5 000 crédits au lieu de 12 920 et pèse 700 kg au lieu de 965 kg. Tant que le mod est actif, une Ka déjà achetée est plus légère elle aussi.
+
+Español: el Ford Ka cuesta 5000 créditos en vez de 12 920 y pesa 700 kg en vez de 965 kg. Mientras el mod está activado, un Ka que ya tengas también pesa menos.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"
+data_entry = "scripts/data.ts"

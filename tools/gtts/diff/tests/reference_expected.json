@@ -1,0 +1,318 @@
+{
+  "referenceFormat": 1,
+  "traceFormat": "gtts-trace-v1",
+  "description": "Fixed reference verdict batch for the G4 comparator. Selftest asserts every case matches; every mutant must FAIL with its expected clause.",
+  "cases": [
+    {
+      "name": "base_vs_base",
+      "verdict": "PASS",
+      "clauses": []
+    },
+    {
+      "name": "base_vs_passing_variant",
+      "verdict": "PASS",
+      "clauses": []
+    },
+    {
+      "name": "base_vs_schema_bad",
+      "verdict": "FAIL",
+      "clauses": [
+        "schema"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_stack_value",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_skipped_store_local",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_scope_chain",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_frame_pc",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_frame_result_slot",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_captured",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_roots",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_numeric_bits",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_numeric_kind",
+      "verdict": "FAIL",
+      "clauses": [
+        "stack_frame"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_object_alias",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_object_field",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_array_item",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_map_value",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_weak_liveness",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_extra_native_call",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_missing_native_call",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_call_order",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_argument",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_argc",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_return",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_out",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_mutation",
+      "verdict": "FAIL",
+      "clauses": [
+        "native_calls"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_arg_alias",
+      "verdict": "FAIL",
+      "clauses": [
+        "objects_alias"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_native_error",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_caught_flag",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_catch_pc",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_error_pc",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_error_class",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_error_ignored",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_exception_value",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_thread_state",
+      "verdict": "FAIL",
+      "clauses": [
+        "threads"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_thread_pc",
+      "verdict": "FAIL",
+      "clauses": [
+        "threads"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_thread_depth",
+      "verdict": "FAIL",
+      "clauses": [
+        "threads"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_result_value",
+      "verdict": "FAIL",
+      "clauses": [
+        "result"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_result_ok",
+      "verdict": "FAIL",
+      "clauses": [
+        "result"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_result_error",
+      "verdict": "FAIL",
+      "clauses": [
+        "errors"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_missing_event",
+      "verdict": "FAIL",
+      "clauses": [
+        "event_sequence"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_extra_event",
+      "verdict": "FAIL",
+      "clauses": [
+        "event_sequence"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_boundary_kind",
+      "verdict": "FAIL",
+      "clauses": [
+        "event_sequence"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_event_order",
+      "verdict": "FAIL",
+      "clauses": [
+        "event_sequence"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_module_hash",
+      "verdict": "FAIL",
+      "clauses": [
+        "meta"
+      ]
+    },
+    {
+      "name": "base_vs_mutant_wrong_input_args",
+      "verdict": "FAIL",
+      "clauses": [
+        "meta"
+      ]
+    }
+  ]
+}

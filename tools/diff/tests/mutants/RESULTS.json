@@ -1,0 +1,255 @@
+[
+  {
+    "id": "v0_garage_add_owned",
+    "src": "rewrite/garage/car_collection_add_owned.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x00000001/0x00000002 v1 0x00000001/0x00000001 f0 0x00000000/0x00000000"
+    ]
+  },
+  {
+    "id": "v0_volume_make_install_record",
+    "src": "rewrite/io/volume_make_install_record.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x00000001/0x00000002 v1 0x00000001/0x2F4C3AB0 f0 0x00000000/0x00000000"
+    ]
+  },
+  {
+    "id": "v0_volume_get_serial_low",
+    "src": "rewrite/io/volume_get_serial.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x1057F4AA/0x1057F4AB v1 0x00000000/0x00000000 f0 0x00000000/0x00000000"
+    ]
+  },
+  {
+    "id": "v1_volume_get_serial_high",
+    "src": "rewrite/io/volume_get_serial.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x1057F4AA/0x1057F4AA v1 0x00000000/0x00000001 f0 0x00000000/0x00000000"
+    ]
+  },
+  {
+    "id": "f0_r3_float_cell",
+    "src": "rewrite/r3_misc/misc_001731f4_float_cell_94.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x09E2D708/0x09200000 v1 0x00000000/0x00000004 f0 0x00000000/0x3F800000"
+    ]
+  },
+  {
+    "id": "f0_r3_halved",
+    "src": "rewrite/r3_misc/misc_001735d8_halved_over_60.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause2_return_regs"
+      ],
+      "clause2_return_regs: v0 0x00000000/0x09200000 v1 0x00000000/0x00000000 f0 0x00000000/0x3F800000"
+    ]
+  },
+  {
+    "id": "u64_a2a3_call_garage",
+    "src": "rewrite/garage/car_collection_add_owned.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause4_calls"
+      ],
+      "clause1_memory: 12 differing bytes; first: 0x09E5C104 orig=0x02 rw=0x01 0x09E7B004 orig=0x02 rw=0x01 0x09E7B07C orig=0x02 rw=0x01 0x09E9F284 orig=0x02 rw=0x01 0x09E9F2E4 orig=0x02 "
+    ]
+  },
+  {
+    "id": "t0_arg_garage_count",
+    "src": "rewrite/garage/car_collection_add_owned.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause2_return_regs",
+        "clause4_calls"
+      ],
+      "clause4_calls: call sequence differs: orig=3 rw=3 first_diff@0 orig=0x0881A8C0(0x09CBC300,0x00000001,0x0000019C,0x00000000) rw=0x0881A8C0(0x09CBC300,0x00000001,0x0000019C,0x0000000"
+    ]
+  },
+  {
+    "id": "t0_arg_garage_newly",
+    "src": "rewrite/garage/car_collection_add_newly.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause4_calls"
+      ],
+      "clause1_memory: 1 differing bytes; first: 0x09CBC4C6 orig=0x00 rw=0x01; clause4_calls: call sequence differs: orig=1 rw=1 first_diff@0 orig=0x0881AA94(0x09CBC300,0x09CBC4C4,0x00000"
+    ]
+  },
+  {
+    "id": "f12_arg_save_read",
+    "src": "rewrite/save/save_container_read.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause2_return_regs",
+        "clause4_calls"
+      ],
+      "clause1_memory: 4310 differing bytes; first: 0x09C7A200 orig=0x5C rw=0x00 0x09C7A201 orig=0xDE rw=0x00 0x09C7A202 orig=0x9A rw=0x00 0x09C7A203 orig=0x69 rw=0x53 0x09C7A208 orig=0xC"
+    ]
+  },
+  {
+    "id": "f12_arg_save_write",
+    "src": "rewrite/save/save_container_write.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause4_calls"
+      ],
+      "clause1_memory: 12 differing bytes; first: 0x096DC704 orig=0x7D rw=0x00 0x096DC705 orig=0xA6 rw=0x00 0x096DC706 orig=0x2D rw=0x00 0x096DC707 orig=0x02 rw=0x00 0x096DCC89 orig=0xD2 "
+    ]
+  },
+  {
+    "id": "skip_store_volume_ctor",
+    "src": "rewrite/io/volume_ctor.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory"
+      ],
+      "clause1_memory: 4 differing bytes; first: 0x08CE19F8 orig=0xFF rw=0x00 0x08CE19F9 orig=0xFF rw=0x00 0x08CE19FA orig=0xFF rw=0x00 0x08CE19FB orig=0x7F rw=0x00"
+    ]
+  },
+  {
+    "id": "skip_store_mt_seed",
+    "src": "rewrite/save/save_mt_seed.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory"
+      ],
+      "clause1_memory: 4 differing bytes; first: 0x09EE1ED8 orig=0x9C rw=0x00 0x09EE1ED9 orig=0x0F rw=0x00 0x09EE1EDA orig=0xB1 rw=0x00 0x09EE1EDB orig=0x1A rw=0x00"
+    ]
+  },
+  {
+    "id": "skip_store_garage_record",
+    "src": "rewrite/garage/car_collection_add_owned.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory"
+      ],
+      "clause1_memory: 2 differing bytes; first: 0x09CA67B8 orig=0x9C rw=0x00 0x09CA67B9 orig=0x01 rw=0x00"
+    ]
+  },
+  {
+    "id": "skip_store_save_write",
+    "src": "rewrite/save/save_container_write.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause4_calls"
+      ],
+      "clause1_memory: 4 differing bytes; first: 0x096DD580 orig=0x53 rw=0x00 0x096DD581 orig=0x99 rw=0x00 0x096DD582 orig=0x69 rw=0x00 0x096DD583 orig=0xD3 rw=0x00"
+    ]
+  },
+  {
+    "id": "import_path_record",
+    "src": "rewrite/io/volume_make_install_record.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause4_calls"
+      ],
+      "clause4_calls: call sequence differs: orig=4 rw=4 first_diff@1 orig=0x08B23A70(0x09FC1718,0x08CB4BD4,0x000000FF,0x09FC1748) rw=0x08B23A70(0x09FC1798,0x0920012C,0x000000FF,0x09FC16E"
+    ]
+  },
+  {
+    "id": "import_pointee_byte_record",
+    "src": "rewrite/io/volume_make_install_record.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause4_calls"
+      ],
+      "clause4_calls: call sequence differs: orig=4 rw=4 first_diff@2 orig=0x08C7A848(0x09FC1724,0x09FC16C0,0x00000000,0x09FC1754) rw=0x08C7A848(0x09FC16C0,0x09FC1740,0x00000000,0x09FC16F"
+    ]
+  },
+  {
+    "id": "import_path_dir_size",
+    "src": "rewrite/io/volume_dir_size.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause4_calls"
+      ],
+      "clause4_calls: call sequence differs: orig=3 rw=3 first_diff@0 orig=0x08C7A850(0x09C00010,0x00000000,0x00000000,0x00000000) rw=0x08C7A850(0x09200230,0x00000000,0x00000000,0x0000000"
+    ]
+  },
+  {
+    "id": "wrong_ptr_arg_save_read",
+    "src": "rewrite/save/save_container_read.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause2_return_regs",
+        "clause4_calls"
+      ],
+      "clause1_memory: 4306 differing bytes; first: 0x09C7A200 orig=0x5C rw=0xA8 0x09C7A201 orig=0xDE rw=0xC5 0x09C7A202 orig=0x9A rw=0x3F 0x09C7A203 orig=0x69 rw=0xD1 0x09C7A208 orig=0xC"
+    ]
+  },
+  {
+    "id": "wrong_a3_rep_clone",
+    "src": "rewrite/garage/car_collection_add_owned.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "clause1_memory",
+        "clause4_calls"
+      ],
+      "clause1_memory: 12 differing bytes; first: 0x09E5C104 orig=0x02 rw=0x01 0x09E7B004 orig=0x02 rw=0x01 0x09E7B07C orig=0x02 rw=0x01 0x09E9F284 orig=0x02 rw=0x01 0x09E9F2E4 orig=0x02 "
+    ]
+  },
+  {
+    "id": "globals_clear_depth",
+    "src": "rewrite/p2r9g_b13_00/p2r9g_p2r9g_b13_00_00354218.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "globals"
+      ],
+      "clause1_memory: 2 differing bytes; first: 0x08D20470 orig=0x01 rw=0x00 0x08D2047C orig=0x01 rw=0x00"
+    ]
+  },
+  {
+    "id": "fields_array_step",
+    "src": "rewrite/r2_leaf_ptr/r2_leafp_00111db4_op.c",
+    "status": "FAIL",
+    "detail": [
+      [
+        "fields"
+      ],
+      "clause1_memory: 2 differing bytes; first: 0x09C00005 orig=0xE4 rw=0xE5 0x09C00008 orig=0xEE rw=0xED"
+    ]
+  }
+]

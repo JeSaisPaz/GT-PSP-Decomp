@@ -1,0 +1,840 @@
+// GT native runtime: HD texture packs (hdtex.hpp). The pack is a file the player brought: everything read from it
+// is bounded before it is allocated, and nothing is ever written under a name from it. MIT licensed; own code.
+#include "ge/hdtex.hpp"
+
+#include <zlib.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <thread>
+#include <unordered_map>
+
+#include "ge/texture.hpp"
+
+namespace gt::ge {
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr uint32_t kMaxSide = 2048;               // the largest in Hanz0's pack; 22 MiB with its mip levels
+constexpr size_t kMaxFile = size_t{32} << 20;     // one PNG, packed or not
+constexpr size_t kMaxDirectory = size_t{64} << 20;
+constexpr size_t kMaxFiles = 100000;
+constexpr size_t kMaxWaiting = size_t{192} << 20;  // decoded, not yet handed to the backend
+constexpr uint32_t kKeep = 8;                      // frames a drawn texture is not thrown out for another
+constexpr uint32_t kForget = 60;                   // frames a decoded picture waits for its upload
+constexpr size_t kMaxResident = 2000;              // the larger have a memory allocation of their own; drivers allow 4096
+constexpr size_t kSlice = size_t{4} << 20;         // a picture is handed over in parts of about this size
+// The game shows a letter's edge pixels a little darker than their true coverage (its fonts round to 16 levels);
+// outlines grown by this much, in pixels of the font, have the same weight.
+constexpr float kGrow = 0.033f;
+constexpr uint8_t kSignature[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+
+uint32_t le16(const uint8_t* p) { return static_cast<uint32_t>(p[0] | p[1] << 8); }
+uint32_t le32(const uint8_t* p) { return le16(p) | le16(p + 2) << 16; }
+uint32_t be32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) << 24 | static_cast<uint32_t>(p[1]) << 16 | static_cast<uint32_t>(p[2]) << 8 | p[3];
+}
+
+bool fail(std::string* error, std::string why) {
+    if (error) *error = std::move(why);
+    return false;
+}
+
+bool read_at(std::ifstream& f, uint64_t offset, void* out, size_t n) {
+    f.seekg(static_cast<std::streamoff>(offset));
+    return static_cast<bool>(f.read(static_cast<char*>(out), static_cast<std::streamsize>(n)));
+}
+
+// ---- the pack ---------------------------------------------------------------------------------------------------
+
+struct File {
+    fs::path path;  // of a folder's picture; empty in a zip
+    uint32_t offset = 0, packed = 0, size = 0, crc = 0, method = 0;
+};
+using Files = std::unordered_map<std::string, File>;  // by the name without folders and ".png"
+
+// "a/b/name.png" -> "name", the pictures of a pack; "a/b/name.svg" stays, a drawing. Empty for anything else.
+std::string picture_name(std::string_view path) {
+    if (path.ends_with(".svg") || path == "table.tsv") return std::string(path);
+    if (!path.ends_with(".png") || path.starts_with('/') || path.find('\\') != path.npos || path.find(':') != path.npos) return {};
+    for (size_t at = 0; at < path.size();) {
+        size_t end = path.find('/', at);
+        if (end == path.npos) end = path.size();
+        if (path.substr(at, end - at) == "..") return {};
+        at = end + 1;
+    }
+    const size_t slash = path.rfind('/');
+    const size_t from = slash == path.npos ? 0 : slash + 1;
+    return std::string(path.substr(from, path.size() - from - 4));
+}
+
+bool list_zip(const fs::path& path, Files& files, std::string* error) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f) return fail(error, "cannot open the file");
+    const uint64_t length = static_cast<uint64_t>(f.tellg());
+    std::vector<uint8_t> tail(static_cast<size_t>(std::min<uint64_t>(length, 65535 + 22)));
+    if (tail.size() < 22 || !read_at(f, length - tail.size(), tail.data(), tail.size())) return fail(error, "not a zip file");
+    size_t end = tail.size() - 22;
+    while (le32(&tail[end]) != 0x06054B50u)
+        if (end-- == 0) return fail(error, "not a zip file, or cut off");
+    const uint32_t count = le16(&tail[end + 10]), bytes = le32(&tail[end + 12]), offset = le32(&tail[end + 16]);
+    // shortcut: no zip64 (packs over 4 GiB or 65535 files must be unpacked into a folder).
+    if (count == 0xFFFF || bytes == 0xFFFFFFFFu || offset == 0xFFFFFFFFu) return fail(error, "zip64 is not supported: unpack it into a folder");
+    if (bytes > kMaxDirectory || uint64_t{offset} + bytes > length) return fail(error, "damaged zip directory");
+    std::vector<uint8_t> dir(bytes);
+    if (!read_at(f, offset, dir.data(), dir.size())) return fail(error, "damaged zip directory");
+    size_t at = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (dir.size() - at < 46 || le32(&dir[at]) != 0x02014B50u) return fail(error, "damaged zip directory");
+        const uint8_t* e = &dir[at];
+        const size_t name = le16(e + 28), next = 46 + name + le16(e + 30) + le16(e + 32);
+        if (dir.size() - at < next) return fail(error, "damaged zip directory");
+        File file;
+        file.method = le16(e + 10);
+        file.crc = le32(e + 16);
+        file.packed = le32(e + 20);
+        file.size = le32(e + 24);
+        file.offset = le32(e + 42);
+        const std::string picture = picture_name({reinterpret_cast<const char*>(e + 46), name});
+        if (!picture.empty() && (file.method == 0 || file.method == 8) && file.size <= kMaxFile && file.packed <= kMaxFile)
+            files.emplace(picture, std::move(file));
+        at += next;
+    }
+    return true;
+}
+
+bool list_folder(const fs::path& path, Files& files, std::string* error) {
+    std::error_code ec;
+    size_t seen = 0;
+    for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        if (++seen > kMaxFiles) return fail(error, "too many files in the folder");
+        std::error_code type;
+        if (!it->is_regular_file(type)) continue;
+        const std::u8string name = it->path().filename().u8string();
+        const std::string picture = picture_name({reinterpret_cast<const char*>(name.data()), name.size()});
+        if (!picture.empty()) files.emplace(picture, File{.path = it->path()});
+    }
+    if (ec) return fail(error, "cannot read the folder: " + ec.message());
+    return true;
+}
+
+bool read_picture(const fs::path& zip, const File& file, std::vector<uint8_t>& out, std::string* error) {
+    if (!file.path.empty()) {
+        std::ifstream f(file.path, std::ios::binary | std::ios::ate);
+        if (!f) return fail(error, "cannot open the file");
+        const auto size = static_cast<uint64_t>(f.tellg());
+        if (size > kMaxFile) return fail(error, "file too large");
+        out.resize(static_cast<size_t>(size));
+        return read_at(f, 0, out.data(), out.size()) || fail(error, "cannot read the file");
+    }
+    std::ifstream f(zip, std::ios::binary);
+    uint8_t head[30];
+    if (!f || !read_at(f, file.offset, head, sizeof head) || le32(head) != 0x04034B50u) return fail(error, "damaged zip entry");
+    std::vector<uint8_t> packed(file.packed);
+    if (!read_at(f, uint64_t{file.offset} + 30 + le16(head + 26) + le16(head + 28), packed.data(), packed.size()))
+        return fail(error, "zip entry cut off");
+    if (file.method == 0) {
+        out = std::move(packed);
+    } else {
+        out.resize(file.size);  // at most kMaxFile: a bomb ends here
+        z_stream z{};
+        if (inflateInit2(&z, -15) != Z_OK) return fail(error, "out of memory");
+        z.next_in = packed.data();
+        z.avail_in = static_cast<uInt>(packed.size());
+        z.next_out = out.data();
+        z.avail_out = static_cast<uInt>(out.size());
+        const int r = inflate(&z, Z_FINISH);
+        const size_t made = z.total_out;
+        inflateEnd(&z);
+        if (r != Z_STREAM_END || made != out.size()) return fail(error, "damaged zip entry");
+    }
+    if (crc32(0, out.data(), static_cast<uInt>(out.size())) != file.crc) return fail(error, "damaged zip entry (checksum)");
+    return true;
+}
+
+// Each level half the one above, down to 1x1. Colour counts by its alpha, so that what is transparent does not
+// darken edges; where a whole block is transparent the colour stays (some textures the game draws opaque have none).
+std::vector<Picture> mip_chain(Picture base) {
+    std::vector<Picture> chain;
+    chain.push_back(std::move(base));
+    while (chain.back().width > 1 || chain.back().height > 1) {
+        const Picture& from = chain.back();
+        Picture to{std::max(from.width / 2, 1u), std::max(from.height / 2, 1u), {}};
+        to.rgba.resize(size_t{to.width} * to.height);
+        for (uint32_t y = 0; y < to.height; ++y) {
+            const uint32_t* r0 = &from.rgba[size_t{std::min(2 * y, from.height - 1)} * from.width];
+            const uint32_t* r1 = &from.rgba[size_t{std::min(2 * y + 1, from.height - 1)} * from.width];
+            for (uint32_t x = 0; x < to.width; ++x) {
+                const uint32_t x0 = std::min(2 * x, from.width - 1), x1 = std::min(2 * x + 1, from.width - 1);
+                const uint32_t t[4] = {r0[x0], r0[x1], r1[x0], r1[x1]};
+                uint32_t alpha = 0, weighted[3] = {}, plain[3] = {};
+                for (const uint32_t p : t) {
+                    alpha += p >> 24;
+                    for (int c = 0; c < 3; ++c) {
+                        plain[c] += p >> (8 * c) & 255u;
+                        weighted[c] += (p >> (8 * c) & 255u) * (p >> 24);
+                    }
+                }
+                uint32_t v = ((alpha + 2) / 4) << 24;
+                for (int c = 0; c < 3; ++c) v |= (alpha ? (weighted[c] + alpha / 2) / alpha : (plain[c] + 2) / 4) << (8 * c);
+                to.rgba[size_t{y} * to.width + x] = v;
+            }
+        }
+        chain.push_back(std::move(to));
+    }
+    return chain;
+}
+
+void put_chunk(std::string& out, const char* tag, const uint8_t* data, size_t n) {
+    const auto big = [&](uint32_t v) {
+        for (int shift = 24; shift >= 0; shift -= 8) out.push_back(static_cast<char>(v >> shift & 255u));
+    };
+    big(static_cast<uint32_t>(n));
+    const size_t from = out.size();
+    out.append(tag, 4);
+    out.append(reinterpret_cast<const char*>(data), n);
+    big(static_cast<uint32_t>(crc32(0, reinterpret_cast<const uint8_t*>(out.data() + from), static_cast<uInt>(n + 4))));
+}
+
+constexpr const char* kTable =
+#include "ge/hdtex_uces01245.inc"
+    ;
+
+} // namespace
+
+std::string texture_key(const uint32_t* rgba, uint32_t width, uint32_t height) {
+    char name[48];
+    std::snprintf(name, sizeof name, "%ux%u-%016llx", width, height,
+                  static_cast<unsigned long long>(hash_bytes(reinterpret_cast<const uint8_t*>(rgba), size_t{width} * height * 4)));
+    return name;
+}
+
+bool write_png(const fs::path& path, const uint32_t* rgba, uint32_t width, uint32_t height) {
+    std::vector<uint8_t> raw;
+    raw.reserve((size_t{width} * 4 + 1) * height);
+    for (uint32_t y = 0; y < height; ++y) {
+        raw.push_back(0);
+        const auto* row = reinterpret_cast<const uint8_t*>(rgba + size_t{y} * width);
+        raw.insert(raw.end(), row, row + size_t{width} * 4);
+    }
+    uLongf n = compressBound(static_cast<uLong>(raw.size()));
+    std::vector<uint8_t> packed(n);
+    if (compress2(packed.data(), &n, raw.data(), static_cast<uLong>(raw.size()), Z_BEST_SPEED) != Z_OK) return false;
+    uint8_t header[13] = {};
+    for (int i = 0; i < 4; ++i) {
+        header[i] = static_cast<uint8_t>(width >> (24 - 8 * i));
+        header[4 + i] = static_cast<uint8_t>(height >> (24 - 8 * i));
+    }
+    header[8] = 8;
+    header[9] = 6;
+    std::string out(reinterpret_cast<const char*>(kSignature), 8);
+    put_chunk(out, "IHDR", header, sizeof header);
+    put_chunk(out, "IDAT", packed.data(), n);
+    put_chunk(out, "IEND", nullptr, 0);
+    std::ofstream f(path, std::ios::binary);
+    return static_cast<bool>(f.write(out.data(), static_cast<std::streamsize>(out.size())));
+}
+
+std::string palette_key(const uint8_t* clut, size_t bytes, uint32_t clut_word) {
+    char name[32];
+    std::snprintf(name, sizeof name, "p-%016llx-%06x", static_cast<unsigned long long>(hash_bytes(clut, bytes)), clut_word & 0xFFFFFFu);
+    return name;
+}
+
+void write_palette(const fs::path& path, uint32_t clut_word, uint32_t format, const uint8_t* clut, uint32_t bytes) {
+    std::error_code ec;
+    if (fs::exists(path, ec)) return;
+    const uint32_t head[3] = {clut_word, format, bytes};  // shortcut: host order, little endian on every target
+    std::ofstream f(path, std::ios::binary);
+    f.write(reinterpret_cast<const char*>(head), sizeof head);
+    f.write(reinterpret_cast<const char*>(clut), bytes);
+}
+
+bool decode_png(std::span<const uint8_t> file, Picture& out, std::string* error, bool power_of_two) {
+    if (file.size() < 8 || std::memcmp(file.data(), kSignature, 8) != 0) return fail(error, "not a PNG file");
+    uint32_t w = 0, h = 0, depth = 0, type = 0, colours = 0;
+    std::vector<uint8_t> data;
+    std::array<uint32_t, 256> palette{};
+    int clear_colour[3] = {-1, -1, -1};  // tRNS of a grey or RGB picture
+    for (size_t at = 8;;) {
+        if (file.size() - at < 12) return fail(error, "PNG cut off");
+        const size_t n = be32(&file[at]);
+        if (n > file.size() - at - 12) return fail(error, "PNG cut off");
+        const std::string_view tag(reinterpret_cast<const char*>(&file[at + 4]), 4);
+        const uint8_t* d = &file[at + 8];
+        at += 12 + n;
+        if (tag == "IHDR") {
+            if (w != 0 || n != 13) return fail(error, "bad PNG header");
+            w = be32(d);
+            h = be32(d + 4);
+            depth = d[8];
+            type = d[9];
+            if (w == 0 || h == 0 || w > kMaxSide || h > kMaxSide || (power_of_two && ((w & (w - 1)) != 0 || (h & (h - 1)) != 0)))
+                return fail(error, "picture sides must be powers of two up to 2048");
+            const bool depth_ok = depth == 8 || (depth == 16 && type != 3) || ((depth == 1 || depth == 2 || depth == 4) && (type == 0 || type == 3));
+            if (!depth_ok || !(type == 0 || type == 2 || type == 3 || type == 4 || type == 6) || d[10] != 0 || d[11] != 0)
+                return fail(error, "unsupported PNG");
+            if (d[12] != 0) return fail(error, "interlaced PNG is not supported");
+        } else if (w == 0) {
+            return fail(error, "PNG without a header");
+        } else if (tag == "PLTE") {
+            if (n % 3 != 0 || n > 768) return fail(error, "bad PNG palette");
+            colours = static_cast<uint32_t>(n / 3);
+            for (uint32_t i = 0; i < colours; ++i)
+                palette[i] = d[3 * i] | static_cast<uint32_t>(d[3 * i + 1]) << 8 | static_cast<uint32_t>(d[3 * i + 2]) << 16 | 0xFF000000u;
+        } else if (tag == "tRNS") {
+            if (type == 3) {
+                for (size_t i = 0; i < std::min<size_t>(n, colours); ++i)
+                    palette[i] = (palette[i] & 0x00FFFFFFu) | static_cast<uint32_t>(d[i]) << 24;
+            } else if ((type == 0 && n == 2) || (type == 2 && n == 6)) {
+                for (size_t c = 0; c < n / 2; ++c) clear_colour[c] = d[2 * c] << 8 | d[2 * c + 1];
+            }
+        } else if (tag == "IDAT") {
+            data.insert(data.end(), d, d + n);
+        } else if (tag == "IEND") {
+            break;
+        }
+    }
+    if (w == 0 || (type == 3 && colours == 0)) return fail(error, "PNG without picture");
+
+    const uint32_t channels = type == 2 ? 3 : type == 4 ? 2 : type == 6 ? 4 : 1;
+    const size_t row = (size_t{w} * channels * depth + 7) / 8, step = std::max<size_t>(channels * depth / 8, 1);
+    std::vector<uint8_t> raw((row + 1) * h);  // bounded by kMaxSide: what the data holds beyond it is refused
+    {
+        z_stream z{};
+        if (inflateInit(&z) != Z_OK) return fail(error, "out of memory");
+        z.next_in = data.data();
+        z.avail_in = static_cast<uInt>(data.size());
+        z.next_out = raw.data();
+        z.avail_out = static_cast<uInt>(raw.size());
+        const int r = inflate(&z, Z_FINISH);
+        const size_t made = z.total_out;
+        inflateEnd(&z);
+        if (r != Z_STREAM_END || made != raw.size()) return fail(error, "damaged PNG data");
+    }
+    for (uint32_t y = 0; y < h; ++y) {
+        uint8_t* line = &raw[y * (row + 1) + 1];
+        const uint8_t* above = y ? line - (row + 1) : nullptr;
+        const uint8_t filter = line[-1];
+        if (filter > 4) return fail(error, "damaged PNG data");
+        for (size_t i = 0; i < row && filter != 0; ++i) {
+            const int a = i >= step ? line[i - step] : 0, b = above ? above[i] : 0, c = above && i >= step ? above[i - step] : 0;
+            int guess = filter == 1 ? a : filter == 2 ? b : (a + b) / 2;
+            if (filter == 4) {
+                const int p = a + b - c, pa = std::abs(p - a), pb = std::abs(p - b), pc = std::abs(p - c);
+                guess = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+            }
+            line[i] = static_cast<uint8_t>(line[i] + guess);
+        }
+    }
+    out.width = w;
+    out.height = h;
+    out.rgba.resize(size_t{w} * h);
+    for (uint32_t y = 0; y < h; ++y) {
+        const uint8_t* line = &raw[y * (row + 1) + 1];
+        uint32_t* to = &out.rgba[size_t{y} * w];
+        if (type == 6 && depth == 8) {
+            std::memcpy(to, line, row);
+            continue;
+        }
+        for (uint32_t x = 0; x < w; ++x) {
+            uint32_t s[4];  // the pixel's samples, as stored
+            for (uint32_t c = 0; c < channels; ++c) {
+                const size_t i = size_t{x} * channels + c;
+                s[c] = depth == 8    ? line[i]
+                       : depth == 16 ? static_cast<uint32_t>(line[2 * i] << 8 | line[2 * i + 1])
+                                     : (line[i * depth / 8] >> (8 - depth - i * depth % 8)) & ((1u << depth) - 1u);
+            }
+            if (type == 3) {
+                if (s[0] >= colours) return fail(error, "damaged PNG data");
+                to[x] = palette[s[0]];
+                continue;
+            }
+            const auto byte = [&](uint32_t v) { return depth == 16 ? v >> 8 : v * (255u / ((1u << depth) - 1u)); };
+            const bool grey = channels < 3;
+            const uint32_t r = byte(s[0]), g = grey ? r : byte(s[1]), b = grey ? r : byte(s[2]);
+            uint32_t a = channels == 2 ? byte(s[1]) : channels == 4 ? byte(s[3]) : 255u;
+            if (static_cast<int>(s[0]) == clear_colour[0] && (grey || (static_cast<int>(s[1]) == clear_colour[1] && static_cast<int>(s[2]) == clear_colour[2])))
+                a = 0;
+            to[x] = r | g << 8 | b << 16 | a << 24;
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+
+struct HdTextures::Item {
+    enum class State : uint8_t { Idle, Waiting, Ready, Resident, Failed };
+    enum class Kind : uint8_t { Pack, Drawing, Letter };
+    // Fixed: the loading threads read them.
+    const File* file = nullptr;
+    const std::string* name = nullptr;
+    Kind kind = Kind::Pack;
+    uint32_t width = 0, height = 0;      // of a drawing, as drawn
+    float share_u = 1, share_v = 1;      // of the game's texture it covers
+    WrittenLetter letter{};              // of a letter: its place in the cell
+    std::array<uint32_t, 16> colours{};  // and the texture's palette
+    // From here on the render thread's.
+    State state = State::Idle;
+    bool opaque = true;
+    uint32_t used_frame = 0, asked_frame = 0;
+    uint32_t level = 0, row = 0;  // while Ready and partly handed over (handle is set)
+    TextureHandle handle = kNoTexture;
+    size_t bytes = 0;  // of its levels, while Ready or Resident
+    std::vector<Picture> levels;  // while Ready
+};
+
+struct HdTextures::Impl {
+    struct Done {
+        Item* item;
+        std::vector<Picture> levels;  // empty: failed
+        bool opaque = true;
+        double ms = 0;
+        std::string error;
+    };
+    Options options;
+    fs::path pack;
+    Files files, art;
+    std::unordered_map<std::string, Item> items, drawings;  // by key; the nodes of these maps do not move
+    std::unordered_map<uint64_t, std::vector<std::pair<uint32_t, uint32_t>>> sizes;  // of drawings, by the texture's
+    struct Cell {
+        WrittenLetter letter;
+        const std::pair<const std::string, File>* outline;
+    };
+    std::unordered_map<uint64_t, Cell> cells;  // letters written, by the bytes of their buffer
+    std::vector<std::pair<uint32_t, uint32_t>> shapes;  // stride and height of these buffers
+    std::unordered_map<uint64_t, Item> letters;  // by those bytes, the palette and the texture's size
+    std::vector<uint32_t> scratch;
+    std::vector<Item*> ready, resident;
+    Stats stats;
+    uint32_t frame = 1;
+    size_t frame_bytes = 0;
+    double frame_ms = 0;
+
+    std::mutex lock;  // for what follows
+    std::condition_variable wake;
+    std::vector<Item*> wanted;  // the last asked for is loaded first
+    std::vector<Done> done;
+    size_t waiting = 0;  // bytes decoded and not yet handed to the backend
+    bool stop = false;
+    std::vector<std::thread> threads;
+
+    ~Impl() {
+        {
+            const std::scoped_lock held(lock);
+            stop = true;
+        }
+        wake.notify_all();
+        for (std::thread& t : threads) t.join();
+    }
+
+    void load() {
+        std::unique_lock held(lock);
+        while (true) {
+            wake.wait(held, [&] { return stop || (!wanted.empty() && waiting < kMaxWaiting); });
+            if (stop) return;
+            Done result{wanted.back(), {}, true, 0, {}};
+            wanted.pop_back();
+            held.unlock();
+            size_t bytes = 0;
+            const Item& item = *result.item;
+            const auto from = std::chrono::steady_clock::now();
+            try {
+                std::vector<uint8_t> file;
+                Picture picture;
+                if (item.kind != Item::Kind::Pack) {
+                    if (read_picture(options.drawings, *item.file, file, &result.error)) draw(item, std::move(file), result);
+                } else if (read_picture(pack, *item.file, file, &result.error) && decode_png(file, picture, &result.error)) {
+                    result.levels = mip_chain(std::move(picture));
+                }
+            } catch (const std::bad_alloc&) {
+                result.error = "out of memory";
+                result.levels.clear();
+            }
+            result.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            for (const Picture& p : result.levels) bytes += p.rgba.size() * 4;
+            held.lock();
+            waiting += bytes;
+            done.push_back(std::move(result));
+        }
+    }
+
+    // A letter's outline as a drawing of its whole cell. The file is "<svg ... viewBox="left top width height">...</svg>",
+    // in 1/64 pixels from the pen's place on the baseline.
+    static bool place_letter(const WrittenLetter& l, std::vector<uint8_t>& svg) {
+        const std::string_view text(reinterpret_cast<const char*>(svg.data()), svg.size());
+        const size_t box = text.find("viewBox=\""), open = text.find('>', box), close = text.rfind("</svg>");
+        float left = 0, top = 0, width = 0, rows = 0;
+        if (box == text.npos || open == text.npos || close == text.npos || close < open ||
+            std::sscanf(std::string(text.substr(box, 80)).c_str(), "viewBox=\"%f %f %f %f", &left, &top, &width, &rows) != 4)
+            return false;
+        // A font with other letters than ours, but the same name.
+        if (width != static_cast<float>(l.width * 64) || rows != static_cast<float>(l.rows * 64)) return false;
+        char head[320];
+        std::snprintf(head, sizeof head,
+                      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%u\" height=\"%u\"><g transform=\"translate(%.4f %.4f) "
+                      "scale(0.015625)\" stroke=\"#000\" stroke-width=\"%.4f\">",
+                      l.stride * 2, l.height, static_cast<double>(l.x - left / 64), static_cast<double>(l.y - top / 64),
+                      static_cast<double>(2 * 64 * kGrow));
+        std::string placed = head;
+        placed.append(text.substr(open + 1, close - open - 1)).append("</g></svg>");
+        svg.assign(placed.begin(), placed.end());
+        return true;
+    }
+
+    void draw(const Item& item, std::vector<uint8_t> svg, Done& result) const {
+        if (item.kind == Item::Kind::Letter && !place_letter(item.letter, svg)) {
+            result.error = "the outline is of another size than the font's letter";
+            return;
+        }
+        std::vector<Picture> levels;
+        size_t pixels = 0;
+        for (uint32_t w = item.width, h = item.height;; w = std::max(w / 2, 1u), h = std::max(h / 2, 1u)) {
+            levels.push_back({w, h, {}});
+            pixels += size_t{w} * h;
+            if (w == 1 && h == 1) break;
+        }
+        std::vector<uint32_t> all(pixels);
+        if (!options.draw(svg.data(), svg.size(), item.width, item.height, reinterpret_cast<uint8_t*>(all.data()), pixels * 4)) {
+            result.error = "cannot be drawn";
+            return;
+        }
+        if (item.kind == Item::Kind::Letter) {
+            // The colour the texture's palette has for this much of a pixel, between two of its 16 where needed.
+            std::array<uint32_t, 256> ramp;
+            for (uint32_t i = 0; i < 256; ++i) {
+                const uint32_t at = i / 17, part = i % 17, a = item.colours[at], b = item.colours[std::min(at + 1, 15u)];
+                uint32_t c[4];
+                for (int k = 0; k < 4; ++k) c[k] = ((a >> (8 * k) & 255u) * (17 - part) + (b >> (8 * k) & 255u) * part + 8) / 17;
+                for (int k = 0; k < 3; ++k) c[k] = (c[k] * c[3] + 127) / 255;
+                ramp[i] = c[0] | c[1] << 8 | c[2] << 16 | c[3] << 24;
+            }
+            for (uint32_t& p : all) p = ramp[p >> 24];
+        }
+        const uint32_t* from = all.data();
+        for (Picture& p : levels) {
+            p.rgba.assign(from, from + size_t{p.width} * p.height);
+            from += p.rgba.size();
+        }
+        result.opaque = std::all_of(levels[0].rgba.begin(), levels[0].rgba.end(), [](uint32_t p) { return p >> 24 == 255; });
+        result.levels = std::move(levels);
+    }
+
+    void open_drawings() {
+        std::string why;
+        std::vector<uint8_t> table;
+        const auto file = list_zip(options.drawings, art, &why) ? art.find("table.tsv") : art.end();
+        if (file == art.end() || !read_picture(options.drawings, file->second, table, &why)) {
+            std::fprintf(stderr, "[hdart] %s: %s\n", options.drawings.string().c_str(), why.empty() ? "no table in it" : why.c_str());
+            return;
+        }
+        std::istringstream lines(std::string(table.begin(), table.end()));
+        for (std::string line; std::getline(lines, line);) {
+            const size_t tab = line.find('\t');
+            uint32_t w = 0, h = 0;
+            if (tab == line.npos || std::sscanf(line.c_str(), "%ux%u-", &w, &h) != 2 || w == 0 || h == 0 || w > 512 || h > 512) continue;
+            const auto svg = art.find(line.substr(tab + 1));
+            if (svg == art.end()) continue;
+            const uint32_t across = std::bit_ceil(w), down = std::bit_ceil(h);
+            Item& item = drawings[line.substr(0, tab)];
+            item.kind = Item::Kind::Drawing;
+            item.file = &svg->second;
+            item.name = &svg->first;
+            item.width = w * options.scale;
+            item.height = h * options.scale;
+            item.share_u = static_cast<float>(w) / static_cast<float>(across);
+            item.share_v = static_cast<float>(h) / static_cast<float>(down);
+            auto& known = sizes[uint64_t{across} << 32 | down];
+            if (std::find(known.begin(), known.end(), std::pair{w, h}) == known.end()) known.emplace_back(w, h);
+        }
+        stats.drawings = static_cast<uint32_t>(drawings.size());
+        stats.outlines = static_cast<uint32_t>(std::count_if(art.begin(), art.end(), [](const auto& f) { return f.first.starts_with("letters/"); }));
+    }
+
+    void forget(size_t bytes) {
+        {
+            const std::scoped_lock held(lock);
+            waiting -= bytes;
+        }
+        wake.notify_all();
+    }
+
+    bool make_room(size_t bytes, GeBackend& backend) {
+        while (stats.resident + bytes > options.budget || resident.size() >= kMaxResident) {
+            const auto oldest = std::min_element(resident.begin(), resident.end(),
+                                                 [](const Item* a, const Item* b) { return a->used_frame < b->used_frame; });
+            if (oldest == resident.end() || (*oldest)->used_frame + kKeep >= frame) return false;
+            Item& item = **oldest;
+            backend.release_texture(item.handle);
+            item.handle = kNoTexture;
+            item.state = Item::State::Idle;
+            stats.resident -= item.bytes;
+            ++stats.evictions;
+            resident.erase(oldest);
+        }
+        return true;
+    }
+};
+
+HdTextures::HdTextures(std::unique_ptr<Impl> impl) : d_(std::move(impl)) {}
+HdTextures::~HdTextures() = default;
+
+std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_view table, const Options& options,
+                                             std::string* error) {
+    auto d = std::make_unique<Impl>();
+    d->options = options;
+    d->pack = pack;
+    d->options.scale = std::clamp(options.scale, 1u, 8u);
+    if (!options.drawings.empty() && options.draw != nullptr) d->open_drawings();
+    if (!pack.empty()) {
+        std::error_code ec;
+        const fs::file_status status = fs::status(pack, ec);
+        if (ec || !fs::exists(status)) {
+            fail(error, "no such file or folder");
+        } else if (!(fs::is_directory(status) ? list_folder(pack, d->files, error) : list_zip(pack, d->files, error))) {
+            d->files.clear();
+        } else {
+            std::erase_if(d->files, [](const auto& f) { return f.first.ends_with(".svg") || f.first.ends_with(".tsv"); });
+            if (d->files.empty()) fail(error, "no PNG pictures in it");
+        }
+    }
+    d->stats.pictures = static_cast<uint32_t>(d->files.size());
+    if (d->files.empty() && d->art.empty()) return nullptr;
+    std::istringstream lines{std::string(table)};
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream words(line);
+        std::string key, name;
+        if (!(words >> key >> name) || key.starts_with('#')) continue;
+        const auto file = d->files.find(name);
+        if (file == d->files.end()) continue;
+        const auto [it, added] = d->items.try_emplace(key);
+        if (!added) continue;
+        it->second.file = &file->second;
+        it->second.name = &file->first;
+    }
+    d->stats.named = static_cast<uint32_t>(d->items.size());
+    const unsigned threads = options.threads ? options.threads : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
+    for (unsigned i = 0; i < threads; ++i) d->threads.emplace_back([impl = d.get()] { impl->load(); });
+    return std::unique_ptr<HdTextures>(new HdTextures(std::move(d)));
+}
+
+HdTextures::Item* HdTextures::find(const std::string& key) {
+    const auto it = d_->items.find(key);
+    return it == d_->items.end() ? nullptr : &it->second;
+}
+
+HdTextures::Item* HdTextures::find_drawing(const uint32_t* rgba, uint32_t width, uint32_t height) {
+    const auto sizes = d_->sizes.find(uint64_t{width} << 32 | height);
+    if (sizes == d_->sizes.end()) return nullptr;
+    for (const auto& [w, h] : sizes->second) {
+        const uint32_t* shown = rgba;
+        if (w != width) {
+            d_->scratch.resize(size_t{w} * h);
+            for (uint32_t y = 0; y < h; ++y) std::memcpy(&d_->scratch[size_t{y} * w], rgba + size_t{y} * width, size_t{w} * 4);
+            shown = d_->scratch.data();
+        }
+        if (const auto it = d_->drawings.find(texture_key(shown, w, h)); it != d_->drawings.end()) return &it->second;
+    }
+    return nullptr;
+}
+
+void HdTextures::wrote_letter(const WrittenLetter& letter, const uint8_t* bytes) {
+    char code[16];
+    std::snprintf(code, sizeof code, "/U+%04X.svg", letter.code);
+    const auto outline = d_->art.find("letters/" + std::string(letter.font) + code);
+    if (outline == d_->art.end() || letter.stride == 0 || letter.stride > 256 || letter.height == 0 || letter.height > 512) return;
+    const size_t size = size_t{letter.stride} * letter.height;
+    if (std::all_of(bytes, bytes + size, [](uint8_t b) { return b == 0; })) return;
+    Impl::Cell& cell = d_->cells[hash_bytes(bytes, size)];
+    cell = {letter, &*outline};
+    cell.letter.font = {};  // the caller's
+    const std::pair shape{letter.stride, letter.height};
+    if (std::find(d_->shapes.begin(), d_->shapes.end(), shape) == d_->shapes.end()) d_->shapes.push_back(shape);
+}
+
+HdTextures::Item* HdTextures::find_letter(const uint8_t* bytes, uint32_t pitch, uint32_t width, uint32_t height, const uint32_t* colours) {
+    std::array<uint8_t, 4096> cell;
+    for (const auto& [stride, rows] : d_->shapes) {
+        if (stride > pitch || stride * 2 > width || rows > height || size_t{stride} * rows > cell.size()) continue;
+        for (uint32_t y = 0; y < rows; ++y) std::memcpy(&cell[size_t{y} * stride], bytes + size_t{y} * pitch, stride);
+        const uint64_t hash = hash_bytes(cell.data(), size_t{stride} * rows);
+        const auto found = d_->cells.find(hash);
+        if (found == d_->cells.end() || found->second.letter.stride != stride || found->second.letter.height != rows) continue;
+        const auto& [letter, outline] = found->second;
+        const uint64_t drawn[3] = {hash, hash_bytes(reinterpret_cast<const uint8_t*>(colours), 64), uint64_t{width} << 32 | height};
+        const auto [it, added] = d_->letters.try_emplace(hash_bytes(reinterpret_cast<const uint8_t*>(drawn), sizeof drawn));
+        Item& item = it->second;
+        if (added) {
+            item.kind = Item::Kind::Letter;
+            item.file = &outline->second;
+            item.name = &outline->first;
+            item.letter = letter;
+            std::copy_n(colours, 16, item.colours.begin());
+            item.width = stride * 2 * d_->options.scale;
+            item.height = rows * d_->options.scale;
+            item.share_u = static_cast<float>(stride * 2) / static_cast<float>(width);
+            item.share_v = static_cast<float>(rows) / static_cast<float>(height);
+        }
+        return &item;
+    }
+    return nullptr;
+}
+
+bool HdTextures::opaque(const Item& item) { return item.opaque; }
+
+TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
+    Impl& d = *d_;
+    item.used_frame = d.frame;
+    switch (item.state) {
+    case Item::State::Resident: return item.handle;
+    case Item::State::Idle: {
+        item.state = Item::State::Waiting;
+        item.asked_frame = d.frame;
+        {
+            const std::scoped_lock held(d.lock);
+            d.wanted.push_back(&item);
+        }
+        d.wake.notify_one();
+        return kNoTexture;
+    }
+    case Item::State::Ready: break;
+    default: return kNoTexture;
+    }
+    const auto from = std::chrono::steady_clock::now();
+    const auto full = [&](size_t more) {
+        return d.frame_bytes != 0 && (d.frame_bytes + more > d.options.frame_upload || d.frame_ms > d.options.frame_ms);
+    };
+    const auto spent = [&] {
+        d.frame_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+        d.stats.max_upload_ms = std::max(d.stats.max_upload_ms, d.frame_ms);
+    };
+    const auto bytes_of = [](const Picture& p) { return p.rgba.size() * 4; };
+    // A picture larger than a slice is handed over in rows, over several frames when need be.
+    const bool sliced = item.kind != Item::Kind::Pack && bytes_of(item.levels[0]) > kSlice;
+    if (item.handle == kNoTexture) {
+        if (full(sliced ? 1 : item.bytes)) return kNoTexture;  // next frame
+        if (!d.make_room(item.bytes, backend)) return kNoTexture;
+        std::array<TextureLevel, 16> levels;
+        for (size_t i = 0; i < item.levels.size(); ++i)
+            levels[i] = {sliced ? nullptr : reinterpret_cast<const uint8_t*>(item.levels[i].rgba.data()), item.levels[i].width, item.levels[i].height};
+        TextureUpload upload;
+        upload.levels = levels.data();
+        upload.level_count = static_cast<uint32_t>(item.levels.size());
+        upload.hd = true;
+        upload.drawing = item.kind != Item::Kind::Pack;
+        upload.share_u = item.share_u;
+        upload.share_v = item.share_v;
+        item.handle = backend.upload_texture(upload);
+        d.frame_bytes += sliced ? 1 : item.bytes;
+        item.level = item.row = 0;
+        if (item.handle != kNoTexture) d.stats.resident += item.bytes;
+    }
+    while (sliced && item.handle != kNoTexture && item.level < item.levels.size()) {
+        const Picture& p = item.levels[item.level];
+        const uint32_t rows = std::min(p.height - item.row, std::max<uint32_t>(static_cast<uint32_t>(kSlice / 2 / (size_t{p.width} * 4)), 1));
+        const size_t bytes = size_t{rows} * p.width * 4;
+        if (full(bytes)) {
+            spent();
+            return kNoTexture;
+        }
+        backend.upload_rows(item.handle, item.level, item.row, {reinterpret_cast<const uint8_t*>(&p.rgba[size_t{item.row} * p.width]), p.width, rows});
+        d.frame_bytes += bytes;
+        if ((item.row += rows) == p.height) item.row = 0, ++item.level;
+    }
+    spent();
+    item.levels = {};
+    std::erase(d.ready, &item);
+    d.forget(item.bytes);
+    if (item.handle == kNoTexture) {
+        item.state = Item::State::Failed;
+        ++d.stats.failed;
+        return kNoTexture;
+    }
+    item.state = Item::State::Resident;
+    d.stats.max_wait = std::max(d.stats.max_wait, d.frame - item.asked_frame);
+    d.stats.peak = std::max(d.stats.peak, d.stats.resident);
+    d.resident.push_back(&item);
+    ++d.stats.uploads;
+    return item.handle;
+}
+
+void HdTextures::count(const Item* shown) {
+    Stats& s = d_->stats;
+    ++s.binds;
+    if (shown != nullptr) ++(shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Drawing ? s.drawn : s.letters);
+}
+
+void HdTextures::next_frame() {
+    Impl& d = *d_;
+    ++d.frame;
+    d.frame_bytes = 0;
+    d.frame_ms = 0;
+    std::vector<Impl::Done> done;
+    {
+        const std::scoped_lock held(d.lock);
+        done.swap(d.done);
+    }
+    for (Impl::Done& r : done) {
+        Item& item = *r.item;
+        if (r.ms > d.stats.max_make_ms) d.stats.max_make_ms = r.ms, d.stats.slowest = *item.name;
+        item.opaque = r.opaque;
+        if (r.levels.empty()) {
+            item.state = Item::State::Failed;  // the game's own texture stays
+            if (++d.stats.failed <= 20) std::fprintf(stderr, "[hdtex] %s: %s\n", item.name->c_str(), r.error.c_str());
+            continue;
+        }
+        item.bytes = 0;
+        for (const Picture& p : r.levels) item.bytes += p.rgba.size() * 4;
+        item.levels = std::move(r.levels);
+        item.state = Item::State::Ready;
+        d.ready.push_back(&item);
+    }
+    size_t dropped = 0;
+    std::erase_if(d.ready, [&](Item* item) {
+        if (item->used_frame + kForget >= d.frame || item->handle != kNoTexture) return false;
+        dropped += item->bytes;
+        item->levels = {};
+        item->state = Item::State::Idle;
+        return true;
+    });
+    if (dropped) d.forget(dropped);
+}
+
+void HdTextures::clear(GeBackend& backend) {
+    for (Item* item : d_->resident) {
+        backend.release_texture(item->handle);
+        item->handle = kNoTexture;
+        item->state = Item::State::Idle;
+    }
+    for (Item* item : d_->ready) {  // partly handed over: again from the start
+        if (item->handle != kNoTexture) backend.release_texture(item->handle);
+        item->handle = kNoTexture;
+    }
+    d_->resident.clear();
+    d_->stats.resident = 0;
+}
+
+HdTextures::Stats HdTextures::stats() const { return d_->stats; }
+
+std::string hd_table() {
+    if (const char* path = std::getenv("GT_HD_MAP")) {
+        std::ifstream f(path, std::ios::binary);
+        std::ostringstream text;
+        text << f.rdbuf();
+        return text.str();
+    }
+    return kTable;
+}
+
+} // namespace gt::ge

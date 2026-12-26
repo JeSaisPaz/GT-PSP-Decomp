@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="32" viewBox="0 0 16 32">
+<defs>
+<filter id="f0" filterUnits="userSpaceOnUse" x="-2.04" y="-0.04" width="20.07" height="32.07" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.179"/></filter>
+<linearGradient id="l1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="4" y2="28"><stop offset="0" stop-color="#e6e6e6"/><stop offset="0.2083" stop-color="#e6e6e6"/><stop offset="0.8333" stop-color="#cfcfcf"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient>
+</defs>
+<path transform="translate(0 2.06)" fill="#000000" opacity="0.711" filter="url(#f0)" d="M2 6C2 4.9 2.9 4 4 4H12C13.1 4 14 4.9 14 6V25.4C14 26.84 12.84 28 11.4 28H4.6C3.16 28 2 26.84 2 25.4Z"/>
+<path fill="url(#l1)" d="M2 6C2 4.9 2.9 4 4 4H12C13.1 4 14 4.9 14 6V25.4C14 26.84 12.84 28 11.4 28H4.6C3.16 28 2 26.84 2 25.4Z"/>
+</svg>

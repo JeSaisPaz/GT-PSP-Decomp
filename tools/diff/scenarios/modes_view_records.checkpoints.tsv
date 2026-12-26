@@ -1,0 +1,10 @@
+# View Records, Recent Events (the bought Blitz is the second event) and Quit, on the save left by modes_dealer_buy.
+# save: modes_dealer_buy
+48577074	main_menu	37c3f4e100af9d63
+55984472	view_records	96537b46feb91712
+57586072	cursor_recent_events	d4d1931b344525fe
+63692170	recent_events	dfdeb3cd67a55a9c
+65794270	second_event	89b82c2892ddc1f2
+69898369	back_to_records	d4d1931b344525fe
+71499968	cursor_quit	e036a89d0cb2e18e
+80609066	main_menu_again	4a9b8898146de1a2

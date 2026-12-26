@@ -1,0 +1,10 @@
+{
+  "name": "gt-adhoc-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GT PSP Adhoc v12 codec, compiler, and decompiler",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

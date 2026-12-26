@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="1.5" y2="18.5"><stop offset="0" stop-color="#e9b155"/><stop offset="0.0588" stop-color="#e3983b"/><stop offset="0.1176" stop-color="#e29339"/><stop offset="0.4118" stop-color="#bf7e31"/><stop offset="0.4706" stop-color="#bb7c32"/><stop offset="0.5585" stop-color="#bb7c32"/><stop offset="0.5591" stop-color="#b06812"/><stop offset="0.5882" stop-color="#b06812"/><stop offset="0.6471" stop-color="#ab6107"/><stop offset="0.8824" stop-color="#a85f08"/><stop offset="0.9703" stop-color="#a85f08"/><stop offset="0.9709" stop-color="#bb7622"/><stop offset="1" stop-color="#bb7622"/></linearGradient>
+<filter id="f1" filterUnits="userSpaceOnUse" x="2.89" y="7.64" width="14.22" height="4.67" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.2"/></filter>
+</defs>
+<path fill="#000000" d="M0 2.3C0 1.03 1.03 0 2.3 0H17.7C18.97 0 20 1.03 20 2.3V17.7C20 18.97 18.97 20 17.7 20H2.3C1.03 20 0 18.97 0 17.7Z"/>
+<path fill="url(#l0)" d="M1 1.7C1 1.31 1.31 1 1.7 1H18.3C18.69 1 19 1.31 19 1.7V18.3C19 18.69 18.69 19 18.3 19H1.7C1.31 19 1 18.69 1 18.3Z"/>
+<path transform="translate(-0.61 -0.61)" fill="#000000" opacity="0.722" filter="url(#f1)" d="M3.99 8.74H16.01V11.21H3.99Z"/>
+<path fill="#e6e6e6" d="M3.99 8.74H16.01V11.21H3.99Z"/>
+</svg>

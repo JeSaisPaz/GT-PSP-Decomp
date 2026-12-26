@@ -1,0 +1,8 @@
+id = "fixture-gtts-unsafe-missing-permission"
+name = "GTTS unsafe missing permission fixture"
+version = "0.1.0"
+author = "gtts-lib"
+game = "UCES01245@2.00"
+api = "^1"
+unsafe = true
+permissions = ["fs"]

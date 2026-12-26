@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_closure",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/closure.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "makeAdder" },
+  "args": [{ "t": "num", "kind": "int", "bits": "0x00000003" }],
+  "natives": [],
+  "trace": { "mode": "boundary" }
+}

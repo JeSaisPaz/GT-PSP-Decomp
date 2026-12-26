@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40" viewBox="0 0 40 40">
+<defs>
+<rect id="t" x="10" y="10" width="20" height="20" rx="2.7"/>
+<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40"><path fill="#fff" d="M0 0H40V40H0Z"/><use xlink:href="#t"/></mask><filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.9"/></filter>
+</defs>
+<g mask="url(#m)"><use xlink:href="#t" fill="#000" transform="translate(1.6 1.8)" opacity="0.47" filter="url(#b)"/>
+</g><use xlink:href="#t" fill="#fff" opacity=".082"/>
+<rect x="10.5" y="10.5" width="19" height="19" rx="2.2" fill="none" stroke="#fff" opacity=".46"/>
+</svg>

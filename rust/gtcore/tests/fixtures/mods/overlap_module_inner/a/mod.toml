@@ -1,0 +1,12 @@
+id = "a"
+name = "Module Overlap A"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+
+[[script_patches]]
+target = "menu"
+level = "module"
+script = "scripts/a.ts"
+export = "patchAll"

@@ -1,0 +1,25 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "mod_native_alias_mutation",
+  "kind": "mod",
+  "module": "tools/gtts/compiler/tests/fixtures/arrays_maps.ts",
+  "compile": { "mode": "mod" },
+  "entry": { "frame": null, "name": "pick" },
+  "args": [],
+  "natives": [
+    {
+      "id": "0x3838e8",
+      "fn": "TestNative",
+      "arity": 2,
+      "contract": "arg0 array object receives mutation items[0]=7; arg1 string; writes out int 7; native retains argv[0] pointer and the VM must observe later mutations through the same node"
+    },
+    {
+      "id": "0x3838ec",
+      "fn": "TestNative2",
+      "arity": 1,
+      "contract": "receives int; writes out nil"
+    }
+  ],
+  "setup": { "objects": {}, "roots": {} },
+  "trace": { "mode": "boundary" }
+}

@@ -1,0 +1,16 @@
+/* GT PSP EBOOT 0x0027ecc0 - leaf helper */
+#include "r5_up52.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+
+u64 r5_up52_0027ecc0(GenObj_up52_arg0_f809e4 *source)
+{
+  return callee_0036ae80(source->f_18, source->f_1c);
+}

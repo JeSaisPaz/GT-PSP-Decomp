@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="38" height="20" viewBox="0 0 38 20">
+<defs>
+<linearGradient id="l0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="1.5" y2="18.5"><stop offset="0" stop-color="#e8ac4b"/><stop offset="0.0588" stop-color="#e1902d"/><stop offset="0.1176" stop-color="#df8927"/><stop offset="0.1765" stop-color="#d88220"/><stop offset="0.4118" stop-color="#b36408"/><stop offset="0.4706" stop-color="#ad6107"/><stop offset="0.9703" stop-color="#a85f08"/><stop offset="0.9709" stop-color="#bb7622"/><stop offset="1" stop-color="#bb7622"/></linearGradient>
+<filter id="f1" filterUnits="userSpaceOnUse" x="11.9" y="7.64" width="14.21" height="4.71" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.2"/></filter>
+</defs>
+<path fill="#000000" d="M0 2.3C0 1.03 1.03 0 2.3 0H35.7C36.97 0 38 1.03 38 2.3V17.7C38 18.97 36.97 20 35.7 20H2.3C1.03 20 0 18.97 0 17.7Z"/>
+<path fill="url(#l0)" d="M1 1.7C1 1.31 1.31 1 1.7 1H36.3C36.69 1 37 1.31 37 1.7V18.3C37 18.69 36.69 19 36.3 19H1.7C1.31 19 1 18.69 1 18.3Z"/>
+<path transform="translate(-0.63 -0.63)" fill="#000000" opacity="0.695" filter="url(#f1)" d="M13 8.74H25.01V11.25H13Z"/>
+<path fill="#e6e6e6" d="M13 8.74H25.01V11.25H13Z"/>
+</svg>

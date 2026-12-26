@@ -1,0 +1,8 @@
+/* GT PSP EBOOT 0x001f5fe8 - leaf helper */
+#include "b07_proj_03.h"
+s32 gen_b07_proj_03_001f5fe8(void *object1)
+{
+  u32 result;
+  result = FUN_001f5f7c(object1);
+  return FUN_001f5ca8(result);
+}

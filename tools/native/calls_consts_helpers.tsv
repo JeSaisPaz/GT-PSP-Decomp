@@ -1,0 +1,13 @@
+# reloc symbol	guest address (empty = host helper with no EBOOT call; the original inlined it or used hardware)
+memset	00332018	EBOOT memset routine (0x332018); rewrite sometimes lowers to host memset
+memmove		host helper; original uses inline copy loops
+memcpy		host helper; original uses inline copy loops
+sqrtf		host helper; original uses sqrt.s / sqrt routine
+gt_vfpu_c_dot		host VFPU dot helper; original uses VFPU instructions
+gt_vfpu_c_sincos		host VFPU sincos helper; original uses VFPU instructions
+gt_vfpu_c_exp2		host VFPU exp2 helper; original uses VFPU instructions
+gt_vfpu_c_rcp		host VFPU rcp helper; original uses VFPU instructions
+gt_vfpu_c_rsq		host VFPU rsq helper; original uses VFPU instructions
+gt_vfpu_c_sqrt		host VFPU sqrt helper; original uses VFPU instructions
+gt_native_poll		host runtime poll; original spins on the thread directly
+gt_native_k0		host runtime k0; original uses $k0 register directly

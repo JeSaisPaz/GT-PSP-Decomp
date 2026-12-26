@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt-beyond.local/schemas/extended_save.json",
+  "title": "GT Beyond extended save sidecar (gt.extsave.v1)",
+  "description": "Versioned sidecar placed next to a profile save. Vanilla GAME.DAT bytes are never modified. Written atomically (temp + fsync + rename); loaded only when mods are enabled. Caps enforced by runtime/mod/extended_save: file <= 4 MiB, <= 4096 records, namespace/key <= 128 bytes, value JSON <= 64 KiB, total values <= 2 MiB, JSON nesting depth <= 16.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "save_uuid", "records", "checksum"],
+  "properties": {
+    "format": { "const": "gt.extsave.v1" },
+    "version": { "const": 1 },
+    "save_uuid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "Binding to the vanilla save ('sha256:<hex>' of vanilla save bytes, or explicit uuid)."
+    },
+    "records": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["namespace", "key", "value"],
+        "properties": {
+          "namespace": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "key": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "value": { "type": ["null", "boolean", "number", "string", "array", "object"] }
+        }
+      }
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 over the canonical compact JSON payload without the checksum field (records sorted by namespace,key; object keys sorted)."
+    }
+  }
+}

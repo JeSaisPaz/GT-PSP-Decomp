@@ -1,0 +1,7 @@
+/* GT PSP EBOOT 0x00404034 - leaf helper */
+#include "gen_bulk2_3d_n.h"
+
+u32 gen_3d_n_00404034(void)
+{
+  return 0x2c;
+}

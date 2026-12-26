@@ -1,0 +1,9 @@
+/* GT PSP EBOOT 0x002f709c - leaf helper */
+#include "gen_bulk2_2c_g.h"
+
+void gen_2c_g_002f709c(GenVtObj_2c_g_004d36f8 *object)
+{
+  GT_STORE_P(object->f_0 , gen_tbl_004d3798);
+  gen_callee_002f702c(object);
+  return;
+}

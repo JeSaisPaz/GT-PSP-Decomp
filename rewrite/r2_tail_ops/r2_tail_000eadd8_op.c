@@ -1,0 +1,56 @@
+/* GT PSP EBOOT 0x000eadd8 - adapted operation */
+#include "r2_tail_ops.h"
+
+void r2_tail_000eadd8_op(GenObj_t14_arg0_a6681d *ctx)
+{
+  u32 slot;
+  GenObj_t14_000eadd8_ptr *item;
+  u32 slot_b;
+  u32 slot_c;
+  GenObj_t14_000eadd8_ptr *item_b;
+  u32 slot_d;
+  u32 *ref;
+  item = GT_LOAD_P(GenObj_t14_000eadd8_ptr, ctx->f_0);
+  if (item != 0)
+  {
+    item_b = (((void *)( ctx))) + 8;
+    if (ctx->f_88 == '\0')
+    {
+      item_b = item;
+      item = (((void *)( ctx))) + 8;
+    }
+    ref = (((void *)( item))) + 0x40;
+    if (((gt_ptr_misalign(item, 4) | gt_ptr_misalign(item_b, 4))) == 0)
+    {
+      do
+      {
+        slot = item->f_4;
+        slot_b = item->f_8;
+        slot_c = item->f_c;
+        item_b->f_0 = item->f_0;
+        item = (((void *)( item))) + 0x10;
+        item_b->f_4 = slot;
+        item_b->f_8 = slot_b;
+        item_b->f_c = slot_c;
+        item_b = (((void *)( item_b))) + 0x10;
+      }
+      while ((((void *)( item))) != ref);
+      return;
+    }
+    do
+    {
+      slot = item->f_0;
+      slot_b = item->f_4;
+      slot_c = item->f_8;
+      slot_d = item->f_c;
+      item = (((void *)( item))) + 0x10;
+      item_b->f_0 = slot;
+      item_b->f_4 = slot_b;
+      item_b->f_8 = slot_c;
+      item_b->f_c = slot_d;
+      item_b = (((void *)( item_b))) + 16;
+    }
+    while ((((void *)( item))) != ref);
+  }
+  return;
+}

@@ -1,0 +1,15 @@
+/* GT PSP EBOOT 0x003b8af0 - leaf helper */
+#include "r7u_world.h"
+
+u32 *r7u_world_003b8af0(void)
+{
+  s32 tmp;
+  if ((r7u_data_00572368 == '\0') && ((tmp = r7u_callee_0036041c(&r7u_data_00572368), tmp != 0)))
+  {
+    r7u_data_005723c0 = 0;
+    r7u_data_005723bc = 0;
+    r7u_data_005723b8 = 0;
+    r7u_callee_00360494(&r7u_data_00572368);
+  }
+  return &r7u_data_005723b8;
+}

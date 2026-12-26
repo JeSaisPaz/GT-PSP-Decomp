@@ -1,0 +1,18 @@
+# Garage (under View Records) on the save left by modes_dealer_buy (run.py modes_dealer_buy; cp -r <out>/ms0 work/diff/scenario_saves/modes_dealer_buy): 4447 cars, Blitz folder count 2, car view, catalogue, sort and filter menus.
+# save: modes_dealer_buy
+48577074	main_menu	37c3f4e100af9d63
+55984472	view_records	96537b46feb91712
+61089571	garage_folders	76bb6f7ddba11911
+67495969	blitz_folder	b92e674061816c49
+70599068	blitz_list	fc38613c1af1e45c
+75704167	car_view	8ea759a4b5fab170
+81910366	catalogue	9b05cb24de651f38
+85013465	car_view_again	4afb11e8cc909b43
+88116564	back_to_list	fc38613c1af1e45c
+91319763	sort_menu	9745a8836c37902d
+100629061	view_collection	28a798cdb87b2b46
+103231660	folders_again	617a0b8ae2c6ce34
+108036459	filter_menu	3a09ebee6a2734ff
+128456853	latest_acquired	55951812e870f4a6
+131660053	filter_menu_2	1aafa6080787641c
+146975349	from_favourites	a1320119dd1a405d

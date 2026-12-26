@@ -1,0 +1,32 @@
+{
+  "ok": false,
+  "command": "check",
+  "mods": [
+    {
+      "id": "not-unsafe",
+      "version": "0.1.0",
+      "path": "not-unsafe",
+      "scripts": 1,
+      "dataEntry": null
+    }
+  ],
+  "checks": {
+    "manifest": true,
+    "api": true,
+    "permissions": false,
+    "sandbox": true,
+    "patches": true
+  },
+  "patches": {
+    "count": 0,
+    "conflicts": []
+  },
+  "diagnostics": [
+    {
+      "code": "E_UNSAFE_REQUIRED",
+      "message": "importing gtts:unsafe/fs requires unsafe = true in mod.toml",
+      "mod": "not-unsafe",
+      "file": "scripts/main.ts"
+    }
+  ]
+}

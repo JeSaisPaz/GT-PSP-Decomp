@@ -1,0 +1,7 @@
+id = "needs_missing"
+name = "Missing Dependency Mod"
+version = "1.0.0"
+author = "GT Beyond tests"
+game = "UCES01245@2.00"
+api = "^1"
+depends = ["ghost"]

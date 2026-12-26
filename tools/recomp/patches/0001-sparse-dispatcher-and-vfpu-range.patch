@@ -1,0 +1,66 @@
+diff --git a/tools/codegen_main.cpp b/tools/codegen_main.cpp
+index 278562e..9155b2e 100644
+--- a/tools/codegen_main.cpp
++++ b/tools/codegen_main.cpp
+@@ -433,12 +433,28 @@ std::string emit_regular(const psprecomp::DecodedInstruction &d, std::uint32_t p
+             << source_length << "u, " << operation << "u);\n";
+         break;
+     }
+-    case psprecomp::OpcodeKind::Mtv:
+-        out << "    ctx.set_vfpu_scalar_bits(" << (d.word & 0xFFu) << "u, " << reg(d.rt) << ");\n";
++    case psprecomp::OpcodeKind::Mtv: {
++        const std::uint32_t scalar_register = d.word & 0xFFu;
++        if (scalar_register >= 144u) {
++            out << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
++                << psprecomp::hex32(d.word)
++                << "u, \"mtv register out of range\"); return;\n";
++        } else {
++            out << "    ctx.set_vfpu_scalar_bits(" << scalar_register << "u, " << reg(d.rt) << ");\n";
++        }
+         break;
+-    case psprecomp::OpcodeKind::Mfv:
+-        out << "    ctx.set_gpr(" << d.rt << ", ctx.vfpu_scalar_bits(" << (d.word & 0xFFu) << "u));\n";
++    }
++    case psprecomp::OpcodeKind::Mfv: {
++        const std::uint32_t scalar_register = d.word & 0xFFu;
++        if (scalar_register >= 144u) {
++            out << "    rt.unsupported(" << psprecomp::hex32(pc) << "u, "
++                << psprecomp::hex32(d.word)
++                << "u, \"mfv register out of range\"); return;\n";
++        } else {
++            out << "    ctx.set_gpr(" << d.rt << ", ctx.vfpu_scalar_bits(" << scalar_register << "u));\n";
++        }
+         break;
++    }
+     case psprecomp::OpcodeKind::VmidT: {
+         const std::uint32_t size_code = ((d.word >> 7u) & 1u) | (((d.word >> 15u) & 1u) << 1u);
+         const std::uint32_t side = size_code + 1u;
+@@ -969,13 +985,25 @@ std::string emit_function_source(const GeneratedFunctionInput &function,
+              << "    }\n";
+     } else {
+         body << "void " << cpp_name << "_entry(Runtime &rt, AllegrexContext &ctx, std::uint16_t direct_entry_id, GuestMemory::AotFastView &aot_mem) {\n"
+-             << "    (void)direct_entry_id;\n"
+              << "    std::uint32_t jump_target = 0u;\n"
+              << "    std::uint32_t local_transfers = 0u;\n"
++             << "    std::uint32_t local_pc = ctx.pc;\n"
++             << "    std::uint32_t entry_id = direct_entry_id;\n"
+              << "LOCAL_DISPATCH:\n"
+-             << "    switch (ctx.pc) {\n";
++             << "    if (entry_id == 0u) {\n"
++             << "        switch (local_pc) {\n";
++        std::uint16_t sparse_id = 1u;
++        for (const auto label : function.entry_labels) {
++            body << "        case " << psprecomp::hex32(label) << "u: entry_id = "
++                 << sparse_id++ << "u; break;\n";
++        }
++        body << "        default: break;\n"
++             << "        }\n"
++             << "    }\n"
++             << "    switch (entry_id) {\n";
++        sparse_id = 1u;
+         for (const auto label : function.entry_labels) {
+-            body << "    case " << psprecomp::hex32(label) << "u: goto L_"
++            body << "    case " << sparse_id++ << "u: goto L_"
+                  << psprecomp::hex32(label).substr(2) << ";\n";
+         }
+         body << "    default:\n"

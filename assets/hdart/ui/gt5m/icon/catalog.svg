@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+<defs><filter id="a" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.35"/></filter>
+<filter id="b" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="0.8"/></filter>
+<filter id="c" x="-0.5" y="-0.5" width="2" height="2"><feGaussianBlur stdDeviation="1.6"/></filter>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="2.4" x2="0" y2="37.6"><stop offset="0" stop-color="#6288b6"/><stop offset="0.3" stop-color="#476eaf"/><stop offset="0.5" stop-color="#325ba0"/><stop offset="1" stop-color="#20566e"/></linearGradient>
+<linearGradient id="r" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="38"><stop offset="0" stop-color="#d7f3ff"/><stop offset="0.2" stop-color="#82a0cd" stop-opacity="1"/><stop offset="0.5" stop-color="#59a1df" stop-opacity="0.445"/><stop offset="0.9" stop-color="#5590d1" stop-opacity="0.482"/><stop offset="1" stop-color="#9ccaf1" stop-opacity="0.979"/></linearGradient>
+</defs>
+<circle fill="#080808" cx="20" cy="20" r="18.9"/><circle fill="url(#g)" cx="20" cy="20" r="17.8"/>
+<circle fill="none" stroke="url(#r)" stroke-width="1.1" cx="20" cy="20" r="17.25"/>
+<g transform="translate(-.6 -.6)" opacity="0.567" filter="url(#a)"><path fill="#000000" fill-rule="evenodd" d="M17 13.9H27V16.1H17ZM17 18.8H27V21H17ZM17 23.7H27V25.9H17Z"/><circle fill="#000000" cx="14.3" cy="15" r="1.25"/><circle fill="#000000" cx="14.3" cy="19.9" r="1.25"/><circle fill="#000000" cx="14.3" cy="24.8" r="1.25"/></g>
+<path fill="#e8e8e8" fill-rule="evenodd" d="M17 13.9H27V16.1H17ZM17 18.8H27V21H17ZM17 23.7H27V25.9H17Z"/><circle fill="#e8e8e8" cx="14.3" cy="15" r="1.25"/><circle fill="#e8e8e8" cx="14.3" cy="19.9" r="1.25"/><circle fill="#e8e8e8" cx="14.3" cy="24.8" r="1.25"/>
+</svg>

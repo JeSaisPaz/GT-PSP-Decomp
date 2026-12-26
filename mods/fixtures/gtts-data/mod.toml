@@ -1,0 +1,7 @@
+id = "fixture-gtts-data"
+name = "GTTS data fixture"
+version = "0.1.0"
+author = "gtts-lib"
+game = "UCES01245@2.00"
+api = "^1"
+data_entry = "scripts/data.ts"

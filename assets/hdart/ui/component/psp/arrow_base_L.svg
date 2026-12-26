@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="46" viewBox="0 0 44 46">
+<defs>
+<filter id="f0" filterUnits="userSpaceOnUse" x="-21.53" y="0.31" width="64.22" height="45.37" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0.677"/></filter>
+<clipPath id="c1"><path clip-rule="evenodd" d="M-1 -1H45V47H-1ZM-9 3H37C38.66 3 40 4.34 40 6V40C40 41.66 38.66 43 37 43H-9Z"/></clipPath>
+<linearGradient id="l2" gradientUnits="userSpaceOnUse" y1="0" y2="0" x1="0.5" x2="39.5"><stop offset="0" stop-color="#0e0e0e" stop-opacity="0.941"/><stop offset="0.0256" stop-color="#0d0d0d" stop-opacity="0.945"/><stop offset="0.2308" stop-color="#191919" stop-opacity="0.898"/><stop offset="1" stop-color="#191919" stop-opacity="0.898"/></linearGradient>
+</defs>
+<g clip-path="url(#c1)"><path transform="translate(1.31 0)" fill="#000000" opacity="0.474" filter="url(#f0)" d="M-19 2.84H36.16C38.37 2.84 40.16 4.63 40.16 6.84V39.16C40.16 41.37 38.37 43.16 36.16 43.16H-19Z"/></g>
+<path fill="url(#l2)" d="M-9 3H37C38.66 3 40 4.34 40 6V40C40 41.66 38.66 43 37 43H-9Z"/>
+</svg>

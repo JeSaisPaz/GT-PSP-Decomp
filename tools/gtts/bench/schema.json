@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt-beyond.local/schemas/gtts-bench-v1.json",
+  "title": "GTTS benchmark result",
+  "description": "Canonical per-invocation benchmark JSON. gtts emits deterministic counts; readable emits wall time only with counts null; recompiled may include trace-derived counts or null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "module",
+    "function",
+    "iters",
+    "warmup",
+    "host",
+    "counts",
+    "deterministic",
+    "timing_us",
+    "cost"
+  ],
+  "properties": {
+    "schema": { "const": "gtts-bench-v1" },
+    "engine": { "enum": ["gtts", "readable", "recompiled"] },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "hash", "hash_algorithm", "bytes"],
+      "properties": {
+        "path": { "type": "string" },
+        "hash": { "type": "string" },
+        "hash_algorithm": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "function": { "type": "string", "minLength": 1 },
+    "iters": { "type": "integer", "minimum": 1 },
+    "warmup": { "type": "integer", "minimum": 0 },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "hostname", "build_profile", "vm", "version"],
+      "properties": {
+        "os": { "type": "string" },
+        "arch": { "type": "string" },
+        "hostname": { "type": "string" },
+        "build_profile": { "type": "string" },
+        "vm": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "counts": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["instructions", "steps", "native_calls", "allocations"],
+          "properties": {
+            "instructions": { "type": "integer", "minimum": 0 },
+            "steps": { "type": "integer", "minimum": 0 },
+            "native_calls": { "type": "integer", "minimum": 0 },
+            "allocations": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "diagnostics": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["calls", "binary_ops", "attr_ops", "string_bytes"],
+          "properties": {
+            "calls": { "type": "integer", "minimum": 0 },
+            "binary_ops": { "type": "integer", "minimum": 0 },
+            "attr_ops": { "type": "integer", "minimum": 0 },
+            "string_bytes": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "deterministic": { "type": "boolean" },
+    "result": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["type", "canonical"],
+      "properties": {
+        "type": { "type": "string" },
+        "canonical": { "type": "string" }
+      }
+    },
+    "timing_us": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "mean", "p50", "p95", "p99", "samples"],
+      "properties": {
+        "min": { "type": "number", "minimum": 0 },
+        "mean": { "type": "number", "minimum": 0 },
+        "p50": { "type": "number", "minimum": 0 },
+        "p95": { "type": "number", "minimum": 0 },
+        "p99": { "type": "number", "minimum": 0 },
+        "samples": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "cost": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model_version",
+            "estimated_us",
+            "budget_us",
+            "over_budget",
+            "within_budget",
+            "native_body_us",
+            "native_body_included",
+            "note"
+          ],
+          "properties": {
+            "model_version": { "type": "string" },
+            "estimated_us": { "type": "number", "minimum": 0 },
+            "budget_us": { "type": ["number", "null"], "minimum": 0 },
+            "over_budget": { "type": ["boolean", "null"] },
+            "within_budget": { "type": ["boolean", "null"] },
+            "native_body_us": { "type": "number", "minimum": 0 },
+            "native_body_included": { "const": false },
+            "note": { "type": "string" }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "engine": { "const": "readable" } }, "required": ["engine"] },
+      "then": { "properties": { "counts": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "engine": { "const": "gtts" } }, "required": ["engine"] },
+      "then": {
+        "properties": {
+          "counts": { "type": "object" },
+          "diagnostics": { "type": "object" },
+          "result": { "type": "object" }
+        },
+        "required": ["counts", "diagnostics", "result"]
+      }
+    }
+  ]
+}

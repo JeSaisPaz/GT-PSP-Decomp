@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="42" viewBox="0 0 88 42">
+<defs>
+<filter id="f0" filterUnits="userSpaceOnUse" x="-2.9" y="-1.03" width="93.8" height="44.7" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.405"/></filter>
+</defs>
+<path fill="#000000" opacity="0.999" filter="url(#f0)" d="M9.77 9.5C10.1 7.86 11.54 6.68 13.21 6.68H74.79C76.46 6.68 77.9 7.86 78.23 9.5L82.74 31.74C83.19 33.92 81.52 35.95 79.3 35.95H8.7C6.48 35.95 4.81 33.92 5.26 31.74Z"/>
+</svg>

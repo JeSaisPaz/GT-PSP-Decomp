@@ -1,0 +1,24 @@
+/* GT PSP EBOOT 0x00269420 - leaf helper */
+#include "r5_up25.h"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#pragma GCC diagnostic ignored "-Wtype-limits"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#pragma GCC diagnostic ignored "-Wcast-align"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+
+u32 r5_up25_00269420(GenObj_up25_arg0_d409dd *source_object)
+{
+  GenFrame_00269420 frame;
+  s32 status;
+  u32 *data_ptr;
+  data_ptr = ((void *) GT_LOAD_P(void, source_object->f_14)) + (-0xc);
+  GT_STORE_P(source_object->f_0 , gen_tbl_004b3328);
+  if ((data_ptr != gen_arru32_00570fd0) && ((status = callee_311373_0035c804(((void *) GT_LOAD_P(void, source_object->f_14)) + (-4), 0xffffffff), status < 1)))
+  {
+    callee_0038142c(data_ptr, frame.f_20);
+  }
+  return callee_002740b0(source_object);
+}

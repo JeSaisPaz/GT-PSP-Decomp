@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "command": "new",
+  "files": [],
+  "diagnostics": [
+    {
+      "code": "E_TARGET_EXISTS",
+      "message": "target directory is not empty: taken"
+    }
+  ]
+}

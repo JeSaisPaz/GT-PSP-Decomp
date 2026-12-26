@@ -1,0 +1,49 @@
+--- a/src/guest_memory.cpp
++++ b/src/guest_memory.cpp
+@@ -10,6 +10,14 @@
+ 
+ namespace psprecomp {
+ 
++// Recompiled code called by native code gets pointers to native string literals: it may read the program
++// image. Empty in the recompiled build.
++std::uint32_t g_host_image_begin = 0u, g_host_image_end = 0u;
++
++static bool in_host_image(std::uint32_t address) noexcept {
++    return address - g_host_image_begin < g_host_image_end - g_host_image_begin;
++}
++
+ // Declared in runtime.hpp/runtime.cpp.  guest_memory.cpp intentionally avoids
+ // including runtime.hpp because Runtime owns a GuestMemory instance.
+ std::int32_t runtime_thread_uid() noexcept;
+@@ -125,6 +133,7 @@
+ // when the inline main-RAM fast path in the header declines the access: EDRAM,
+ // an out-of-range address, a region-crossing width, or an armed write watch.
+ std::uint8_t GuestMemory::aot_load8_slow(std::uint32_t address) const {
++    if (in_host_image(address)) return load8(address);
+     const std::uint32_t c = canonical(address);
+     if (is_vram_window(c)) return vram_[vram_offset(c)];
+     if (c >= kPhysicalBase && c - kPhysicalBase < bytes_.size())
+@@ -133,6 +142,7 @@
+ }
+ 
+ std::uint16_t GuestMemory::aot_load16_slow(std::uint32_t address) const {
++    if (in_host_image(address)) return load16(address);
+     const std::uint32_t c = canonical(address);
+     if (is_vram_window(c)) {
+         const std::size_t offset = vram_offset(c);
+@@ -149,6 +159,7 @@
+ }
+ 
+ std::uint32_t GuestMemory::aot_load32_slow(std::uint32_t address) const {
++    if (in_host_image(address)) return load32(address);
+     const std::uint32_t c = canonical(address);
+     const Storage *data = nullptr;
+     std::size_t offset = 0u;
+@@ -306,6 +317,7 @@
+ }
+ 
+ std::uint8_t GuestMemory::load8(std::uint32_t address) const {
++    if (in_host_image(address)) return *reinterpret_cast<const std::uint8_t *>(static_cast<std::uintptr_t>(address));
+     const auto r = resolve(address, 1u);
+     return region_bytes(r.region)[r.offset];
+ }

@@ -1,0 +1,177 @@
+diff --git a/include/psprecomp/guest_memory.hpp b/include/psprecomp/guest_memory.hpp
+index 62b6aca..70c16db 100644
+--- a/include/psprecomp/guest_memory.hpp
++++ b/include/psprecomp/guest_memory.hpp
+@@ -28,7 +28,16 @@ public:
+     static constexpr std::uint32_t kVramAddressSpan = kVramSize * kVramMirrorCount;
+     static constexpr std::uint32_t kPhysicalBase = 0x08000000u;
+ 
+-    explicit GuestMemory(std::uint32_t size_bytes = 32u * 1024u * 1024u);
++    // Caller-owned backing for main RAM and EDRAM, e.g. a native host that maps them at their guest
++    // addresses so native code and GuestMemory share the bytes. Each pointer is zero-filled memory of
++    // size_bytes (ram) or kVramSize (vram) bytes that outlives this object; a null pointer keeps the
++    // owned buffer for that region.
++    struct ExternalStorage { // aggregate without member initializers: usable as `= {}` below
++        std::uint8_t *ram;
++        std::uint8_t *vram;
++    };
++
++    explicit GuestMemory(std::uint32_t size_bytes = 32u * 1024u * 1024u, ExternalStorage storage = {});
+ 
+     // The AOT fast paths below index cached region pointers, so an instance may
+     // not be relocated after construction.  Runtime owns exactly one by value
+@@ -242,10 +251,37 @@ public:
+     void zero(std::uint32_t address, std::size_t length);
+ 
+     [[nodiscard]] std::string read_c_string(std::uint32_t address, std::size_t max_length = 256u) const;
++    // Owned buffers only: empty for a region backed by ExternalStorage. ram_view()/vram_view() cover
++    // both cases.
+     [[nodiscard]] const std::vector<std::uint8_t> &bytes() const noexcept;
+     [[nodiscard]] const std::vector<std::uint8_t> &vram_bytes() const noexcept;
++    [[nodiscard]] std::span<const std::uint8_t> ram_view() const noexcept;
++    [[nodiscard]] std::span<const std::uint8_t> vram_view() const noexcept;
+ 
+ private:
++    // A region's bytes: an owned zero-filled vector, or ExternalStorage memory.
++    class Storage {
++    public:
++        Storage(std::uint32_t size, std::uint8_t *external)
++            : owned_(external != nullptr ? 0u : size, 0u),
++              data_(external != nullptr ? external : owned_.data()), size_(size) {}
++        Storage(const Storage &) = delete;
++        Storage &operator=(const Storage &) = delete;
++        [[nodiscard]] std::uint8_t *data() noexcept { return data_; }
++        [[nodiscard]] const std::uint8_t *data() const noexcept { return data_; }
++        [[nodiscard]] std::uint8_t *begin() noexcept { return data_; }
++        [[nodiscard]] const std::uint8_t *begin() const noexcept { return data_; }
++        [[nodiscard]] std::size_t size() const noexcept { return size_; }
++        std::uint8_t &operator[](std::size_t i) noexcept { return data_[i]; }
++        const std::uint8_t &operator[](std::size_t i) const noexcept { return data_[i]; }
++        [[nodiscard]] const std::vector<std::uint8_t> &owned() const noexcept { return owned_; }
++
++    private:
++        std::vector<std::uint8_t> owned_;
++        std::uint8_t *data_;
++        std::size_t size_;
++    };
++
+     enum class Region { Vram, Ram };
+     struct ResolvedAddress {
+         Region region;
+@@ -255,8 +291,8 @@ private:
+     [[nodiscard]] ResolvedAddress resolve(std::uint32_t address, std::size_t length) const;
+     [[nodiscard]] bool is_vram_window(std::uint32_t canonical_address) const noexcept;
+     [[nodiscard]] std::size_t vram_offset(std::uint32_t canonical_address) const noexcept;
+-    [[nodiscard]] const std::vector<std::uint8_t> &region_bytes(Region region) const noexcept;
+-    [[nodiscard]] std::vector<std::uint8_t> &region_bytes(Region region) noexcept;
++    [[nodiscard]] const Storage &region_bytes(Region region) const noexcept;
++    [[nodiscard]] Storage &region_bytes(Region region) noexcept;
+ 
+     // Canonicalize and rebase in one step.  An address below kPhysicalBase --
+     // EDRAM included -- wraps to a value far above any RAM size, so a single
+@@ -301,8 +337,8 @@ private:
+     void aot_store16_slow(std::uint32_t address, std::uint16_t value);
+     void aot_store32_slow(std::uint32_t address, std::uint32_t value);
+ 
+-    std::vector<std::uint8_t> vram_;
+-    std::vector<std::uint8_t> bytes_;
++    Storage vram_;
++    Storage bytes_;
+     // Cached view of bytes_ for the inline fast paths.  Neither region is ever
+     // resized after construction, so these stay valid for the object's life.
+     //
+diff --git a/include/psprecomp/runtime.hpp b/include/psprecomp/runtime.hpp
+index f218241..efc555c 100644
+--- a/include/psprecomp/runtime.hpp
++++ b/include/psprecomp/runtime.hpp
+@@ -73,7 +73,8 @@ public:
+     using HleFunction = std::function<void(Runtime &, AllegrexContext &)>;
+     using NativeFastPath = void (*)(Runtime &, AllegrexContext &);
+ 
+-    explicit Runtime(std::uint32_t ram_size = 32u * 1024u * 1024u);
++    explicit Runtime(std::uint32_t ram_size = 32u * 1024u * 1024u,
++                     GuestMemory::ExternalStorage storage = {});
+ 
+     GuestMemory &memory() noexcept { return memory_; }
+     const GuestMemory &memory() const noexcept { return memory_; }
+diff --git a/src/guest_memory.cpp b/src/guest_memory.cpp
+index 092265b..54a2ec8 100644
+--- a/src/guest_memory.cpp
++++ b/src/guest_memory.cpp
+@@ -69,8 +69,8 @@ void log_write_watch(std::uint32_t address, std::size_t length, const char *oper
+ }
+ }
+ 
+-GuestMemory::GuestMemory(std::uint32_t size_bytes)
+-    : vram_(kVramSize, 0u), bytes_(size_bytes, 0u), write_watch_enabled_(std::getenv("PSPRECOMP_WATCH_WRITE") != nullptr) {
++GuestMemory::GuestMemory(std::uint32_t size_bytes, ExternalStorage storage)
++    : vram_(kVramSize, storage.vram), bytes_(size_bytes, storage.ram), write_watch_enabled_(std::getenv("PSPRECOMP_WATCH_WRITE") != nullptr) {
+     if (size_bytes != 32u * 1024u * 1024u && size_bytes != 64u * 1024u * 1024u) {
+         throw Error("PSP RAM size must be 32 MiB or 64 MiB");
+     }
+@@ -114,10 +114,10 @@ GuestMemory::ResolvedAddress GuestMemory::resolve(std::uint32_t address, std::si
+     return {Region::Ram, static_cast<std::size_t>(c - kPhysicalBase)};
+ }
+ 
+-const std::vector<std::uint8_t> &GuestMemory::region_bytes(Region region) const noexcept {
++const GuestMemory::Storage &GuestMemory::region_bytes(Region region) const noexcept {
+     return region == Region::Vram ? vram_ : bytes_;
+ }
+-std::vector<std::uint8_t> &GuestMemory::region_bytes(Region region) noexcept {
++GuestMemory::Storage &GuestMemory::region_bytes(Region region) noexcept {
+     return region == Region::Vram ? vram_ : bytes_;
+ }
+ 
+@@ -150,7 +150,7 @@ std::uint16_t GuestMemory::aot_load16_slow(std::uint32_t address) const {
+ 
+ std::uint32_t GuestMemory::aot_load32_slow(std::uint32_t address) const {
+     const std::uint32_t c = canonical(address);
+-    const std::vector<std::uint8_t> *data = nullptr;
++    const Storage *data = nullptr;
+     std::size_t offset = 0u;
+     if (is_vram_window(c)) {
+         data = &vram_;
+@@ -192,7 +192,7 @@ void GuestMemory::aot_store8_slow(std::uint32_t address, std::uint8_t value) {
+ void GuestMemory::aot_store16_slow(std::uint32_t address, std::uint16_t value) {
+     if (write_watch_enabled_) { store16(address, value); return; }
+     const std::uint32_t c = canonical(address);
+-    std::vector<std::uint8_t> *data = nullptr;
++    Storage *data = nullptr;
+     std::size_t offset = 0u;
+     if (is_vram_window(c)) { data = &vram_; offset = vram_offset(c); }
+     else if (c >= kPhysicalBase) { data = &bytes_; offset = static_cast<std::size_t>(c - kPhysicalBase); }
+@@ -206,7 +206,7 @@ void GuestMemory::aot_store16_slow(std::uint32_t address, std::uint16_t value) {
+ void GuestMemory::aot_store32_slow(std::uint32_t address, std::uint32_t value) {
+     if (write_watch_enabled_) { store32(address, value); return; }
+     const std::uint32_t c = canonical(address);
+-    std::vector<std::uint8_t> *data = nullptr;
++    Storage *data = nullptr;
+     std::size_t offset = 0u;
+     if (is_vram_window(c)) { data = &vram_; offset = vram_offset(c); }
+     else if (c >= kPhysicalBase) { data = &bytes_; offset = static_cast<std::size_t>(c - kPhysicalBase); }
+@@ -426,7 +426,9 @@ std::string GuestMemory::read_c_string(std::uint32_t address, std::size_t max_le
+     }
+     throw Error("Unterminated guest string at " + hex32(address));
+ }
+-const std::vector<std::uint8_t> &GuestMemory::bytes() const noexcept { return bytes_; }
+-const std::vector<std::uint8_t> &GuestMemory::vram_bytes() const noexcept { return vram_; }
++const std::vector<std::uint8_t> &GuestMemory::bytes() const noexcept { return bytes_.owned(); }
++const std::vector<std::uint8_t> &GuestMemory::vram_bytes() const noexcept { return vram_.owned(); }
++std::span<const std::uint8_t> GuestMemory::ram_view() const noexcept { return {bytes_.data(), bytes_.size()}; }
++std::span<const std::uint8_t> GuestMemory::vram_view() const noexcept { return {vram_.data(), vram_.size()}; }
+ 
+ } // namespace psprecomp
+diff --git a/src/runtime.cpp b/src/runtime.cpp
+index 8171984..3b61288 100644
+--- a/src/runtime.cpp
++++ b/src/runtime.cpp
+@@ -146,7 +146,8 @@ bool runtime_thread_switch_generation_matches(std::uint64_t generation) noexcept
+     return generation == g_runtime_thread_switch_generation_fast;
+ }
+ 
+-Runtime::Runtime(std::uint32_t ram_size) : memory_(ram_size) {
++Runtime::Runtime(std::uint32_t ram_size, GuestMemory::ExternalStorage storage)
++    : memory_(ram_size, storage) {
+     // Most commercial PSP titles use a few hundred import stubs. Seed a small
+     // binding table so first use of a late-numbered import does not reallocate
+     // in the middle of guest execution; larger profiles can still grow it.

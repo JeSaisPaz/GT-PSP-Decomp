@@ -1,0 +1,6 @@
+id = "fixture-gtts-career"
+name = "GTTS career fixture"
+version = "0.1.0"
+author = "gtts-lib"
+game = "UCES01245@2.00"
+api = "^1"

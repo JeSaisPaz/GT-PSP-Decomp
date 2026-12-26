@@ -1,0 +1,61 @@
+diff -r a/include/psprecomp/decoder.hpp b/include/psprecomp/decoder.hpp
+--- a/include/psprecomp/decoder.hpp	2026-12-23 09:25:45.412904483 +0100
++++ b/include/psprecomp/decoder.hpp	2026-12-23 09:25:45.552912652 +0100
+@@ -13,7 +13,7 @@
+     Lw, Lwl, Lwr, Sw, Swl, Swr, Lh, Lhu, Sh, Lb, Lbu, Sb, Ll, Sc, Lwc1, Swc1, Cache,
+     Beq, Bne, Beql, Bnel, Blez, Bgtz, Blezl, Bgtzl, Bltz, Bgez, Bltzl, Bgezl, Bltzal, Bgezal, Bltzall, Bgezall, J, Jal, Jr, Jalr,
+     Mfhi, Mflo, Mthi, Mtlo,
+-    Mult, Multu, Div, Divu, Madd, Maddu,
++    Mult, Multu, Div, Divu, Madd, Maddu, Msub, Msubu,
+     Mfc1, Mtc1, Cfc1, Ctc1,
+     AddS, SubS, MulS, DivS, SqrtS, AbsS, MovS, NegS,
+     RoundWS, TruncWS, CeilWS, FloorWS, CvtWS, CvtSW, FpuCompare,
+diff -r a/src/decoder.cpp b/src/decoder.cpp
+--- a/src/decoder.cpp	2026-12-23 09:25:45.416904716 +0100
++++ b/src/decoder.cpp	2026-12-23 09:25:45.552912652 +0100
+@@ -80,6 +80,8 @@
+         case 0x1B: d.kind = OpcodeKind::Divu; d.mnemonic = "divu"; break;
+         case 0x1C: d.kind = OpcodeKind::Madd; d.mnemonic = "madd"; break;
+         case 0x1D: d.kind = OpcodeKind::Maddu; d.mnemonic = "maddu"; break;
++        case 0x2E: d.kind = OpcodeKind::Msub; d.mnemonic = "msub"; break;
++        case 0x2F: d.kind = OpcodeKind::Msubu; d.mnemonic = "msubu"; break;
+         case 0x20: d.kind = OpcodeKind::Add; d.mnemonic = "add"; break;
+         case 0x21: d.kind = OpcodeKind::Addu; d.mnemonic = "addu"; break;
+         case 0x22: d.kind = OpcodeKind::Sub; d.mnemonic = "sub"; break;
+diff -r a/tools/codegen_main.cpp b/tools/codegen_main.cpp
+--- a/tools/codegen_main.cpp	2026-12-23 09:25:45.416904716 +0100
++++ b/tools/codegen_main.cpp	2026-12-23 09:25:45.556912885 +0100
+@@ -321,10 +321,10 @@
+     case psprecomp::OpcodeKind::Divu:
+         if (d.rt == 0u) {
+             out << "    { const std::uint32_t dividend = " << reg(d.rs) << "; "
+-                << "ctx.lo = 0xFFFFFFFFu; ctx.hi = dividend; }\n";
++                << "ctx.lo = dividend <= 0xFFFFu ? 0xFFFFu : 0xFFFFFFFFu; ctx.hi = dividend; }\n";
+         } else {
+             out << "    { const std::uint32_t dividend = " << reg(d.rs) << "; const std::uint32_t divisor = " << reg(d.rt) << "; "
+-                << "if (divisor == 0u) { ctx.lo = 0xFFFFFFFFu; ctx.hi = dividend; } "
++                << "if (divisor == 0u) { ctx.lo = dividend <= 0xFFFFu ? 0xFFFFu : 0xFFFFFFFFu; ctx.hi = dividend; } "
+                 << "else { ctx.lo = dividend / divisor; ctx.hi = dividend % divisor; } }\n";
+         }
+         break;
+@@ -342,6 +342,20 @@
+             << "const std::uint64_t result = accumulator + product; "
+             << "ctx.lo = static_cast<std::uint32_t>(result); ctx.hi = static_cast<std::uint32_t>(result >> 32u); }\n";
+         break;
++    case psprecomp::OpcodeKind::Msub:
++        out << "    { const std::uint64_t accumulator = (static_cast<std::uint64_t>(ctx.hi) << 32u) | ctx.lo; "
++            << "const std::int64_t product = static_cast<std::int64_t>(static_cast<std::int32_t>(" << reg(d.rs) << ")) * "
++            << "static_cast<std::int64_t>(static_cast<std::int32_t>(" << reg(d.rt) << ")); "
++            << "const std::uint64_t result = accumulator - static_cast<std::uint64_t>(product); "
++            << "ctx.lo = static_cast<std::uint32_t>(result); ctx.hi = static_cast<std::uint32_t>(result >> 32u); }\n";
++        break;
++    case psprecomp::OpcodeKind::Msubu:
++        out << "    { const std::uint64_t accumulator = (static_cast<std::uint64_t>(ctx.hi) << 32u) | ctx.lo; "
++            << "const std::uint64_t product = static_cast<std::uint64_t>(" << reg(d.rs) << ") * "
++            << "static_cast<std::uint64_t>(" << reg(d.rt) << "); "
++            << "const std::uint64_t result = accumulator - product; "
++            << "ctx.lo = static_cast<std::uint32_t>(result); ctx.hi = static_cast<std::uint32_t>(result >> 32u); }\n";
++        break;
+     case psprecomp::OpcodeKind::Mfc1:
+         out << "    ctx.set_gpr(" << d.rt << ", std::bit_cast<std::uint32_t>(ctx.fpr[" << d.rd << "]));\n";
+         break;

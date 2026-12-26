@@ -1,0 +1,21 @@
+# CMake toolchain for the bundled Zig. Environment, because CMake's own test projects
+# need it too: GT_ZIG=<zig executable>, GT_ZIG_TARGET=x86_64-windows-gnu or x86_64-linux-gnu.2.36.
+if("$ENV{GT_ZIG_TARGET}" MATCHES "windows")
+  set(CMAKE_SYSTEM_NAME Windows)
+else()
+  set(CMAKE_SYSTEM_NAME Linux)
+endif()
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_C_COMPILER "$ENV{GT_ZIG}" cc -target "$ENV{GT_ZIG_TARGET}")
+set(CMAKE_CXX_COMPILER "$ENV{GT_ZIG}" c++ -target "$ENV{GT_ZIG_TARGET}")
+set(CMAKE_ASM_COMPILER "$ENV{GT_ZIG}" cc -target "$ENV{GT_ZIG_TARGET}")
+foreach(_lang C CXX ASM)
+  set(CMAKE_${_lang}_FLAGS_INIT "-fno-sanitize=undefined") # Zig's default traps on it
+  set(CMAKE_${_lang}_ARCHIVE_CREATE "\"$ENV{GT_ZIG}\" ar qc <TARGET> <LINK_FLAGS> <OBJECTS>")
+  set(CMAKE_${_lang}_ARCHIVE_APPEND "\"$ENV{GT_ZIG}\" ar q <TARGET> <LINK_FLAGS> <OBJECTS>")
+  set(CMAKE_${_lang}_ARCHIVE_FINISH "\"$ENV{GT_ZIG}\" ranlib <TARGET>")
+endforeach()
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)

@@ -1,0 +1,11 @@
+{
+  "fixtureFormat": "gtts-fixture-v1",
+  "name": "direct_native_contract_initModules",
+  "kind": "direct",
+  "module": "extracted/vol/scripts/gt5m/bootstrap.adc",
+  "entry": { "frame": "root/36:FUNCTION_DEFINE", "name": "initModules" },
+  "args": [],
+  "natives": [],
+  "setup": { "objects": {}, "roots": {}, "moduleScope": true },
+  "trace": { "mode": "boundary" }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "gtts-vm-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "GTTS Adhoc v12 VM C ABI and object bridge (unsafe boundary)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+gtts-vm = { path = "../gtts-vm" }

@@ -1,0 +1,36 @@
+{
+  "game": "Gran Turismo (PSP) EU UCES01245 v2.00",
+  "input_elf": "build/EBOOT.dec.BIN",
+  "input_elf_sha1": "8746583fa8298f6447132988a01b236a8c5994b0",
+  "load_base": "0x08804000",
+  "entry_va": "0x0880410c",
+  "mode": "automatic_global_cfg",
+  "unit_span_bytes": "0x20000",
+  "recompiler": {
+    "repo": "https://github.com/elmasas/lcs-recomp.git",
+    "pin": "ab91e87fe38f3efc5e4443069e7ce6b5a43e615b",
+    "checkout": "work/recomp/lcs-recomp",
+    "patches_dir": "tools/recomp/patches"
+  },
+  "functions": "auto-discovered by psp_recomp --auto (no manual function CSV)",
+  "imports": "auto-discovered from .lib.stub (329 NIDs); generic headless stubs installed in tools/recomp/gt_headless.cpp",
+  "entry": "ELF e_entry 0x10c + load_base = 0x0880410c (module_start)",
+  "overrides": "profile HLE in tools/recomp/gt_headless.cpp (kernel, IO, GE, display, etc.)",
+  "game_root": "extracted/iso",
+  "outputs": {
+    "generated": "work/recomp/generated",
+    "build": "work/recomp/build",
+    "binary": "work/recomp/build/gt_headless",
+    "logs": "work/recomp/logs"
+  },
+  "extra_seeds": {
+    "file": "tools/recomp/gt_extra_seeds.txt",
+    "env": "PSPRECOMP_EXTRA_SEEDS",
+    "note": "optional audited entry seeds; empty until the V4/V4MissedFns list lands"
+  },
+  "runtime": {
+    "chain_depth_env": "PSPRECOMP_CHAIN_DEPTH",
+    "default_chain_depth": "48",
+    "note": "O0 debug builds used 4; final -O1 build runs with the default"
+  }
+}

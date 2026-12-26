@@ -1,0 +1,14 @@
+{
+  "schema": "gt.table_schemas.v1",
+  "tables": [
+    { "table": "carlist", "path": "textdata/gt5m/carlist.xml", "root": "CarData", "element": "car", "key": "code" },
+    { "table": "courselist", "path": "textdata/gt5m/courselist.xml", "root": "CourseData", "element": "course", "key": "id" },
+    { "table": "makerlist", "path": "textdata/gt5m/makerlist.xml", "root": "MakerData", "element": "maker", "key": "code" },
+    { "table": "shufflelist", "path": "textdata/gt5m/shufflelist.xml", "root": "ShuffleData", "element": "car", "key": "code" },
+    { "table": "enemylist", "path": "textdata/gt5m/enemylist.xml", "root": "EnemyData", "element": "car", "key": "code" },
+    { "table": "enemy_*", "path": "textdata/gt5m/{table}.xml", "root": "EnemyData", "element": "car", "key": "code" },
+    { "table": "buy_car/carsetlist*", "path": "textdata/gt5m/{table}.xml", "root": "BuyCarData", "element": "carset", "key": "code" },
+    { "table": "buy_car/cardata/*", "path": "textdata/gt5m/{table}.xml", "root": "CarData", "element": "car", "key": "code" },
+    { "table": "license/*", "path": "textdata/gt5m/{table}.xml", "root": "GamePlan", "mode": "document" }
+  ]
+}

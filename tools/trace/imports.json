@@ -1,0 +1,2634 @@
+[
+ {
+  "lib": "scesupPreAcc",
+  "nid": 77414094,
+  "nid_hex": "0x049d3ece",
+  "name": "scesupPreAcc_0x049d3ece",
+  "stub_va": 4682240,
+  "stub_ram": 147304960
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 286142859,
+  "nid_hex": "0x110e318b",
+  "name": "scesupPreAcc_0x110e318b",
+  "stub_va": 4682248,
+  "stub_ram": 147304968
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 784594137,
+  "nid_hex": "0x2ec3f4d9",
+  "name": "scesupPreAcc_0x2ec3f4d9",
+  "stub_va": 4682256,
+  "stub_ram": 147304976
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 2061121831,
+  "nid_hex": "0x7ada3927",
+  "name": "scesupPreAcc_0x7ada3927",
+  "stub_va": 4682264,
+  "stub_ram": 147304984
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 2262744422,
+  "nid_hex": "0x86debd66",
+  "name": "scesupPreAcc_0x86debd66",
+  "stub_va": 4682272,
+  "stub_ram": 147304992
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 2699752516,
+  "nid_hex": "0xa0eaf444",
+  "name": "scesupPreAcc_0xa0eaf444",
+  "stub_va": 4682280,
+  "stub_ram": 147305000
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 2908983569,
+  "nid_hex": "0xad639111",
+  "name": "scesupPreAcc_0xad639111",
+  "stub_va": 4682288,
+  "stub_ram": 147305008
+ },
+ {
+  "lib": "scesupPreAcc",
+  "nid": 2956982402,
+  "nid_hex": "0xb03ff882",
+  "name": "scesupPreAcc_0xb03ff882",
+  "stub_va": 4682296,
+  "stub_ram": 147305016
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 47708491,
+  "nid_hex": "0x02d7f94b",
+  "name": "sceFontFlush",
+  "stub_va": 4680808,
+  "stub_ram": 147303528
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 161411900,
+  "nid_hex": "0x099ef33c",
+  "name": "sceFontFindOptimumFont",
+  "stub_va": 4680816,
+  "stub_ram": 147303536
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 229069662,
+  "nid_hex": "0x0da7535e",
+  "name": "sceFontGetFontInfo",
+  "stub_va": 4680824,
+  "stub_ram": 147303544
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 988449974,
+  "nid_hex": "0x3aea8cb6",
+  "name": "sceFontClose",
+  "stub_va": 4680832,
+  "stub_ram": 147303552
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 1464561596,
+  "nid_hex": "0x574b6fbc",
+  "name": "sceFontDoneLib",
+  "stub_va": 4680840,
+  "stub_ram": 147303560
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 1476179763,
+  "nid_hex": "0x57fcb733",
+  "name": "sceFontOpenUserFile",
+  "stub_va": 4680848,
+  "stub_ram": 147303568
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 1743879895,
+  "nid_hex": "0x67f17ed7",
+  "name": "sceFontNewLib",
+  "stub_va": 4680856,
+  "stub_ram": 147303576
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 2821992861,
+  "nid_hex": "0xa834319d",
+  "name": "sceFontOpen",
+  "stub_va": 4680864,
+  "stub_ram": 147303584
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 3390990661,
+  "nid_hex": "0xca1e6945",
+  "name": "sceFontGetCharGlyphImage_Clip",
+  "stub_va": 4680872,
+  "stub_ram": 147303592
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 3704097839,
+  "nid_hex": "0xdcc80c2f",
+  "name": "sceFontGetCharInfo",
+  "stub_va": 4680880,
+  "stub_ram": 147303600
+ },
+ {
+  "lib": "sceLibFont",
+  "nid": 3995280401,
+  "nid_hex": "0xee232411",
+  "name": "sceFontSetAltCharacterCode",
+  "stub_va": 4680888,
+  "stub_ram": 147303608
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 22424483,
+  "nid_hex": "0x01562ba3",
+  "name": "sceAudioOutput2Reserve",
+  "stub_va": 4680584,
+  "stub_ram": 147303304
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 760476526,
+  "nid_hex": "0x2d53f36e",
+  "name": "sceAudioOutput2OutputBlocking",
+  "stub_va": 4680592,
+  "stub_ram": 147303312
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 1125738565,
+  "nid_hex": "0x43196845",
+  "name": "sceAudioOutput2Release",
+  "stub_va": 4680600,
+  "stub_ram": 147303320
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 325889873,
+  "nid_hex": "0x136caf51",
+  "name": "sceAudioOutputBlocking",
+  "stub_va": 4680608,
+  "stub_ram": 147303328
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 334860988,
+  "nid_hex": "0x13f592bc",
+  "name": "sceAudioOutputPannedBlocking",
+  "stub_va": 4680616,
+  "stub_ram": 147303336
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 1590172757,
+  "nid_hex": "0x5ec81c55",
+  "name": "sceAudioChReserve",
+  "stub_va": 4680624,
+  "stub_ram": 147303344
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 1875142739,
+  "nid_hex": "0x6fc46853",
+  "name": "sceAudioChRelease",
+  "stub_va": 4680632,
+  "stub_ram": 147303352
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 2516388909,
+  "nid_hex": "0x95fd0c2d",
+  "name": "sceAudioChangeChannelConfig",
+  "stub_va": 4680640,
+  "stub_ram": 147303360
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 2953941551,
+  "nid_hex": "0xb011922f",
+  "name": "sceAudioGetChannelRestLength",
+  "stub_va": 4680648,
+  "stub_ram": 147303368
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 3085031655,
+  "nid_hex": "0xb7e1d8e7",
+  "name": "sceAudioChangeChannelVolume",
+  "stub_va": 4680656,
+  "stub_ram": 147303376
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 3408806814,
+  "nid_hex": "0xcb2e439e",
+  "name": "sceAudioSetChannelDataLen",
+  "stub_va": 4680664,
+  "stub_ram": 147303384
+ },
+ {
+  "lib": "sceAudio",
+  "nid": 3805637421,
+  "nid_hex": "0xe2d56b2d",
+  "name": "sceAudioOutputPanned",
+  "stub_va": 4680672,
+  "stub_ram": 147303392
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 26945003,
+  "nid_hex": "0x019b25eb",
+  "name": "__sceSasSetADSR",
+  "stub_va": 4681760,
+  "stub_ram": 147304480
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 133532708,
+  "nid_hex": "0x07f58c24",
+  "name": "__sceSasGetAllEnvelopeHeights",
+  "stub_va": 4681768,
+  "stub_ram": 147304488
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 645557714,
+  "nid_hex": "0x267a6dd2",
+  "name": "__sceSasRevParam",
+  "stub_va": 4681776,
+  "stub_ram": 147304496
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 747530931,
+  "nid_hex": "0x2c8e6ab3",
+  "name": "__sceSasGetPauseFlag",
+  "stub_va": 4681784,
+  "stub_ram": 147304504
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 869575479,
+  "nid_hex": "0x33d4ab37",
+  "name": "__sceSasRevType",
+  "stub_va": 4681792,
+  "stub_ram": 147304512
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1115130527,
+  "nid_hex": "0x42778a9f",
+  "name": "__sceSasInit",
+  "stub_va": 4681800,
+  "stub_ram": 147304520
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1141680088,
+  "nid_hex": "0x440ca7d8",
+  "name": "__sceSasSetVolume",
+  "stub_va": 4681808,
+  "stub_ram": 147304528
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1352748540,
+  "nid_hex": "0x50a14dfc",
+  "name": "__sceSasCoreWithMix",
+  "stub_va": 4681816,
+  "stub_ram": 147304536
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1603611126,
+  "nid_hex": "0x5f9529f6",
+  "name": "__sceSasSetSL",
+  "stub_va": 4681824,
+  "stub_ram": 147304544
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1755605909,
+  "nid_hex": "0x68a46b95",
+  "name": "__sceSasGetEndFlag",
+  "stub_va": 4681832,
+  "stub_ram": 147304552
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1957582890,
+  "nid_hex": "0x74ae582a",
+  "name": "__sceSasGetEnvelopeHeight",
+  "stub_va": 4681840,
+  "stub_ram": 147304560
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 1995446986,
+  "nid_hex": "0x76f01aca",
+  "name": "__sceSasSetKeyOn",
+  "stub_va": 4681848,
+  "stub_ram": 147304568
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2021459157,
+  "nid_hex": "0x787d04d5",
+  "name": "__sceSasSetPause",
+  "stub_va": 4681856,
+  "stub_ram": 147304576
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2576629897,
+  "nid_hex": "0x99944089",
+  "name": "__sceSasSetVoice",
+  "stub_va": 4681864,
+  "stub_ram": 147304584
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2663606122,
+  "nid_hex": "0x9ec3676a",
+  "name": "__sceSasSetADSRmode",
+  "stub_va": 4681872,
+  "stub_ram": 147304592
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2697932708,
+  "nid_hex": "0xa0cf2fa4",
+  "name": "__sceSasSetKeyOff",
+  "stub_va": 4681880,
+  "stub_ram": 147304600
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2740493697,
+  "nid_hex": "0xa3589d81",
+  "name": "__sceSasCore",
+  "stub_va": 4681888,
+  "stub_ram": 147304608
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 2911163263,
+  "nid_hex": "0xad84d37f",
+  "name": "__sceSasSetPitch",
+  "stub_va": 4681896,
+  "stub_ram": 147304616
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3076917795,
+  "nid_hex": "0xb7660a23",
+  "name": "__sceSasSetNoise",
+  "stub_va": 4681904,
+  "stub_ram": 147304624
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3172054978,
+  "nid_hex": "0xbd11b7c2",
+  "name": "__sceSasGetGrain",
+  "stub_va": 4681912,
+  "stub_ram": 147304632
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3419230073,
+  "nid_hex": "0xcbcd4f79",
+  "name": "__sceSasSetSimpleADSR",
+  "stub_va": 4681920,
+  "stub_ram": 147304640
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3521159198,
+  "nid_hex": "0xd1e0a01e",
+  "name": "__sceSasSetGrain",
+  "stub_va": 4681928,
+  "stub_ram": 147304648
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3584174537,
+  "nid_hex": "0xd5a229c9",
+  "name": "__sceSasRevEVOL",
+  "stub_va": 4681936,
+  "stub_ram": 147304656
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3782602598,
+  "nid_hex": "0xe175ef66",
+  "name": "__sceSasGetOutputmode",
+  "stub_va": 4681944,
+  "stub_ram": 147304664
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3788346721,
+  "nid_hex": "0xe1cd9561",
+  "name": "__sceSasSetVoicePCM",
+  "stub_va": 4681952,
+  "stub_ram": 147304672
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 3897933686,
+  "nid_hex": "0xe855bf76",
+  "name": "__sceSasSetOutputmode",
+  "stub_va": 4681960,
+  "stub_ram": 147304680
+ },
+ {
+  "lib": "sceSasCore",
+  "nid": 4186157446,
+  "nid_hex": "0xf983b186",
+  "name": "__sceSasRevVON",
+  "stub_va": 4681968,
+  "stub_ram": 147304688
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 237663147,
+  "nid_hex": "0x0e2a73ab",
+  "name": "sceAtracSetData",
+  "stub_va": 4680472,
+  "stub_ram": 147303192
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 321855178,
+  "nid_hex": "0x132f1eca",
+  "name": "sceAtracReinit",
+  "stub_va": 4680480,
+  "stub_ram": 147303200
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 922397691,
+  "nid_hex": "0x36faabfb",
+  "name": "sceAtracGetNextSample",
+  "stub_va": 4680488,
+  "stub_ram": 147303208
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 1562806023,
+  "nid_hex": "0x5d268707",
+  "name": "sceAtracGetStreamDataInfo",
+  "stub_va": 4680496,
+  "stub_ram": 147303216
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 1642804213,
+  "nid_hex": "0x61eb33f5",
+  "name": "sceAtracReleaseAtracID",
+  "stub_va": 4680504,
+  "stub_ram": 147303224
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 1787575509,
+  "nid_hex": "0x6a8c3cd5",
+  "name": "sceAtracDecodeData",
+  "stub_va": 4680512,
+  "stub_ram": 147303232
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2014283985,
+  "nid_hex": "0x780f88d1",
+  "name": "sceAtracGetAtracID",
+  "stub_va": 4680520,
+  "stub_ram": 147303240
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2048976815,
+  "nid_hex": "0x7a20e7af",
+  "name": "sceAtracSetDataAndGetID",
+  "stub_va": 4680528,
+  "stub_ram": 147303248
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2108887633,
+  "nid_hex": "0x7db31251",
+  "name": "sceAtracAddStreamData",
+  "stub_va": 4680536,
+  "stub_ram": 147303256
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2256609461,
+  "nid_hex": "0x868120b5",
+  "name": "sceAtracSetLoopNum",
+  "stub_va": 4680544,
+  "stub_ram": 147303264
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2598914471,
+  "nid_hex": "0x9ae849a7",
+  "name": "sceAtracGetRemainFrame",
+  "stub_va": 4680552,
+  "stub_ram": 147303272
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 2730207422,
+  "nid_hex": "0xa2bba8be",
+  "name": "sceAtracGetSoundSample",
+  "stub_va": 4680560,
+  "stub_ram": 147303280
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 3601199863,
+  "nid_hex": "0xd6a5f2f7",
+  "name": "sceAtracGetMaxSample",
+  "stub_va": 4680568,
+  "stub_ram": 147303288
+ },
+ {
+  "lib": "sceAtrac3plus",
+  "nid": 3970116249,
+  "nid_hex": "0xeca32a99",
+  "name": "sceAtracIsSecondBufferNeeded",
+  "stub_va": 4680576,
+  "stub_ram": 147303296
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 132919834,
+  "nid_hex": "0x07ec321a",
+  "name": "sceMp3ReserveMp3Handle",
+  "stub_va": 4680896,
+  "stub_ram": 147303616
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 229722612,
+  "nid_hex": "0x0db149f4",
+  "name": "sceMp3NotifyAddStreamData",
+  "stub_va": 4680904,
+  "stub_ram": 147303624
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 896860272,
+  "nid_hex": "0x35750070",
+  "name": "sceMp3InitResource",
+  "stub_va": 4680912,
+  "stub_ram": 147303632
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 1009754200,
+  "nid_hex": "0x3c2fa058",
+  "name": "sceMp3TermResource",
+  "stub_va": 4680920,
+  "stub_ram": 147303640
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 1022314575,
+  "nid_hex": "0x3cef484f",
+  "name": "sceMp3SetLoopNum",
+  "stub_va": 4680928,
+  "stub_ram": 147303648
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 1155559721,
+  "nid_hex": "0x44e07129",
+  "name": "sceMp3Init",
+  "stub_va": 4680936,
+  "stub_ram": 147303656
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 2277663697,
+  "nid_hex": "0x87c263d1",
+  "name": "sceMp3GetMaxOutputSample",
+  "stub_va": 4680944,
+  "stub_ram": 147303664
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 2403666328,
+  "nid_hex": "0x8f450998",
+  "name": "sceMp3GetSamplingRate",
+  "stub_va": 4680952,
+  "stub_ram": 147303672
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 2802056719,
+  "nid_hex": "0xa703fe0f",
+  "name": "sceMp3GetInfoToAddStreamData",
+  "stub_va": 4680960,
+  "stub_ram": 147303680
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 3491873019,
+  "nid_hex": "0xd021c0fb",
+  "name": "sceMp3Decode",
+  "stub_va": 4680968,
+  "stub_ram": 147303688
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 3500499606,
+  "nid_hex": "0xd0a56296",
+  "name": "sceMp3CheckStreamDataNeeded",
+  "stub_va": 4680976,
+  "stub_ram": 147303696
+ },
+ {
+  "lib": "sceMp3",
+  "nid": 4115104307,
+  "nid_hex": "0xf5478233",
+  "name": "sceMp3ReleaseMp3Handle",
+  "stub_va": 4680984,
+  "stub_ram": 147303704
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 195368165,
+  "nid_hex": "0x0ba514e5",
+  "name": "scePsmfGetVideoInfo",
+  "stub_va": 4681600,
+  "stub_ram": 147304320
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 645096555,
+  "nid_hex": "0x2673646b",
+  "name": "scePsmfVerifyPsmf",
+  "stub_va": 4681608,
+  "stub_ram": 147304328
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 1271512544,
+  "nid_hex": "0x4bc9bde0",
+  "name": "scePsmfSpecifyStream",
+  "stub_va": 4681616,
+  "stub_ram": 147304336
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 1534131393,
+  "nid_hex": "0x5b70fcc1",
+  "name": "scePsmfQueryStreamOffset",
+  "stub_va": 4681624,
+  "stub_ram": 147304344
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 1758733096,
+  "nid_hex": "0x68d42328",
+  "name": "scePsmfGetNumberOfSpecificStreams",
+  "stub_va": 4681632,
+  "stub_ram": 147304352
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 1993584314,
+  "nid_hex": "0x76d3aeba",
+  "name": "scePsmfGetPresentationStartTime",
+  "stub_va": 4681640,
+  "stub_ram": 147304360
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 2081323715,
+  "nid_hex": "0x7c0e7ac3",
+  "name": "scePsmfGetEPWithTimestamp",
+  "stub_va": 4681648,
+  "stub_ram": 147304368
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 2505297041,
+  "nid_hex": "0x9553cc91",
+  "name": "scePsmfQueryStreamSize",
+  "stub_va": 4681656,
+  "stub_ram": 147304376
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 2535078544,
+  "nid_hex": "0x971a3a90",
+  "name": "scePsmfCheckEPmap",
+  "stub_va": 4681664,
+  "stub_ram": 147304384
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 3179995352,
+  "nid_hex": "0xbd8ae0d8",
+  "name": "scePsmfGetPresentationEndTime",
+  "stub_va": 4681672,
+  "stub_ram": 147304392
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 3257697063,
+  "nid_hex": "0xc22c8327",
+  "name": "scePsmfSetPsmf",
+  "stub_va": 4681680,
+  "stub_ram": 147304400
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 3353033307,
+  "nid_hex": "0xc7db3a5b",
+  "name": "scePsmfGetCurrentStreamType",
+  "stub_va": 4681688,
+  "stub_ram": 147304408
+ },
+ {
+  "lib": "scePsmf",
+  "nid": 3777509525,
+  "nid_hex": "0xe1283895",
+  "name": "scePsmfGetPsmfVersion",
+  "stub_va": 4681696,
+  "stub_ram": 147304416
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 238825117,
+  "nid_hex": "0x0e3c2e9d",
+  "name": "sceMpegAvcDecode",
+  "stub_va": 4680992,
+  "stub_ram": 147303712
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 322993939,
+  "nid_hex": "0x13407f13",
+  "name": "sceMpegRingbufferDestruct",
+  "stub_va": 4681000,
+  "stub_ram": 147303720
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 377159070,
+  "nid_hex": "0x167afd9e",
+  "name": "sceMpegInitAu",
+  "stub_va": 4681008,
+  "stub_ram": 147303728
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 570392804,
+  "nid_hex": "0x21ff80e4",
+  "name": "sceMpegQueryStreamOffset",
+  "stub_va": 4681016,
+  "stub_ram": 147303736
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 925458136,
+  "nid_hex": "0x37295ed8",
+  "name": "sceMpegRingbufferConstruct",
+  "stub_va": 4681024,
+  "stub_ram": 147303744
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1112936227,
+  "nid_hex": "0x42560f23",
+  "name": "sceMpegRegistStream",
+  "stub_va": 4681032,
+  "stub_ram": 147303752
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1165085796,
+  "nid_hex": "0x4571cc64",
+  "name": "sceMpegAvcDecodeFlush",
+  "stub_va": 4681040,
+  "stub_ram": 147303760
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1494895266,
+  "nid_hex": "0x591a4aa2",
+  "name": "sceMpegUnRegistStream",
+  "stub_va": 4681048,
+  "stub_ram": 147303768
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1617577545,
+  "nid_hex": "0x606a4649",
+  "name": "sceMpegDelete",
+  "stub_va": 4681056,
+  "stub_ram": 147303776
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1629396497,
+  "nid_hex": "0x611e9e11",
+  "name": "sceMpegQueryStreamSize",
+  "stub_va": 4681064,
+  "stub_ram": 147303784
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 1747607963,
+  "nid_hex": "0x682a619b",
+  "name": "sceMpegInit",
+  "stub_va": 4681072,
+  "stub_ram": 147303792
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2148287711,
+  "nid_hex": "0x800c44df",
+  "name": "sceMpegAtracDecode",
+  "stub_va": 4681080,
+  "stub_ram": 147303800
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2269521110,
+  "nid_hex": "0x874624d6",
+  "name": "sceMpegFinish",
+  "stub_va": 4681088,
+  "stub_ram": 147303808
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2350776957,
+  "nid_hex": "0x8c1e027d",
+  "name": "sceMpegGetPcmAu",
+  "stub_va": 4681096,
+  "stub_ram": 147303816
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2702995494,
+  "nid_hex": "0xa11c7026",
+  "name": "sceMpegAvcDecodeMode",
+  "stub_va": 4681104,
+  "stub_ram": 147303824
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2810236798,
+  "nid_hex": "0xa780cf7e",
+  "name": "sceMpegMallocAvcEsBuf",
+  "stub_va": 4681112,
+  "stub_ram": 147303832
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 2990581150,
+  "nid_hex": "0xb240a59e",
+  "name": "sceMpegRingbufferPut",
+  "stub_va": 4681120,
+  "stub_ram": 147303840
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3052854407,
+  "nid_hex": "0xb5f6dc87",
+  "name": "sceMpegRingbufferAvailableSize",
+  "stub_va": 4681128,
+  "stub_ram": 147303848
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3224172213,
+  "nid_hex": "0xc02cf6b5",
+  "name": "sceMpegQueryPcmEsSize",
+  "stub_va": 4681136,
+  "stub_ram": 147303856
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3241337391,
+  "nid_hex": "0xc132e22f",
+  "name": "sceMpegQueryMemSize",
+  "stub_va": 4681144,
+  "stub_ram": 147303864
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3468193969,
+  "nid_hex": "0xceb870b1",
+  "name": "sceMpegFreeAvcEsBuf",
+  "stub_va": 4681152,
+  "stub_ram": 147303872
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3617759046,
+  "nid_hex": "0xd7a29f46",
+  "name": "sceMpegRingbufferQueryMemSize",
+  "stub_va": 4681160,
+  "stub_ram": 147303880
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3636850977,
+  "nid_hex": "0xd8c5f121",
+  "name": "sceMpegCreate",
+  "stub_va": 4681168,
+  "stub_ram": 147303888
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 3788407719,
+  "nid_hex": "0xe1ce83a7",
+  "name": "sceMpegGetAtracAu",
+  "stub_va": 4681176,
+  "stub_ram": 147303896
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 4175214201,
+  "nid_hex": "0xf8dcb679",
+  "name": "sceMpegQueryAtracEsSize",
+  "stub_va": 4681184,
+  "stub_ram": 147303904
+ },
+ {
+  "lib": "sceMpeg",
+  "nid": 4263798568,
+  "nid_hex": "0xfe246728",
+  "name": "sceMpegGetAvcAu",
+  "stub_va": 4681192,
+  "stub_ram": 147303912
+ },
+ {
+  "lib": "scePspNpDrm_user",
+  "nid": 148474004,
+  "nid_hex": "0x08d98894",
+  "name": "sceNpDrmEdataSetupKey",
+  "stub_va": 4681704,
+  "stub_ram": 147304424
+ },
+ {
+  "lib": "scePspNpDrm_user",
+  "nid": 2704498833,
+  "nid_hex": "0xa1336091",
+  "name": "sceNpDrmSetLicenseeKey",
+  "stub_va": 4681712,
+  "stub_ram": 147304432
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 873166470,
+  "nid_hex": "0x340b7686",
+  "name": "sceUmdGetDiscInfo",
+  "stub_va": 4681984,
+  "stub_ram": 147304704
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 1189852969,
+  "nid_hex": "0x46ebb729",
+  "name": "sceUmdCheckMedium",
+  "stub_va": 4681992,
+  "stub_ram": 147304712
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 1794749706,
+  "nid_hex": "0x6af9b50a",
+  "name": "sceUmdCancelWaitDriveStat",
+  "stub_va": 4682000,
+  "stub_ram": 147304720
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 1800017004,
+  "nid_hex": "0x6b4a146c",
+  "name": "sceUmdGetDriveStat",
+  "stub_va": 4682008,
+  "stub_ram": 147304728
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 2270378304,
+  "nid_hex": "0x87533940",
+  "name": "sceUmdReplaceProhibit",
+  "stub_va": 4682016,
+  "stub_ram": 147304736
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 2398130126,
+  "nid_hex": "0x8ef08fce",
+  "name": "sceUmdWaitDriveStat",
+  "stub_va": 4682024,
+  "stub_ram": 147304744
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 2934390861,
+  "nid_hex": "0xaee7404d",
+  "name": "sceUmdRegisterUMDCallBack",
+  "stub_va": 4682032,
+  "stub_ram": 147304752
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 3173768711,
+  "nid_hex": "0xbd2bde07",
+  "name": "sceUmdUnRegisterUMDCallBack",
+  "stub_va": 4682040,
+  "stub_ram": 147304760
+ },
+ {
+  "lib": "sceUmdUser",
+  "nid": 3323477319,
+  "nid_hex": "0xc6183d47",
+  "name": "sceUmdActivate",
+  "stub_va": 4682048,
+  "stub_ram": 147304768
+ },
+ {
+  "lib": "sceCtrl",
+  "nid": 524292582,
+  "nid_hex": "0x1f4011e6",
+  "name": "sceCtrlSetSamplingMode",
+  "stub_va": 4680680,
+  "stub_ram": 147303400
+ },
+ {
+  "lib": "sceCtrl",
+  "nid": 528496952,
+  "nid_hex": "0x1f803938",
+  "name": "sceCtrlReadBufferPositive",
+  "stub_va": 4680688,
+  "stub_ram": 147303408
+ },
+ {
+  "lib": "sceCtrl",
+  "nid": 1780970739,
+  "nid_hex": "0x6a2774f3",
+  "name": "sceCtrlSetSamplingCycle",
+  "stub_va": 4680696,
+  "stub_ram": 147303416
+ },
+ {
+  "lib": "sceRtc",
+  "nid": 18809793,
+  "nid_hex": "0x011f03c1",
+  "name": "sceRtcGetAccumulativeTime",
+  "stub_va": 4681720,
+  "stub_ram": 147304440
+ },
+ {
+  "lib": "sceRtc",
+  "nid": 881352205,
+  "nid_hex": "0x34885e0d",
+  "name": "sceRtcConvertUtcToLocalTime",
+  "stub_va": 4681728,
+  "stub_ram": 147304448
+ },
+ {
+  "lib": "sceRtc",
+  "nid": 1065015143,
+  "nid_hex": "0x3f7ad767",
+  "name": "sceRtcGetCurrentTick",
+  "stub_va": 4681736,
+  "stub_ram": 147304456
+ },
+ {
+  "lib": "sceRtc",
+  "nid": 2127732288,
+  "nid_hex": "0x7ed29e40",
+  "name": "sceRtcSetTick",
+  "stub_va": 4681744,
+  "stub_ram": 147304464
+ },
+ {
+  "lib": "sceRtc",
+  "nid": 3888282907,
+  "nid_hex": "0xe7c27d1b",
+  "name": "sceRtcGetCurrentClockLocalTime",
+  "stub_va": 4681752,
+  "stub_ram": 147304472
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 111607812,
+  "nid_hex": "0x06a70004",
+  "name": "sceIoMkdir",
+  "stub_va": 4679696,
+  "stub_ram": 147302416
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 1122763692,
+  "nid_hex": "0x42ec03ac",
+  "name": "sceIoWrite",
+  "stub_va": 4679704,
+  "stub_ram": 147302424
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 1425406737,
+  "nid_hex": "0x54f5fb11",
+  "name": "sceIoDevctl",
+  "stub_va": 4679712,
+  "stub_ram": 147302432
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 1667441737,
+  "nid_hex": "0x63632449",
+  "name": "sceIoIoctl",
+  "stub_va": 4679720,
+  "stub_ram": 147302440
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 1784909187,
+  "nid_hex": "0x6a638d83",
+  "name": "sceIoRead",
+  "stub_va": 4679728,
+  "stub_ram": 147302448
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 2005992352,
+  "nid_hex": "0x779103a0",
+  "name": "sceIoRename",
+  "stub_va": 4679736,
+  "stub_ram": 147302456
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 2165066691,
+  "nid_hex": "0x810c4bc3",
+  "name": "sceIoClose",
+  "stub_va": 4679744,
+  "stub_ram": 147302464
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 2900969192,
+  "nid_hex": "0xace946e8",
+  "name": "sceIoGetstat",
+  "stub_va": 4679752,
+  "stub_ram": 147302472
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 2996690844,
+  "nid_hex": "0xb29ddf9c",
+  "name": "sceIoDopen",
+  "stub_va": 4679760,
+  "stub_ram": 147302480
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 3823829068,
+  "nid_hex": "0xe3eb004c",
+  "name": "sceIoDread",
+  "stub_va": 4679768,
+  "stub_ram": 147302488
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 3943244905,
+  "nid_hex": "0xeb092469",
+  "name": "sceIoDclose",
+  "stub_va": 4679776,
+  "stub_ram": 147302496
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 4068121681,
+  "nid_hex": "0xf27a9c51",
+  "name": "sceIoRemove",
+  "stub_va": 4679784,
+  "stub_ram": 147302504
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 278876348,
+  "nid_hex": "0x109f50bc",
+  "name": "sceIoOpen",
+  "stub_va": 4679792,
+  "stub_ram": 147302512
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 286770783,
+  "nid_hex": "0x1117c65f",
+  "name": "sceIoRmdir",
+  "stub_va": 4679800,
+  "stub_ram": 147302520
+ },
+ {
+  "lib": "IoFileMgrForUser",
+  "nid": 669722552,
+  "nid_hex": "0x27eb27b8",
+  "name": "sceIoLseek",
+  "stub_va": 4679808,
+  "stub_ram": 147302528
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 153708788,
+  "nid_hex": "0x092968f4",
+  "name": "sceKernelCpuSuspendIntr",
+  "stub_va": 4679816,
+  "stub_ram": 147302536
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 3697880803,
+  "nid_hex": "0xdc692ee3",
+  "name": "sceKernelTryLockLwMutex",
+  "stub_va": 4679824,
+  "stub_ram": 147302544
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 364266603,
+  "nid_hex": "0x15b6446b",
+  "name": "sceKernelUnlockLwMutex",
+  "stub_va": 4679832,
+  "stub_ram": 147302552
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 533089801,
+  "nid_hex": "0x1fc64e09",
+  "name": "sceKernelLockLwMutexCB",
+  "stub_va": 4679840,
+  "stub_ram": 147302560
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 1594938374,
+  "nid_hex": "0x5f10d406",
+  "name": "sceKernelCpuResumeIntr",
+  "stub_va": 4679848,
+  "stub_ram": 147302568
+ },
+ {
+  "lib": "Kernel_Library",
+  "nid": 3198444569,
+  "nid_hex": "0xbea46419",
+  "name": "sceKernelLockLwMutex",
+  "stub_va": 4679856,
+  "stub_ram": 147302576
+ },
+ {
+  "lib": "LoadExecForUser",
+  "nid": 89598559,
+  "nid_hex": "0x05572a5f",
+  "name": "sceKernelExitGame",
+  "stub_va": 4679864,
+  "stub_ram": 147302584
+ },
+ {
+  "lib": "LoadExecForUser",
+  "nid": 1254455619,
+  "nid_hex": "0x4ac57943",
+  "name": "sceKernelRegisterExitCallback",
+  "stub_va": 4679872,
+  "stub_ram": 147302592
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 772346282,
+  "nid_hex": "0x2e0911aa",
+  "name": "sceKernelUnloadModule",
+  "stub_va": 4679880,
+  "stub_ram": 147302600
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 3523188778,
+  "nid_hex": "0xd1ff982a",
+  "name": "sceKernelStopModule",
+  "stub_va": 4679888,
+  "stub_ram": 147302608
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 3635884327,
+  "nid_hex": "0xd8b73127",
+  "name": "sceKernelGetModuleIdByAddress",
+  "stub_va": 4679896,
+  "stub_ram": 147302616
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 4037174165,
+  "nid_hex": "0xf0a26395",
+  "name": "sceKernelGetModuleId",
+  "stub_va": 4679904,
+  "stub_ram": 147302624
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 1357955564,
+  "nid_hex": "0x50f0c1ec",
+  "name": "sceKernelStartModule",
+  "stub_va": 4679912,
+  "stub_ram": 147302632
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 1682150882,
+  "nid_hex": "0x644395e2",
+  "name": "sceKernelGetModuleIdList",
+  "stub_va": 4679920,
+  "stub_ram": 147302640
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 1955380953,
+  "nid_hex": "0x748cbed9",
+  "name": "sceKernelQueryModuleInfo",
+  "stub_va": 4679928,
+  "stub_ram": 147302648
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 2541609862,
+  "nid_hex": "0x977de386",
+  "name": "sceKernelLoadModule",
+  "stub_va": 4679936,
+  "stub_ram": 147302656
+ },
+ {
+  "lib": "ModuleMgrForUser",
+  "nid": 2402154304,
+  "nid_hex": "0x8f2df740",
+  "name": "ModuleMgrForUser_0x8f2df740",
+  "stub_va": 4679944,
+  "stub_ram": 147302664
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 4179228200,
+  "nid_hex": "0xf919f628",
+  "name": "sceKernelTotalFreeMemSize",
+  "stub_va": 4679976,
+  "stub_ram": 147302696
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 4268785631,
+  "nid_hex": "0xfe707fdf",
+  "name": "SysMemUserForUser_0xfe707fdf",
+  "stub_va": 4679984,
+  "stub_ram": 147302704
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 1358306698,
+  "nid_hex": "0x50f61d8a",
+  "name": "SysMemUserForUser_0x50f61d8a",
+  "stub_va": 4679992,
+  "stub_ram": 147302712
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 2447258684,
+  "nid_hex": "0x91de343c",
+  "name": "SysMemUserForUser_0x91de343c",
+  "stub_va": 4680000,
+  "stub_ram": 147302720
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 2727473415,
+  "nid_hex": "0xa291f107",
+  "name": "sceKernelMaxFreeMemSize",
+  "stub_va": 4680008,
+  "stub_ram": 147302728
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 3682838866,
+  "nid_hex": "0xdb83a952",
+  "name": "SysMemUserForUser_0xdb83a952",
+  "stub_va": 4680016,
+  "stub_ram": 147302736
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 4152195019,
+  "nid_hex": "0xf77d77cb",
+  "name": "sceKernelSetCompilerVersion",
+  "stub_va": 4680024,
+  "stub_ram": 147302744
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 329624559,
+  "nid_hex": "0x13a5abef",
+  "name": "sceKernelPrintf",
+  "stub_va": 4680032,
+  "stub_ram": 147302752
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 595443023,
+  "nid_hex": "0x237dbd4f",
+  "name": "sceKernelAllocPartitionMemory",
+  "stub_va": 4680040,
+  "stub_ram": 147302760
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 2644138913,
+  "nid_hex": "0x9d9a5ba1",
+  "name": "sceKernelGetBlockHeadAddr",
+  "stub_va": 4680048,
+  "stub_ram": 147302768
+ },
+ {
+  "lib": "SysMemUserForUser",
+  "nid": 3067485442,
+  "nid_hex": "0xb6d61d02",
+  "name": "sceKernelFreePartitionMemory",
+  "stub_va": 4680056,
+  "stub_ram": 147302776
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3229332592,
+  "nid_hex": "0xc07bb470",
+  "name": "sceKernelCreateFpl",
+  "stub_va": 4680064,
+  "stub_ram": 147302784
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3467504455,
+  "nid_hex": "0xceadeb47",
+  "name": "sceKernelDelayThread",
+  "stub_va": 4680072,
+  "stub_ram": 147302792
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3583946031,
+  "nid_hex": "0xd59ead2f",
+  "name": "sceKernelWakeupThread",
+  "stub_va": 4680080,
+  "stub_ram": 147302800
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3604630433,
+  "nid_hex": "0xd6da4ba1",
+  "name": "sceKernelCreateSema",
+  "stub_va": 4680088,
+  "stub_ram": 147302808
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 531716658,
+  "nid_hex": "0x1fb15a32",
+  "name": "sceKernelSetEventFlag",
+  "stub_va": 4680096,
+  "stub_ram": 147302816
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3894194063,
+  "nid_hex": "0xe81caf8f",
+  "name": "sceKernelCreateCallback",
+  "stub_va": 4680104,
+  "stub_ram": 147302824
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3933507121,
+  "nid_hex": "0xea748e31",
+  "name": "sceKernelChangeCurrentThreadAttr",
+  "stub_va": 4680112,
+  "stub_ram": 147302832
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3977515232,
+  "nid_hex": "0xed1410e0",
+  "name": "sceKernelDeleteFpl",
+  "stub_va": 4680120,
+  "stub_ram": 147302840
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3988412484,
+  "nid_hex": "0xedba5844",
+  "name": "sceKernelDeleteCallback",
+  "stub_va": 4680128,
+  "stub_ram": 147302848
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 4020128880,
+  "nid_hex": "0xef9e4c70",
+  "name": "sceKernelDeleteEventFlag",
+  "stub_va": 4680136,
+  "stub_ram": 147302856
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 4101342301,
+  "nid_hex": "0xf475845d",
+  "name": "sceKernelStartThread",
+  "stub_va": 4680144,
+  "stub_ram": 147302864
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 663490037,
+  "nid_hex": "0x278c0df5",
+  "name": "sceKernelWaitThreadEnd",
+  "stub_va": 4680152,
+  "stub_ram": 147302872
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 683034780,
+  "nid_hex": "0x28b6489c",
+  "name": "sceKernelDeleteSema",
+  "stub_va": 4680160,
+  "stub_ram": 147302880
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 691750328,
+  "nid_hex": "0x293b45b8",
+  "name": "sceKernelGetThreadId",
+  "stub_va": 4680168,
+  "stub_ram": 147302888
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 882732396,
+  "nid_hex": "0x349d6d6c",
+  "name": "sceKernelCheckCallback",
+  "stub_va": 4680176,
+  "stub_ram": 147302896
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 916379037,
+  "nid_hex": "0x369ed59d",
+  "name": "sceKernelGetSystemTimeLow",
+  "stub_va": 4680184,
+  "stub_ram": 147302904
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 943684556,
+  "nid_hex": "0x383f7bcc",
+  "name": "sceKernelTerminateDeleteThread",
+  "stub_va": 4680192,
+  "stub_ram": 147302912
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1062463040,
+  "nid_hex": "0x3f53e640",
+  "name": "sceKernelSignalSema",
+  "stub_va": 4680200,
+  "stub_ram": 147302920
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1076875042,
+  "nid_hex": "0x402fcf22",
+  "name": "sceKernelWaitEventFlag",
+  "stub_va": 4680208,
+  "stub_ram": 147302928
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1148030438,
+  "nid_hex": "0x446d8de6",
+  "name": "sceKernelCreateThread",
+  "stub_va": 4680216,
+  "stub_ram": 147302936
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1312428293,
+  "nid_hex": "0x4e3a1105",
+  "name": "sceKernelWaitSema",
+  "stub_va": 4680224,
+  "stub_ram": 147302944
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1376296097,
+  "nid_hex": "0x52089ca1",
+  "name": "sceKernelGetThreadStackFreeSize",
+  "stub_va": 4680232,
+  "stub_ram": 147302952
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1438779904,
+  "nid_hex": "0x55c20a00",
+  "name": "sceKernelCreateEventFlag",
+  "stub_va": 4680240,
+  "stub_ram": 147302960
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1611691318,
+  "nid_hex": "0x60107536",
+  "name": "sceKernelDeleteLwMutex",
+  "stub_va": 4680248,
+  "stub_ram": 147302968
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1648027237,
+  "nid_hex": "0x623ae665",
+  "name": "sceKernelTryAllocateFpl",
+  "stub_va": 4680256,
+  "stub_ram": 147302976
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1716697290,
+  "nid_hex": "0x6652b8ca",
+  "name": "sceKernelSetAlarm",
+  "stub_va": 4680264,
+  "stub_ram": 147302984
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1908185201,
+  "nid_hex": "0x71bc9871",
+  "name": "sceKernelChangeThreadPriority",
+  "stub_va": 4680272,
+  "stub_ram": 147302992
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1964338831,
+  "nid_hex": "0x75156e8f",
+  "name": "sceKernelResumeThread",
+  "stub_va": 4680280,
+  "stub_ram": 147303000
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2120595865,
+  "nid_hex": "0x7e65b999",
+  "name": "sceKernelCancelAlarm",
+  "stub_va": 4680288,
+  "stub_ram": 147303008
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2157765275,
+  "nid_hex": "0x809ce29b",
+  "name": "sceKernelExitDeleteThread",
+  "stub_va": 4680296,
+  "stub_ram": 147303016
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2189586288,
+  "nid_hex": "0x82826f70",
+  "name": "sceKernelSleepThreadCB",
+  "stub_va": 4680304,
+  "stub_ram": 147303024
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2193381239,
+  "nid_hex": "0x82bc5777",
+  "name": "sceKernelGetSystemTimeWide",
+  "stub_va": 4680312,
+  "stub_ram": 147303032
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 398551118,
+  "nid_hex": "0x17c1684e",
+  "name": "sceKernelReferThreadStatus",
+  "stub_va": 4680320,
+  "stub_ram": 147303040
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2494194158,
+  "nid_hex": "0x94aa61ee",
+  "name": "sceKernelGetThreadCurrentPriority",
+  "stub_va": 4680328,
+  "stub_ram": 147303048
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2571432735,
+  "nid_hex": "0x9944f31f",
+  "name": "sceKernelSuspendThread",
+  "stub_va": 4680336,
+  "stub_ram": 147303056
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2597196574,
+  "nid_hex": "0x9ace131e",
+  "name": "sceKernelSleepThread",
+  "stub_va": 4680344,
+  "stub_ram": 147303064
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2678078675,
+  "nid_hex": "0x9fa03cd3",
+  "name": "sceKernelDeleteThread",
+  "stub_va": 4680352,
+  "stub_ram": 147303072
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2859714869,
+  "nid_hex": "0xaa73c935",
+  "name": "sceKernelExitThread",
+  "stub_va": 4680360,
+  "stub_ram": 147303080
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 433058117,
+  "nid_hex": "0x19cff145",
+  "name": "sceKernelCreateLwMutex",
+  "stub_va": 4680368,
+  "stub_ram": 147303088
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 4162260926,
+  "nid_hex": "0xf8170fbe",
+  "name": "sceKernelDeleteMutex",
+  "stub_va": 4680376,
+  "stub_ram": 147303096
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 1798311951,
+  "nid_hex": "0x6b30100f",
+  "name": "sceKernelUnlockMutex",
+  "stub_va": 4680384,
+  "stub_ram": 147303104
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 2953949471,
+  "nid_hex": "0xb011b11f",
+  "name": "sceKernelLockMutex",
+  "stub_va": 4680392,
+  "stub_ram": 147303112
+ },
+ {
+  "lib": "ThreadManForUser",
+  "nid": 3083901126,
+  "nid_hex": "0xb7d098c6",
+  "name": "sceKernelCreateMutex",
+  "stub_va": 4680400,
+  "stub_ram": 147303120
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 2043790330,
+  "nid_hex": "0x79d1c3fa",
+  "name": "sceKernelDcacheWritebackAll",
+  "stub_va": 4680408,
+  "stub_ram": 147303128
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 3023429317,
+  "nid_hex": "0xb435dec5",
+  "name": "sceKernelDcacheWritebackInvalidateAll",
+  "stub_va": 4680416,
+  "stub_ram": 147303136
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 3215556706,
+  "nid_hex": "0xbfa98062",
+  "name": "sceKernelDcacheInvalidateRange",
+  "stub_va": 4680424,
+  "stub_ram": 147303144
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 884603550,
+  "nid_hex": "0x34b9fa9e",
+  "name": "sceKernelDcacheWritebackInvalidateRange",
+  "stub_va": 4680432,
+  "stub_ram": 147303152
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 1055066145,
+  "nid_hex": "0x3ee30821",
+  "name": "sceKernelDcacheWritebackRange",
+  "stub_va": 4680440,
+  "stub_ram": 147303160
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 1911308913,
+  "nid_hex": "0x71ec4271",
+  "name": "sceKernelLibcGettimeofday",
+  "stub_va": 4680448,
+  "stub_ram": 147303168
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 2447701671,
+  "nid_hex": "0x91e4f6a7",
+  "name": "sceKernelLibcClock",
+  "stub_va": 4680456,
+  "stub_ram": 147303176
+ },
+ {
+  "lib": "UtilsForUser",
+  "nid": 667703280,
+  "nid_hex": "0x27cc57f0",
+  "name": "sceKernelLibcTime",
+  "stub_va": 4680464,
+  "stub_ram": 147303184
+ },
+ {
+  "lib": "sceSuspendForUser",
+  "nid": 151833407,
+  "nid_hex": "0x090ccb3f",
+  "name": "sceKernelPowerTick",
+  "stub_va": 4681976,
+  "stub_ram": 147304696
+ },
+ {
+  "lib": "sceImpose",
+  "nid": 917139089,
+  "nid_hex": "0x36aa6e91",
+  "name": "sceImposeSetLanguageMode",
+  "stub_va": 4680800,
+  "stub_ram": 147303520
+ },
+ {
+  "lib": "sceUsb",
+  "nid": 1483585580,
+  "nid_hex": "0x586db82c",
+  "name": "sceUsbActivate",
+  "stub_va": 4682056,
+  "stub_ram": 147304776
+ },
+ {
+  "lib": "sceUsb",
+  "nid": 2925389487,
+  "nid_hex": "0xae5de6af",
+  "name": "sceUsbStart",
+  "stub_va": 4682064,
+  "stub_ram": 147304784
+ },
+ {
+  "lib": "sceUsb",
+  "nid": 3259387808,
+  "nid_hex": "0xc2464fa0",
+  "name": "sceUsbStop",
+  "stub_va": 4682072,
+  "stub_ram": 147304792
+ },
+ {
+  "lib": "sceUsb",
+  "nid": 3312626120,
+  "nid_hex": "0xc572a9c8",
+  "name": "sceUsbDeactivate",
+  "stub_va": 4682080,
+  "stub_ram": 147304800
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 707476960,
+  "nid_hex": "0x2a2b3de0",
+  "name": "sceUtilityLoadModule",
+  "stub_va": 4682088,
+  "stub_ram": 147304808
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 718856761,
+  "nid_hex": "0x2ad8e239",
+  "name": "sceUtilityMsgDialogInitStart",
+  "stub_va": 4682096,
+  "stub_ram": 147304816
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 884441923,
+  "nid_hex": "0x34b78343",
+  "name": "sceUtilityGetSystemParamString",
+  "stub_va": 4682104,
+  "stub_ram": 147304824
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 1227406742,
+  "nid_hex": "0x4928bd96",
+  "name": "sceUtilityMsgDialogAbort",
+  "stub_va": 4682112,
+  "stub_ram": 147304832
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 1303504697,
+  "nid_hex": "0x4db1e739",
+  "name": "sceUtilityNetconfInitStart",
+  "stub_va": 4682120,
+  "stub_ram": 147304840
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 1355074903,
+  "nid_hex": "0x50c4cd57",
+  "name": "sceUtilitySavedataInitStart",
+  "stub_va": 4682128,
+  "stub_ram": 147304848
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 1664264761,
+  "nid_hex": "0x6332aa39",
+  "name": "sceUtilityNetconfGetStatus",
+  "stub_va": 4682136,
+  "stub_ram": 147304856
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 1739535400,
+  "nid_hex": "0x67af3428",
+  "name": "sceUtilityMsgDialogShutdownStart",
+  "stub_va": 4682144,
+  "stub_ram": 147304864
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2289359840,
+  "nid_hex": "0x8874dbe0",
+  "name": "sceUtilitySavedataGetStatus",
+  "stub_va": 4682152,
+  "stub_ram": 147304872
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2447838773,
+  "nid_hex": "0x91e70e35",
+  "name": "sceUtilityNetconfUpdate",
+  "stub_va": 4682160,
+  "stub_ram": 147304880
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2516329787,
+  "nid_hex": "0x95fc253b",
+  "name": "sceUtilityMsgDialogUpdate",
+  "stub_va": 4682168,
+  "stub_ram": 147304888
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2542842684,
+  "nid_hex": "0x9790b33c",
+  "name": "sceUtilitySavedataShutdownStart",
+  "stub_va": 4682176,
+  "stub_ram": 147304896
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2585563607,
+  "nid_hex": "0x9a1c91d7",
+  "name": "sceUtilityMsgDialogGetStatus",
+  "stub_va": 4682184,
+  "stub_ram": 147304904
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 2782536710,
+  "nid_hex": "0xa5da2406",
+  "name": "sceUtilityGetSystemParamInt",
+  "stub_va": 4682192,
+  "stub_ram": 147304912
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 3568918523,
+  "nid_hex": "0xd4b95ffb",
+  "name": "sceUtilitySavedataUpdate",
+  "stub_va": 4682200,
+  "stub_ram": 147304920
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 3835428498,
+  "nid_hex": "0xe49bfe92",
+  "name": "sceUtilityUnloadModule",
+  "stub_va": 4682208,
+  "stub_ram": 147304928
+ },
+ {
+  "lib": "sceUtility",
+  "nid": 4169225718,
+  "nid_hex": "0xf88155f6",
+  "name": "sceUtilityNetconfShutdownStart",
+  "stub_va": 4682216,
+  "stub_ram": 147304936
+ },
+ {
+  "lib": "scePower",
+  "nid": 79132270,
+  "nid_hex": "0x04b7766e",
+  "name": "scePowerRegisterCallback",
+  "stub_va": 4681568,
+  "stub_ram": 147304288
+ },
+ {
+  "lib": "scePower",
+  "nid": 3752377080,
+  "nid_hex": "0xdfa8baf8",
+  "name": "scePowerUnregisterCallback",
+  "stub_va": 4681576,
+  "stub_ram": 147304296
+ },
+ {
+  "lib": "scePower",
+  "nid": 3956373462,
+  "nid_hex": "0xebd177d6",
+  "name": "scePower_0xebd177d6",
+  "stub_va": 4681584,
+  "stub_ram": 147304304
+ },
+ {
+  "lib": "scePower",
+  "nid": 4256546793,
+  "nid_hex": "0xfdb5bfe9",
+  "name": "scePowerGetCpuClockFrequencyInt",
+  "stub_va": 4681592,
+  "stub_ram": 147304312
+ },
+ {
+  "lib": "sceWlanDrv",
+  "nid": 207757441,
+  "nid_hex": "0x0c622081",
+  "name": "sceWlanGetEtherAddr",
+  "stub_va": 4682224,
+  "stub_ram": 147304944
+ },
+ {
+  "lib": "sceWlanDrv",
+  "nid": 3614848665,
+  "nid_hex": "0xd7763699",
+  "name": "sceWlanGetSwitchState",
+  "stub_va": 4682232,
+  "stub_ram": 147304952
+ },
+ {
+  "lib": "sceHprm",
+  "nid": 2120871332,
+  "nid_hex": "0x7e69eda4",
+  "name": "sceHprmIsHeadphoneExist",
+  "stub_va": 4680792,
+  "stub_ram": 147303512
+ },
+ {
+  "lib": "sceNet",
+  "nid": 672737449,
+  "nid_hex": "0x281928a9",
+  "name": "sceNetTerm",
+  "stub_va": 4681200,
+  "stub_ram": 147303920
+ },
+ {
+  "lib": "sceNet",
+  "nid": 967784870,
+  "nid_hex": "0x39af39a6",
+  "name": "sceNetInit",
+  "stub_va": 4681208,
+  "stub_ram": 147303928
+ },
+ {
+  "lib": "sceNetInet",
+  "nid": 395588505,
+  "nid_hex": "0x17943399",
+  "name": "sceNetInetInit",
+  "stub_va": 4681552,
+  "stub_ram": 147304272
+ },
+ {
+  "lib": "sceNetInet",
+  "nid": 2850907833,
+  "nid_hex": "0xa9ed66b9",
+  "name": "sceNetInetTerm",
+  "stub_va": 4681560,
+  "stub_ram": 147304280
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 737140515,
+  "nid_hex": "0x2befdf23",
+  "name": "sceNetApctlGetInfo",
+  "stub_va": 4681504,
+  "stub_ram": 147304224
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 1499699483,
+  "nid_hex": "0x5963991b",
+  "name": "sceNetApctlDelHandler",
+  "stub_va": 4681512,
+  "stub_ram": 147304232
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 1575667739,
+  "nid_hex": "0x5deac81b",
+  "name": "sceNetApctlGetState",
+  "stub_va": 4681520,
+  "stub_ram": 147304240
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 2327502161,
+  "nid_hex": "0x8abadd51",
+  "name": "sceNetApctlAddHandler",
+  "stub_va": 4681528,
+  "stub_ram": 147304248
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 3018707180,
+  "nid_hex": "0xb3edd0ec",
+  "name": "sceNetApctlTerm",
+  "stub_va": 4681536,
+  "stub_ram": 147304256
+ },
+ {
+  "lib": "sceNetApctl",
+  "nid": 3807977371,
+  "nid_hex": "0xe2f91f9b",
+  "name": "sceNetApctlInit",
+  "stub_va": 4681544,
+  "stub_ram": 147304264
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 360604197,
+  "nid_hex": "0x157e6225",
+  "name": "sceNetAdhocPtpClose",
+  "stub_va": 4681216,
+  "stub_ram": 147303936
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 1302644616,
+  "nid_hex": "0x4da4c788",
+  "name": "sceNetAdhocPtpSend",
+  "stub_va": 4681224,
+  "stub_ram": 147303944
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 1871868955,
+  "nid_hex": "0x6f92741b",
+  "name": "sceNetAdhocPdpCreate",
+  "stub_va": 4681232,
+  "stub_ram": 147303952
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2053516651,
+  "nid_hex": "0x7a662d6b",
+  "name": "sceNetAdhocPollSocket",
+  "stub_va": 4681240,
+  "stub_ram": 147303960
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2133310302,
+  "nid_hex": "0x7f27bb5e",
+  "name": "sceNetAdhocPdpDelete",
+  "stub_va": 4681248,
+  "stub_ram": 147303968
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2273275238,
+  "nid_hex": "0x877f6d66",
+  "name": "sceNetAdhocPtpOpen",
+  "stub_va": 4681256,
+  "stub_ram": 147303976
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2347379518,
+  "nid_hex": "0x8bea2b3e",
+  "name": "sceNetAdhocPtpRecv",
+  "stub_va": 4681264,
+  "stub_ram": 147303984
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2650280344,
+  "nid_hex": "0x9df81198",
+  "name": "sceNetAdhocPtpAccept",
+  "stub_va": 4681272,
+  "stub_ram": 147303992
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2787929943,
+  "nid_hex": "0xa62c6f57",
+  "name": "sceNetAdhocTerm",
+  "stub_va": 4681280,
+  "stub_ram": 147304000
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 2884450192,
+  "nid_hex": "0xabed3790",
+  "name": "sceNetAdhocPdpSend",
+  "stub_va": 4681288,
+  "stub_ram": 147304008
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 3756342787,
+  "nid_hex": "0xdfe53e03",
+  "name": "sceNetAdhocPdpRecv",
+  "stub_va": 4681296,
+  "stub_ram": 147304016
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 3767261889,
+  "nid_hex": "0xe08bdac1",
+  "name": "sceNetAdhocPtpListen",
+  "stub_va": 4681304,
+  "stub_ram": 147304024
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 3788906967,
+  "nid_hex": "0xe1d621d7",
+  "name": "sceNetAdhocInit",
+  "stub_va": 4681312,
+  "stub_ram": 147304032
+ },
+ {
+  "lib": "sceNetAdhoc",
+  "nid": 4235182203,
+  "nid_hex": "0xfc6fc07b",
+  "name": "sceNetAdhocPtpConnect",
+  "stub_va": 4681320,
+  "stub_ram": 147304040
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 150992800,
+  "nid_hex": "0x08fff7a0",
+  "name": "sceNetAdhocctlScan",
+  "stub_va": 4681416,
+  "stub_ram": 147304136
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 548607904,
+  "nid_hex": "0x20b317a0",
+  "name": "sceNetAdhocctlAddHandler",
+  "stub_va": 4681424,
+  "stub_ram": 147304144
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 876617061,
+  "nid_hex": "0x34401d65",
+  "name": "sceNetAdhocctlDisconnect",
+  "stub_va": 4681432,
+  "stub_ram": 147304152
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 1585412553,
+  "nid_hex": "0x5e7f79c9",
+  "name": "sceNetAdhocctlJoin",
+  "stub_va": 4681440,
+  "stub_ram": 147304160
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 1677871371,
+  "nid_hex": "0x6402490b",
+  "name": "sceNetAdhocctlDelHandler",
+  "stub_va": 4681448,
+  "stub_ram": 147304168
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 1978454918,
+  "nid_hex": "0x75ecd386",
+  "name": "sceNetAdhocctlGetState",
+  "stub_va": 4681456,
+  "stub_ram": 147304176
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 2175721918,
+  "nid_hex": "0x81aee1be",
+  "name": "sceNetAdhocctlGetScanInfo",
+  "stub_va": 4681464,
+  "stub_ram": 147304184
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 2299969539,
+  "nid_hex": "0x8916c003",
+  "name": "sceNetAdhocctlGetNameByAddr",
+  "stub_va": 4681472,
+  "stub_ram": 147304192
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 2640879123,
+  "nid_hex": "0x9d689e13",
+  "name": "sceNetAdhocctlTerm",
+  "stub_va": 4681480,
+  "stub_ram": 147304200
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 3738817166,
+  "nid_hex": "0xded9d28e",
+  "name": "sceNetAdhocctlGetParameter",
+  "stub_va": 4681488,
+  "stub_ram": 147304208
+ },
+ {
+  "lib": "sceNetAdhocctl",
+  "nid": 3798934126,
+  "nid_hex": "0xe26f226e",
+  "name": "sceNetAdhocctlInit",
+  "stub_va": 4681496,
+  "stub_ram": 147304216
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 707403271,
+  "nid_hex": "0x2a2a1e07",
+  "name": "sceNetAdhocMatchingInit",
+  "stub_va": 4681328,
+  "stub_ram": 147304048
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 850482867,
+  "nid_hex": "0x32b156b3",
+  "name": "sceNetAdhocMatchingStop",
+  "stub_va": 4681336,
+  "stub_ram": 147304056
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 1581075321,
+  "nid_hex": "0x5e3d4b79",
+  "name": "sceNetAdhocMatchingSelectTarget",
+  "stub_va": 4681344,
+  "stub_ram": 147304064
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 2034625754,
+  "nid_hex": "0x7945ecda",
+  "name": "sceNetAdhocMatchingTerm",
+  "stub_va": 4681352,
+  "stub_ram": 147304072
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 2404957919,
+  "nid_hex": "0x8f58bedf",
+  "name": "sceNetAdhocMatchingCancelTargetWithOpt",
+  "stub_va": 4681360,
+  "stub_ram": 147304080
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 2481928259,
+  "nid_hex": "0x93ef3843",
+  "name": "sceNetAdhocMatchingStart",
+  "stub_va": 4681368,
+  "stub_ram": 147304088
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 3314273694,
+  "nid_hex": "0xc58bcd9e",
+  "name": "sceNetAdhocMatchingGetMembers",
+  "stub_va": 4681376,
+  "stub_ram": 147304096
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 3395213935,
+  "nid_hex": "0xca5eda6f",
+  "name": "sceNetAdhocMatchingCreate",
+  "stub_va": 4681384,
+  "stub_ram": 147304104
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 3929825544,
+  "nid_hex": "0xea3c6108",
+  "name": "sceNetAdhocMatchingCancelTarget",
+  "stub_va": 4681392,
+  "stub_ram": 147304112
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 4050562895,
+  "nid_hex": "0xf16eaf4f",
+  "name": "sceNetAdhocMatchingDelete",
+  "stub_va": 4681400,
+  "stub_ram": 147304120
+ },
+ {
+  "lib": "sceNetAdhocMatching",
+  "nid": 4153701079,
+  "nid_hex": "0xf79472d7",
+  "name": "sceNetAdhocMatchingSendData",
+  "stub_va": 4681408,
+  "stub_ram": 147304128
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 54808244,
+  "nid_hex": "0x03444eb4",
+  "name": "sceGeListSync",
+  "stub_va": 4680736,
+  "stub_ram": 147303456
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 98247374,
+  "nid_hex": "0x05db22ce",
+  "name": "sceGeUnsetCallback",
+  "stub_va": 4680744,
+  "stub_ram": 147303464
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 526865069,
+  "nid_hex": "0x1f6752ad",
+  "name": "sceGeEdramGetSize",
+  "stub_va": 4680752,
+  "stub_ram": 147303472
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 2767980196,
+  "nid_hex": "0xa4fc06a4",
+  "name": "sceGeSetCallback",
+  "stub_va": 4680760,
+  "stub_ram": 147303480
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 2873747306,
+  "nid_hex": "0xab49e76a",
+  "name": "sceGeListEnQueue",
+  "stub_va": 4680768,
+  "stub_ram": 147303488
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 2995240289,
+  "nid_hex": "0xb287bd61",
+  "name": "sceGeDrawSync",
+  "stub_va": 4680776,
+  "stub_ram": 147303496
+ },
+ {
+  "lib": "sceGe_user",
+  "nid": 3833479396,
+  "nid_hex": "0xe47e40e4",
+  "name": "sceGeEdramGetAddr",
+  "stub_va": 4680784,
+  "stub_ram": 147303504
+ },
+ {
+  "lib": "sceDisplay",
+  "nid": 237039991,
+  "nid_hex": "0x0e20f177",
+  "name": "sceDisplaySetMode",
+  "stub_va": 4680704,
+  "stub_ram": 147303424
+ },
+ {
+  "lib": "sceDisplay",
+  "nid": 681411326,
+  "nid_hex": "0x289d82fe",
+  "name": "sceDisplaySetFrameBuf",
+  "stub_va": 4680712,
+  "stub_ram": 147303432
+ },
+ {
+  "lib": "sceDisplay",
+  "nid": 919468766,
+  "nid_hex": "0x36cdfade",
+  "name": "sceDisplayWaitVblank",
+  "stub_va": 4680720,
+  "stub_ram": 147303440
+ },
+ {
+  "lib": "sceDisplay",
+  "nid": 1190233795,
+  "nid_hex": "0x46f186c3",
+  "name": "sceDisplayWaitVblankStartCB",
+  "stub_va": 4680728,
+  "stub_ram": 147303448
+ },
+ {
+  "lib": "InterruptManager",
+  "nid": 3389301433,
+  "nid_hex": "0xca04a2b9",
+  "name": "sceKernelRegisterSubIntrHandler",
+  "stub_va": 4679672,
+  "stub_ram": 147302392
+ },
+ {
+  "lib": "InterruptManager",
+  "nid": 3592317281,
+  "nid_hex": "0xd61e6961",
+  "name": "sceKernelReleaseSubIntrHandler",
+  "stub_va": 4679680,
+  "stub_ram": 147302400
+ },
+ {
+  "lib": "InterruptManager",
+  "nid": 4220396268,
+  "nid_hex": "0xfb8e22ec",
+  "name": "sceKernelEnableSubIntr",
+  "stub_va": 4679688,
+  "stub_ram": 147302408
+ },
+ {
+  "lib": "StdioForUser",
+  "nid": 388837742,
+  "nid_hex": "0x172d316e",
+  "name": "sceKernelStdin",
+  "stub_va": 4679952,
+  "stub_ram": 147302672
+ },
+ {
+  "lib": "StdioForUser",
+  "nid": 2797253353,
+  "nid_hex": "0xa6bab2e9",
+  "name": "sceKernelStdout",
+  "stub_va": 4679960,
+  "stub_ram": 147302680
+ },
+ {
+  "lib": "StdioForUser",
+  "nid": 4153125130,
+  "nid_hex": "0xf78ba90a",
+  "name": "sceKernelStderr",
+  "stub_va": 4679968,
+  "stub_ram": 147302688
+ }
+]

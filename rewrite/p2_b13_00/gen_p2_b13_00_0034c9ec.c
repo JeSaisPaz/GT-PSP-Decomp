@@ -1,0 +1,62 @@
+/* GT PSP EBOOT 0x0034c9ec - leaf helper */
+#include "p2_b13_00.h"
+void gen_p2_b13_00_0034c9ec(float fvalue, float fvalue2, float fvalue3, float fvalue4, float fvalue5, float fvalue6, float fvalue7, float fvalue8, Arg8Object_9256ca *object9, float up_z)
+{
+  Frame_0034c9ec frame;
+  float value_f;
+  float scale_f;
+  float ratio_f;
+  float factor_f;
+  float delta_f;
+  float time_f;
+  float rate_f;
+  float level_f;
+  fvalue4 = GenSubF(fvalue4, fvalue);
+  fvalue5 = GenSubF(fvalue5, fvalue2);
+  fvalue6 = GenSubF(fvalue6, fvalue3);
+  frame.slot_20 = GenNegF(fvalue);
+  frame.slot_1c = GenNegF(fvalue2);
+  object9->f32_3c = 1.0f;
+  frame.slot_18 = GenNegF(fvalue3);
+  object9->f32_30 = 0.0f;
+  object9->f32_34 = 0.0f;
+  object9->f32_38 = 0.0f;
+  object9->f32_c = 0.0f;
+  object9->f32_1c = 0.0f;
+  object9->f32_2c = 0.0f;
+  frame.slot_14 = 0x3f800000;
+  frame.slot_50 = 0x3f800000;
+  frame.slot_3c = 0x3f800000;
+  value_f = GenDivF(1.0f, GenSqrtF(GenAddF(GenAddF(GenMulF(fvalue4, fvalue4), GenMulF(fvalue5, fvalue5)), GenMulF(fvalue6, fvalue6))));
+  frame.slot_28 = 0x3f800000;
+  frame.slot_40 = 0;
+  frame.slot_30 = 0;
+  frame.slot_4c = 0;
+  frame.slot_2c = 0;
+  frame.slot_48 = 0;
+  fvalue4 = GenMulF(fvalue4, value_f);
+  fvalue5 = GenMulF(fvalue5, value_f);
+  fvalue6 = GenMulF(fvalue6, value_f);
+  frame.slot_38 = 0;
+  ratio_f = GenSubF(GenMulF(up_z, fvalue5), GenMulF(fvalue8, fvalue6));
+  scale_f = GenSubF(GenMulF(fvalue7, fvalue6), GenMulF(up_z, fvalue4));
+  factor_f = GenSubF(GenMulF(fvalue8, fvalue4), GenMulF(fvalue7, fvalue5));
+  object9->f32_8 = GenNegF(fvalue4);
+  object9->f32_18 = GenNegF(fvalue5);
+  object9->f32_28 = GenNegF(fvalue6);
+  frame.slot_44 = 0;
+  frame.slot_34 = 0;
+  frame.slot_24 = 0;
+  delta_f = GenDivF(1.0f, GenSqrtF(GenAddF(GenAddF(GenMulF(ratio_f, ratio_f), GenMulF(scale_f, scale_f)), GenMulF(factor_f, factor_f))));
+  level_f = GenMulF(factor_f, delta_f);
+  rate_f = GenMulF(scale_f, delta_f);
+  time_f = GenMulF(ratio_f, delta_f);
+  object9->f32_0 = time_f;
+  object9->f32_10 = rate_f;
+  object9->f32_24 = GenSubF(GenMulF(fvalue5, time_f), GenMulF(fvalue4, rate_f));
+  object9->f32_4 = GenSubF(GenMulF(fvalue6, rate_f), GenMulF(fvalue5, level_f));
+  object9->f32_14 = GenSubF(GenMulF(fvalue4, level_f), GenMulF(fvalue6, time_f));
+  object9->f32_20 = level_f;
+  FUN_0034a9d4(object9, &frame.slot_50);
+  return;
+}

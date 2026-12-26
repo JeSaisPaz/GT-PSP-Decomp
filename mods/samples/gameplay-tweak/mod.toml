@@ -1,0 +1,16 @@
+id = "gameplay-tweak"
+name = "Double Prize Money"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+Every race pays its prize money twice.
+
+When a race that paid you is over, the same amount is added again. The results screen still shows the single prize; the main menu shows the new total. Credits already won stay in your preset's save.
+
+Français : chaque course rapporte le double. À la fin d'une course primée, la même somme est ajoutée une seconde fois. L'écran des résultats affiche toujours la prime simple.
+
+Español: cada carrera paga el doble. Al acabar una carrera con premio, se suma otra vez la misma cantidad. La pantalla de resultados sigue mostrando el premio simple.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

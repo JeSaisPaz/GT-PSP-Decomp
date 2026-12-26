@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12">
+<defs>
+<filter id="f0" filterUnits="userSpaceOnUse" x="-1.57" y="-1.57" width="15.14" height="15.14" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.059"/></filter>
+<clipPath id="c1"><path clip-rule="evenodd" d="M0 0H12V4H0ZM0 8H12V12H0ZM0 4H4V8H0ZM8 4H12V8H8Z"/></clipPath>
+</defs>
+<g clip-path="url(#c1)"><path fill="#ffffff" filter="url(#f0)" d="M2.11 4.83C2.11 3.33 3.33 2.11 4.83 2.11H7.17C8.67 2.11 9.89 3.33 9.89 4.83V7.17C9.89 8.67 8.67 9.89 7.17 9.89H4.83C3.33 9.89 2.11 8.67 2.11 7.17Z"/></g>
+</svg>

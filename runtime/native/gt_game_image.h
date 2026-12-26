@@ -1,0 +1,55 @@
+/* The compiled game as a file of its own (tools/native/build_game.py): one static ELF image, linked at
+ * GT_GAME_IMAGE_BASE, that gt_native --code maps at its addresses on Linux and Windows alike. The ELF entry
+ * points at its GtGameImage; the host fills *host before any game code runs. */
+#ifndef GT_GAME_IMAGE_H
+#define GT_GAME_IMAGE_H
+
+#include "gt_guest_abi.h"
+#include "gt_native_fn.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Below 2 GiB, above the arena (up to 1.3 GB) and the uncached aliases at 0x44000000 and 0x48000000. */
+#define GT_GAME_IMAGE_BASE 0x60000000u
+#define GT_GAME_IMAGE_MAGIC 0x35474d47u /* "GMG5"; changes with either struct */
+#define GT_PC_NATIVES 6 /* mod/pc_natives.hpp, in pc::Native's order */
+
+/* Host functions the game calls: gt_native_hle.h, gt_recomp_entry (recomp_bridge_x64.S). */
+typedef struct GtGameHost {
+    uint64_t (GT_GUEST_ABI *import_call)(uint32_t slot, const uint32_t *regs, uint32_t nregs);
+    void (GT_GUEST_ABI *poll)(void);
+    void (GT_GUEST_ABI *trap)(const char *symbol);
+    uint32_t *(GT_GUEST_ABI *k0)(void);
+    uint32_t (GT_GUEST_ABI *sp)(void);
+    uint32_t (GT_GUEST_ABI *code_to_guest)(uint32_t code); /* gt_native_fn.h */
+    uint32_t (GT_GUEST_ABI *vfpu_dot)(const uint32_t *a, const uint32_t *b); /* rewrite/include/gt_fpu.h */
+    void (GT_GUEST_ABI *vfpu_sincos)(uint32_t quarter_turns, uint32_t *sin_out, uint32_t *cos_out);
+    uint32_t (GT_GUEST_ABI *vfpu_exp2)(uint32_t x);
+    uint32_t (GT_GUEST_ABI *vfpu_rcp)(uint32_t x);
+    uint32_t (GT_GUEST_ABI *vfpu_rsq)(uint32_t x);
+    uint32_t (GT_GUEST_ABI *vfpu_sqrt)(uint32_t x);
+    const void *recomp_entry; /* hybrid runs only */
+    /* The PC Options (pc_natives_native.hpp): its natives, the script module that takes them, clear air, the pedals
+     * and the mouse. */
+    void (GT_GUEST_ABI *pc_native)(uint32_t which, uint32_t out, uint32_t argc, uint32_t argv);
+    void (GT_GUEST_ABI *pc_module_created)(uint32_t module);
+    float (GT_GUEST_ABI *pc_fog_scale)(void);
+    void (GT_GUEST_ABI *pc_race_pad)(uint32_t state);
+    void (GT_GUEST_ABI *pc_menu_input)(uint32_t device);
+} GtGameHost;
+
+typedef struct GtGameImage {
+    uint32_t magic;
+    uint32_t reserved;
+    const GtNativeFnEntry *functions;
+    const size_t *function_count;
+    GtGameHost *host;
+    const void *end;          /* of the image in memory */
+    const void *recomp_entry; /* jumps to host->recomp_entry; near enough for a 5-byte jump from game code */
+    /* GT_PC_NATIVES functions that call host->pc_native: the game keeps code pointers in 32 bits, so the
+     * natives it calls have to be here. */
+    void (*const *pc_natives)(uint32_t out, uint32_t argc, uint32_t argv);
+} GtGameImage;
+
+#endif

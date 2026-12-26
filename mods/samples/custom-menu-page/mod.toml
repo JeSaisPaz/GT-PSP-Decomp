@@ -1,0 +1,16 @@
+id = "custom-menu-page"
+name = "Driving Tips"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A driving tip in the news line of the main menu.
+
+Each visit of the main menu shows the next of three tips, in the game's language. It changes nothing else.
+
+Français : un conseil de pilotage dans le bandeau du menu principal, le suivant à chaque visite. Rien d'autre ne change.
+
+Español: un consejo de conducción en la línea de noticias del menú principal, el siguiente en cada visita. No cambia nada más.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

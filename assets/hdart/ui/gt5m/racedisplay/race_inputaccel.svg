@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="22" height="25" viewBox="0 0 22 25">
+<defs>
+<clipPath id="c"><path d="M7.6 0C3 7 .1 15.5 .1 25H12.4C12.4 16 15 8 21.7 0Z"/></clipPath>
+</defs>
+<g clip-path="url(#c)"><path fill="#fff" d="M0 0H22V1H0ZM0 2H22V3H0ZM0 4H22V5H0ZM0 6H22V7H0ZM0 8H22V9H0ZM0 10H22V11H0ZM0 12H22V13H0ZM0 14H22V15H0ZM0 16H22V17H0ZM0 18H22V19H0ZM0 20H22V21H0ZM0 22H22V23H0ZM0 24H22V25H0Z"/></g>
+</svg>

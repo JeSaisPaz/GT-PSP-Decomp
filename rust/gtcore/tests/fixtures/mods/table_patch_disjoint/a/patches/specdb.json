@@ -1,0 +1,1 @@
+{"format":"gt.specdb.row.v1","table":"TEST","ops":[{"op":"upsert","row":2,"fields":{"power":10}}]}

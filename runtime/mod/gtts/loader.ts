@@ -30,6 +30,7 @@ let gtts_leave!: AdhocVal;
 let gtts_cancel_dialog!: AdhocVal;
 export {};
 __requireValue("/scripts/gtmod/events");
+__requireValue("/scripts/gtmod/ui_state");
 __requireValue("/scripts/gtmod/ui");
 __requireValue("/scripts/gtmod/career");
 __module(["main", "SequenceUtil", "main::SequenceUtil"]);

@@ -458,6 +458,9 @@ export function createUiDouble() {
   const lists = new Map();
   const actions = [];
   let nextAction = 1;
+  const svgs = new Map();
+  const svgSlots = [];
+  const tiles = [];
 
   function invokeActions(kind, containerId, itemId, index) {
     for (const entry of [...actions]) {
@@ -836,6 +839,126 @@ export function createUiDouble() {
     return record(res, 'back', containerId);
   }
 
+  function registerSvg(spec) {
+    const res = (() => {
+      if (!spec || typeof spec !== 'object') return err('invalid_svg', 'svg spec must be an object');
+      const badId = checkId('svg id', spec.id);
+      if (badId) return badId;
+      if (typeof spec.svg !== 'string' || spec.svg.length === 0 || spec.svg.length > 65536 || !spec.svg.trimStart().startsWith('<svg')) {
+        return err('invalid_svg', 'svg markup must start with <svg and be 1..65536 bytes');
+      }
+      if (!Number.isInteger(spec.width) || !Number.isInteger(spec.height) || spec.width < 1 || spec.width > 1024 || spec.height < 1 || spec.height > 1024) {
+        return err('invalid_svg', 'svg dimensions must be within 1..1024');
+      }
+      if (svgs.has(spec.id)) return err('duplicate_svg', 'svg already registered: ' + spec.id);
+      if (svgs.size >= 256) return err('svg_limit', 'at most 256 svg assets may be registered');
+      svgs.set(spec.id, { id: spec.id, svg: spec.svg, width: spec.width, height: spec.height });
+      return ok(null);
+    })();
+    return record(res, 'registerSvg', spec && spec.id);
+  }
+
+  function removeSvg(id) {
+    const res = (() => {
+      const badId = checkId('id', id);
+      if (badId) return badId;
+      if (!svgs.has(id)) return err('unknown_svg', 'unknown svg: ' + id);
+      svgs.delete(id);
+      for (let i = svgSlots.length - 1; i >= 0; --i) {
+        if (svgSlots[i].iconId === id) svgSlots.splice(i, 1);
+      }
+      return ok(null);
+    })();
+    return record(res, 'removeSvg', id);
+  }
+
+  function drawSvg(placement) {
+    const res = (() => {
+      if (!placement || typeof placement !== 'object') return err('invalid_placement', 'placement must be an object');
+      const badSlot = checkId('slotId', placement.slotId);
+      if (badSlot) return badSlot;
+      const badIcon = checkId('iconId', placement.iconId);
+      if (badIcon) return badIcon;
+      if (!Number.isInteger(placement.x) || !Number.isInteger(placement.y) || !Number.isInteger(placement.width) || !Number.isInteger(placement.height) ||
+          placement.x < 0 || placement.y < 0 || placement.width < 1 || placement.height < 1 ||
+          placement.x + placement.width > 480 || placement.y + placement.height > 272) {
+        return err('invalid_placement', 'svg placement must fit inside 480x272 virtual canvas');
+      }
+      if (!svgs.has(placement.iconId)) return err('unknown_svg', 'unknown svg: ' + placement.iconId);
+      const copy = { slotId: placement.slotId, iconId: placement.iconId, x: placement.x, y: placement.y, width: placement.width, height: placement.height };
+      const idx = svgSlots.findIndex((s) => s.slotId === placement.slotId);
+      if (idx >= 0) svgSlots[idx] = copy;
+      else svgSlots.push(copy);
+      return ok(null);
+    })();
+    return record(res, 'drawSvg', placement && placement.slotId);
+  }
+
+  function clearSvg(slotId) {
+    const res = (() => {
+      const badSlot = checkId('slotId', slotId);
+      if (badSlot) return badSlot;
+      const idx = svgSlots.findIndex((s) => s.slotId === slotId);
+      if (idx < 0) return err('unknown_svg_slot', 'unknown svg slot: ' + slotId);
+      svgSlots.splice(idx, 1);
+      return ok(null);
+    })();
+    return record(res, 'clearSvg', slotId);
+  }
+
+  function registerMenuTile(spec) {
+    const res = (() => {
+      if (!spec || typeof spec !== 'object') return err('invalid_tile', 'tile spec must be an object');
+      const badId = checkId('tile id', spec.id);
+      if (badId) return badId;
+      if (!Number.isInteger(spec.page) || spec.page < 1 || spec.page > 4) return err('invalid_tile', 'tile page must be within 1..4');
+      const badTitle = checkText('tile title', spec.title);
+      if (badTitle) return badTitle;
+      if (typeof spec.subtitle !== 'string' || spec.subtitle.length > UI_MAX_TEXT) return err('text_too_long', 'tile subtitle must be at most 256 characters');
+      if (typeof spec.iconId !== 'string') return err('invalid_id', 'iconId must be a string');
+      if (spec.iconId.length > 0) {
+        const badIcon = checkId('iconId', spec.iconId);
+        if (badIcon) return badIcon;
+        if (!svgs.has(spec.iconId)) return err('unknown_svg', 'unknown svg: ' + spec.iconId);
+      }
+      if (typeof spec.targetMenuId !== 'string') return err('invalid_tile', 'targetMenuId must be a string');
+      if (spec.targetMenuId.length > 0 && !validId(spec.targetMenuId)) return err('invalid_tile', 'invalid targetMenuId');
+      if (tiles.some((t) => t.id === spec.id)) return err('duplicate_tile', 'tile already registered: ' + spec.id);
+      if (tiles.length >= 16) return err('tile_limit', 'at most 16 custom menu tiles may be registered');
+      tiles.push({
+        id: spec.id,
+        page: spec.page,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        iconId: spec.iconId,
+        targetMenuId: spec.targetMenuId,
+      });
+      return ok(null);
+    })();
+    return record(res, 'registerMenuTile', spec && spec.id);
+  }
+
+  function removeMenuTile(id) {
+    const res = (() => {
+      const badId = checkId('id', id);
+      if (badId) return badId;
+      const idx = tiles.findIndex((t) => t.id === id);
+      if (idx < 0) return err('unknown_tile', 'unknown tile: ' + id);
+      tiles.splice(idx, 1);
+      return ok(null);
+    })();
+    return record(res, 'removeMenuTile', id);
+  }
+
+  function menuTiles(page) {
+    const res = (() => {
+      if (!Number.isInteger(page) || page < 0 || page > 4) return err('invalid_tile', 'page filter must be within 0..4');
+      const filtered = tiles.filter((t) => page === 0 || t.page === page).map((t) => ({ ...t }));
+      return ok(filtered);
+    })();
+    return record(res, 'menuTiles', String(page));
+  }
+
   return {
     calls,
     module: {
@@ -865,6 +988,13 @@ export function createUiDouble() {
       onChange,
       onBack,
       back,
+      registerSvg,
+      removeSvg,
+      drawSvg,
+      clearSvg,
+      registerMenuTile,
+      removeMenuTile,
+      menuTiles,
     },
   };
 }

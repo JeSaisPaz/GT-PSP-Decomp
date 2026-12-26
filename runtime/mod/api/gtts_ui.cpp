@@ -105,6 +105,63 @@ Result validate_list_items(const std::vector<ListItem>& items) {
   return Result::success();
 }
 
+std::string_view trim_leading_ws(std::string_view s) {
+  size_t i = 0;
+  while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) ++i;
+  return s.substr(i);
+}
+
+Result validate_svg_spec(const SvgIconSpec& spec) {
+  Result r = validate_id("svg id", spec.id);
+  if (!r.ok) return r;
+  if (spec.svg.empty() || spec.svg.size() > kUiMaxSvgBytes) {
+    return Result::fail("invalid_svg", "svg markup must be 1 to 65536 bytes");
+  }
+  const std::string_view trimmed = trim_leading_ws(spec.svg);
+  if (!trimmed.starts_with("<svg")) {
+    return Result::fail("invalid_svg", "svg markup must start with <svg");
+  }
+  if (spec.width < 1 || spec.width > kUiMaxSvgSide || spec.height < 1 || spec.height > kUiMaxSvgSide) {
+    return Result::fail("invalid_svg", "svg dimensions must be within 1..1024");
+  }
+  return Result::success();
+}
+
+Result validate_svg_placement(const SvgPlacement& placement) {
+  Result r = validate_id("slotId", placement.slot_id);
+  if (!r.ok) return r;
+  r = validate_id("iconId", placement.icon_id);
+  if (!r.ok) return r;
+  if (placement.x < 0 || placement.y < 0 || placement.width < 1 || placement.height < 1 ||
+      placement.x + placement.width > kUiCanvasWidth || placement.y + placement.height > kUiCanvasHeight) {
+    return Result::fail("invalid_placement", "svg placement must fit inside 480x272 virtual canvas");
+  }
+  return Result::success();
+}
+
+Result validate_menu_tile_spec(const MenuTileSpec& spec) {
+  Result r = validate_id("tile id", spec.id);
+  if (!r.ok) return r;
+  if (spec.page < 1 || spec.page > kUiMaxMenuTilePages) {
+    return Result::fail("invalid_tile", "tile page must be within 1..4");
+  }
+  r = validate_text("tile title", spec.title);
+  if (!r.ok) return r;
+  if (spec.subtitle.size() > kUiMaxTextLength) {
+    return Result::fail("text_too_long", "tile subtitle must be at most 256 characters");
+  }
+  if (!spec.icon_id.empty()) {
+    r = validate_id("iconId", spec.icon_id);
+    if (!r.ok) return r;
+  }
+  if (!spec.target_menu_id.empty()) {
+    if (!ui_valid_id(spec.target_menu_id)) {
+      return Result::fail("invalid_tile", "targetMenuId must match [a-z0-9][a-z0-9_.-]{0,31}");
+    }
+  }
+  return Result::success();
+}
+
 bool valid_page_target(const PageSpec& page, std::string_view target, int* out_index) {
   constexpr std::string_view kPrefix = "line:";
   if (target.size() <= kPrefix.size() || target.substr(0, kPrefix.size()) != kPrefix) return false;
@@ -548,6 +605,116 @@ Result UiCore::back(std::string_view container_id) {
   return Result::fail("unknown_container", "unknown container: " + std::string(container_id));
 }
 
+const SvgIconSpec* UiCore::find_svg(std::string_view id) const {
+  for (const auto& icon : svgs_) {
+    if (icon.id == id) return &icon;
+  }
+  return nullptr;
+}
+
+Result UiCore::register_svg(const SvgIconSpec& spec) {
+  if (find_svg(spec.id)) {
+    return Result::fail("duplicate_svg", "svg already registered: " + spec.id);
+  }
+  if (svgs_.size() >= kUiMaxSvgIcons) {
+    return Result::fail("svg_limit", "at most 256 svg assets may be registered");
+  }
+  svgs_.push_back(spec);
+  if (host_) host_->svg_registered(spec);
+  return Result::success();
+}
+
+Result UiCore::remove_svg(std::string_view id) {
+  for (auto it = svgs_.begin(); it != svgs_.end(); ++it) {
+    if (it->id == id) {
+      const std::string removed = it->id;
+      svgs_.erase(it);
+      for (auto slot = svg_slots_.begin(); slot != svg_slots_.end();) {
+        if (slot->icon_id == removed) {
+          const std::string slot_id = slot->slot_id;
+          slot = svg_slots_.erase(slot);
+          if (host_) host_->svg_cleared(slot_id);
+        } else {
+          ++slot;
+        }
+      }
+      if (host_) host_->svg_removed(removed);
+      return Result::success();
+    }
+  }
+  return Result::fail("unknown_svg", "unknown svg: " + std::string(id));
+}
+
+Result UiCore::draw_svg(const SvgPlacement& placement) {
+  if (!find_svg(placement.icon_id)) {
+    return Result::fail("unknown_svg", "unknown svg: " + placement.icon_id);
+  }
+  for (auto& slot : svg_slots_) {
+    if (slot.slot_id == placement.slot_id) {
+      slot = placement;
+      if (host_) host_->svg_drawn(placement);
+      return Result::success();
+    }
+  }
+  svg_slots_.push_back(placement);
+  if (host_) host_->svg_drawn(placement);
+  return Result::success();
+}
+
+Result UiCore::clear_svg(std::string_view slot_id) {
+  for (auto it = svg_slots_.begin(); it != svg_slots_.end(); ++it) {
+    if (it->slot_id == slot_id) {
+      const std::string removed = it->slot_id;
+      svg_slots_.erase(it);
+      if (host_) host_->svg_cleared(removed);
+      return Result::success();
+    }
+  }
+  return Result::fail("unknown_svg_slot", "unknown svg slot: " + std::string(slot_id));
+}
+
+Result UiCore::register_menu_tile(const MenuTileSpec& spec) {
+  for (const auto& existing : tiles_) {
+    if (existing.id == spec.id) {
+      return Result::fail("duplicate_tile", "tile already registered: " + spec.id);
+    }
+  }
+  if (!spec.icon_id.empty() && !find_svg(spec.icon_id)) {
+    return Result::fail("unknown_svg", "unknown svg: " + spec.icon_id);
+  }
+  if (tiles_.size() >= kUiMaxMenuTiles) {
+    return Result::fail("tile_limit", "at most 16 custom menu tiles may be registered");
+  }
+  tiles_.push_back(spec);
+  if (host_) host_->menu_tile_registered(spec);
+  return Result::success();
+}
+
+Result UiCore::remove_menu_tile(std::string_view id) {
+  for (auto it = tiles_.begin(); it != tiles_.end(); ++it) {
+    if (it->id == id) {
+      const std::string removed = it->id;
+      tiles_.erase(it);
+      if (host_) host_->menu_tile_removed(removed);
+      return Result::success();
+    }
+  }
+  return Result::fail("unknown_tile", "unknown tile: " + std::string(id));
+}
+
+Result UiCore::menu_tiles(int page, std::vector<MenuTileSpec>* out) {
+  if (page < 0 || page > kUiMaxMenuTilePages) {
+    return Result::fail("invalid_tile", "page filter must be within 0..4");
+  }
+  if (out) {
+    out->clear();
+    for (const auto& tile : tiles_) {
+      if (page == 0 || tile.page == page) out->push_back(tile);
+    }
+  }
+  return Result::success();
+}
+
 // ---------------------------------------------------------------------------
 // Typed native adapters (stateless validation + dispatch)
 
@@ -726,6 +893,49 @@ Result call_back(IUi& ui, std::string_view container_id) {
   Result r = validate_id("containerId", container_id);
   if (!r.ok) return r;
   return ui.back(container_id);
+}
+
+Result call_register_svg(IUi& ui, const SvgIconSpec& spec) {
+  Result r = validate_svg_spec(spec);
+  if (!r.ok) return r;
+  return ui.register_svg(spec);
+}
+
+Result call_remove_svg(IUi& ui, std::string_view id) {
+  Result r = validate_id("id", id);
+  if (!r.ok) return r;
+  return ui.remove_svg(id);
+}
+
+Result call_draw_svg(IUi& ui, const SvgPlacement& placement) {
+  Result r = validate_svg_placement(placement);
+  if (!r.ok) return r;
+  return ui.draw_svg(placement);
+}
+
+Result call_clear_svg(IUi& ui, std::string_view slot_id) {
+  Result r = validate_id("slotId", slot_id);
+  if (!r.ok) return r;
+  return ui.clear_svg(slot_id);
+}
+
+Result call_register_menu_tile(IUi& ui, const MenuTileSpec& spec) {
+  Result r = validate_menu_tile_spec(spec);
+  if (!r.ok) return r;
+  return ui.register_menu_tile(spec);
+}
+
+Result call_remove_menu_tile(IUi& ui, std::string_view id) {
+  Result r = validate_id("id", id);
+  if (!r.ok) return r;
+  return ui.remove_menu_tile(id);
+}
+
+Result call_menu_tiles(IUi& ui, int page, std::vector<MenuTileSpec>* out) {
+  if (page < 0 || page > kUiMaxMenuTilePages) {
+    return Result::fail("invalid_tile", "page filter must be within 0..4");
+  }
+  return ui.menu_tiles(page, out);
 }
 
 }  // namespace gtts

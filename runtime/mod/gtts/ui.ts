@@ -3,6 +3,13 @@
 __exactLayout();
 let notify!: AdhocVal;
 let trace!: AdhocVal;
+let registerSvg!: AdhocVal;
+let removeSvg!: AdhocVal;
+let drawSvg!: AdhocVal;
+let clearSvg!: AdhocVal;
+let registerMenuTile!: AdhocVal;
+let removeMenuTile!: AdhocVal;
+let menuTiles!: AdhocVal;
 export {};
 __module(["gtts:ui"]);
 // Writes `line` to the game log, where the launcher's lessons look for what a mod did.
@@ -27,6 +34,64 @@ __rawFunctionDefine("notify", (message: AdhocVal) => {
     }
   }
   return;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("registerSvg", (spec: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::registerSvg", 0)(spec["id"], spec["svg"], spec["width"], spec["height"]);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("svg register " as unknown) as number) + (spec["id"] as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("removeSvg", (id: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::removeSvg", 0)(id);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("svg remove " as unknown) as number) + (id as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("drawSvg", (placement: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::drawSvg", 0)(placement["slotId"], placement["iconId"], placement["x"], placement["y"], placement["width"], placement["height"]);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("svg draw " as unknown) as number) + (placement["slotId"] as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("clearSvg", (slotId: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::clearSvg", 0)(slotId);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("svg clear " as unknown) as number) + (slotId as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("registerMenuTile", (spec: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::registerMenuTile", 0)(spec["id"], spec["page"], spec["title"], spec["subtitle"], spec["iconId"], spec["targetMenuId"]);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("tile register " as unknown) as number) + (spec["id"] as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("removeMenuTile", (id: AdhocVal) => {
+  let res!: AdhocVal;
+  res = __var("gtts:ui_state::removeMenuTile", 0)(id);
+  if (((res.ok) as unknown as boolean)) {
+    trace(((("tile remove " as unknown) as number) + (id as unknown as number)) as unknown as AdhocVal);
+  }
+  return res;
+});
+__pushStmt((null as unknown as AdhocVal));
+__rawFunctionDefine("menuTiles", (page: AdhocVal) => {
+  return __var("gtts:ui_state::menuTiles", 0)(page);
 });
 __state(0);
 __state(0);

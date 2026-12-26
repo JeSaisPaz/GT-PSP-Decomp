@@ -373,6 +373,46 @@
         {
           "code": "invalid_handler",
           "when": "onSelect(), onChange() or onBack() is given a handler that is not callable"
+        },
+        {
+          "code": "invalid_svg",
+          "when": "registerSvg() is given an empty, non-<svg>, oversized (>65536 bytes) document or dimensions outside 1..1024"
+        },
+        {
+          "code": "duplicate_svg",
+          "when": "registerSvg() uses an id that is already registered"
+        },
+        {
+          "code": "unknown_svg",
+          "when": "removeSvg(), drawSvg() or registerMenuTile() names an SVG asset id that is not registered"
+        },
+        {
+          "code": "svg_limit",
+          "when": "registerSvg() would exceed the limit of 256 registered SVG assets"
+        },
+        {
+          "code": "invalid_placement",
+          "when": "drawSvg() places an SVG outside the 480x272 virtual canvas or with non-positive dimensions"
+        },
+        {
+          "code": "unknown_svg_slot",
+          "when": "clearSvg() names an SVG overlay slot that is not currently drawn"
+        },
+        {
+          "code": "invalid_tile",
+          "when": "registerMenuTile() or menuTiles() specifies an invalid page (outside 1..4 for registration or 0..4 for query), invalid subtitle (>256 chars) or invalid targetMenuId"
+        },
+        {
+          "code": "duplicate_tile",
+          "when": "registerMenuTile() uses a tile id that is already registered"
+        },
+        {
+          "code": "unknown_tile",
+          "when": "removeMenuTile() names a tile id that is not registered"
+        },
+        {
+          "code": "tile_limit",
+          "when": "registerMenuTile() would exceed the limit of 16 registered main-menu tiles"
         }
       ],
       "types": [
@@ -613,6 +653,123 @@
           "kind": "alias",
           "type": "int",
           "doc": "Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused."
+        },
+        {
+          "name": "SvgIconSpec",
+          "kind": "interface",
+          "doc": "Declarative SVG vector asset registered for HD rasterization through the runtime hdart pipeline.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Unique SVG asset id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "svg",
+              "type": "string",
+              "readonly": true,
+              "doc": "Inline SVG XML markup starting with <svg, at most 65536 bytes."
+            },
+            {
+              "name": "width",
+              "type": "int",
+              "readonly": true,
+              "doc": "Intrinsic raster width in pixels, 1..1024."
+            },
+            {
+              "name": "height",
+              "type": "int",
+              "readonly": true,
+              "doc": "Intrinsic raster height in pixels, 1..1024."
+            }
+          ]
+        },
+        {
+          "name": "SvgPlacement",
+          "kind": "interface",
+          "doc": "Overlay placement for a registered SVG asset in 480x272 virtual canvas coordinates.",
+          "fields": [
+            {
+              "name": "slotId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Overlay slot id matching [a-z0-9][a-z0-9_.-]{0,31}; reused slots replace in place."
+            },
+            {
+              "name": "iconId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Registered SVG asset id from registerSvg()."
+            },
+            {
+              "name": "x",
+              "type": "int",
+              "readonly": true,
+              "doc": "Left coordinate on the 480x272 virtual canvas, 0..479."
+            },
+            {
+              "name": "y",
+              "type": "int",
+              "readonly": true,
+              "doc": "Top coordinate on the 480x272 virtual canvas, 0..271."
+            },
+            {
+              "name": "width",
+              "type": "int",
+              "readonly": true,
+              "doc": "Drawn width in virtual canvas pixels, 1..480 (x + width <= 480)."
+            },
+            {
+              "name": "height",
+              "type": "int",
+              "readonly": true,
+              "doc": "Drawn height in virtual canvas pixels, 1..272 (y + height <= 272)."
+            }
+          ]
+        },
+        {
+          "name": "MenuTileSpec",
+          "kind": "interface",
+          "doc": "Custom main-menu tile injected into GTTopRoot (for example Career Mode on page 1 or Used Car Dealership on page 2).",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "Unique tile id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            },
+            {
+              "name": "page",
+              "type": "int",
+              "readonly": true,
+              "doc": "Target GTTopRoot menu page, 1..4."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "Non-empty tile title, at most 256 characters."
+            },
+            {
+              "name": "subtitle",
+              "type": "string",
+              "readonly": true,
+              "doc": "Optional description shown in the menu info bar, at most 256 characters; empty string omits it."
+            },
+            {
+              "name": "iconId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Optional registered SVG asset id from registerSvg(); empty string uses the default tile badge."
+            },
+            {
+              "name": "targetMenuId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Optional custom menu or page id to open when activated; empty string leaves handling to onSelect()."
+            }
+          ]
         }
       ],
       "functions": [
@@ -1318,6 +1475,181 @@
           ],
           "native": "gtts_ui_back",
           "example": "gtts/lib/examples/ui/back.ts"
+        },
+        {
+          "name": "registerSvg",
+          "summary": "Register an inline SVG vector asset for UI rendering.",
+          "description": "Registers an SVG icon or banner identified by spec.id for rasterization through the runtime hdart SVG pipeline. Markup must begin with <svg and be at most 65536 bytes; width and height must be within 1..1024. Up to 256 SVG assets may be registered at once.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "SvgIconSpec",
+              "doc": "SVG asset id, inline markup and intrinsic dimensions."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the SVG asset is registered."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_svg",
+            "duplicate_svg",
+            "svg_limit"
+          ],
+          "native": "gtts_ui_registerSvg",
+          "example": "gtts/lib/examples/ui/registerSvg.ts"
+        },
+        {
+          "name": "removeSvg",
+          "summary": "Unregister a previously registered SVG asset.",
+          "description": "Removes the SVG asset named by id and clears all active overlay slots currently drawing it. Returns unknown_svg when id is not registered.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Registered SVG asset id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the SVG asset is removed."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_svg"
+          ],
+          "native": "gtts_ui_removeSvg",
+          "example": "gtts/lib/examples/ui/removeSvg.ts"
+        },
+        {
+          "name": "drawSvg",
+          "summary": "Draw or update a registered SVG asset in an overlay slot.",
+          "description": "Draws the registered SVG named by placement.iconId at placement.x/y with placement.width/height inside the 480x272 virtual canvas. Reusing placement.slotId updates the slot in place without changing draw order.",
+          "path": "live",
+          "params": [
+            {
+              "name": "placement",
+              "type": "SvgPlacement",
+              "doc": "Slot id, registered SVG asset id and virtual canvas rectangle."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the SVG overlay slot is drawn."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_svg",
+            "invalid_placement"
+          ],
+          "native": "gtts_ui_drawSvg",
+          "example": "gtts/lib/examples/ui/drawSvg.ts"
+        },
+        {
+          "name": "clearSvg",
+          "summary": "Remove an active SVG overlay slot.",
+          "description": "Removes the SVG overlay slot named by slotId. Returns unknown_svg_slot when the slot is not currently drawn.",
+          "path": "live",
+          "params": [
+            {
+              "name": "slotId",
+              "type": "string",
+              "doc": "Active SVG overlay slot id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the SVG overlay slot is cleared."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_svg_slot"
+          ],
+          "native": "gtts_ui_clearSvg",
+          "example": "gtts/lib/examples/ui/clearSvg.ts"
+        },
+        {
+          "name": "registerMenuTile",
+          "summary": "Inject a custom tile into a GTTopRoot main-menu page.",
+          "description": "Registers a custom main-menu tile on GTTopRoot page 1..4 (for example Career Mode on page 1 or Used Car Dealership on page 2). When iconId is non-empty it must reference a registered SVG asset. Up to 16 custom tiles may be registered.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "MenuTileSpec",
+              "doc": "Tile id, GTTopRoot page (1..4), title, optional subtitle, optional SVG icon id and optional target menu/page id."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the tile is registered."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_tile",
+            "unknown_svg",
+            "duplicate_tile",
+            "tile_limit"
+          ],
+          "native": "gtts_ui_registerMenuTile",
+          "example": "gtts/lib/examples/ui/registerMenuTile.ts"
+        },
+        {
+          "name": "removeMenuTile",
+          "summary": "Remove an injected main-menu tile.",
+          "description": "Removes the custom main-menu tile named by id from GTTopRoot. Returns unknown_tile when id is not registered.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "Registered tile id matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the tile is removed."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_tile"
+          ],
+          "native": "gtts_ui_removeMenuTile",
+          "example": "gtts/lib/examples/ui/removeMenuTile.ts"
+        },
+        {
+          "name": "menuTiles",
+          "summary": "List injected main-menu tiles for a GTTopRoot page.",
+          "description": "Returns custom tiles registered via registerMenuTile() in deterministic registration order. Pass page 0 to list tiles across all pages, or 1..4 to filter to a single GTTopRoot page.",
+          "path": "live",
+          "params": [
+            {
+              "name": "page",
+              "type": "int",
+              "doc": "GTTopRoot page filter: 0 for all pages, or 1..4 for a specific page."
+            }
+          ],
+          "returns": {
+            "type": "MenuTileSpec[]",
+            "doc": "Matching main-menu tiles in registration order."
+          },
+          "resultType": "UiResult<MenuTileSpec[]>",
+          "errors": [
+            "invalid_tile"
+          ],
+          "native": "gtts_ui_menuTiles",
+          "example": "gtts/lib/examples/ui/menuTiles.ts"
         }
       ]
     },

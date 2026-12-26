@@ -22,8 +22,11 @@ constexpr std::string_view kSupported[] = {
 
 // The members a script may use besides those its own classes declare: what gtts results and event
 // payloads hold, and the array's own.
-constexpr std::string_view kMembers[] = {"kind", "menuId", "language", "courseId", "prize",    "finished", "position", "time",
-                                         "ok",   "value",  "code",     "message",  "size",     "push",     "pop"};
+constexpr std::string_view kMembers[] = {
+    "kind",   "menuId",  "language", "courseId", "prize",    "finished", "position", "time",
+    "ok",     "value",   "code",     "message",  "size",     "push",     "pop",      "id",
+    "svg",    "width",   "height",   "slotId",   "iconId",   "x",        "y",        "page",
+    "title",  "subtitle", "targetMenuId"};
 // Members game objects have that load or run code, or reach other objects. A script must not use
 // them even under a class of its own.
 constexpr std::string_view kReserved[] = {"load",        "loadProject", "require",     "eval",
@@ -409,6 +412,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
   for (std::string error; slots < kScriptSlots; ++slots)
     out.push_back({"scripts/gtmod/slot" + std::to_string(slots) + ".adc", prepare_mod_script(empty, slots, false, error)});
   out.push_back({"scripts/gtmod/events.adc", embedded(kEvents)});
+  out.push_back({"scripts/gtmod/ui_state.adc", embedded(kUiState)});
   out.push_back({"scripts/gtmod/ui.adc", embedded(kUi)});
   out.push_back({"scripts/gtmod/career.adc", embedded(kCareer)});
   out.push_back({"projects/gt5m/config/gt5m.adc", embedded(kLoader)});

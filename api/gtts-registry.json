@@ -276,6 +276,69 @@
             "page_not_open",
             "menu_not_open"
           ]
+        },
+        {
+          "name": "registerSvg",
+          "native": "gtts_ui_registerSvg",
+          "errors": [
+            "invalid_id",
+            "invalid_svg",
+            "duplicate_svg",
+            "svg_limit"
+          ]
+        },
+        {
+          "name": "removeSvg",
+          "native": "gtts_ui_removeSvg",
+          "errors": [
+            "invalid_id",
+            "unknown_svg"
+          ]
+        },
+        {
+          "name": "drawSvg",
+          "native": "gtts_ui_drawSvg",
+          "errors": [
+            "invalid_id",
+            "unknown_svg",
+            "invalid_placement"
+          ]
+        },
+        {
+          "name": "clearSvg",
+          "native": "gtts_ui_clearSvg",
+          "errors": [
+            "invalid_id",
+            "unknown_svg_slot"
+          ]
+        },
+        {
+          "name": "registerMenuTile",
+          "native": "gtts_ui_registerMenuTile",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_tile",
+            "unknown_svg",
+            "duplicate_tile",
+            "tile_limit"
+          ]
+        },
+        {
+          "name": "removeMenuTile",
+          "native": "gtts_ui_removeMenuTile",
+          "errors": [
+            "invalid_id",
+            "unknown_tile"
+          ]
+        },
+        {
+          "name": "menuTiles",
+          "native": "gtts_ui_menuTiles",
+          "errors": [
+            "invalid_tile"
+          ]
         }
       ]
     },

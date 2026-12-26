@@ -108,7 +108,7 @@ declare module "gtts:events" {
 
 declare module "gtts:ui" {
   /** Stable error codes for gtts:ui. */
-  export type UiErrorCode = "invalid_id" | "invalid_message" | "text_too_long" | "unknown_hud" | "invalid_page" | "duplicate_page" | "unknown_page" | "page_not_open" | "invalid_menu" | "duplicate_menu" | "unknown_menu" | "menu_not_open" | "unknown_dialog" | "dialog_limit" | "unknown_container" | "unknown_target" | "unknown_button" | "invalid_list" | "unknown_list" | "item_disabled" | "index_out_of_range" | "invalid_handler";
+  export type UiErrorCode = "invalid_id" | "invalid_message" | "text_too_long" | "unknown_hud" | "invalid_page" | "duplicate_page" | "unknown_page" | "page_not_open" | "invalid_menu" | "duplicate_menu" | "unknown_menu" | "menu_not_open" | "unknown_dialog" | "dialog_limit" | "unknown_container" | "unknown_target" | "unknown_button" | "invalid_list" | "unknown_list" | "item_disabled" | "index_out_of_range" | "invalid_handler" | "invalid_svg" | "duplicate_svg" | "unknown_svg" | "svg_limit" | "invalid_placement" | "unknown_svg_slot" | "invalid_tile" | "duplicate_tile" | "unknown_tile" | "tile_limit";
   /** Successful result envelope for gtts:ui. */
   export interface UiOk<T> {
     readonly ok: true;
@@ -211,6 +211,50 @@ declare module "gtts:ui" {
 
   /** Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused. */
   export type ActionSubscriptionId = int;
+
+  /** Declarative SVG vector asset registered for HD rasterization through the runtime hdart pipeline. */
+  export interface SvgIconSpec {
+    /** Unique SVG asset id matching [a-z0-9][a-z0-9_.-]{0,31}. */
+    readonly id: string;
+    /** Inline SVG XML markup starting with <svg, at most 65536 bytes. */
+    readonly svg: string;
+    /** Intrinsic raster width in pixels, 1..1024. */
+    readonly width: int;
+    /** Intrinsic raster height in pixels, 1..1024. */
+    readonly height: int;
+  }
+
+  /** Overlay placement for a registered SVG asset in 480x272 virtual canvas coordinates. */
+  export interface SvgPlacement {
+    /** Overlay slot id matching [a-z0-9][a-z0-9_.-]{0,31}; reused slots replace in place. */
+    readonly slotId: string;
+    /** Registered SVG asset id from registerSvg(). */
+    readonly iconId: string;
+    /** Left coordinate on the 480x272 virtual canvas, 0..479. */
+    readonly x: int;
+    /** Top coordinate on the 480x272 virtual canvas, 0..271. */
+    readonly y: int;
+    /** Drawn width in virtual canvas pixels, 1..480 (x + width <= 480). */
+    readonly width: int;
+    /** Drawn height in virtual canvas pixels, 1..272 (y + height <= 272). */
+    readonly height: int;
+  }
+
+  /** Custom main-menu tile injected into GTTopRoot (for example Career Mode on page 1 or Used Car Dealership on page 2). */
+  export interface MenuTileSpec {
+    /** Unique tile id matching [a-z0-9][a-z0-9_.-]{0,31}. */
+    readonly id: string;
+    /** Target GTTopRoot menu page, 1..4. */
+    readonly page: int;
+    /** Non-empty tile title, at most 256 characters. */
+    readonly title: string;
+    /** Optional description shown in the menu info bar, at most 256 characters; empty string omits it. */
+    readonly subtitle: string;
+    /** Optional registered SVG asset id from registerSvg(); empty string uses the default tile badge. */
+    readonly iconId: string;
+    /** Optional custom menu or page id to open when activated; empty string leaves handling to onSelect(). */
+    readonly targetMenuId: string;
+  }
 
   /** Create or update a HUD text overlay slot.
    * 
@@ -393,6 +437,55 @@ declare module "gtts:ui" {
    * 
    * Data path: live. Native: gtts_ui_back. */
   export function back(containerId: string): UiResult<nil>;
+
+  /** Register an inline SVG vector asset for UI rendering.
+   * 
+   * Registers an SVG icon or banner identified by spec.id for rasterization through the runtime hdart SVG pipeline. Markup must begin with <svg and be at most 65536 bytes; width and height must be within 1..1024. Up to 256 SVG assets may be registered at once.
+   * 
+   * Data path: live. Native: gtts_ui_registerSvg. */
+  export function registerSvg(spec: SvgIconSpec): UiResult<nil>;
+
+  /** Unregister a previously registered SVG asset.
+   * 
+   * Removes the SVG asset named by id and clears all active overlay slots currently drawing it. Returns unknown_svg when id is not registered.
+   * 
+   * Data path: live. Native: gtts_ui_removeSvg. */
+  export function removeSvg(id: string): UiResult<nil>;
+
+  /** Draw or update a registered SVG asset in an overlay slot.
+   * 
+   * Draws the registered SVG named by placement.iconId at placement.x/y with placement.width/height inside the 480x272 virtual canvas. Reusing placement.slotId updates the slot in place without changing draw order.
+   * 
+   * Data path: live. Native: gtts_ui_drawSvg. */
+  export function drawSvg(placement: SvgPlacement): UiResult<nil>;
+
+  /** Remove an active SVG overlay slot.
+   * 
+   * Removes the SVG overlay slot named by slotId. Returns unknown_svg_slot when the slot is not currently drawn.
+   * 
+   * Data path: live. Native: gtts_ui_clearSvg. */
+  export function clearSvg(slotId: string): UiResult<nil>;
+
+  /** Inject a custom tile into a GTTopRoot main-menu page.
+   * 
+   * Registers a custom main-menu tile on GTTopRoot page 1..4 (for example Career Mode on page 1 or Used Car Dealership on page 2). When iconId is non-empty it must reference a registered SVG asset. Up to 16 custom tiles may be registered.
+   * 
+   * Data path: live. Native: gtts_ui_registerMenuTile. */
+  export function registerMenuTile(spec: MenuTileSpec): UiResult<nil>;
+
+  /** Remove an injected main-menu tile.
+   * 
+   * Removes the custom main-menu tile named by id from GTTopRoot. Returns unknown_tile when id is not registered.
+   * 
+   * Data path: live. Native: gtts_ui_removeMenuTile. */
+  export function removeMenuTile(id: string): UiResult<nil>;
+
+  /** List injected main-menu tiles for a GTTopRoot page.
+   * 
+   * Returns custom tiles registered via registerMenuTile() in deterministic registration order. Pass page 0 to list tiles across all pages, or 1..4 to filter to a single GTTopRoot page.
+   * 
+   * Data path: live. Native: gtts_ui_menuTiles. */
+  export function menuTiles(page: int): UiResult<MenuTileSpec[]>;
 }
 
 declare module "gtts:data" {

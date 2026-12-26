@@ -15,6 +15,7 @@ const output = join(root, sources, 'prelude_data.inc');
 const scripts = [
   ['kLoader', 'loader.ts', null],
   ['kEvents', 'events.ts', 'gtts:events'],
+  ['kUiState', 'ui_state.ts', 'gtts:ui_state'],
   ['kUi', 'ui.ts', null],
   ['kCareer', 'career.ts', null],
   ['kEmptySlot', 'stub.ts', 'gtmod'],

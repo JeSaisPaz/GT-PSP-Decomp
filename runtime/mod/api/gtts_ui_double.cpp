@@ -436,4 +436,100 @@ Result UiDouble::back(std::string_view container_id) {
   return fail("back", container_id, {}, 0, "unknown_container", "unknown container: " + std::string(container_id));
 }
 
+const SvgIconSpec* UiDouble::find_svg(std::string_view id) const {
+  for (const auto& icon : svgs_) {
+    if (icon.id == id) return &icon;
+  }
+  return nullptr;
+}
+
+Result UiDouble::register_svg(const SvgIconSpec& spec) {
+  if (find_svg(spec.id)) {
+    return fail("registerSvg", spec.id, {}, 0, "duplicate_svg", "svg already registered: " + spec.id);
+  }
+  if (svgs_.size() >= kUiMaxSvgIcons) {
+    return fail("registerSvg", spec.id, {}, 0, "svg_limit", "at most 256 svg assets may be registered");
+  }
+  svgs_.push_back(spec);
+  return succeed("registerSvg", spec.id);
+}
+
+Result UiDouble::remove_svg(std::string_view id) {
+  for (auto it = svgs_.begin(); it != svgs_.end(); ++it) {
+    if (it->id == id) {
+      const std::string removed = it->id;
+      svgs_.erase(it);
+      for (auto slot = svg_slots_.begin(); slot != svg_slots_.end();) {
+        if (slot->icon_id == removed) slot = svg_slots_.erase(slot);
+        else ++slot;
+      }
+      return succeed("removeSvg", removed);
+    }
+  }
+  return fail("removeSvg", id, {}, 0, "unknown_svg", "unknown svg: " + std::string(id));
+}
+
+Result UiDouble::draw_svg(const SvgPlacement& placement) {
+  if (!find_svg(placement.icon_id)) {
+    return fail("drawSvg", placement.slot_id, placement.icon_id, 0, "unknown_svg", "unknown svg: " + placement.icon_id);
+  }
+  for (auto& slot : svg_slots_) {
+    if (slot.slot_id == placement.slot_id) {
+      slot = placement;
+      return succeed("drawSvg", placement.slot_id, placement.icon_id);
+    }
+  }
+  svg_slots_.push_back(placement);
+  return succeed("drawSvg", placement.slot_id, placement.icon_id);
+}
+
+Result UiDouble::clear_svg(std::string_view slot_id) {
+  for (auto it = svg_slots_.begin(); it != svg_slots_.end(); ++it) {
+    if (it->slot_id == slot_id) {
+      svg_slots_.erase(it);
+      return succeed("clearSvg", slot_id);
+    }
+  }
+  return fail("clearSvg", slot_id, {}, 0, "unknown_svg_slot", "unknown svg slot: " + std::string(slot_id));
+}
+
+Result UiDouble::register_menu_tile(const MenuTileSpec& spec) {
+  for (const auto& existing : tiles_) {
+    if (existing.id == spec.id) {
+      return fail("registerMenuTile", spec.id, {}, spec.page, "duplicate_tile", "tile already registered: " + spec.id);
+    }
+  }
+  if (!spec.icon_id.empty() && !find_svg(spec.icon_id)) {
+    return fail("registerMenuTile", spec.id, spec.icon_id, spec.page, "unknown_svg", "unknown svg: " + spec.icon_id);
+  }
+  if (tiles_.size() >= kUiMaxMenuTiles) {
+    return fail("registerMenuTile", spec.id, {}, spec.page, "tile_limit", "at most 16 custom menu tiles may be registered");
+  }
+  tiles_.push_back(spec);
+  return succeed("registerMenuTile", spec.id, spec.title, spec.page);
+}
+
+Result UiDouble::remove_menu_tile(std::string_view id) {
+  for (auto it = tiles_.begin(); it != tiles_.end(); ++it) {
+    if (it->id == id) {
+      tiles_.erase(it);
+      return succeed("removeMenuTile", id);
+    }
+  }
+  return fail("removeMenuTile", id, {}, 0, "unknown_tile", "unknown tile: " + std::string(id));
+}
+
+Result UiDouble::menu_tiles(int page, std::vector<MenuTileSpec>* out) {
+  if (page < 0 || page > kUiMaxMenuTilePages) {
+    return fail("menuTiles", {}, {}, page, "invalid_tile", "page filter must be within 0..4");
+  }
+  if (out) {
+    out->clear();
+    for (const auto& tile : tiles_) {
+      if (page == 0 || tile.page == page) out->push_back(tile);
+    }
+  }
+  return succeed("menuTiles", {}, {}, page);
+}
+
 }  // namespace gtts

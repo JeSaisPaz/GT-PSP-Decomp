@@ -187,6 +187,41 @@ class LoggingUi final : public IUi {
     record("back", container_id, {}, 0, r);
     return r;
   }
+  Result register_svg(const SvgIconSpec& spec) override {
+    Result r = core_.register_svg(spec);
+    record("registerSvg", spec.id, {}, 0, r);
+    return r;
+  }
+  Result remove_svg(std::string_view id) override {
+    Result r = core_.remove_svg(id);
+    record("removeSvg", id, {}, 0, r);
+    return r;
+  }
+  Result draw_svg(const SvgPlacement& placement) override {
+    Result r = core_.draw_svg(placement);
+    record("drawSvg", placement.slot_id, placement.icon_id, 0, r);
+    return r;
+  }
+  Result clear_svg(std::string_view slot_id) override {
+    Result r = core_.clear_svg(slot_id);
+    record("clearSvg", slot_id, {}, 0, r);
+    return r;
+  }
+  Result register_menu_tile(const MenuTileSpec& spec) override {
+    Result r = core_.register_menu_tile(spec);
+    record("registerMenuTile", spec.id, r.ok ? spec.title : (r.code == "unknown_svg" ? spec.icon_id : std::string{}), spec.page, r);
+    return r;
+  }
+  Result remove_menu_tile(std::string_view id) override {
+    Result r = core_.remove_menu_tile(id);
+    record("removeMenuTile", id, {}, 0, r);
+    return r;
+  }
+  Result menu_tiles(int page, std::vector<MenuTileSpec>* out) override {
+    Result r = core_.menu_tiles(page, out);
+    record("menuTiles", {}, {}, page, r);
+    return r;
+  }
 
  private:
   void record(const char* op, std::string_view a, std::string_view b, int index, const Result& r) {
@@ -332,6 +367,28 @@ static Observation run_scenario(IUi& ui) {
   note(obs, call_is_button_held(ui, "r", &down), down ? "true" : "false");
   note(obs, call_is_button_held(ui, "l", &down), down ? "true" : "false");
   note(obs, call_is_button_held(ui, "turbo", &down));
+
+  // SVG vector icons and overlays.
+  const std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"24\"/></svg>";
+  note(obs, call_register_svg(ui, SvgIconSpec{"cup_icon", svg, 64, 64}));
+  note(obs, call_register_svg(ui, SvgIconSpec{"cup_icon", svg, 64, 64}));
+  note(obs, call_draw_svg(ui, SvgPlacement{"slot_1", "cup_icon", 16, 16, 64, 64}));
+  note(obs, call_draw_svg(ui, SvgPlacement{"slot_1", "missing_svg", 16, 16, 64, 64}));
+  note(obs, call_clear_svg(ui, "slot_1"));
+  note(obs, call_clear_svg(ui, "slot_1"));
+
+  // Main-menu tile injection.
+  note(obs, call_register_menu_tile(ui, MenuTileSpec{"career_hub", 1, "Career Mode", "Unified GT3-GT6", "cup_icon", ""}));
+  note(obs, call_register_menu_tile(ui, MenuTileSpec{"used_lot", 2, "Used Car Dealership", "Daily deals", "", ""}));
+  note(obs, call_register_menu_tile(ui, MenuTileSpec{"used_lot", 2, "Dup", "", "", ""}));
+  note(obs, call_register_menu_tile(ui, MenuTileSpec{"bad_icon_tile", 2, "Bad", "", "missing_svg", ""}));
+  std::vector<MenuTileSpec> tiles;
+  r = call_menu_tiles(ui, 2, &tiles);
+  note(obs, r, std::to_string(tiles.size()) + ":" + (tiles.empty() ? std::string{} : tiles[0].id));
+  note(obs, call_remove_menu_tile(ui, "used_lot"));
+  note(obs, call_remove_menu_tile(ui, "used_lot"));
+  note(obs, call_remove_svg(ui, "cup_icon"));
+  note(obs, call_remove_svg(ui, "cup_icon"));
   return obs;
 }
 
@@ -394,8 +451,8 @@ int main() {
     ui_bindings++;
     CHECK(called.count(b.name) == 1);
   }
-  CHECK(ui_bindings == 26);
-  CHECK(called.size() == 26);
+  CHECK(ui_bindings == 33);
+  CHECK(called.size() == 33);
 
   // The double's asserted call contract checks itself and detects a mismatch.
   CHECK(dbl.expect_calls(dbl.calls()).empty());
@@ -408,6 +465,6 @@ int main() {
     std::fprintf(stderr, "gtts_ui_contract_tests: %d failure(s)\n", g_failures);
     return 1;
   }
-  std::printf("gtts_ui_contract_tests: PASS (live vs double, %zu calls, 26 natives)\n", dbl.calls().size());
+  std::printf("gtts_ui_contract_tests: PASS (live vs double, %zu calls, 33 natives)\n", dbl.calls().size());
   return 0;
 }

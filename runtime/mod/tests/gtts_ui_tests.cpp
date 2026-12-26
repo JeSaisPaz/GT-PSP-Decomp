@@ -53,6 +53,14 @@ struct HostSpy final : IUiHost {
   void list_selected(const std::string& list_id, int index) override {
     trace.push_back("list_selected:" + list_id + ":" + std::to_string(index));
   }
+  void svg_registered(const SvgIconSpec& spec) override { trace.push_back("svg_registered:" + spec.id); }
+  void svg_removed(const std::string& id) override { trace.push_back("svg_removed:" + id); }
+  void svg_drawn(const SvgPlacement& p) override { trace.push_back("svg_drawn:" + p.slot_id + ":" + p.icon_id); }
+  void svg_cleared(const std::string& slot_id) override { trace.push_back("svg_cleared:" + slot_id); }
+  void menu_tile_registered(const MenuTileSpec& spec) override {
+    trace.push_back("tile_registered:" + spec.id + ":" + std::to_string(spec.page));
+  }
+  void menu_tile_removed(const std::string& id) override { trace.push_back("tile_removed:" + id); }
 };
 
 struct PadStub final : IPadInput {
@@ -103,7 +111,7 @@ int main() {
   for (const auto& b : native_bindings()) {
     if (std::string(b.module) == "gtts:ui") bindings.push_back(b);
   }
-  CHECK(bindings.size() == 26);
+  CHECK(bindings.size() == 33);
   std::string ui_decl = declare_block(read_file(std::string(GT_REPO_ROOT) + "/api/gtts.d.ts"), "gtts:ui");
   CHECK(!ui_decl.empty());
   CHECK(ui_decl.find("AdhocGame") == std::string::npos);
@@ -126,7 +134,7 @@ int main() {
   register_gtts_natives([&](const NativeBinding& b) {
     if (std::string(b.module) == "gtts:ui") registered++;
   });
-  CHECK(registered == 26);
+  CHECK(registered == 33);
 
   // Id and button parsing.
   CHECK(ui_valid_id("lap_time"));
@@ -342,14 +350,51 @@ int main() {
   core.set_pad_input(nullptr);
   CHECK(call_is_button_pressed(core, "cross", &down).ok && !down);
 
+  // SVG vector icons and overlays.
+  const std::string kCupSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"28\"/></svg>";
+  CHECK(describe(call_register_svg(core, SvgIconSpec{"", kCupSvg, 64, 64})) == "error:invalid_id");
+  CHECK(describe(call_register_svg(core, SvgIconSpec{"bad_markup", "not svg", 64, 64})) == "error:invalid_svg");
+  CHECK(describe(call_register_svg(core, SvgIconSpec{"bad_dim", kCupSvg, 0, 64})) == "error:invalid_svg");
+  CHECK(call_register_svg(core, SvgIconSpec{"sunday_cup", kCupSvg, 64, 64}).ok);
+  CHECK(describe(call_register_svg(core, SvgIconSpec{"sunday_cup", kCupSvg, 64, 64})) == "error:duplicate_svg");
+  CHECK(describe(call_draw_svg(core, SvgPlacement{"slot_a", "missing", 0, 0, 64, 64})) == "error:unknown_svg");
+  CHECK(describe(call_draw_svg(core, SvgPlacement{"slot_a", "sunday_cup", 450, 0, 64, 64})) == "error:invalid_placement");
+  CHECK(call_draw_svg(core, SvgPlacement{"slot_a", "sunday_cup", 16, 16, 64, 64}).ok);
+  CHECK(call_draw_svg(core, SvgPlacement{"slot_a", "sunday_cup", 24, 24, 64, 64}).ok);  // updates in place
+  CHECK(core.svg_slots().size() == 1 && core.svg_slots()[0].x == 24);
+  CHECK(call_clear_svg(core, "slot_a").ok);
+  CHECK(describe(call_clear_svg(core, "slot_a")) == "error:unknown_svg_slot");
+  CHECK(call_draw_svg(core, SvgPlacement{"slot_b", "sunday_cup", 10, 10, 32, 32}).ok);
+  CHECK(call_remove_svg(core, "sunday_cup").ok);
+  CHECK(core.svgs().empty() && core.svg_slots().empty());
+  CHECK(describe(call_remove_svg(core, "sunday_cup")) == "error:unknown_svg");
+
+  // Main-menu tile injection (GTTopRoot pages 1..4).
+  CHECK(call_register_svg(core, SvgIconSpec{"used_icon", kCupSvg, 64, 64}).ok);
+  CHECK(describe(call_register_menu_tile(core, MenuTileSpec{"t0", 0, "Bad", "", "", ""})) == "error:invalid_tile");
+  CHECK(describe(call_register_menu_tile(core, MenuTileSpec{"t1", 2, "", "", "", ""})) == "error:invalid_message");
+  CHECK(describe(call_register_menu_tile(core, MenuTileSpec{"t2", 2, "Used", "", "no_svg", ""})) == "error:unknown_svg");
+  CHECK(call_register_menu_tile(core, MenuTileSpec{"career_mode", 1, "Career Mode", "GT3-GT6 events", "", "pause_menu"}).ok);
+  CHECK(call_register_menu_tile(core, MenuTileSpec{"used_dealer", 2, "Used Car Dealership", "Daily rotating stock", "used_icon", ""}).ok);
+  CHECK(describe(call_register_menu_tile(core, MenuTileSpec{"used_dealer", 2, "Dup", "", "", ""})) == "error:duplicate_tile");
+  std::vector<MenuTileSpec> tiles;
+  CHECK(call_menu_tiles(core, 0, &tiles).ok && tiles.size() == 2);
+  CHECK(call_menu_tiles(core, 2, &tiles).ok && tiles.size() == 1 && tiles[0].id == "used_dealer");
+  CHECK(describe(call_menu_tiles(core, 5, &tiles)) == "error:invalid_tile");
+  CHECK(call_remove_menu_tile(core, "used_dealer").ok);
+  CHECK(describe(call_remove_menu_tile(core, "used_dealer")) == "error:unknown_tile");
+
   // Host forwarding trace (tail) matches the changes requested.
   bool saw_menu_shown = false, saw_list_selected = false, saw_focus = false;
+  bool saw_svg_reg = false, saw_tile_reg = false;
   for (const auto& entry : spy.trace) {
     if (entry == "menu_shown:pause_menu") saw_menu_shown = true;
     if (entry == "list_selected:gear_choice:1") saw_list_selected = true;
     if (entry == "focus_set:help_page:line:1") saw_focus = true;
+    if (entry == "svg_registered:sunday_cup") saw_svg_reg = true;
+    if (entry == "tile_registered:used_dealer:2") saw_tile_reg = true;
   }
-  CHECK(saw_menu_shown && saw_list_selected && saw_focus);
+  CHECK(saw_menu_shown && saw_list_selected && saw_focus && saw_svg_reg && saw_tile_reg);
 
   // Determinism: two fresh cores produce the same host trace for the same calls.
   HostSpy spy_a, spy_b;
@@ -369,6 +414,6 @@ int main() {
     std::fprintf(stderr, "gtts_ui_tests: %d failure(s)\n", g_failures);
     return 1;
   }
-  std::printf("gtts_ui_tests: PASS (22 functions, validation/state/host/determinism)\n");
+  std::printf("gtts_ui_tests: PASS (33 functions, validation/state/host/determinism)\n");
   return 0;
 }

@@ -20,6 +20,13 @@ constexpr size_t kUiMaxPageLines = 16;
 constexpr size_t kUiMaxMenuItems = 32;
 constexpr size_t kUiMaxListItems = 32;
 constexpr size_t kUiMaxOpenDialogs = 4;
+constexpr size_t kUiMaxSvgBytes = 65536;
+constexpr size_t kUiMaxSvgIcons = 256;
+constexpr int kUiMaxSvgSide = 1024;
+constexpr int kUiCanvasWidth = 480;
+constexpr int kUiCanvasHeight = 272;
+constexpr size_t kUiMaxMenuTiles = 16;
+constexpr int kUiMaxMenuTilePages = 4;
 
 bool ui_valid_id(std::string_view id);
 
@@ -58,6 +65,34 @@ struct ListItem {
   std::string id;
   std::string label;
   bool operator==(const ListItem&) const = default;
+};
+
+struct SvgIconSpec {
+  std::string id;
+  std::string svg;
+  int width = 0;
+  int height = 0;
+  bool operator==(const SvgIconSpec&) const = default;
+};
+
+struct SvgPlacement {
+  std::string slot_id;
+  std::string icon_id;
+  int x = 0;
+  int y = 0;
+  int width = 0;
+  int height = 0;
+  bool operator==(const SvgPlacement&) const = default;
+};
+
+struct MenuTileSpec {
+  std::string id;
+  int page = 1;
+  std::string title;
+  std::string subtitle;
+  std::string icon_id;
+  std::string target_menu_id;
+  bool operator==(const MenuTileSpec&) const = default;
 };
 
 enum class DialogStatus { Pending, Confirmed, Cancelled };
@@ -129,6 +164,12 @@ class IUiHost {
   virtual void focus_set(const std::string& container_id, const std::string& target_id) = 0;
   virtual void list_items(const std::string& list_id, const std::vector<ListItem>& items) = 0;
   virtual void list_selected(const std::string& list_id, int index) = 0;
+  virtual void svg_registered(const SvgIconSpec& spec) { (void)spec; }
+  virtual void svg_removed(const std::string& id) { (void)id; }
+  virtual void svg_drawn(const SvgPlacement& placement) { (void)placement; }
+  virtual void svg_cleared(const std::string& slot_id) { (void)slot_id; }
+  virtual void menu_tile_registered(const MenuTileSpec& spec) { (void)spec; }
+  virtual void menu_tile_removed(const std::string& id) { (void)id; }
 };
 
 class IUi {
@@ -162,6 +203,13 @@ class IUi {
   virtual Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) = 0;
   virtual Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) = 0;
   virtual Result back(std::string_view container_id) = 0;
+  virtual Result register_svg(const SvgIconSpec& spec) = 0;
+  virtual Result remove_svg(std::string_view id) = 0;
+  virtual Result draw_svg(const SvgPlacement& placement) = 0;
+  virtual Result clear_svg(std::string_view slot_id) = 0;
+  virtual Result register_menu_tile(const MenuTileSpec& spec) = 0;
+  virtual Result remove_menu_tile(std::string_view id) = 0;
+  virtual Result menu_tiles(int page, std::vector<MenuTileSpec>* out) = 0;
 };
 
 // Typed native adapters: parse/validate raw arguments (validation is part of
@@ -189,12 +237,19 @@ Result call_focused(IUi& ui, std::string_view container_id, std::optional<std::s
 Result call_is_button_pressed(IUi& ui, std::string_view button, bool* out);
 Result call_is_button_held(IUi& ui, std::string_view button, bool* out);
 Result call_set_list_items(IUi& ui, std::string_view list_id, const std::vector<ListItem>& items);
- Result call_select_list_item(IUi& ui, std::string_view list_id, int index);
+Result call_select_list_item(IUi& ui, std::string_view list_id, int index);
 Result call_selected_list_item(IUi& ui, std::string_view list_id, int* out_index);
 Result call_on_select(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_on_change(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_on_back(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_back(IUi& ui, std::string_view container_id);
+Result call_register_svg(IUi& ui, const SvgIconSpec& spec);
+Result call_remove_svg(IUi& ui, std::string_view id);
+Result call_draw_svg(IUi& ui, const SvgPlacement& placement);
+Result call_clear_svg(IUi& ui, std::string_view slot_id);
+Result call_register_menu_tile(IUi& ui, const MenuTileSpec& spec);
+Result call_remove_menu_tile(IUi& ui, std::string_view id);
+Result call_menu_tiles(IUi& ui, int page, std::vector<MenuTileSpec>* out);
 
 // Live deterministic desktop/HUD state model. The runtime attaches the live
 // IUiHost adapter and IPadInput source; headless runs attach recorders.
@@ -245,13 +300,23 @@ class UiCore final : public IUi {
   Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result back(std::string_view container_id) override;
+  Result register_svg(const SvgIconSpec& spec) override;
+  Result remove_svg(std::string_view id) override;
+  Result draw_svg(const SvgPlacement& placement) override;
+  Result clear_svg(std::string_view slot_id) override;
+  Result register_menu_tile(const MenuTileSpec& spec) override;
+  Result remove_menu_tile(std::string_view id) override;
+  Result menu_tiles(int page, std::vector<MenuTileSpec>* out) override;
 
   // Deterministic state accessors for headless assertions and state export.
   const std::vector<UiHudSlot>& hud_slots() const { return hud_; }
   std::optional<std::string> hud_text(std::string_view id) const;
-   const std::vector<std::string>& notifications() const { return notifications_; }
+  const std::vector<std::string>& notifications() const { return notifications_; }
   const std::vector<UiMessage>& messages() const { return messages_; }
   const std::vector<UiActionError>& action_errors() const { return action_errors_; }
+  const std::vector<SvgIconSpec>& svgs() const { return svgs_; }
+  const std::vector<SvgPlacement>& svg_slots() const { return svg_slots_; }
+  const std::vector<MenuTileSpec>& tiles() const { return tiles_; }
 
  private:
   struct ActionEntry {
@@ -293,6 +358,7 @@ class UiCore final : public IUi {
   const Menu* find_menu(std::string_view id) const;
   List* find_list(std::string_view id);
   const List* find_list(std::string_view id) const;
+  const SvgIconSpec* find_svg(std::string_view id) const;
 
   IUiHost* host_ = nullptr;
   const IPadInput* pad_ = nullptr;
@@ -301,12 +367,15 @@ class UiCore final : public IUi {
   std::vector<UiMessage> messages_;
   std::vector<Dialog> dialogs_;
   int next_dialog_ = 1;
-   std::vector<Page> pages_;
+  std::vector<Page> pages_;
   std::vector<Menu> menus_;
   std::vector<List> lists_;
   std::vector<ActionEntry> actions_;
   int next_action_id_ = 1;
   std::vector<UiActionError> action_errors_;
+  std::vector<SvgIconSpec> svgs_;
+  std::vector<SvgPlacement> svg_slots_;
+  std::vector<MenuTileSpec> tiles_;
 };
 
 // Per-module test double with fixture semantics and an asserted call contract.
@@ -347,12 +416,19 @@ class UiDouble final : public IUi {
   Result is_button_pressed(PadButton button, bool* out) override;
   Result is_button_held(PadButton button, bool* out) override;
   Result set_list_items(std::string_view list_id, const std::vector<ListItem>& items) override;
-   Result select_list_item(std::string_view list_id, int index) override;
+  Result select_list_item(std::string_view list_id, int index) override;
   Result selected_list_item(std::string_view list_id, int* out_index) override;
   Result on_select(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result back(std::string_view container_id) override;
+  Result register_svg(const SvgIconSpec& spec) override;
+  Result remove_svg(std::string_view id) override;
+  Result draw_svg(const SvgPlacement& placement) override;
+  Result clear_svg(std::string_view slot_id) override;
+  Result register_menu_tile(const MenuTileSpec& spec) override;
+  Result remove_menu_tile(std::string_view id) override;
+  Result menu_tiles(int page, std::vector<MenuTileSpec>* out) override;
   const std::vector<UiActionError>& action_errors() const { return action_errors_; }
 
   const std::vector<UiCallRecord>& calls() const { return calls_; }
@@ -390,6 +466,7 @@ class UiDouble final : public IUi {
   const Menu* find_menu(std::string_view id) const;
   List* find_list(std::string_view id);
   const List* find_list(std::string_view id) const;
+  const SvgIconSpec* find_svg(std::string_view id) const;
 
   std::vector<std::pair<std::string, std::string>> hud_;
   std::vector<std::string> notifications_;
@@ -402,6 +479,9 @@ class UiDouble final : public IUi {
   std::vector<ActionEntry> actions_;
   int next_action_id_ = 1;
   std::vector<UiActionError> action_errors_;
+  std::vector<SvgIconSpec> svgs_;
+  std::vector<SvgPlacement> svg_slots_;
+  std::vector<MenuTileSpec> tiles_;
   bool pressed_[12] = {};
   bool held_[12] = {};
   std::vector<UiCallRecord> calls_;

@@ -322,6 +322,43 @@ Typed payload passed to a UI callback handler.
 
 - `UiActionHandler` = `(action: UiAction) => UiResult<nil>` — UI action callback. Returns an ok result on success, or an error result that is recorded without failing the triggering call or stopping other handlers.
 - `ActionSubscriptionId` = `int` — Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused.
+#### `SvgIconSpec`
+
+Declarative SVG vector asset registered for HD rasterization through the runtime hdart pipeline.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` (readonly) | `string` | Unique SVG asset id matching [a-z0-9][a-z0-9_.-]{0,31}. |
+| `svg` (readonly) | `string` | Inline SVG XML markup starting with <svg, at most 65536 bytes. |
+| `width` (readonly) | `int` | Intrinsic raster width in pixels, 1..1024. |
+| `height` (readonly) | `int` | Intrinsic raster height in pixels, 1..1024. |
+
+#### `SvgPlacement`
+
+Overlay placement for a registered SVG asset in 480x272 virtual canvas coordinates.
+
+| Field | Type | Description |
+|---|---|---|
+| `slotId` (readonly) | `string` | Overlay slot id matching [a-z0-9][a-z0-9_.-]{0,31}; reused slots replace in place. |
+| `iconId` (readonly) | `string` | Registered SVG asset id from registerSvg(). |
+| `x` (readonly) | `int` | Left coordinate on the 480x272 virtual canvas, 0..479. |
+| `y` (readonly) | `int` | Top coordinate on the 480x272 virtual canvas, 0..271. |
+| `width` (readonly) | `int` | Drawn width in virtual canvas pixels, 1..480 (x + width <= 480). |
+| `height` (readonly) | `int` | Drawn height in virtual canvas pixels, 1..272 (y + height <= 272). |
+
+#### `MenuTileSpec`
+
+Custom main-menu tile injected into GTTopRoot (for example Career Mode on page 1 or Used Car Dealership on page 2).
+
+| Field | Type | Description |
+|---|---|---|
+| `id` (readonly) | `string` | Unique tile id matching [a-z0-9][a-z0-9_.-]{0,31}. |
+| `page` (readonly) | `int` | Target GTTopRoot menu page, 1..4. |
+| `title` (readonly) | `string` | Non-empty tile title, at most 256 characters. |
+| `subtitle` (readonly) | `string` | Optional description shown in the menu info bar, at most 256 characters; empty string omits it. |
+| `iconId` (readonly) | `string` | Optional registered SVG asset id from registerSvg(); empty string uses the default tile badge. |
+| `targetMenuId` (readonly) | `string` | Optional custom menu or page id to open when activated; empty string leaves handling to onSelect(). |
+
 
 ### Error codes
 
@@ -349,6 +386,16 @@ Typed payload passed to a UI callback handler.
 | `item_disabled` | selectMenuItem() targets an item whose enabled flag is false |
 | `index_out_of_range` | selectListItem() or selectMenuItem() index is outside 0..item count-1 |
 | `invalid_handler` | onSelect(), onChange() or onBack() is given a handler that is not callable |
+| `invalid_svg` | registerSvg() is given an empty, non-<svg>, oversized (>65536 bytes) document or dimensions outside 1..1024 |
+| `duplicate_svg` | registerSvg() uses an id that is already registered |
+| `unknown_svg` | removeSvg(), drawSvg() or registerMenuTile() names an SVG asset id that is not registered |
+| `svg_limit` | registerSvg() would exceed the limit of 256 registered SVG assets |
+| `invalid_placement` | drawSvg() places an SVG outside the 480x272 virtual canvas or with non-positive dimensions |
+| `unknown_svg_slot` | clearSvg() names an SVG overlay slot that is not currently drawn |
+| `invalid_tile` | registerMenuTile() or menuTiles() specifies an invalid page (outside 1..4 for registration or 0..4 for query), invalid subtitle (>256 chars) or invalid targetMenuId |
+| `duplicate_tile` | registerMenuTile() uses a tile id that is already registered |
+| `unknown_tile` | removeMenuTile() names a tile id that is not registered |
+| `tile_limit` | registerMenuTile() would exceed the limit of 16 registered main-menu tiles |
 
 ### Functions
 
@@ -1555,6 +1602,369 @@ export function run(): GttsExampleResult {
     return { ok: true, value: null };
   }
   return { ok: false, code: "unknown_container", message: "missing container must fail" };
+}
+```
+
+#### `registerSvg(spec: SvgIconSpec): UiResult<nil>`
+
+**Register an inline SVG vector asset for UI rendering.**
+
+Registers an SVG icon or banner identified by spec.id for rasterization through the runtime hdart SVG pipeline. Markup must begin with <svg and be at most 65536 bytes; width and height must be within 1..1024. Up to 256 SVG assets may be registered at once.
+
+- Path: `live`; native: `gtts_ui_registerSvg`
+- Errors: `invalid_id`, `invalid_svg`, `duplicate_svg`, `svg_limit`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `spec` | `SvgIconSpec` | SVG asset id, inline markup and intrinsic dimensions. |
+
+Returns `nil`: Nil when the SVG asset is registered.
+
+Example (`gtts/lib/examples/ui/registerSvg.ts`):
+
+```ts
+import { registerSvg } from "gtts:ui";
+import type { SvgIconSpec } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const icon: SvgIconSpec = {
+    id: "sunday_cup",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"28\" fill=\"#e11d48\"/></svg>",
+    width: 64,
+    height: 64,
+  };
+  const added = registerSvg(icon);
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerSvg failed" };
+  }
+
+  const dup = registerSvg(icon);
+  if (!dup.ok) {
+    if (dup.code !== "duplicate_svg") {
+      return { ok: false, code: dup.code, message: "expected duplicate_svg" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "duplicate_svg", message: "duplicate svg must fail" };
+}
+```
+
+#### `removeSvg(id: string): UiResult<nil>`
+
+**Unregister a previously registered SVG asset.**
+
+Removes the SVG asset named by id and clears all active overlay slots currently drawing it. Returns unknown_svg when id is not registered.
+
+- Path: `live`; native: `gtts_ui_removeSvg`
+- Errors: `invalid_id`, `unknown_svg`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | `string` | Registered SVG asset id matching [a-z0-9][a-z0-9_.-]{0,31}. |
+
+Returns `nil`: Nil when the SVG asset is removed.
+
+Example (`gtts/lib/examples/ui/removeSvg.ts`):
+
+```ts
+import { registerSvg, removeSvg } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const reg = registerSvg({
+    id: "badge_tmp",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" fill=\"#2563eb\"/></svg>",
+    width: 32,
+    height: 32,
+  });
+  if (!reg.ok) {
+    return { ok: false, code: reg.code, message: "registerSvg failed" };
+  }
+
+  const removed = removeSvg("badge_tmp");
+  if (!removed.ok) {
+    return { ok: false, code: removed.code, message: "removeSvg failed" };
+  }
+
+  const missing = removeSvg("badge_tmp");
+  if (!missing.ok) {
+    if (missing.code !== "unknown_svg") {
+      return { ok: false, code: missing.code, message: "expected unknown_svg" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "unknown_svg", message: "removing twice must fail" };
+}
+```
+
+#### `drawSvg(placement: SvgPlacement): UiResult<nil>`
+
+**Draw or update a registered SVG asset in an overlay slot.**
+
+Draws the registered SVG named by placement.iconId at placement.x/y with placement.width/height inside the 480x272 virtual canvas. Reusing placement.slotId updates the slot in place without changing draw order.
+
+- Path: `live`; native: `gtts_ui_drawSvg`
+- Errors: `invalid_id`, `unknown_svg`, `invalid_placement`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `placement` | `SvgPlacement` | Slot id, registered SVG asset id and virtual canvas rectangle. |
+
+Returns `nil`: Nil when the SVG overlay slot is drawn.
+
+Example (`gtts/lib/examples/ui/drawSvg.ts`):
+
+```ts
+import { drawSvg, registerSvg } from "gtts:ui";
+import type { SvgPlacement } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const reg = registerSvg({
+    id: "cup_emblem",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"24\" fill=\"#f59e0b\"/></svg>",
+    width: 64,
+    height: 64,
+  });
+  if (!reg.ok) {
+    return { ok: false, code: reg.code, message: "registerSvg failed" };
+  }
+
+  const place: SvgPlacement = {
+    slotId: "banner_icon",
+    iconId: "cup_emblem",
+    x: 16,
+    y: 16,
+    width: 64,
+    height: 64,
+  };
+  const drawn = drawSvg(place);
+  if (!drawn.ok) {
+    return { ok: false, code: drawn.code, message: "drawSvg failed" };
+  }
+
+  const bad = drawSvg({ slotId: "banner_icon", iconId: "missing", x: 16, y: 16, width: 64, height: 64 });
+  if (!bad.ok) {
+    if (bad.code !== "unknown_svg") {
+      return { ok: false, code: bad.code, message: "expected unknown_svg" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "unknown_svg", message: "unknown svg draw must fail" };
+}
+```
+
+#### `clearSvg(slotId: string): UiResult<nil>`
+
+**Remove an active SVG overlay slot.**
+
+Removes the SVG overlay slot named by slotId. Returns unknown_svg_slot when the slot is not currently drawn.
+
+- Path: `live`; native: `gtts_ui_clearSvg`
+- Errors: `invalid_id`, `unknown_svg_slot`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `slotId` | `string` | Active SVG overlay slot id matching [a-z0-9][a-z0-9_.-]{0,31}. |
+
+Returns `nil`: Nil when the SVG overlay slot is cleared.
+
+Example (`gtts/lib/examples/ui/clearSvg.ts`):
+
+```ts
+import { clearSvg, drawSvg, registerSvg } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const reg = registerSvg({
+    id: "hud_emblem",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\" fill=\"#10b981\"/></svg>",
+    width: 32,
+    height: 32,
+  });
+  if (!reg.ok) {
+    return { ok: false, code: reg.code, message: "registerSvg failed" };
+  }
+
+  const drawn = drawSvg({ slotId: "hud_slot", iconId: "hud_emblem", x: 8, y: 8, width: 32, height: 32 });
+  if (!drawn.ok) {
+    return { ok: false, code: drawn.code, message: "drawSvg failed" };
+  }
+
+  const cleared = clearSvg("hud_slot");
+  if (!cleared.ok) {
+    return { ok: false, code: cleared.code, message: "clearSvg failed" };
+  }
+
+  const missing = clearSvg("hud_slot");
+  if (!missing.ok) {
+    if (missing.code !== "unknown_svg_slot") {
+      return { ok: false, code: missing.code, message: "expected unknown_svg_slot" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "unknown_svg_slot", message: "clearing twice must fail" };
+}
+```
+
+#### `registerMenuTile(spec: MenuTileSpec): UiResult<nil>`
+
+**Inject a custom tile into a GTTopRoot main-menu page.**
+
+Registers a custom main-menu tile on GTTopRoot page 1..4 (for example Career Mode on page 1 or Used Car Dealership on page 2). When iconId is non-empty it must reference a registered SVG asset. Up to 16 custom tiles may be registered.
+
+- Path: `live`; native: `gtts_ui_registerMenuTile`
+- Errors: `invalid_id`, `invalid_message`, `text_too_long`, `invalid_tile`, `unknown_svg`, `duplicate_tile`, `tile_limit`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `spec` | `MenuTileSpec` | Tile id, GTTopRoot page (1..4), title, optional subtitle, optional SVG icon id and optional target menu/page id. |
+
+Returns `nil`: Nil when the tile is registered.
+
+Example (`gtts/lib/examples/ui/registerMenuTile.ts`):
+
+```ts
+import { registerMenuTile, registerSvg } from "gtts:ui";
+import type { MenuTileSpec } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const icon = registerSvg({
+    id: "used_cars_icon",
+    svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#3b82f6\"/></svg>",
+    width: 64,
+    height: 64,
+  });
+  if (!icon.ok) {
+    return { ok: false, code: icon.code, message: "registerSvg failed" };
+  }
+
+  const tile: MenuTileSpec = {
+    id: "used_car_dealer",
+    page: 2,
+    title: "Used Car Dealership",
+    subtitle: "Daily rotating used cars and wanted requests.",
+    iconId: "used_cars_icon",
+    targetMenuId: "used_lot_menu",
+  };
+  const added = registerMenuTile(tile);
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+
+  const badPage = registerMenuTile({
+    id: "bad_tile",
+    page: 0,
+    title: "Invalid Page",
+    subtitle: "",
+    iconId: "",
+    targetMenuId: "",
+  });
+  if (!badPage.ok) {
+    if (badPage.code !== "invalid_tile") {
+      return { ok: false, code: badPage.code, message: "expected invalid_tile" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "invalid_tile", message: "page 0 tile must fail" };
+}
+```
+
+#### `removeMenuTile(id: string): UiResult<nil>`
+
+**Remove an injected main-menu tile.**
+
+Removes the custom main-menu tile named by id from GTTopRoot. Returns unknown_tile when id is not registered.
+
+- Path: `live`; native: `gtts_ui_removeMenuTile`
+- Errors: `invalid_id`, `unknown_tile`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | `string` | Registered tile id matching [a-z0-9][a-z0-9_.-]{0,31}. |
+
+Returns `nil`: Nil when the tile is removed.
+
+Example (`gtts/lib/examples/ui/removeMenuTile.ts`):
+
+```ts
+import { registerMenuTile, removeMenuTile } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const added = registerMenuTile({
+    id: "career_hub",
+    page: 1,
+    title: "Career Mode",
+    subtitle: "Unified GT3-GT6 career events.",
+    iconId: "",
+    targetMenuId: "career_menu",
+  });
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+
+  const removed = removeMenuTile("career_hub");
+  if (!removed.ok) {
+    return { ok: false, code: removed.code, message: "removeMenuTile failed" };
+  }
+
+  const missing = removeMenuTile("career_hub");
+  if (!missing.ok) {
+    if (missing.code !== "unknown_tile") {
+      return { ok: false, code: missing.code, message: "expected unknown_tile" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "unknown_tile", message: "removing twice must fail" };
+}
+```
+
+#### `menuTiles(page: int): UiResult<MenuTileSpec[]>`
+
+**List injected main-menu tiles for a GTTopRoot page.**
+
+Returns custom tiles registered via registerMenuTile() in deterministic registration order. Pass page 0 to list tiles across all pages, or 1..4 to filter to a single GTTopRoot page.
+
+- Path: `live`; native: `gtts_ui_menuTiles`
+- Errors: `invalid_tile`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `page` | `int` | GTTopRoot page filter: 0 for all pages, or 1..4 for a specific page. |
+
+Returns `MenuTileSpec[]`: Matching main-menu tiles in registration order.
+
+Example (`gtts/lib/examples/ui/menuTiles.ts`):
+
+```ts
+import { menuTiles, registerMenuTile } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const added = registerMenuTile({
+    id: "used_lot",
+    page: 2,
+    title: "Used Car Dealership",
+    subtitle: "Discounted daily stock.",
+    iconId: "",
+    targetMenuId: "",
+  });
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+
+  const pageTwo = menuTiles(2);
+  if (!pageTwo.ok) {
+    return { ok: false, code: pageTwo.code, message: "menuTiles failed" };
+  }
+  if (pageTwo.value.length !== 1 || pageTwo.value[0].id !== "used_lot") {
+    return { ok: false, code: "invalid_tile", message: "expected used_lot tile on page 2" };
+  }
+
+  const bad = menuTiles(5);
+  if (!bad.ok) {
+    if (bad.code !== "invalid_tile") {
+      return { ok: false, code: bad.code, message: "expected invalid_tile" };
+    }
+    return { ok: true, value: null };
+  }
+  return { ok: false, code: "invalid_tile", message: "page 5 query must fail" };
 }
 ```
 

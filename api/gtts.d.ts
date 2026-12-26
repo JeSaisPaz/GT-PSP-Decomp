@@ -487,7 +487,7 @@ declare module "gtts:cars" {
     readonly name: string;
   }
 
-  /** Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly. */
+  /** Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. makerId/tunerId may be signed; tunerId is negative when the maker is used directly. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. */
   export interface CarSpec {
     /** Car id / SpecDB row id. */
     readonly carId: string;
@@ -495,16 +495,40 @@ declare module "gtts:cars" {
     readonly name: string;
     /** GENERIC_CAR.price (u32 at offset 8) in credits. */
     readonly price: int;
+    /** Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4). */
+    readonly sellPrice: int;
     /** GENERIC_CAR.year (i16 at offset 12). */
     readonly year: int;
     /** GENERIC_CAR.country (u8 at offset 18). */
     readonly country: int;
+    /** Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable. */
+    readonly countryCode: string;
     /** GENERIC_CAR.maker_id (i8 at offset 19). */
     readonly makerId: int;
+    /** Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable. */
+    readonly makerLabel: string;
     /** GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned. */
     readonly tunerId: int;
+    /** Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable. */
+    readonly tunerLabel: string;
     /** GENERIC_CAR.category (u8 at offset 21). */
     readonly category: int;
+    /** ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPS; 0 when unlisted. */
+    readonly powerPs: int;
+    /** Formatted ENGINE.torque catalog value without unit from MSpecDB.getCarCatalogTQ; empty when unlisted. */
+    readonly torque: string;
+    /** CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted. */
+    readonly massKg: int;
+    /** CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted. */
+    readonly lengthMm: int;
+    /** Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted. */
+    readonly widthMm: int;
+    /** CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted. */
+    readonly heightMm: int;
+    /** DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted. */
+    readonly drivetrain: string;
+    /** ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted. */
+    readonly displacement: string;
   }
 
   /** Read the live garage collection.
@@ -544,7 +568,7 @@ declare module "gtts:cars" {
 
   /** Read live SpecDB values for a car.
    * 
-   * Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.
+   * Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, country, countryCode, makerId, makerLabel, tunerId, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.
    * 
    * Data path: live. Native: gtts_cars_carSpec. */
   export function carSpec(carId: string): CarsResult<CarSpec>;

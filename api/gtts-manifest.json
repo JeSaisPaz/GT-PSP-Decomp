@@ -1621,7 +1621,7 @@
         {
           "name": "CarSpec",
           "kind": "interface",
-          "doc": "Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly.",
+          "doc": "Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. makerId/tunerId may be signed; tunerId is negative when the maker is used directly. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB.",
           "fields": [
             {
               "name": "carId",
@@ -1642,6 +1642,12 @@
               "doc": "GENERIC_CAR.price (u32 at offset 8) in credits."
             },
             {
+              "name": "sellPrice",
+              "type": "int",
+              "readonly": true,
+              "doc": "Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4)."
+            },
+            {
               "name": "year",
               "type": "int",
               "readonly": true,
@@ -1654,10 +1660,22 @@
               "doc": "GENERIC_CAR.country (u8 at offset 18)."
             },
             {
+              "name": "countryCode",
+              "type": "string",
+              "readonly": true,
+              "doc": "Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable."
+            },
+            {
               "name": "makerId",
               "type": "int",
               "readonly": true,
               "doc": "GENERIC_CAR.maker_id (i8 at offset 19)."
+            },
+            {
+              "name": "makerLabel",
+              "type": "string",
+              "readonly": true,
+              "doc": "Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable."
             },
             {
               "name": "tunerId",
@@ -1666,10 +1684,64 @@
               "doc": "GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned."
             },
             {
+              "name": "tunerLabel",
+              "type": "string",
+              "readonly": true,
+              "doc": "Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable."
+            },
+            {
               "name": "category",
               "type": "int",
               "readonly": true,
               "doc": "GENERIC_CAR.category (u8 at offset 21)."
+            },
+            {
+              "name": "powerPs",
+              "type": "int",
+              "readonly": true,
+              "doc": "ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPS; 0 when unlisted."
+            },
+            {
+              "name": "torque",
+              "type": "string",
+              "readonly": true,
+              "doc": "Formatted ENGINE.torque catalog value without unit from MSpecDB.getCarCatalogTQ; empty when unlisted."
+            },
+            {
+              "name": "massKg",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted."
+            },
+            {
+              "name": "lengthMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted."
+            },
+            {
+              "name": "widthMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted."
+            },
+            {
+              "name": "heightMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted."
+            },
+            {
+              "name": "drivetrain",
+              "type": "string",
+              "readonly": true,
+              "doc": "DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted."
+            },
+            {
+              "name": "displacement",
+              "type": "string",
+              "readonly": true,
+              "doc": "ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted."
             }
           ]
         }
@@ -1789,7 +1861,7 @@
         {
           "name": "carSpec",
           "summary": "Read live SpecDB values for a car.",
-          "description": "Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.",
+          "description": "Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, country, countryCode, makerId, makerLabel, tunerId, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.",
           "path": "live",
           "params": [
             {

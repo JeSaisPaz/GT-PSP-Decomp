@@ -32,6 +32,7 @@ export {};
 __requireValue("/scripts/gtmod/events");
 __requireValue("/scripts/gtmod/ui");
 __requireValue("/scripts/gtmod/career");
+__requireValue("/scripts/gtmod/cars");
 __module(["main", "SequenceUtil", "main::SequenceUtil"]);
 __static("gtts_dispatch");
 __static("gtts_start_page");

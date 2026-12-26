@@ -30,11 +30,23 @@ CarStore::CarStore(std::map<std::string, std::string> catalog, std::vector<std::
       spec.car_id = id;
       spec.name = name;
       spec.price = 10000 + index * 1000;
+      spec.sell_price = spec.price / 4;
       spec.year = 1995;
       spec.country = 0;
+      spec.country_code = "JP";
       spec.maker_id = 0;
+      spec.maker_label = "maker";
       spec.tuner_id = -1;
+      spec.tuner_label = "maker";
       spec.category = 0;
+      spec.power_ps = 120 + index * 40;
+      spec.torque = "15.0";
+      spec.mass_kg = 1050 + index * 100;
+      spec.length_mm = 3850 + index * 200;
+      spec.width_mm = 1690;
+      spec.height_mm = 1380;
+      spec.drivetrain = index == 0 ? "FF" : "FR";
+      spec.displacement = "1595";
       specs_[id] = spec;
     }
     ++index;
@@ -119,8 +131,12 @@ CarsDouble::CarsDouble()
     : catalog_{{"car_compact", "Compact"}, {"car_sport", "Sport"}},
       garage_{"car_compact"},
       current_("car_compact") {
-  specs_["car_compact"] = CarSpec{"car_compact", "Compact", 10000, 1995, 0, 0, -1, 0};
-  specs_["car_sport"] = CarSpec{"car_sport", "Sport", 11000, 1995, 0, 0, -1, 0};
+  specs_["car_compact"] = CarSpec{
+      "car_compact", "Compact", 10000, 2500, 1995, 0, "JP", 0, "maker", -1, "maker", 0,
+      120, "15.0", 1050, 3850, 1690, 1380, "FF", "1595"};
+  specs_["car_sport"] = CarSpec{
+      "car_sport", "Sport", 11000, 2750, 1995, 0, "JP", 0, "maker", -1, "maker", 0,
+      160, "15.0", 1150, 4050, 1690, 1380, "FR", "1595"};
 }
 
 void CarsDouble::log(const char* op, std::string_view car_id, const Result& r) {

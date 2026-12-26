@@ -2292,18 +2292,30 @@ Live snapshot of the current event car.
 
 #### `CarSpec`
 
-Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly.
+Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. makerId/tunerId may be signed; tunerId is negative when the maker is used directly. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB.
 
 | Field | Type | Description |
 |---|---|---|
 | `carId` (readonly) | `string` | Car id / SpecDB row id. |
 | `name` (readonly) | `string` | Display name from the loaded car catalog. |
 | `price` (readonly) | `int` | GENERIC_CAR.price (u32 at offset 8) in credits. |
+| `sellPrice` (readonly) | `int` | Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4). |
 | `year` (readonly) | `int` | GENERIC_CAR.year (i16 at offset 12). |
 | `country` (readonly) | `int` | GENERIC_CAR.country (u8 at offset 18). |
+| `countryCode` (readonly) | `string` | Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable. |
 | `makerId` (readonly) | `int` | GENERIC_CAR.maker_id (i8 at offset 19). |
+| `makerLabel` (readonly) | `string` | Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable. |
 | `tunerId` (readonly) | `int` | GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned. |
+| `tunerLabel` (readonly) | `string` | Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable. |
 | `category` (readonly) | `int` | GENERIC_CAR.category (u8 at offset 21). |
+| `powerPs` (readonly) | `int` | ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPS; 0 when unlisted. |
+| `torque` (readonly) | `string` | Formatted ENGINE.torque catalog value without unit from MSpecDB.getCarCatalogTQ; empty when unlisted. |
+| `massKg` (readonly) | `int` | CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted. |
+| `lengthMm` (readonly) | `int` | CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted. |
+| `widthMm` (readonly) | `int` | Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted. |
+| `heightMm` (readonly) | `int` | CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted. |
+| `drivetrain` (readonly) | `string` | DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted. |
+| `displacement` (readonly) | `string` | ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted. |
 
 
 ### Error codes
@@ -2496,7 +2508,7 @@ export function run(): GttsExampleResult {
 
 **Read live SpecDB values for a car.**
 
-Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.
+Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, country, countryCode, makerId, makerLabel, tunerId, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.
 
 - Path: `live`; native: `gtts_cars_carSpec`
 - Errors: `invalid_car_id`, `unknown_car`, `unavailable`
@@ -2520,7 +2532,12 @@ export function run(): GttsExampleResult {
   }
   if (spec.value.carId !== "car_compact") return { ok: false, code: "assertion_failed", message: "wrong carId" };
   if (spec.value.price < 0) return { ok: false, code: "assertion_failed", message: "price must be non-negative" };
+  if (spec.value.sellPrice < 0) return { ok: false, code: "assertion_failed", message: "sellPrice must be non-negative" };
   if (spec.value.year < 0) return { ok: false, code: "assertion_failed", message: "year must be non-negative" };
+  if (spec.value.powerPs < 0) return { ok: false, code: "assertion_failed", message: "powerPs must be non-negative" };
+  if (spec.value.massKg < 0) return { ok: false, code: "assertion_failed", message: "massKg must be non-negative" };
+  if (spec.value.lengthMm < 0) return { ok: false, code: "assertion_failed", message: "lengthMm must be non-negative" };
+  if (spec.value.drivetrain.length === 0) return { ok: false, code: "assertion_failed", message: "drivetrain must be populated" };
   const bad = carSpec("missing_car");
   if (!bad.ok) {
     if (bad.code !== "unknown_car") return { ok: false, code: "assertion_failed", message: "expected unknown_car, got " + bad.code };

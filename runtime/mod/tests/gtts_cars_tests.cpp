@@ -24,6 +24,8 @@ struct Scenario {
   std::vector<std::string> results;
   GarageView garage;
   CarView current;
+  CarSpec compact_spec;
+  CarSpec sport_spec;
   bool operator==(const Scenario&) const = default;
 };
 
@@ -43,11 +45,12 @@ static Scenario run_scenario(ICars& cars) {
   s.results.push_back(describe(cars.remove_garage_car("car_compact")));
   CarSpec spec;
   int price = 0;
-  s.results.push_back(describe(cars.car_spec("car_compact", &spec)));
+  s.results.push_back(describe(cars.car_spec("car_compact", &s.compact_spec)));
   s.results.push_back(describe(cars.car_spec("missing_car", &spec)));
   s.results.push_back(describe(cars.car_spec("bad id", &spec)));
   s.results.push_back(describe(cars.car_price("car_compact", &price)));
   s.results.push_back(describe(cars.car_price("missing_car", &price)));
+  cars.car_spec("car_sport", &s.sport_spec);
   cars.garage_cars(&g);
   cars.current_car(&c);
   s.garage = g;
@@ -74,7 +77,11 @@ int main() {
   CHECK(store.garage_cars(&g).ok && g.count == 1);
   CarSpec spec;
   int price = 0;
-  CHECK(store.car_spec("car_compact", &spec).ok && spec.price == 10000 && spec.year == 1995 && spec.tuner_id == -1);
+  CHECK(store.car_spec("car_compact", &spec).ok && spec.price == 10000 && spec.sell_price == 2500 &&
+        spec.year == 1995 && spec.country_code == "JP" && spec.maker_label == "maker" && spec.tuner_id == -1 &&
+        spec.tuner_label == "maker" && spec.power_ps == 120 && spec.torque == "15.0" && spec.mass_kg == 1050 &&
+        spec.length_mm == 3850 && spec.width_mm == 1690 && spec.height_mm == 1380 && spec.drivetrain == "FF" &&
+        spec.displacement == "1595");
   CHECK(store.car_price("car_compact", &price).ok && price == 10000);
   CHECK(store.car_spec("nope", &spec).code == "unknown_car");
   CHECK(store.car_price("", &price).code == "invalid_car_id");
@@ -92,6 +99,7 @@ int main() {
                                                 "ok", "error:unknown_car"}));
   CHECK(rs.current.car_id == "car_sport");
   CHECK(rs.garage.count == 1 && rs.garage.car_ids[0] == "car_sport");
+  CHECK(rs.sport_spec.drivetrain == "FR" && rs.sport_spec.power_ps == 160 && rs.sport_spec.mass_kg == 1150);
 
   // Double call contract.
   std::vector<CarsCallRecord> expected = {
@@ -105,6 +113,7 @@ int main() {
       {"carSpec", "car_compact", true, {}}, {"carSpec", "missing_car", false, "unknown_car"},
       {"carSpec", "bad id", false, "invalid_car_id"},
       {"carPrice", "car_compact", true, {}}, {"carPrice", "missing_car", false, "unknown_car"},
+      {"carSpec", "car_sport", true, {}},
       {"garageCars", "", true, {}}, {"currentCar", "", true, {}},
   };
   const std::string diff = dbl.expect_calls(expected);

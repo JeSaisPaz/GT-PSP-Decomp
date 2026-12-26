@@ -159,8 +159,18 @@ export function createDataDouble() {
 export function createCarsDouble() {
   const known = new Map([['car_compact', 'Compact'], ['car_sport', 'Sport']]);
   const specs = new Map([
-    ['car_compact', { carId: 'car_compact', name: 'Compact', price: 10000, year: 1995, country: 0, makerId: 0, tunerId: -1, category: 0 }],
-    ['car_sport', { carId: 'car_sport', name: 'Sport', price: 11000, year: 1995, country: 0, makerId: 0, tunerId: -1, category: 0 }],
+    ['car_compact', {
+      carId: 'car_compact', name: 'Compact', price: 10000, sellPrice: 2500, year: 1995,
+      country: 0, countryCode: 'JP', makerId: 0, makerLabel: 'maker', tunerId: -1, tunerLabel: 'maker', category: 0,
+      powerPs: 120, torque: '15.0', massKg: 1050, lengthMm: 3850, widthMm: 1690, heightMm: 1380,
+      drivetrain: 'FF', displacement: '1595',
+    }],
+    ['car_sport', {
+      carId: 'car_sport', name: 'Sport', price: 11000, sellPrice: 2750, year: 1995,
+      country: 0, countryCode: 'JP', makerId: 0, makerLabel: 'maker', tunerId: -1, tunerLabel: 'maker', category: 0,
+      powerPs: 160, torque: '15.0', massKg: 1150, lengthMm: 4050, widthMm: 1690, heightMm: 1380,
+      drivetrain: 'FR', displacement: '1595',
+    }],
   ]);
   const garage = ['car_compact'];
   let current = 'car_compact';

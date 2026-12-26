@@ -52,7 +52,56 @@ export function racing(): boolean {
   return inRace;
 }
 
-function failure(code: string, message: string): Result {
+class CarView {
+  carId: string = "";
+  name: string = "";
+}
+
+class CarSpec {
+  carId: string = "";
+  name: string = "";
+  price: int = 0;
+  sellPrice: int = 0;
+  year: int = 0;
+  country: int = 0;
+  countryCode: string = "";
+  makerId: int = 0;
+  makerLabel: string = "";
+  tunerId: int = -1;
+  tunerLabel: string = "";
+  category: int = 0;
+  powerPs: int = 0;
+  torque: string = "";
+  massKg: int = 0;
+  lengthMm: int = 0;
+  widthMm: int = 0;
+  heightMm: int = 0;
+  drivetrain: string = "";
+  displacement: string = "";
+}
+
+export function newCarView(carId: string, name: string): CarView {
+  const v: CarView = new CarView();
+  v.carId = carId;
+  v.name = name;
+  return v;
+}
+
+export function newCarSpec(carId: string, name: string): CarSpec {
+  const s: CarSpec = new CarSpec();
+  s.carId = carId;
+  s.name = name;
+  return s;
+}
+
+export function cleanCatalogText(text: string): string {
+  if (text == "-" || text == "---") {
+    return "";
+  }
+  return text;
+}
+
+export function failure(code: string, message: string): Result {
   const r: Result = new Result();
   r.ok = false;
   r.code = code;

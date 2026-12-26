@@ -17,6 +17,7 @@ const scripts = [
   ['kEvents', 'events.ts', 'gtts:events'],
   ['kUi', 'ui.ts', null],
   ['kCareer', 'career.ts', null],
+  ['kCars', 'cars.ts', null],
   ['kEmptySlot', 'stub.ts', 'gtmod'],
 ];
 

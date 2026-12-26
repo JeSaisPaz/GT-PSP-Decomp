@@ -28,6 +28,7 @@ void expect(const std::string& file, const char* want, bool trusted = false) {
 int main() {
   const std::string dir = "runtime/mod/tests/fixtures/script_mods/";
   expect(dir + "plain.adc", nullptr);
+  expect(dir + "cars_spec.adc", nullptr);
   expect(dir + "file_native.adc", "reaches into the game (main::pdistd::MFile::open)");
   expect(dir + "game_global.adc", "reaches into the game (pdiext)");
   expect(dir + "self_load.adc", "slot that is not its own");

@@ -1,0 +1,9 @@
+observed cash={cash} day={day} ac427={ac427} riding=[] name=[{name}] price={price} sell={sell} year={year}
+notify test id=ac_427_sc_66 name=[{name}] price={price} sell={sell} year={year} unknown=unknown_car
+notify test numbers=true
+notify test texts=true
+observed cash={cash} day={day} ac427={ac427} ...
+observed cash={cash} day={day} ac427={ac427} ...
+notify test id=ac_427_sc_66 name=[{name}] price={price} sell={sell} year={year} unknown=unknown_car
+notify test numbers=true
+notify test texts=true

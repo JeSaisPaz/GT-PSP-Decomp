@@ -94,6 +94,8 @@ std::string_view button_of(const Action& action) {
 }
 
 constexpr std::string_view kTracePrefix = "gtts:";
+constexpr std::string_view kStoppedMod = "gtts?stopped";
+std::vector<std::string> g_stopped;  // names of mods that stopped and the player was not told of
 constexpr std::uint32_t kMaxTrace = 512;
 
 std::optional<std::string> string_arg(Engine& e, std::uint32_t obj, std::uint32_t max = kMaxKey) {
@@ -237,6 +239,11 @@ void invoke(Engine& e, Host& host, Native which, std::uint32_t out, std::uint32_
         if (const auto line = string_arg(e, e.load32(argv), kMaxTrace); line && line->starts_with(kTracePrefix)) {
           host.trace(std::string_view(*line).substr(kTracePrefix.size()));
           return;
+        } else if (line == kStoppedMod) {
+          if (g_stopped.empty()) return;  // nil
+          give(e, out, string_holder(e, g_stopped.front()));
+          g_stopped.erase(g_stopped.begin());
+          return;
         }
       }
       if (const Action* action = action_arg(e, argc, argv)) {
@@ -254,6 +261,17 @@ void invoke(Engine& e, Host& host, Native which, std::uint32_t out, std::uint32_
       return;
     }
   }
+}
+
+void script_fault(std::string_view source, std::uint32_t line, std::string words, std::string_view name) {
+  // script_mods.cpp: byte 1, the mod's digit, its name, byte 2, "<id>: <file>".
+  const std::size_t split = source.find('\2');
+  if (split == source.npos) return;
+  if (const std::size_t at = words.find("%s"); at != words.npos) words.replace(at, 2, name);
+  g_stopped.emplace_back(source.substr(2, split - 2));
+  const std::string_view file = source.substr(split + 1);
+  std::fprintf(stderr, "[mods] %.*s line %u: %s. The mod is off until the next start.\n", static_cast<int>(file.size()),
+               file.data(), line, words.c_str());
 }
 
 void add_natives(Engine& e, std::uint32_t module, const std::uint32_t (&fns)[kNatives]) {

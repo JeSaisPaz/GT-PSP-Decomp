@@ -257,7 +257,7 @@ TextureHandle TextureCache::shown(const Entry& e, const CommandWords& cmd, GeBac
     if (hd_ == nullptr) return e.handle;
     HdTextures::Item* item = e.hd;
     TextureHandle hd = kNoTexture;
-    if (e.drawing != nullptr && hd_->show_drawings) {
+    if (e.drawing != nullptr && (hd_->show_drawings || HdTextures::own(*e.drawing))) {
         // A draw that ignores alpha shows the colour of clear pixels, which only the original knows.
         hd = hd_->use(*e.drawing, backend);
         if (hd == kNoTexture || (cmd[0xC9] & 0x100u) != 0 || HdTextures::opaque(*e.drawing)) item = e.drawing;

@@ -21,7 +21,7 @@ export function renderType(t, names) {
     out.push(`${indent}export interface ${t.name} {`);
     for (const f of t.fields) {
       out.push(docComment(f.doc, indent + '  '));
-      out.push(`${indent}  ${f.readonly ? 'readonly ' : ''}${f.name}: ${f.type};`);
+      out.push(`${indent}  ${f.readonly ? 'readonly ' : ''}${f.name}${f.optional ? '?' : ''}: ${f.type};`);
     }
     out.push(`${indent}}`);
   } else if (t.kind === 'union' || t.kind === 'stringUnion') {
@@ -186,7 +186,7 @@ export function renderDocs(manifest, exampleSources, catalog = null) {
           lines.push('| Field | Type | Description |');
           lines.push('|---|---|---|');
           for (const f of t.fields) {
-            lines.push(`| \`${f.name}\`${f.readonly ? ' (readonly)' : ''} | \`${f.type}\` | ${f.doc.replace(/\|/g, '\\|')} |`);
+            lines.push(`| \`${f.name}\`${f.optional ? ' (optional)' : ''}${f.readonly ? ' (readonly)' : ''} | \`${f.type}\` | ${f.doc.replace(/\|/g, '\\|')} |`);
           }
           lines.push('');
         } else if (t.kind === 'union' || t.kind === 'stringUnion') {

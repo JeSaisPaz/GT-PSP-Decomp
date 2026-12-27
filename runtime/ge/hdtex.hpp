@@ -42,6 +42,14 @@ struct WrittenLetter {
     uint32_t width, rows;              // the bitmap's size
 };
 
+// A picture the program put into the game itself (mod/pictures.hpp): a PNG with sides of any size up to 2048, for the
+// game's texture `key` (texture_key) of width x height.
+struct OwnPicture {
+    std::string key;
+    uint32_t width = 0, height = 0;
+    std::shared_ptr<const std::vector<uint8_t>> png;
+};
+
 // Draws an SVG and its mip levels, down to 1x1, one after the other: gt_hdart_draw() of rust/hdart.
 using DrawSvg = bool (*)(const uint8_t* svg, size_t svg_len, uint32_t width, uint32_t height, uint8_t* out, size_t out_len);
 
@@ -56,6 +64,7 @@ public:
         std::filesystem::path drawings;          // hdart.zip (rust/hdart, hdart-pack); empty: none
         DrawSvg draw = nullptr;
         uint32_t scale = 1;                      // pixels drawn for one of the PSP's
+        std::vector<OwnPicture> pictures;        // shown whatever show_drawings says
     };
     struct Stats {
         uint64_t binds = 0, replaced = 0;  // textures bound for drawing; of them, from the pack
@@ -89,6 +98,7 @@ public:
     Item* find_letter(const uint8_t* bytes, uint32_t pitch, uint32_t width, uint32_t height, const uint32_t* colours);
     // False when `item` has clear pixels: a draw that ignores alpha would show what colour the original has there.
     static bool opaque(const Item& item);
+    static bool own(const Item& item);  // an OwnPicture
     // The HD texture, or kNoTexture while it is not there yet: the caller draws the game's own.
     TextureHandle use(Item& item, GeBackend& backend);
     void count(const Item* shown);  // null: the game's own

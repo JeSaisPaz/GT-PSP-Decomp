@@ -634,7 +634,7 @@ fn built_from_source(root: &Path, path: &str, bytes: &[u8], deadline: Instant) -
     }
     let manifest = gtcore::Manifest::load(root).map_err(|e| e.to_string())?;
     let out = root.with_extension("rebuilt.adc");
-    let built = crate::paths::compile_script(root, &manifest.id, &source, &out, &manifest.permissions, None, Some(left));
+    let built = crate::paths::compile_script(root, &manifest.id, &source, &out, &manifest.permissions, manifest.effective_unsafe(), None, Some(left));
     let _ = std::fs::remove_file(&out);
     let built = built.map_err(|d| {
         let first = d.first().map(|d| d.message.clone()).unwrap_or_default();

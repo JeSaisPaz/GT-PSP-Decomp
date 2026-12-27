@@ -5,7 +5,8 @@ void leaf_0013d61c_build_two_axes(void *result, float *first_out, float *second_
                                   u32 count, const u8 *first_source, const u8 *second_source)
 {
   const float step_first = r3b_bitsf(0x3E8E38E4u);
-  const float step_second = r3_rows_data_004da0c0;
+  /* an immediate in the EBOOT, not the table word at 0x4da0c0 that holds the same 0.2 */
+  const float step_second = r3b_bitsf(0x3E4CCCCDu);
   const float degrees = r3b_bitsf(0x3C8EFA35u);
   u32 n = count & 0xFFu;
   u32 index;

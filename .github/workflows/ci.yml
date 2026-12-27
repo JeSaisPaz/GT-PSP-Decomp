@@ -1,5 +1,7 @@
-# Compile check, with nothing from the disc: every rewritten function, and the Rust tools.
-# The runtime links against code generated from a player's own disc, so it is not built here.
+# Checks that need nothing from the disc: every rewritten function compiles, the Rust tools check, and
+# the mod tests run. The game links against code generated from a player's own disc, so it is not
+# built here, and the live mod test (tools/gtts/live) is run by hand; CI only checks that every
+# provided function has one.
 name: ci
 
 on:
@@ -26,3 +28,31 @@ jobs:
           python3 tools/native/build_game.py --zig "$zig/zig" --compile-only --out work/check --jobs "$(nproc)"
       - name: Rust tools
         run: cargo check --locked --workspace --all-targets --manifest-path rust/Cargo.toml
+
+  mod-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build glslang-tools libvulkan-dev zlib1g-dev
+      - name: Compiler, and every gtts example against the test doubles
+        run: |
+          npm ci --prefix tools/adhoc
+          node tools/gtts/compiler/tests/run.mjs
+          node tools/gtts/lib/tests/run.mjs
+          python3 tools/gtts/live/run.py --check
+      - name: Script bridge, optimised build
+        # The test links nothing of SDL3; CMake only asks that the folder of its headers exists.
+        run: |
+          mkdir -p work/sdl3/install/include
+          cmake -S runtime -B work/tests -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build work/tests --target gtts_bridge_tests
+          ctest --test-dir work/tests -R '^gtts_bridge$' --no-tests=error --output-on-failure

@@ -161,6 +161,11 @@ void pc_menu_input(std::uint32_t device)
     pc::g_menu_mouse.tick(engine, device);
 }
 
+void script_fault(const char *source, std::uint32_t line, const char *words, const char *name)
+{
+    pc::script_fault(source, line, words, name);
+}
+
 void use_image_natives(void (*const *fns)(std::uint32_t, std::uint32_t, std::uint32_t)) { g_image_natives = fns; }
 
 void install_pc_natives(pc::Host &host, RecompBridge *recomp, std::function<float()> fog_scale)
@@ -191,6 +196,11 @@ GT_PC_NATIVE(gt_pc_native_text, Text)
 #undef GT_PC_NATIVE
 
 #if GT_NATIVE_LINKED_GAME
+extern "C" void gt_native_script_fault(const char *source, std::uint32_t line, const char *words, const char *name)
+{
+    gt::native::script_fault(source, line, words, name);
+}
+
 // --wrap=fn_str_existpatch_002230ac (CMakeLists.txt): pc::kModuleSetup, which creates MSystemPatch.
 extern "C" std::int32_t *__real_fn_str_existpatch_002230ac(std::int32_t *object);
 extern "C" std::int32_t *__wrap_fn_str_existpatch_002230ac(std::int32_t *object)

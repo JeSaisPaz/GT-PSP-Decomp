@@ -19,7 +19,7 @@ use crate::recipe::Recipe;
 use crate::table_patch::{MAX_ROWS, Op, TablePatch};
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_LIMIT, E_PACKAGE_PATH, E_PACKAGE_SIZE,
-    E_PACKAGE_SYMLINK, Manifest, Result, sha256_hex, shortened,
+    E_PACKAGE_SYMLINK, Manifest, Result, picture, sha256_hex, shortened,
 };
 
 /// More say nothing new to the author, and a mod may have a thousand files.
@@ -36,6 +36,7 @@ pub const E_SCAN_ARCHIVE: &str = "E_SCAN_ARCHIVE";
 pub const E_SCAN_LIMIT: &str = "E_SCAN_LIMIT";
 pub const E_SCAN_PATH: &str = "E_SCAN_PATH";
 pub const E_SCAN_PATCH: &str = "E_SCAN_PATCH";
+pub const E_SCAN_PICTURE: &str = "E_SCAN_PICTURE";
 pub const E_SCAN_EXECUTABLE: &str = "E_SCAN_EXECUTABLE";
 pub const E_SCAN_ADHOC: &str = "E_SCAN_ADHOC";
 pub const E_SCAN_KNOWN_HASHES: &str = "E_SCAN_KNOWN_HASHES";
@@ -543,6 +544,7 @@ struct ScanContext {
     patch_owners: Vec<(String, String)>,
     patch_rows: usize,
     patched: HashSet<(String, String, String)>,
+    pictures: usize,
 }
 
 /// Whether the file reaches the game's own parsers: a table patch, or a file put into its volume or
@@ -646,6 +648,15 @@ fn scan_bytes(
     }
     if logical == "mod.toml" {
         ctx.manifest_text = Some(String::from_utf8_lossy(bytes).into_owned());
+    }
+    // The game decodes these (`runtime/mod/script_mods.cpp`).
+    if let Some(name) = picture::stem(&logical_lower) {
+        ctx.pictures += 1;
+        if let Err(why) = picture::check(name, bytes) {
+            report.violation(logical, E_SCAN_PICTURE, format!("picture rejected: {why}"), None);
+        } else if ctx.pictures == picture::MAX_PICTURES + 1 {
+            report.violation(logical, E_SCAN_LIMIT, format!("more than {} pictures", picture::MAX_PICTURES), None);
+        }
     }
     // The files the game reads as patches (`runtime/mod/mod_host.cpp`).
     if (logical.starts_with("patches/") && logical.ends_with(".json")) || logical == "build/patches/patches.json" {

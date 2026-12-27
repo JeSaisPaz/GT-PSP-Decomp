@@ -1,5 +1,7 @@
 #include "mod/script_mods.hpp"
 
+#include "mod/pictures.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <map>
@@ -22,8 +24,12 @@ constexpr std::string_view kSupported[] = {
 
 // The members a script may use besides those its own classes declare: what gtts results and event
 // payloads hold, and the array's own.
-constexpr std::string_view kMembers[] = {"kind", "menuId", "language", "courseId", "prize",    "finished", "position", "time",
-                                         "ok",   "value",  "code",     "message",  "size",     "push",     "pop"};
+constexpr std::string_view kMembers[] = {
+    "kind", "menuId", "language", "courseId", "prize", "finished", "position", "time", "ok", "value", "code",
+    "message", "size", "push", "pop", "carId", "name", "price", "sellPrice", "year", "countryCode",
+    "makerLabel", "tunerLabel", "category", "powerPs", "torque", "massKg", "lengthMm", "widthMm", "heightMm",
+    "drivetrain", "displacement", "aiSkill", "startDelaySeconds",
+    "tileId", "id", "title", "subtitle", "picture"};
 // Members game objects have that load or run code, or reach other objects. A script must not use
 // them even under a class of its own.
 constexpr std::string_view kReserved[] = {"load",        "loadProject", "require",     "eval",
@@ -66,6 +72,7 @@ struct Script {
     std::string name;
   };
   std::vector<Use> uses;
+  std::vector<Use> sources;  // where the script's source file is named
 
   struct Frame {
     int depth = 0;
@@ -99,6 +106,11 @@ struct Script {
     if (index >= symbols.size()) throw Bad("symbol out of range");
     return symbols[index];
   }
+  void source() {
+    const std::size_t start = pos;
+    symbol();
+    sources.push_back({start, pos - start, {}});
+  }
   // symbol(), noting where it was read.
   std::string named() {
     const std::size_t start = pos;
@@ -130,6 +142,14 @@ struct Script {
       if (!one_of(kSupported, full)) throw Bad("uses " + full + ", which this version of GT Beyond does not provide");
       return;
     }
+    // super.name(): the base class's method, which the script declares. Its name stays as written.
+    if (path.size() == 3 && path[0] == "__super__" && full == "__super__::" + path[1]) {
+      if (!f.method) throw Bad("calls super outside a method");
+      if (one_of(kReserved, path[1])) throw Bad("uses the member " + path[1] + ", which mods may not");
+      used_members.insert(path[1]);
+      uses.resize(uses.size() - path.size());
+      return;
+    }
     if (path.size() != 2 || path[0] != path[1] || full == "main")
       throw Bad("reaches into the game (" + full + ")");
     used_names.insert(full);
@@ -150,7 +170,10 @@ struct Script {
     if (f.depth > 64) throw Bad("functions nested too deeply");
     const bool debug = u8() != 0;
     if (u8() != 12) throw Bad("not a version 12 frame");
-    if (debug) symbol();  // source file
+    if (debug)
+      source();
+    else if (!trusted)
+      throw Bad("has no line numbers; run `gtmod build` again");
     u8();                 // rest parameter
     for (std::uint32_t n = u32(); n > 0; --n) {  // parameters
       symbol();
@@ -191,8 +214,17 @@ struct Script {
       case 0x0d: case 0x0e: case 0x0f: case 0x3f: case 0x40:  // jumps
         jump(f);
         return;
-      case 0x11: case 0x1d: case 0x27: case 0x30:  // local, string, source file, symbol
+      case 0x00:  // ARRAY_CONST_OLD, the compiler's form of a list of one constant
+        if (u32() != 1) throw Bad("has an instruction mods may not use");
+        return;
+      case 0x11: case 0x30:  // local, symbol
         symbol();
+        return;
+      case 0x1d:  // string: it may be the key of an object literal, whose members are read by name
+        members.insert(symbol());
+        return;
+      case 0x27:
+        source();
         return;
       case 0x37: case 0x41:
         u8();
@@ -286,7 +318,7 @@ struct Script {
         throw Bad("uses the member " + name + ", which mods may not");
   }
 
-  void parse() {
+  void read_symbols() {
     if (bytes.size() < 8 || std::memcmp(bytes.data(), "ADCH012", 7) != 0) throw Bad("is not a compiled script");
     pos = 8;
     symbols_begin = pos;
@@ -297,6 +329,10 @@ struct Script {
       symbols.emplace_back(reinterpret_cast<const char*>(bytes.data() + start), length);
     }
     symbols_end = pos;
+  }
+
+  void parse() {
+    read_symbols();
     frame({});
     if (pos != bytes.size()) throw Bad("has bytes after its end");
     check();
@@ -314,9 +350,31 @@ void put_varint(std::vector<std::uint8_t>& out, std::uint32_t v) {
   }
 }
 
-// `script` as slot `name` takes it: its module renamed, and every name it declares made its own,
-// so that none is found in the game before the declaration has run.
-std::vector<std::uint8_t> renamed(Script& script, const std::string& name) {
+void put_symbols(std::vector<std::uint8_t>& out, const std::vector<std::string>& symbols) {
+  put_varint(out, static_cast<std::uint32_t>(symbols.size()));
+  for (const std::string& symbol : symbols) {
+    put_varint(out, static_cast<std::uint32_t>(symbol.size()));
+    out.insert(out.end(), symbol.begin(), symbol.end());
+  }
+}
+
+// `adc` with other texts for some of its symbols.
+std::vector<std::uint8_t> with_symbols(const std::vector<std::uint8_t>& adc,
+                                       const std::map<std::string, std::string>& texts) {
+  Script script;
+  script.bytes = adc;
+  script.read_symbols();
+  for (std::string& symbol : script.symbols)
+    if (const auto it = texts.find(symbol); it != texts.end()) symbol = it->second;
+  std::vector<std::uint8_t> out(adc.begin(), adc.begin() + static_cast<std::ptrdiff_t>(script.symbols_begin));
+  put_symbols(out, script.symbols);
+  out.insert(out.end(), adc.begin() + static_cast<std::ptrdiff_t>(script.symbols_end), adc.end());
+  return out;
+}
+
+// `script` as slot `name` takes it: its module renamed, its source file called `source`, and every
+// name it declares made its own, so that none is found in the game before the declaration has run.
+std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const std::string& source) {
   const auto at = [&](std::size_t pos) { return script.bytes.begin() + static_cast<std::ptrdiff_t>(pos); };
   std::vector<std::string> symbols = script.symbols;
   std::map<std::string, std::uint32_t> added;
@@ -328,17 +386,14 @@ std::vector<std::uint8_t> renamed(Script& script, const std::string& name) {
   // Operands to repoint, by position.
   std::map<std::size_t, std::pair<std::size_t, std::uint32_t>> patches;
   patches[script.module_operand] = {script.module_operand_size, index_of(name)};
+  for (const Script::Use& use : script.sources) patches[use.pos] = {use.size, index_of(source)};
   if (!script.trusted)
     for (const Script::Use& use : script.uses)
       if (use.name != "main" && script.names.contains(use.name))
         patches[use.pos] = {use.size, index_of(name + "_" + use.name)};
 
   std::vector<std::uint8_t> out(at(0), at(script.symbols_begin));
-  put_varint(out, static_cast<std::uint32_t>(symbols.size()));
-  for (const std::string& symbol : symbols) {
-    put_varint(out, static_cast<std::uint32_t>(symbol.size()));
-    out.insert(out.end(), symbol.begin(), symbol.end());
-  }
+  put_symbols(out, symbols);
   std::size_t copied = script.symbols_end;
   for (const auto& [pos, patch] : patches) {
     out.insert(out.end(), at(copied), at(pos));
@@ -346,6 +401,27 @@ std::vector<std::uint8_t> renamed(Script& script, const std::string& name) {
     copied = pos + patch.first;
   }
   out.insert(out.end(), at(copied), script.bytes.end());
+  return out;
+}
+
+// The compiled `script` with the text constant `from` replaced by `to`, for each of `texts`.
+std::vector<std::uint8_t> with_texts(std::span<const unsigned char> script,
+                                     const std::map<std::string, std::string>& texts) {
+  Script in;
+  in.bytes = script;
+  in.pos = 8;
+  std::vector<std::uint8_t> out(script.begin(), script.begin() + 8);
+  const std::uint32_t count = in.varint();
+  put_varint(out, count);
+  for (std::uint32_t n = count; n > 0; --n) {
+    const std::uint32_t length = in.varint();
+    std::string symbol(reinterpret_cast<const char*>(script.data() + in.pos), length);
+    in.skip(length);
+    if (const auto text = texts.find(symbol); text != texts.end()) symbol = text->second;
+    put_varint(out, static_cast<std::uint32_t>(symbol.size()));
+    out.insert(out.end(), symbol.begin(), symbol.end());
+  }
+  out.insert(out.end(), script.begin() + static_cast<std::ptrdiff_t>(in.pos), script.end());
   return out;
 }
 
@@ -360,10 +436,41 @@ std::vector<std::uint8_t> embedded(std::span<const unsigned char> bytes) {
   return {bytes.begin(), bytes.end()};
 }
 
+// The PNG files in pictures/ of `mod`, whose first script is in slot `first`: their files go to `out` and
+// their names, as gtts:mods lists them, to `known`.
+void add_pictures(const ProfileMod& mod, std::size_t first, std::vector<gt::vfs::Vfs::ModOverride>& out,
+                  std::string& known, const std::function<void(const std::string&)>& log) {
+  std::vector<std::filesystem::path> files;
+  std::error_code ec;
+  for (std::filesystem::directory_iterator it(std::filesystem::path(mod.path) / "pictures", ec), end; !ec && it != end; it.increment(ec))
+    if (it->path().extension() == ".png") files.push_back(it->path());
+  std::sort(files.begin(), files.end());
+  std::size_t count = 0;
+  for (const std::filesystem::path& file : files) {
+    const std::u8string stem = file.stem().u8string();
+    const std::string name(stem.begin(), stem.end());
+    std::vector<std::uint8_t> bytes;
+    std::string error;
+    std::error_code size_error;
+    if (!picture_name(name)) {
+      error = "has a name other than [a-z0-9][a-z0-9_.-]{0,31}";
+    } else if (count == kModPictures) {
+      error = "is one picture more than the " + std::to_string(kModPictures) + " a mod may have";
+    } else if (std::filesystem::file_size(file, size_error) > kPictureBytes || size_error || !read_file(file, bytes)) {
+      error = "cannot be read or is larger than " + std::to_string(kPictureBytes >> 20) + " MiB";
+    } else if (add_picture(std::to_string(first) + "_" + name, bytes, out, error)) {
+      known += std::to_string(first) + "/" + name + " ";
+      ++count;
+      continue;
+    }
+    log("[mods] " + mod.id + ": pictures/" + name + ".png skipped: it " + error);
+  }
+}
+
 }  // namespace
 
 std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, std::size_t slot,
-                                             bool trusted, std::string& error) {
+                                             bool trusted, const std::string& source, std::string& error) {
   Script script;
   script.bytes = adc;
   script.trusted = trusted;
@@ -373,19 +480,24 @@ std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, 
     error = bad.what();
     return {};
   }
-  return renamed(script, "gtmod" + std::to_string(slot));
+  return renamed(script, "gtmod" + std::to_string(slot), source);
 }
 
 std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<ProfileMod>& mods,
                                                         const std::function<void(const std::string&)>& log) {
   std::vector<gt::vfs::Vfs::ModOverride> out;
   std::size_t slots = 0;
+  std::string first_slots, pictures = " ";
+  char mark = '0';  // the mod, for the VM: fewer than kScriptSlots
   for (const ProfileMod& mod : mods) {
+    const std::size_t first = slots;
     for (const std::string& listed : mod.scripts) {
       // A profile may name the source; the build put its script under build/adc.
       std::filesystem::path relative = listed;
       if (relative.extension() == ".ts") relative = "build/adc" / relative.replace_extension(".adc");
       const std::string what = "[mods] " + mod.id + ": " + listed;
+      // What the game's script_guard.inc knows a mod's code by, and pc_natives.cpp reads for the log.
+      const std::string source = std::string("\1") + mark + mod.name + "\2" + mod.id + ": " + listed;
       std::vector<std::uint8_t> bytes;
       std::string error;
       if (!read_file(std::filesystem::path(mod.path) / relative, bytes)) {
@@ -393,7 +505,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
       } else if (slots == kScriptSlots) {
         error = "is one script more than the " + std::to_string(kScriptSlots) + " this version loads";
       } else {
-        bytes = prepare_mod_script(bytes, slots, mod.is_unsafe, error);
+        bytes = prepare_mod_script(bytes, slots, mod.is_unsafe, source, error);
       }
       if (error == kBuildOnly) continue;  // the data entry: the build turned it into patches
       if (!error.empty()) {
@@ -402,15 +514,32 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
       }
       log(what + (mod.is_unsafe ? " loaded unchecked (unsafe mod)" : " loaded"));
       out.push_back({"scripts/gtmod/slot" + std::to_string(slots++) + ".adc", std::move(bytes)});
+      first_slots += static_cast<char>('0' + first);
     }
+    if (slots == first) continue;
+    add_pictures(mod, first, out, pictures, log);
+    ++mark;
   }
   if (slots == 0) return out;
+  std::string error;
+  add_picture("gtts_prev", kPrev, out, error);
+  add_picture("gtts_prev_lit", kPrevLit, out, error);
+  add_picture("gtts_next", kNext, out, error);
+  add_picture("gtts_next_lit", kNextLit, out, error);
   const std::vector<std::uint8_t> empty = embedded(kEmptySlot);
-  for (std::string error; slots < kScriptSlots; ++slots)
-    out.push_back({"scripts/gtmod/slot" + std::to_string(slots) + ".adc", prepare_mod_script(empty, slots, false, error)});
+  for (; slots < kScriptSlots; ++slots)
+    out.push_back({"scripts/gtmod/slot" + std::to_string(slots) + ".adc", prepare_mod_script(empty, slots, false, "", error)});
+  // Byte 2: a call that may end early like a mod's, but is none.
+  out.push_back({"scripts/gtmod/run.adc", with_symbols(embedded(kRun), {{"runtime/mod/gtts/run.ts", "\2"}})});
   out.push_back({"scripts/gtmod/events.adc", embedded(kEvents)});
   out.push_back({"scripts/gtmod/ui.adc", embedded(kUi)});
+  out.push_back({"scripts/gtmod/ui_state.adc", embedded(kUiState)});
+  out.push_back({"scripts/gtmod/mods.adc", with_texts(kMods, {{"@FIRST_SLOTS@", first_slots}, {"@PICTURES@", pictures}})});
+  out.push_back({"scripts/gtmod/tiles.adc", embedded(kTiles)});
   out.push_back({"scripts/gtmod/career.adc", embedded(kCareer)});
+  out.push_back({"scripts/gtmod/cars.adc", embedded(kCars)});
+  out.push_back({"scripts/gtmod/gameplay.adc", embedded(kGameplay)});
+  out.push_back({"scripts/gtmod/race_page.adc", embedded(kRacePage)});
   out.push_back({"projects/gt5m/config/gt5m.adc", embedded(kLoader)});
   return out;
 }

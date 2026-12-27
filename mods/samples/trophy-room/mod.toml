@@ -1,0 +1,16 @@
+id = "sample-trophy-room"
+name = "Trophy Room"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A trophy room on a second page of the main menu.
+
+Press R on the main menu, or choose the arrow at its right: the next page has a tile of its own for the trophy room. It shows a shelf of cups, and the news line says how many races you won since the game started.
+
+Français : appuyez sur R dans le menu principal ou choisissez la flèche à droite : la page suivante contient la salle des trophées, avec le nombre de courses gagnées depuis le lancement du jeu.
+
+Español: pulsa R en el menú principal o elige la flecha de la derecha: la página siguiente tiene la sala de trofeos, con las carreras ganadas desde que arrancó el juego.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

@@ -1,8 +1,8 @@
-// Extract every picture of the disc's piece_gt5m/.img, advertise/.img and projects/.gpb/.txs
-// containers to PNG with the runtime's own TXS3 texture decoder (runtime/ge/texture.cpp).
+// Extract every picture of the disc's piece_gt5m/.img, advertise/.img, projects/.gpb/.txs and font/.bin (the
+// symbols inside texts) containers to PNG with the runtime's own TXS3 texture decoder (runtime/ge/texture.cpp).
 // Usage: extract VOLDIR OUTDIR ROWS_TSV FILES_TSV
 // ROWS_TSV: one line per picture (see header below). FILES_TSV: one line per file on the disc in
-// piece_gt5m, advertise and projects, with its status. Own code, MIT.
+// piece_gt5m, advertise, projects and font, with its status. Own code, MIT.
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -245,7 +245,7 @@ int main(int argc, char** argv) {
     rows << "disc\tname\tset\ttex\tset_offset\tpng\tvis_w\tvis_h\tpow_w\tpow_h\tcolors\tformat\tswizzled\tkey_vis\tkey_pow\tpal_key\tpal_bytes\terror\n";
     files << "disc\text\tbytes\tkind\tsets\tpictures\tstatus\n";
     size_t total_files = 0, picture_files = 0, other_files = 0, set_count = 0, pic_count = 0, err_count = 0;
-    std::vector<std::string> roots = {"piece_gt5m", "advertise", "projects"};
+    std::vector<std::string> roots = {"piece_gt5m", "advertise", "projects", "font"};
     std::vector<fs::path> list;
     for (const auto& root : roots) {
         std::error_code ec;
@@ -262,7 +262,7 @@ int main(int argc, char** argv) {
         std::ifstream in(path, std::ios::binary);
         std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), {});
         ++total_files;
-        const bool picture_ext = (ext == "img" || ext == "txs" || ext == "gpb");
+        const bool picture_ext = (ext == "img" || ext == "txs" || ext == "gpb" || rel.starts_with("font/"));
         if (!picture_ext) {
             ++other_files;
             files << rel << '\t' << ext << '\t' << data.size() << "\tother\t0\t0\tnot a picture container\n";

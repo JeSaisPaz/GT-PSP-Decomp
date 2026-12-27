@@ -22,6 +22,7 @@ GT_GUEST_ABI void pc_module_created(std::uint32_t module);
 GT_GUEST_ABI float pc_fog_scale();
 GT_GUEST_ABI void pc_race_pad(std::uint32_t state);
 GT_GUEST_ABI void pc_menu_input(std::uint32_t device);
+GT_GUEST_ABI void script_fault(const char *source, std::uint32_t line, const char *words, const char *name);
 // With --code the natives the game calls are the image's (GtGameImage::pc_natives).
 void use_image_natives(void (*const *fns)(std::uint32_t, std::uint32_t, std::uint32_t));
 

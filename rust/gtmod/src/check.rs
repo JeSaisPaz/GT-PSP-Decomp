@@ -326,6 +326,7 @@ enum Cat {
     Permissions,
     Sandbox,
     Patches,
+    Pictures,
     Budget,
 }
 
@@ -342,6 +343,7 @@ impl State {
             Cat::Permissions => self.checks.permissions = false,
             Cat::Sandbox => self.checks.sandbox = false,
             Cat::Patches => self.checks.patches = false,
+            Cat::Pictures => self.checks.pictures = false,
             Cat::Budget => self.checks.budget = Some(false),
         }
         self.diagnostics.push(diag);
@@ -578,6 +580,9 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     let mut budget_scripts: Vec<(String, Vec<(String, Vec<u8>)>)> = Vec::new();
 
     for (idx, l) in loaded.iter().enumerate() {
+        for d in crate::pictures::check(&l.dir) {
+            state.add(Cat::Pictures, d.with_mod(l.manifest.id.clone()));
+        }
         let vol_dir = l.dir.join("GT.VOL");
         if vol_dir.is_dir() {
             let mut files = Vec::new();
@@ -624,7 +629,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
             if let Ok(source) = fs::read_to_string(l.dir.join(script)) {
                 source_scan_internal_intrinsics(&source, script, &l.manifest.id, &mut state);
             }
-            match compile_script(&l.dir, &l.manifest.id, script, &out, &l.manifest.permissions, api.as_ref(), None) {
+            match compile_script(&l.dir, &l.manifest.id, script, &out, &l.manifest.permissions, l.manifest.effective_unsafe(), api.as_ref(), None) {
                 Ok(bytes) => {
                     let imports = module_imports(&bytes).unwrap_or_default();
                     for (module, name) in &imports {

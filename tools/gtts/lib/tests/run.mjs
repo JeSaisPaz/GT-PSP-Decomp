@@ -29,15 +29,20 @@ function compileExample(path, out, permissions = []) {
   });
 }
 
-function importsInAdc(bytes) {
-  const ir = parseModule(bytes);
-  const found = [];
-  walkFrames(ir.root, (frame) => {
+// The game's VM does not resolve an IMPORT alias inside a function, so the compiler names a gtts
+// function by its full path. An IMPORT of a gtts module is the fault this guards against.
+function gttsBinding(bytes, id, name) {
+  const full = [id, name, `${id}::${name}`].join();
+  let referenced = false;
+  let imported = false;
+  walkFrames(parseModule(bytes).root, (frame) => {
     for (const ins of frame.instructions) {
-      if (OPNAME[ins.op] === 'IMPORT') found.push(ins.operands);
+      const { syms, mods } = ins.operands;
+      if (OPNAME[ins.op] === 'IMPORT' && mods.some((m) => m.startsWith('gtts:'))) imported = true;
+      if (OPNAME[ins.op] === 'VARIABLE_EVAL' && syms.join() === full) referenced = true;
     }
   });
-  return found;
+  return { referenced, imported };
 }
 
 function runExample(source, moduleId, double) {
@@ -162,11 +167,10 @@ export function runExamples({ modules = null, log = console.log, error = console
         error(`FAIL: ${label}: missing output: ${err.message}`);
         continue;
       }
-      const imports = importsInAdc(bytes);
-      const resolved = imports.some((o) => Array.isArray(o.mods) && o.mods.includes(id) && o.name === fn.name);
-      if (!resolved) {
+      const binding = gttsBinding(bytes, id, fn.name);
+      if (!binding.referenced || binding.imported) {
         failures++;
-        error(`FAIL: ${label}: compiled bytecode has no IMPORT binding for ${id}/${fn.name}`);
+        error(`FAIL: ${label}: compiled bytecode ${binding.imported ? 'imports a gtts module' : 'does not name'} ${id}::${fn.name}`);
         continue;
       }
       const src = readFileSync(path, 'utf8');

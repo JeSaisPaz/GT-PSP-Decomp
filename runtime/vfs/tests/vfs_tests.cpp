@@ -352,6 +352,26 @@ int main() {
     CHECK(rebuilt0->size() == volunteer_orig->size());
     CHECK(same_pages(orig_pages, parse_toc_pages(*rebuilt0)));
   }
+  {
+    // More new files than the TOC's own blocks can list: the data moves, every file stays readable.
+    std::vector<VolOverride> many(2000);
+    for (size_t i = 0; i < many.size(); ++i) {
+      const std::string name = "mod/file" + std::to_string(i);
+      many[i] = {name, {}, std::make_shared<const std::vector<uint8_t>>(name.begin(), name.end())};
+    }
+    auto grown = VolView::build(volunteer_orig, many);
+    auto listed = Volume::load(*grown);
+    CHECK(listed->header().data_offset > volume->header().data_offset);
+    CHECK(listed->entries().size() == volume->entries().size() + many.size());
+    std::vector<uint8_t> before, after;
+    for (size_t i = 0; i < volume->entries().size(); i += 500) {
+      const VolEntry& entry = volume->entries()[i];
+      const VolEntry* moved = listed->find(entry.path);
+      CHECK(moved && volume->read_entry(entry, *volunteer_orig, before) && listed->read_entry(*moved, *grown, after) && before == after);
+    }
+    const VolEntry* last = listed->find(many.back().path);
+    CHECK(last && listed->read_entry(*last, *grown, after) && after == *many.back().bytes);
+  }
 
   const fs::path temp = fs::temp_directory_path();
   const fs::path mods_root = temp / "gt_vfs_test_mods";

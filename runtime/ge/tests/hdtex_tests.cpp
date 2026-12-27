@@ -300,6 +300,21 @@ int main() {
         std::printf("a 4096x2048 drawing took %d frames\n", frames);
         hd->clear(backend);
     }
+    {  // a picture of several symbols: a part is drawn, the rest stays the game's
+        const uint32_t four[4] = {0xFF0000FFu, 0xFF0000FFu, 0xFF00FF00u, 0x0000FF00u};
+        write_zip(art.drawings, {{"table.tsv", text(texture_key(four, 4, 1) + "\ta.svg\t0,0,1,1 9,9\n")}, {"a.svg", text("200")}});
+        art.scale = 2;
+        auto hd = HdTextures::open({}, "", art, &why);
+        CHECK(hd != nullptr && hd->stats().drawings == 1);
+        Backend backend;
+        HdTextures::Item* item = hd->find_drawing(four, 4, 1);
+        CHECK(item != nullptr && wait_for(*hd, *item, backend) != kNoTexture);
+        const uint8_t* p = backend.last.data();
+        CHECK(p[0] == 200 && p[4] == 200);                                         // drawn
+        CHECK(p[8] == 255 && p[9] == 0 && p[11] == 255);                           // the red one beside it
+        CHECK(p[12] == 191 && p[13] == 64 && p[15] == 255);                        // on its way to green
+        CHECK(p[24] == 0 && p[25] == 64 && p[27] == 64 && p[28] + p[29] + p[31] == 0);  // colour times alpha, and clear
+    }
     {  // letters: known by the bytes the font code wrote, in the colours of the palette they are drawn with
         write_zip(art.drawings, {{"table.tsv", {}}, {"letters/ltn0/U+0041.svg", text("<svg viewBox=\"64 -128 128 192\"><path d=\"M0 0\"/></svg>")}});
         art.scale = 2;

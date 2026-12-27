@@ -2,6 +2,7 @@
 // state model, host hook forwarding and native binding table. MIT licensed.
 #include "mod/api/gtts_ui.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace gtts {
@@ -103,6 +104,30 @@ Result validate_list_items(const std::vector<ListItem>& items) {
     ids.push_back(item.id);
   }
   return Result::success();
+}
+
+// In the order the live script checks (runtime/mod/gtts/ui_state.ts), so that both name the same error.
+Result validate_picture(const PicturePlacement& p) {
+  Result r = validate_id("id", p.id);
+  if (!r.ok) return r;
+  r = validate_id("picture", p.picture);
+  if (!r.ok) return r;
+  if (p.x < 0 || p.y < 0 || p.width < 1 || p.height < 1 || p.x >= kUiScreenWidth || p.y >= kUiScreenHeight ||
+      p.width > kUiScreenWidth || p.height > kUiScreenHeight || p.x + p.width > kUiScreenWidth ||
+      p.y + p.height > kUiScreenHeight) {
+    return Result::fail("invalid_placement", "a picture must lie inside the screen of 480x272");
+  }
+  return Result::success();
+}
+
+Result validate_menu_tile(const MenuTileSpec& spec) {
+  Result r = validate_id("tile id", spec.id);
+  if (!r.ok) return r;
+  if (is_blank(spec.title)) return Result::fail("invalid_message", "tile title must not be empty");
+  if (spec.title.size() > kUiMaxTileTitle || spec.subtitle.size() > kUiMaxTileSubtitle) {
+    return Result::fail("text_too_long", "a tile's title has at most 32 bytes and its subtitle 40");
+  }
+  return validate_id("picture", spec.picture);
 }
 
 bool valid_page_target(const PageSpec& page, std::string_view target, int* out_index) {
@@ -548,6 +573,75 @@ Result UiCore::back(std::string_view container_id) {
   return Result::fail("unknown_container", "unknown container: " + std::string(container_id));
 }
 
+bool picture_room(const std::vector<PicturePlacement>& drawn, const PicturePlacement& placement) {
+  const auto large = [](const PicturePlacement& p) { return p.width > 240 || p.height > 136; };
+  std::size_t count = 0;
+  for (const PicturePlacement& p : drawn) {
+    if (p.id == placement.id) continue;
+    ++count;
+    if (large(p) && large(placement)) return false;
+  }
+  return count < kUiMaxPictures;
+}
+
+Result UiCore::draw_picture(const PicturePlacement& placement) {
+  if (std::find(pictures_.begin(), pictures_.end(), placement.picture) == pictures_.end()) {
+    return Result::fail("unknown_picture", "the mod has no picture " + placement.picture);
+  }
+  if (!in_menu_) {
+    return Result::fail("not_in_menu",
+                        "pictures can be drawn while a menu_open or tile_press handler runs, outside of races");
+  }
+  if (!picture_room(drawn_, placement))
+    return Result::fail("picture_limit", "at most 8 pictures per mod on a page, one of them larger than 240x136");
+  const auto shown = std::find_if(drawn_.begin(), drawn_.end(), [&](const auto& p) { return p.id == placement.id; });
+  if (shown != drawn_.end()) {
+    *shown = placement;
+  } else {
+    drawn_.push_back(placement);
+  }
+  if (host_) host_->picture_drawn(placement);
+  return Result::success();
+}
+
+Result UiCore::clear_picture(std::string_view id) {
+  if (std::erase_if(drawn_, [&](const auto& p) { return p.id == id; }) == 0) {
+    return Result::fail("unknown_drawing", "no picture is drawn as " + std::string(id));
+  }
+  if (host_) host_->picture_cleared(std::string(id));
+  return Result::success();
+}
+
+Result UiCore::register_menu_tile(const MenuTileSpec& spec) {
+  if (std::find(pictures_.begin(), pictures_.end(), spec.picture) == pictures_.end()) {
+    return Result::fail("unknown_picture", "the mod has no picture " + spec.picture);
+  }
+  if (std::any_of(tiles_.begin(), tiles_.end(), [&](const auto& t) { return t.id == spec.id; })) {
+    return Result::fail("duplicate_tile", "tile already registered: " + spec.id);
+  }
+  if (tiles_.size() >= kUiMaxMenuTiles) return Result::fail("tile_limit", "at most 8 tiles per mod");
+  tiles_.push_back(spec);
+  if (host_) host_->menu_tile_registered(spec);
+  return Result::success();
+}
+
+Result UiCore::remove_menu_tile(std::string_view id) {
+  for (auto it = tiles_.begin(); it != tiles_.end(); ++it) {
+    if (it->id == id) {
+      const std::string removed = it->id;
+      tiles_.erase(it);
+      if (host_) host_->menu_tile_removed(removed);
+      return Result::success();
+    }
+  }
+  return Result::fail("unknown_tile", "unknown tile: " + std::string(id));
+}
+
+Result UiCore::menu_tiles(std::vector<MenuTileSpec>* out) {
+  if (out) *out = tiles_;
+  return Result::success();
+}
+
 // ---------------------------------------------------------------------------
 // Typed native adapters (stateless validation + dispatch)
 
@@ -727,5 +821,28 @@ Result call_back(IUi& ui, std::string_view container_id) {
   if (!r.ok) return r;
   return ui.back(container_id);
 }
+
+Result call_draw_picture(IUi& ui, const PicturePlacement& placement) {
+  Result r = validate_picture(placement);
+  return r.ok ? ui.draw_picture(placement) : r;
+}
+
+Result call_clear_picture(IUi& ui, std::string_view id) {
+  Result r = validate_id("id", id);
+  return r.ok ? ui.clear_picture(id) : r;
+}
+
+Result call_register_menu_tile(IUi& ui, const MenuTileSpec& spec) {
+  Result r = validate_menu_tile(spec);
+  return r.ok ? ui.register_menu_tile(spec) : r;
+}
+
+Result call_remove_menu_tile(IUi& ui, std::string_view id) {
+  Result r = validate_id("id", id);
+  if (!r.ok) return r;
+  return ui.remove_menu_tile(id);
+}
+
+Result call_menu_tiles(IUi& ui, std::vector<MenuTileSpec>* out) { return ui.menu_tiles(out); }
 
 }  // namespace gtts

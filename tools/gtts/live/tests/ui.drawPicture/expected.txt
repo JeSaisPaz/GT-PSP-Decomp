@@ -1,0 +1,9 @@
+observed cash={cash} day={day} ac427={ac427} ...
+picture draw badge
+picture draw badge
+notify drawn, unknown_picture, invalid_placement
+observed cash={cash} day={day} ac427={ac427} ...
+observed cash={cash} day={day} ac427={ac427} ...
+picture draw badge
+picture draw badge
+notify drawn, unknown_picture, invalid_placement

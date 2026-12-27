@@ -13,6 +13,8 @@ class Payload {
   position: int = 0;
   time: string = "";
   prize: int = 0;
+  // tile_press: the tile, as its mod named it.
+  tileId: string = "";
 }
 
 type Handler = (payload: Payload) => unknown;
@@ -33,6 +35,7 @@ class Subscription {
   handler: Handler | nil = null;
   once: boolean = false;
   live: boolean = true;
+  mod: int = -1;
 }
 
 let subscriptions: Subscription[] = [];
@@ -48,16 +51,87 @@ let place: int = 0;
 let raceTime: string = "";
 let before: int = 0;
 
+// The mod whose main() or handler runs, by the first of its script slots (0..7); -1 for none.
+let running: int = -1;
+// The first slot of the mod in each slot.
+let firstSlots: int[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
 export function racing(): boolean {
   return inRace;
 }
 
-function failure(code: string, message: string): Result {
+// The script in slot `slot` belongs to the mod whose first script is in slot `first`.
+export function share(slot: int, first: int): void {
+  firstSlots[slot] = first;
+}
+
+// The script in slot `slot` runs from now on, -1 for none.
+export function own(slot: int): void {
+  running = slot < 0 ? -1 : firstSlots[slot];
+}
+
+export function owner(): int {
+  return running;
+}
+
+class CarView {
+  carId: string = "";
+  name: string = "";
+}
+
+class CarSpec {
+  carId: string = "";
+  name: string = "";
+  price: int = 0;
+  sellPrice: int = 0;
+  year: int = 0;
+  countryCode: string = "";
+  makerLabel: string = "";
+  tunerLabel: string = "";
+  category: int = 0;
+  powerPs: int = 0;
+  torque: string = "";
+  massKg: int = 0;
+  lengthMm: int = 0;
+  widthMm: int = 0;
+  heightMm: int = 0;
+  drivetrain: string = "";
+  displacement: string = "";
+}
+
+export function newCarView(carId: string, name: string): CarView {
+  const v: CarView = new CarView();
+  v.carId = carId;
+  v.name = name;
+  return v;
+}
+
+export function newCarSpec(carId: string, name: string): CarSpec {
+  const s: CarSpec = new CarSpec();
+  s.carId = carId;
+  s.name = name;
+  return s;
+}
+
+// The catalogue's text for a value it does not list.
+export function catalogText(text: string): string {
+  if (text == "-" || text == "- " || text == "---") {
+    return "";
+  }
+  return text;
+}
+
+export function failure(code: string, message: string): Result {
   const r: Result = new Result();
   r.ok = false;
   r.code = code;
   r.message = message;
   return r;
+}
+
+// The answer while the game has no profile yet, at game_start.
+export function unavailable(): Result {
+  return failure("unavailable", "no career is loaded yet");
 }
 
 export function success(value: int): Result {
@@ -67,7 +141,8 @@ export function success(value: int): Result {
 }
 
 function subscribe(event: string, handler: Handler, once: boolean): Result {
-  if (event != "game_start" && event != "menu_open" && event != "race_start" && event != "race_end") {
+  if (event != "game_start" && event != "menu_open" && event != "race_start" && event != "race_end" &&
+      event != "tile_press") {
     return failure("invalid_event", "no such event");
   }
   count = count + 1;
@@ -76,6 +151,7 @@ function subscribe(event: string, handler: Handler, once: boolean): Result {
   s.event = event;
   s.handler = handler;
   s.once = once;
+  s.mod = running;
   subscriptions.push(s);
   return success(count);
 }
@@ -106,22 +182,26 @@ export function current(): Page | nil {
   return page;
 }
 
-function send(payload: Payload): void {
+// `to`: the mod whose handlers run, -1 for all.
+function send(payload: Payload, to: int): void {
   const size: int = subscriptions.length;
+  const outer: int = running;
   let i: int = 0;
   while (i < size) {
     const s: Subscription = subscriptions[i];
-    if (s.live && s.event == payload.kind) {
+    if (s.live && s.event == payload.kind && (to < 0 || s.mod == to)) {
       if (s.once) {
         s.live = false;
       }
       const handler: Handler | nil = s.handler;
       if (handler != null) {
+        running = s.mod;
         handler(payload);
       }
     }
     i = i + 1;
   }
+  running = outer;
 }
 
 // The race screen is opening and the player has `cash` credits.
@@ -148,7 +228,7 @@ function raceEnd(position: int, time: string, cash: int): string {
   payload.prize = cash - before;
   before = cash;
   const line: string = "event race_end place=" + position + " time=" + time + " prize=" + payload.prize;
-  send(payload);
+  send(payload, -1);
   return line;
 }
 
@@ -201,6 +281,16 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
     payload.courseId = detail;
   }
   page = menu;
-  send(payload);
+  send(payload, -1);
+  page = null;
+}
+
+// The player pressed the tile `tileId` of the mod `to` on the main menu `menu`.
+export function press(to: int, tileId: string, menu: Page | nil): void {
+  const payload: Payload = new Payload();
+  payload.kind = "tile_press";
+  payload.tileId = tileId;
+  page = menu;
+  send(payload, to);
   page = null;
 }

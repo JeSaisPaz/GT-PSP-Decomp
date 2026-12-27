@@ -704,9 +704,9 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
     toc_plain[static_cast<size_t>(i) * 2] = static_cast<uint8_t>(bnds[static_cast<size_t>(i)] & 0xFFu);
     toc_plain[static_cast<size_t>(i) * 2 + 1] = static_cast<uint8_t>(bnds[static_cast<size_t>(i)] >> 8);
   }
-  if (vh.toc_offset + toc_plain.size() > vh.data_offset) {
-    throw std::runtime_error("VolView: TOC larger than reserved ToC blocks");
-  }
+  // A TOC that outgrows its blocks moves the data back by whole blocks: entries count from the start
+  // of the data, and the XOR key repeats every 256 bytes.
+  const uint64_t shift = std::max(align_up(vh.toc_offset + toc_plain.size(), kVolBlock), data_offset) - data_offset;
 
   uint8_t inv[256];
   for (int i = 0; i < 256; ++i) inv[kVolSbox[i]] = static_cast<uint8_t>(i);
@@ -723,10 +723,11 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   uint64_t chunks = (data_region + 0xFFFFu) / 0x10000u;
   if (chunks < vh.total_chunks) chunks = vh.total_chunks;
   if (chunks > 0xFFFFull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
-  const uint64_t virtual_size = data_offset + chunks * 0x10000u;
+  const uint64_t virtual_size = data_offset + shift + chunks * 0x10000u;
   if (virtual_size >= 0x100000000ull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
   uint32_t fields[8] = {vh.deadbeef, vh.serial_date, vh.reserved, vh.toc_block,
-                        vh.data_block, static_cast<uint32_t>(boundary_entries),
+                        vh.data_block + static_cast<uint32_t>(shift / kVolBlock),
+                        static_cast<uint32_t>(boundary_entries),
                         static_cast<uint32_t>(toc_plain.size()), static_cast<uint32_t>(chunks)};
   for (int i = 0; i < 8; ++i) {
     uint8_t tmp[4];
@@ -741,24 +742,29 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   hs.end = kVolBlock;
   hs.buffer = header_buf;
   final_segs.push_back(hs);
-  auto add_orig = [&](uint64_t b, uint64_t e) {
+  auto add_orig = [&](uint64_t b, uint64_t e, uint64_t by) {
     if (e > b) {
       Segment s;
-      s.begin = b;
-      s.end = e;
+      s.begin = b + by;
+      s.end = e + by;
+      s.from = b;
       final_segs.push_back(s);
     }
   };
-  add_orig(kVolBlock, vh.toc_offset);
+  add_orig(kVolBlock, vh.toc_offset, 0);
   const uint64_t toc_end = vh.toc_offset + toc_cipher.size();
   Segment ts;
   ts.begin = vh.toc_offset;
   ts.end = toc_end;
   ts.buffer = std::make_shared<std::vector<uint8_t>>(std::move(toc_cipher));
   final_segs.push_back(std::move(ts));
-  add_orig(toc_end, vh.data_offset);
-  add_orig(data_offset, orig_size);
-  for (auto& s : segments) final_segs.push_back(std::move(s));
+  add_orig(toc_end, vh.data_offset, 0);
+  add_orig(data_offset, orig_size, shift);
+  for (auto& s : segments) {
+    s.begin += shift;
+    s.end += shift;
+    final_segs.push_back(std::move(s));
+  }
   std::sort(final_segs.begin(), final_segs.end(),
             [](const Segment& a, const Segment& b) { return a.begin < b.begin; });
   for (size_t i = 0; i < final_segs.size(); ++i) {
@@ -814,7 +820,7 @@ uint64_t VolView::read(uint64_t off, void* dst, uint64_t len) {
     if (found->buffer) {
       std::memcpy(out + total, found->buffer->data() + (cur - found->begin), static_cast<size_t>(chunk));
     } else {
-      if (original_->read(cur, out + total, chunk) != chunk) break;
+      if (original_->read(found->from + (cur - found->begin), out + total, chunk) != chunk) break;
     }
     total += chunk;
   }

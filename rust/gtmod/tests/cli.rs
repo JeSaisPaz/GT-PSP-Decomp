@@ -166,6 +166,39 @@ fn build_and_check_data_entry() {
 }
 
 #[test]
+fn svg_pictures_are_drawn_by_the_build_and_checked() {
+    const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 68'><rect width='40' height='68' fill='red'/></svg>";
+    let tmp = TempDir::new("pictures");
+    let (code, _) = run(&tmp.path, &["new", "art", "--id", "art", "--name", "Art", "--author", "tests", "--json"]);
+    assert_eq!(code, 0);
+    let pictures = tmp.path.join("art/pictures");
+    fs::create_dir_all(&pictures).unwrap();
+    fs::write(pictures.join("logo.svg"), DRAWING).unwrap();
+    let (code, out) = run(&tmp.path, &["check", "art", "--json"]);
+    assert!(code == 1 && out.contains("run `gtmod build`"), "{out}");
+
+    let (code, out) = run(&tmp.path, &["build", "art", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let png = fs::read(pictures.join("logo.png")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "art", "--json"]);
+    assert_eq!(code, 0, "its own PNG is written again: {out}");
+    assert_eq!(fs::read(pictures.join("logo.png")).unwrap(), png);
+    assert_eq!(run(&tmp.path, &["check", "art", "--json"]).0, 0);
+
+    // A PNG the author made himself stays, and what the drawing links to is not opened.
+    let trophy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/samples/trophy-room/icon.png");
+    fs::copy(&trophy, pictures.join("logo.png")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "art", "--json"]);
+    assert!(code == 1 && out.contains("E_PICTURE") && out.contains("rename one"), "{out}");
+    assert_eq!(fs::read(pictures.join("logo.png")).unwrap(), fs::read(&trophy).unwrap());
+    fs::remove_file(pictures.join("logo.png")).unwrap();
+    let linked = format!("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 8 8'><image width='8' height='8' xlink:href='{}'/></svg>", trophy.display());
+    fs::write(pictures.join("logo.svg"), linked).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "art", "--json"]);
+    assert!(code == 1 && out.contains("draws nothing"), "{out}");
+}
+
+#[test]
 fn build_data_entry_error_result() {
     let tmp = TempDir::new("data-error");
     write_mod(

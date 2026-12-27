@@ -77,11 +77,12 @@ bool readable_last_instruction_context(int want_opcode, int* pc, int* line) {
     GtAdhocThread* f = g_readable_error_thread;
     GtAdhocCode* code = f ? gp<GtAdhocCode>(f->code) : nullptr;
     GtAdhocInst* inst = code ? gp<GtAdhocInst>(code->inst) : nullptr;
-    GtAdhocInstr** pc_slot = f ? gp<GtAdhocInstr*>(f->pc) : nullptr;
+    // The instruction list holds guest pointers, 4 bytes each.
+    u32* pc_slot = f ? gp<u32>(f->pc) : nullptr;
     if (!f || !code || !inst || !pc_slot) return false;
-    GtAdhocInstr** begin = gp<GtAdhocInstr*>(inst->instr_begin);
+    u32* begin = gp<u32>(inst->instr_begin);
     if (pc_slot <= begin) return false;
-    GtAdhocInstr* failing = gp<GtAdhocInstr>(gslot(pc_slot[-1]));
+    GtAdhocInstr* failing = gp<GtAdhocInstr>(pc_slot[-1]);
     int op = failing ? static_cast<int>(failing->opcode_line & 0xFFu) : -1;
     if (want_opcode >= 0 && op != want_opcode) return false;
     if (pc) *pc = static_cast<int>(pc_slot - begin) - 1;
@@ -2839,13 +2840,13 @@ void vt_native_call(GtAdhocObject* self, void* out_slot, u32 argc, void* argv) {
                 if (stack) stack->top = saved;
                 GtAdhocCode* code = gp<GtAdhocCode>(th->code);
                 GtAdhocInst* inst = code ? gp<GtAdhocInst>(code->inst) : nullptr;
-                GtAdhocInstr** begin = inst ? gp<GtAdhocInstr*>(inst->instr_begin) : nullptr;
-                GtAdhocInstr** iend = inst ? gp<GtAdhocInstr*>(inst->instr_end) : nullptr;
+                u32* begin = inst ? gp<u32>(inst->instr_begin) : nullptr;
+                u32* iend = inst ? gp<u32>(inst->instr_end) : nullptr;
                 bool compiler_layout = false;
                 if (begin && inst) {
                     u32 n = static_cast<u32>(iend - begin);
                     if (target < n && begin[target]) {
-                        GtAdhocInstr* ti = gp<GtAdhocInstr>(gslot(begin[target]));
+                        GtAdhocInstr* ti = gp<GtAdhocInstr>(begin[target]);
                         compiler_layout = ti && (ti->opcode_line & 0xFFu) == 0x0Du;
                     }
                 }
@@ -3017,7 +3018,8 @@ const GtAdhocValueVtbl gt_thread_vtable_004c7980 = g_vt_thread;
 static GtAdhocObject* g_thread_current = nullptr;
 
 void* gt_thread_shared_258b28() {
-    static thread_local GtAdhocObject* slot = nullptr;
+    // Not thread_local: the VM keeps this address in a 4-byte slot, and thread storage lies above 4 GiB.
+    static GtAdhocObject* slot = nullptr;
     return &slot;
 }
 
@@ -3679,6 +3681,13 @@ void* gt_ctor_40(u32) { return make_instr<0x40>(); }
 void* gt_ctor_41(u32) { return make_instr<0x41>(); }
 void* gt_ctor_42() { return make_instr<0x42>(); }
 
+
+// Of the game's guard for mods (rewrite/adhoc/script_guard.inc, map_member.inc), which only marked code and the
+// game's own maps reach: the runner has neither.
+extern const GtAdhocValueVtbl gen_tbl_004b3328 = {}, gen_tbl_004b4798 = {};
+void gt_native_script_fault(const char*, u32, const char*, const char*) {}
+u32 sceKernelTotalFreeMemSize(void) { return 0; }
+void gt_value_new_element_pair(GT_PTR32(GtAdhocObject)*, GT_PTR32(GtAdhocObject)*, GT_PTR32(GtAdhocObject)*) { std::abort(); }
 }  // extern "C"
 
 // ---- standalone readable module runner -----------------------------------------
@@ -3739,10 +3748,10 @@ ReadableRunResult run_readable_module(const ReadableRunRequest& request) {
     if (!request.entry.empty()) {
         selected = nullptr;
         GtAdhocInst* inst = gp<GtAdhocInst>(code->inst);
-        GtAdhocInstr** ibegin = inst ? gp<GtAdhocInstr*>(inst->instr_begin) : nullptr;
-        GtAdhocInstr** iend = inst ? gp<GtAdhocInstr*>(inst->instr_end) : nullptr;
-        for (GtAdhocInstr** p = ibegin; p && p < iend; ++p) {
-            GtAdhocInstr* ins = gp<GtAdhocInstr>(gslot(*p));
+        u32* ibegin = inst ? gp<u32>(inst->instr_begin) : nullptr;
+        u32* iend = inst ? gp<u32>(inst->instr_end) : nullptr;
+        for (u32* p = ibegin; p && p < iend; ++p) {
+            GtAdhocInstr* ins = gp<GtAdhocInstr>(*p);
             if (!ins) continue;
             u32 op = ins->opcode_line & 0xFFu;
             if (op == 0x0a || op == 0x14) {

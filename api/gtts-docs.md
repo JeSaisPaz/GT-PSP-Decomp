@@ -14,12 +14,12 @@ Typed subscriptions to the game's named events. Handlers run in deterministic re
 - Path: `live` (live game state at runtime)
 - Declarations: `api/gtts.d.ts`; machine API: `api/gtts-manifest.json`; registry: `api/gtts-registry.json`
 - Permissions: none; unsafe: `false`
-- Events: `game_start`, `menu_open`, `race_start`, `race_end`, `frame`
+- Events: `game_start`, `menu_open`, `race_start`, `race_end`, `tile_press`, `frame`
 - Result type: `EventsResult<T>`; error codes: `EventsErrorCode`
 
 ### Types
 
-- `EventName`: `game_start` \| `menu_open` \| `race_start` \| `race_end` \| `frame` — Every game event a mod can subscribe to.
+- `EventName`: `game_start` \| `menu_open` \| `race_start` \| `race_end` \| `tile_press` \| `frame` — Every game event a mod can subscribe to.
 #### `GameStartPayload`
 
 Payload for the game_start event; fired once when the game boots into its main loop.
@@ -60,6 +60,15 @@ Payload for the race_end event; fired when a race session ends.
 | `time` (readonly) | `string` | The player's race time as the result board shows it; empty when not finished. |
 | `prize` (readonly) | `int` | The credits the race paid. |
 
+#### `TilePressPayload`
+
+Payload for the tile_press event; only the mod that registered the tile gets it.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` (readonly) | `"tile_press"` | Discriminant; always "tile_press". |
+| `tileId` (readonly) | `string` | The id registerMenuTile() was given. |
+
 #### `FramePayload`
 
 Payload for the frame event; fired once per game frame.
@@ -69,7 +78,7 @@ Payload for the frame event; fired once per game frame.
 | `kind` (readonly) | `"frame"` | Discriminant; always "frame". |
 | `frame` (readonly) | `int` | Monotonic frame counter since boot. |
 
-- `EventPayload` = `GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | FramePayload` — Union of all event payloads, discriminated by kind.
+- `EventPayload` = `GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | TilePressPayload | FramePayload` — Union of all event payloads, discriminated by kind.
 - `EventHandler` = `(payload: EventPayload) => EventsResult<nil>` — Event handler callback. Returns an ok result on success or an error result that is reported without affecting other handlers.
 - `SubscriptionId` = `int` — Positive, monotonically increasing identifier of a live subscription; ids are never reused.
 
@@ -322,11 +331,36 @@ Typed payload passed to a UI callback handler.
 
 - `UiActionHandler` = `(action: UiAction) => UiResult<nil>` — UI action callback. Returns an ok result on success, or an error result that is recorded without failing the triggering call or stopping other handlers.
 - `ActionSubscriptionId` = `int` — Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused.
+#### `PicturePlacement`
+
+A picture of the mod and its place on the game's screen of 480x272.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` (readonly) | `string` | What clearPicture() calls it, matching [a-z0-9][a-z0-9_.-]{0,31}; drawing with the same id again moves or replaces the picture. |
+| `picture` (readonly) | `string` | The picture: "logo" for the mod's pictures/logo.png or pictures/logo.svg. |
+| `x` (readonly) | `int` | Left edge, 0..479. |
+| `y` (readonly) | `int` | Top edge, 0..271. |
+| `width` (readonly) | `int` | Width, 1..480, with x + width at most 480. |
+| `height` (readonly) | `int` | Height, 1..272, with y + height at most 272. |
+
+#### `MenuTileSpec`
+
+A tile of the mod on the pages after the main menu's own.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` (readonly) | `string` | The tile's id in its mod, matching [a-z0-9][a-z0-9_.-]{0,31}; tile_press events carry it. |
+| `title` (readonly) | `string` | What the tile's tooltip says, at most 32 bytes (an accented letter takes two). |
+| `subtitle` (optional) (readonly) | `string` | What the tooltip says after the title and a colon, at most 40 bytes. |
+| `picture` (readonly) | `string` | The mod's picture on the tile, drawn at 80x68: "logo" for pictures/logo.png or pictures/logo.svg. |
+
 
 ### Error codes
 
 | Code | When |
 |---|---|
+| `unavailable` | notify() is called outside the main menu |
 | `invalid_id` | an id argument is empty, longer than 32 characters, or contains characters outside [a-z0-9_.-] |
 | `invalid_message` | a message, title, label or page line is empty or whitespace-only |
 | `text_too_long` | a text, title, message or label exceeds 256 characters |
@@ -349,6 +383,15 @@ Typed payload passed to a UI callback handler.
 | `item_disabled` | selectMenuItem() targets an item whose enabled flag is false |
 | `index_out_of_range` | selectListItem() or selectMenuItem() index is outside 0..item count-1 |
 | `invalid_handler` | onSelect(), onChange() or onBack() is given a handler that is not callable |
+| `unknown_picture` | drawPicture() or registerMenuTile() names a picture the mod does not ship in its pictures folder |
+| `invalid_placement` | drawPicture() is given a rectangle that is no int or does not lie inside the 480x272 screen |
+| `not_in_menu` | drawPicture() is called outside of a menu_open or tile_press handler, or during a race |
+| `picture_limit` | drawPicture() would show more than 8 pictures of one mod at once, or two larger than 240x136 |
+| `unknown_drawing` | clearPicture() names a picture that is not shown |
+| `invalid_tile` | registerMenuTile() is given a tile whose id, title, subtitle or picture is no text |
+| `duplicate_tile` | registerMenuTile() uses the id of another tile of the same mod |
+| `unknown_tile` | removeMenuTile() names a tile the mod has not registered |
+| `tile_limit` | registerMenuTile() would give one mod more than 8 tiles |
 
 ### Functions
 
@@ -436,16 +479,16 @@ export function run(): GttsExampleResult {
 
 #### `notify(message: string): UiResult<nil>`
 
-**Show a transient notification message.**
+**Put a line in the main menu's news ticker.**
 
-Shows a short-lived notification with message. Notifications do not block gameplay or accept input; they are queued in call order and expire after the runtime's display duration. No game message class is exposed.
+Adds message to the news ticker of the main menu and shows it at once. It does not block or accept input. Other menus have no ticker: there it answers unavailable and shows nothing.
 
 - Path: `live`; native: `gtts_ui_notify`
-- Errors: `invalid_message`, `text_too_long`
+- Errors: `invalid_message`, `text_too_long`, `unavailable`
 
 | Parameter | Type | Description |
 |---|---|---|
-| `message` | `string` | Notification text, 1 to 256 characters. |
+| `message` | `string` | The line, a text of 1 to 256 bytes of UTF-8. |
 
 Returns `nil`: Nil value on success.
 
@@ -1558,6 +1601,193 @@ export function run(): GttsExampleResult {
 }
 ```
 
+#### `drawPicture(placement: PicturePlacement): UiResult<nil>`
+
+**Show a picture of the mod on the menu that is open.**
+
+Shows a picture of the mod's pictures folder over the menu whose menu_open or tile_press handler runs. It goes with the menu, or with the page of tiles it was drawn on; clearPicture() takes it away before. The same id again moves the picture or changes it. A mod may show 8 at once, one of them larger than 240x136. Races have no such pictures.
+
+- Path: `live`; native: `gtts_ui_drawPicture`
+- Errors: `invalid_id`, `invalid_placement`, `unknown_picture`, `not_in_menu`, `picture_limit`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `placement` | `PicturePlacement` | The picture and its place. |
+
+Returns `nil`: Nil when the picture is shown.
+
+Example (`gtts/lib/examples/ui/drawPicture.ts`):
+
+```ts
+import { drawPicture } from "gtts:ui";
+import type { PicturePlacement } from "gtts:ui";
+
+// "trophy" is pictures/trophy.png or pictures/trophy.svg of the mod. Call this from a handler of
+// menu_open or tile_press.
+export function run(): GttsExampleResult {
+  const place: PicturePlacement = { id: "cup", picture: "trophy", x: 16, y: 60, width: 96, height: 96 };
+  const drawn = drawPicture(place);
+  if (!drawn.ok) {
+    return { ok: false, code: drawn.code, message: "drawPicture failed" };
+  }
+
+  const outside = drawPicture({ id: "cup", picture: "trophy", x: 400, y: 60, width: 96, height: 96 });
+  if (outside.ok || outside.code !== "invalid_placement") {
+    return { ok: false, code: "invalid_placement", message: "a picture past the right edge must fail" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `clearPicture(id: string): UiResult<nil>`
+
+**Take away a picture of the mod.**
+
+Takes away the picture drawPicture() showed as id. Pictures of other mods are not reached.
+
+- Path: `live`; native: `gtts_ui_clearPicture`
+- Errors: `invalid_id`, `unknown_drawing`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | `string` | The id the picture was drawn with, matching [a-z0-9][a-z0-9_.-]{0,31}. |
+
+Returns `nil`: Nil when the picture is gone.
+
+Example (`gtts/lib/examples/ui/clearPicture.ts`):
+
+```ts
+import { clearPicture, drawPicture } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const drawn = drawPicture({ id: "cup", picture: "trophy", x: 16, y: 60, width: 96, height: 96 });
+  if (!drawn.ok) {
+    return { ok: false, code: drawn.code, message: "drawPicture failed" };
+  }
+  const cleared = clearPicture("cup");
+  if (!cleared.ok) {
+    return { ok: false, code: cleared.code, message: "clearPicture failed" };
+  }
+  const again = clearPicture("cup");
+  if (again.ok || again.code !== "unknown_drawing") {
+    return { ok: false, code: "unknown_drawing", message: "a picture that is gone cannot be cleared" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `registerMenuTile(spec: MenuTileSpec): UiResult<nil>`
+
+**Add a tile to the main menu.**
+
+Adds a tile to the pages after the main menu's own, which the player opens with L and R or the arrow beside the tiles. Pressing it sends tile_press to the mod that registered it and to no other. A mod may have 8 tiles; the pages hold those of all mods in the order they were registered.
+
+- Path: `live`; native: `gtts_ui_registerMenuTile`
+- Errors: `invalid_id`, `invalid_message`, `text_too_long`, `invalid_tile`, `unknown_picture`, `duplicate_tile`, `tile_limit`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `spec` | `MenuTileSpec` | The tile. |
+
+Returns `nil`: Nil when the tile is registered.
+
+Example (`gtts/lib/examples/ui/registerMenuTile.ts`):
+
+```ts
+import { registerMenuTile } from "gtts:ui";
+import type { MenuTileSpec } from "gtts:ui";
+
+// "trophy" is pictures/trophy.png or pictures/trophy.svg of the mod. The mod hears of a press through
+// on("tile_press", ...) of gtts:events.
+export function run(): GttsExampleResult {
+  const tile: MenuTileSpec = {
+    id: "trophy_room",
+    title: "Trophy room",
+    subtitle: "Every cup you have won",
+    picture: "trophy",
+  };
+  const added = registerMenuTile(tile);
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+
+  const twice = registerMenuTile(tile);
+  if (twice.ok || twice.code !== "duplicate_tile") {
+    return { ok: false, code: "duplicate_tile", message: "the same id twice must fail" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `removeMenuTile(id: string): UiResult<nil>`
+
+**Remove a tile of the mod.**
+
+Removes the tile registerMenuTile() added as id. Tiles of other mods are not reached.
+
+- Path: `live`; native: `gtts_ui_removeMenuTile`
+- Errors: `invalid_id`, `unknown_tile`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | `string` | The tile's id, matching [a-z0-9][a-z0-9_.-]{0,31}. |
+
+Returns `nil`: Nil when the tile is removed.
+
+Example (`gtts/lib/examples/ui/removeMenuTile.ts`):
+
+```ts
+import { registerMenuTile, removeMenuTile } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const added = registerMenuTile({ id: "trophy_room", title: "Trophy room", picture: "trophy" });
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+  const removed = removeMenuTile("trophy_room");
+  if (!removed.ok) {
+    return { ok: false, code: removed.code, message: "removeMenuTile failed" };
+  }
+  const again = removeMenuTile("trophy_room");
+  if (again.ok || again.code !== "unknown_tile") {
+    return { ok: false, code: "unknown_tile", message: "a tile that is gone cannot be removed" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `menuTiles(): UiResult<MenuTileSpec[]>`
+
+**List the tiles of the mod.**
+
+Returns copies of the mod's own tiles in the order they were registered.
+
+- Path: `live`; native: `gtts_ui_menuTiles`
+- Errors: none documented
+
+Returns `MenuTileSpec[]`: The mod's tiles.
+
+Example (`gtts/lib/examples/ui/menuTiles.ts`):
+
+```ts
+import { menuTiles, registerMenuTile } from "gtts:ui";
+
+export function run(): GttsExampleResult {
+  const added = registerMenuTile({ id: "trophy_room", title: "Trophy room", picture: "trophy" });
+  if (!added.ok) {
+    return { ok: false, code: added.code, message: "registerMenuTile failed" };
+  }
+  const tiles = menuTiles();
+  if (!tiles.ok) {
+    return { ok: false, code: tiles.code, message: "menuTiles failed" };
+  }
+  if (tiles.value.length !== 1 || tiles.value[0].id !== "trophy_room") {
+    return { ok: false, code: "unknown_tile", message: "expected the tile just registered" };
+  }
+  return { ok: true, value: null };
+}
+```
+
 ## `gtts:data` — Data patches
 
 Build-time table patch declarations for SpecDB rows, XML list records and string table keys. This module runs only in gtmod build in a sandbox with no live game state; it emits typed record patches into the mod package, never mutates live tables. The generated api/gtts-docs.md carries the SpecDB column maps (named typed fields with reader evidence and f_<offset> unknown spans) and XML table list.
@@ -1992,11 +2222,11 @@ Table names are the real `specdb/GT_PSP_JP2817/<table>.dbt` stems (case-sensitiv
 | `cylinder_layout_text_id` | 8 | `u32` |  | UnistrDB text id at 0x08; engine row 1403 id 1 is "L4" (UnistrDB) |
 | `valve_text_id` | 12 | `u32` |  | UnistrDB text id at 0x0c; engine row 1403 id 2 is "DOHC" (UnistrDB) |
 | `aspiration_text_id` | 16 | `u32` |  | UnistrDB text id at 0x10; engine row 1403 id 3 is "NA" (UnistrDB) |
-| `power_rpm_text_id` | 20 | `u32` |  | spec_car_spec_get_name_b (0x13228c) resolves u32 at 0x14 through UnistrDB (MSpecDB.getCarCatalogPSRPM) |
-| `torque_rpm_text_id` | 24 | `u32` |  | spec_car_spec_get_name_c (0x1322d8) resolves u32 at 0x18 through UnistrDB (MSpecDB.getCarCatalogTQRPM) |
+| `power_rpm_text_id` | 20 | `u32` |  | spec_car_spec_get_name_b (0x13228c) resolves u32 at 0x14 through UnistrDB (MSpecDB.getCarCatalogPsRpm) |
+| `torque_rpm_text_id` | 24 | `u32` |  | spec_car_spec_get_name_c (0x1322d8) resolves u32 at 0x18 through UnistrDB (MSpecDB.getCarCatalogTqRpm) |
 | `f_1c` | 28 | `bytes` | 2 | unknown bytes (no named game reader) |
-| `power_ps` | 30 | `u16` |  | spec_car_spec_ps (0x12e988) reads u16 at 0x1e; MSpecDB.getCarCatalogPS converts it for display |
-| `torque` | 32 | `u16` |  | spec_car_spec_tq (0x12e9e0) reads u16 at 0x20; MSpecDB.getCarCatalogTQ converts it for display |
+| `power_ps` | 30 | `u16` |  | spec_car_spec_ps (0x12e988) reads u16 at 0x1e; MSpecDB.getCarCatalogPs converts it for display |
+| `torque` | 32 | `u16` |  | spec_car_spec_tq (0x12e9e0) reads u16 at 0x20; MSpecDB.getCarCatalogTq converts it for display |
 | `f_22` | 34 | `bytes` | 84 | unknown bytes (no named game reader) |
 
 #### `ENGINEBALANCE` (row_size 9)
@@ -2283,27 +2513,36 @@ Live snapshot of the garage collection.
 
 #### `CarView`
 
-Live snapshot of the current event car.
+Snapshot of the car the player drives.
 
 | Field | Type | Description |
 |---|---|---|
-| `carId` (readonly) | `string` | Car id of the current event car. |
+| `carId` (readonly) | `string` | Car id; empty while there is no current car. |
 | `name` (readonly) | `string` | Display name from the loaded car record; empty string when unavailable. |
 
 #### `CarSpec`
 
-Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly.
+Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. No field depends on the units the player chose.
 
 | Field | Type | Description |
 |---|---|---|
 | `carId` (readonly) | `string` | Car id / SpecDB row id. |
 | `name` (readonly) | `string` | Display name from the loaded car catalog. |
 | `price` (readonly) | `int` | GENERIC_CAR.price (u32 at offset 8) in credits. |
+| `sellPrice` (readonly) | `int` | Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4). |
 | `year` (readonly) | `int` | GENERIC_CAR.year (i16 at offset 12). |
-| `country` (readonly) | `int` | GENERIC_CAR.country (u8 at offset 18). |
-| `makerId` (readonly) | `int` | GENERIC_CAR.maker_id (i8 at offset 19). |
-| `tunerId` (readonly) | `int` | GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned. |
+| `countryCode` (readonly) | `string` | Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable. |
+| `makerLabel` (readonly) | `string` | Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable. |
+| `tunerLabel` (readonly) | `string` | Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable. |
 | `category` (readonly) | `int` | GENERIC_CAR.category (u8 at offset 21). |
+| `powerPs` (readonly) | `int` | ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPs, always in PS; 0 when unlisted. |
+| `torque` (readonly) | `string` | ENGINE.torque from MSpecDB.getCarCatalogTq, always in kgfm with two decimals, such as 66.40; empty when unlisted. |
+| `massKg` (readonly) | `int` | CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted. |
+| `lengthMm` (readonly) | `int` | CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted. |
+| `widthMm` (readonly) | `int` | Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted. |
+| `heightMm` (readonly) | `int` | CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted. |
+| `drivetrain` (readonly) | `string` | DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted. |
+| `displacement` (readonly) | `string` | ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted. |
 
 
 ### Error codes
@@ -2313,9 +2552,9 @@ Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tun
 | `invalid_car_id` | car id is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.-] |
 | `unknown_car` | car id does not name a known car in the loaded car data |
 | `car_already_in_garage` | addGarageCar() names a car already in the garage |
-| `car_not_in_garage` | removeGarageCar() names a car not in the garage |
+| `car_not_in_garage` | selectCar() or removeGarageCar() names a car not in the garage |
 | `garage_full` | addGarageCar() would exceed the garage capacity |
-| `unavailable` | the live car adapter is not connected (for example in a build-time sandbox) |
+| `unavailable` | the game has no profile yet (at game_start), or the live car adapter is not connected (for example in a build-time sandbox) |
 
 ### Functions
 
@@ -2355,9 +2594,9 @@ export function run(): GttsExampleResult {
 
 #### `currentCar(): CarsResult<CarView>`
 
-**Read the live current event car.**
+**Read the car the player drives.**
 
-Returns the car id and display name of the current event car through the car state adapter.
+Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
 
 - Path: `live`; native: `gtts_cars_currentCar`
 - Errors: `unavailable`
@@ -2386,16 +2625,16 @@ export function run(): GttsExampleResult {
 
 #### `selectCar(carId: string): CarsResult<nil>`
 
-**Select a known car as the current event car.**
+**Select a car of the garage as the car driven.**
 
-Changes the live current event car to carId. The car must exist in the loaded car data.
+Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.
 
 - Path: `live`; native: `gtts_cars_selectCar`
-- Errors: `invalid_car_id`, `unknown_car`, `unavailable`
+- Errors: `invalid_car_id`, `unknown_car`, `car_not_in_garage`, `unavailable`
 
 | Parameter | Type | Description |
 |---|---|---|
-| `carId` | `string` | Known car id matching [A-Za-z0-9_.-]{1,64}. |
+| `carId` | `string` | Car id currently in the garage. |
 
 Returns `nil`: Nil when the car is selected.
 
@@ -2408,6 +2647,10 @@ export function run(): GttsExampleResult {
   const good = selectCar("car_compact");
   if (!good.ok) {
     return { ok: false, code: "assertion_failed", message: "selectCar failed: " + good.code };
+  }
+  const absent = selectCar("car_sport");
+  if (absent.ok || absent.code !== "car_not_in_garage") {
+    return { ok: false, code: "assertion_failed", message: "a car that is not in the garage must fail" };
   }
   const bad = selectCar("missing_car");
   if (!bad.ok) {
@@ -2424,7 +2667,7 @@ export function run(): GttsExampleResult {
 
 **Add a known car to the live garage.**
 
-Adds carId to the live garage collection. Fails when the car is unknown, already present or the garage is full.
+Adds carId to the live garage collection, in its first colour. Fails when the car is unknown, already present in one colour or another, or the garage is full.
 
 - Path: `live`; native: `gtts_cars_addGarageCar`
 - Errors: `invalid_car_id`, `unknown_car`, `car_already_in_garage`, `garage_full`, `unavailable`
@@ -2460,7 +2703,7 @@ export function run(): GttsExampleResult {
 
 **Remove a car from the live garage.**
 
-Removes carId from the live garage collection. Fails when the car is not in the garage.
+Removes one carId from the live garage collection, the first colour owned. Fails when the car is not in the garage. Afterwards there is no current car if it was the one removed.
 
 - Path: `live`; native: `gtts_cars_removeGarageCar`
 - Errors: `invalid_car_id`, `car_not_in_garage`, `unavailable`
@@ -2496,7 +2739,7 @@ export function run(): GttsExampleResult {
 
 **Read live SpecDB values for a car.**
 
-Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.
+Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, countryCode, makerLabel, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.
 
 - Path: `live`; native: `gtts_cars_carSpec`
 - Errors: `invalid_car_id`, `unknown_car`, `unavailable`
@@ -2520,7 +2763,12 @@ export function run(): GttsExampleResult {
   }
   if (spec.value.carId !== "car_compact") return { ok: false, code: "assertion_failed", message: "wrong carId" };
   if (spec.value.price < 0) return { ok: false, code: "assertion_failed", message: "price must be non-negative" };
+  if (spec.value.sellPrice < 0) return { ok: false, code: "assertion_failed", message: "sellPrice must be non-negative" };
   if (spec.value.year < 0) return { ok: false, code: "assertion_failed", message: "year must be non-negative" };
+  if (spec.value.powerPs < 0) return { ok: false, code: "assertion_failed", message: "powerPs must be non-negative" };
+  if (spec.value.massKg < 0) return { ok: false, code: "assertion_failed", message: "massKg must be non-negative" };
+  if (spec.value.lengthMm < 0) return { ok: false, code: "assertion_failed", message: "lengthMm must be non-negative" };
+  if (spec.value.drivetrain.length === 0) return { ok: false, code: "assertion_failed", message: "drivetrain must be populated" };
   const bad = carSpec("missing_car");
   if (!bad.ok) {
     if (bad.code !== "unknown_car") return { ok: false, code: "assertion_failed", message: "expected unknown_car, got " + bad.code };
@@ -2615,15 +2863,61 @@ Driving assist switches controlled through the gameplay adapter.
 | `asm` (readonly) | `boolean` | Active stability management enabled. |
 | `steeringAssist` (readonly) | `boolean` | Steering assist enabled. |
 
+- `StartType`: `grid` \| `rolling` — How the cars start: grid is a standing start, rolling a flying one, with the clock starting at the line.
+#### `RaceAssists`
+
+Driving assists of the player for one race. One left out stays as the player set it in the options, which never change.
+
+| Field | Type | Description |
+|---|---|---|
+| `tcs` (optional) (readonly) | `int` | Traction control, 0 (off) to 10. |
+| `asm` (optional) (readonly) | `boolean` | Active stability management; always off on dirt and snow, as in the game. |
+| `steeringAssist` (optional) (readonly) | `int` | Active steering: 0 off, 1 weak, 2 strong. |
+
+#### `OpponentSpec`
+
+One of the other cars of a race.
+
+| Field | Type | Description |
+|---|---|---|
+| `carId` (readonly) | `string` | The car, by its spec database label, such as ac_427_sc_66. |
+| `aiSkill` (readonly) | `int` | How well it is driven, 0 to 100. |
+| `startDelaySeconds` (optional) (readonly) | `int` | Seconds it waits after the start, 0 to 120. |
+
+#### `RaceSpec`
+
+A race described by a mod.
+
+| Field | Type | Description |
+|---|---|---|
+| `courseId` (readonly) | `string` | The course, by its spec database label, such as autumn_ps2; r_autumn_ps2 is its reverse layout. |
+| `laps` (readonly) | `int` | Laps, 1 to 99. |
+| `opponents` (readonly) | `OpponentSpec[]` | The other cars, at most 3, from the front of the grid; the player starts last. |
+| `prizes` (optional) (readonly) | `int[]` | Credits for the first, second, third and fourth place. The race pays exactly these; a place left out pays nothing. |
+| `playerCarId` (optional) (readonly) | `string` | A car lent to the player for this race only, by its spec database label. Without it he drives the car he chose on the single player page. |
+| `startType` (optional) (readonly) | `StartType` | How the cars start; grid when left out. |
+| `playerStartDelaySeconds` (optional) (readonly) | `int` | Seconds the player waits after the start, 0 to 120. |
+| `timeLimitSeconds` (optional) (readonly) | `int` | The race ends unfinished, without a prize, after this time, which runs from the moment the cars appear; 0 to 3600, 0 for no limit. |
+| `assists` (optional) (readonly) | `RaceAssists` | Driving assists for this race only. |
+
 
 ### Error codes
 
 | Code | When |
 |---|---|
-| `invalid_laps` | lap limit is outside 1..99 |
-| `invalid_time_limit` | time limit is outside 0..3600 seconds (0 disables the limit) |
+| `invalid_race` | launchRace() is not given an object |
+| `invalid_course` | launchRace() names no course of the course menu, or a reverse layout that does not exist |
+| `invalid_laps` | laps is not a whole number from 1 to 99 |
+| `invalid_time_limit` | the time limit is not a whole number from 0 to 3600 seconds (0 for none) |
 | `invalid_difficulty` | AI difficulty is not easy, normal or hard |
-| `unavailable` | the live gameplay adapter is not connected |
+| `invalid_start_type` | launchRace() names no StartType, or playerStartDelaySeconds is not a whole number from 0 to 120 |
+| `invalid_assists` | an assist is not of its type or out of its range |
+| `invalid_opponent` | the opponents are not a list of at most 3, a carId is no car of the game, aiSkill is not a whole number from 0 to 100, or startDelaySeconds not one from 0 to 120 |
+| `invalid_prize` | prizes is not a list of at most 4 whole numbers from 0 to 99000000 |
+| `invalid_car` | playerCarId is no car of the game, or it is left out and the player has chosen no car |
+| `race_in_progress` | launchRace() is called while a race is starting or the race screen is open |
+| `wrong_menu` | launchRace() is called in the challenges, in an ad hoc session or outside the career menus |
+| `unavailable` | launchRace() is called while no career menu is open, such as at game_start |
 
 ### Functions
 
@@ -2694,18 +2988,18 @@ export function run(): GttsExampleResult {
 
 #### `setLapLimit(laps: int): GameplayResult<nil>`
 
-**Set the race lap limit.**
+**Set the laps of the next single race.**
 
-Sets the live race lap limit to laps (1..99). The change takes effect on the next rule evaluation; a rule that finishes a race earlier changes race outcomes deterministically.
+The next single race the player starts on the single player page has this many laps. Holds for that one race; prize money follows the laps as in the game.
 
 - Path: `live`; native: `gtts_gameplay_setLapLimit`
-- Errors: `invalid_laps`, `unavailable`
+- Errors: `invalid_laps`
 
 | Parameter | Type | Description |
 |---|---|---|
 | `laps` | `int` | Lap limit from 1 to 99. |
 
-Returns `nil`: Nil when the rule is applied.
+Returns `nil`: Nil when the change is kept.
 
 Example (`gtts/lib/examples/gameplay/setLapLimit.ts`):
 
@@ -2730,18 +3024,18 @@ export function run(): GttsExampleResult {
 
 #### `setTimeLimit(seconds: int): GameplayResult<nil>`
 
-**Set the race time limit in seconds.**
+**Set a time limit for the next single race.**
 
-Sets the live race time limit (0 disables the limit; otherwise 1..3600 seconds).
+The next single race the player starts on the single player page ends unfinished, without a prize, after this time. Holds for that one race; 0 takes the limit back.
 
 - Path: `live`; native: `gtts_gameplay_setTimeLimit`
-- Errors: `invalid_time_limit`, `unavailable`
+- Errors: `invalid_time_limit`
 
 | Parameter | Type | Description |
 |---|---|---|
 | `seconds` | `int` | Time limit in seconds, 0..3600. |
 
-Returns `nil`: Nil when the rule is applied.
+Returns `nil`: Nil when the change is kept.
 
 Example (`gtts/lib/examples/gameplay/setTimeLimit.ts`):
 
@@ -2867,38 +3161,186 @@ export function run(): GttsExampleResult {
 }
 ```
 
-#### `setAssists(settings: AssistSettings): GameplayResult<nil>`
+#### `setAssists(settings: RaceAssists): GameplayResult<nil>`
 
-**Set the driving assist switches.**
+**Set driving assists for the next single race.**
 
-Replaces the live ABS, TCS, ASM and steering assist switches with settings through the gameplay adapter seam. The change applies immediately to the active race session.
+The next single race the player starts on the single player page is driven with these assists. Holds for that one race; the player's options never change.
 
 - Path: `live`; native: `gtts_gameplay_setAssists`
-- Errors: `unavailable`
+- Errors: `invalid_assists`
 
 | Parameter | Type | Description |
 |---|---|---|
-| `settings` | `AssistSettings` | New assist switch state. |
+| `settings` | `RaceAssists` | The assists to set; one left out stays as the player set it. |
 
-Returns `nil`: Nil when the assist switches are applied.
+Returns `nil`: Nil when the change is kept.
 
 Example (`gtts/lib/examples/gameplay/setAssists.ts`):
 
 ```ts
-import { assists, setAssists } from "gtts:gameplay";
+import { setAssists } from "gtts:gameplay";
 
 export function run(): GttsExampleResult {
-  const applied = setAssists({ abs: true, tcs: false, asm: false, steeringAssist: false });
+  // Strong traction control for one race; everything else as the player set it.
+  const applied = setAssists({ tcs: 8 });
   if (!applied.ok) {
-    if (applied.code !== "unavailable") {
-      return { ok: false, code: "assertion_failed", message: "unexpected error: " + applied.code };
-    }
-    return { ok: true, value: null };
+    return { ok: false, code: applied.code, message: applied.message };
   }
-  const current = assists();
-  if (!current.ok) return { ok: false, code: "assertion_failed", message: "assists read failed: " + current.code };
-  if (current.value.abs !== true || current.value.tcs !== false || current.value.asm !== false || current.value.steeringAssist !== false) {
-    return { ok: false, code: "assertion_failed", message: "assist settings did not round-trip" };
+  const bad = setAssists({ tcs: 11 });
+  if (bad.ok || bad.code !== "invalid_assists") {
+    return { ok: false, code: "assertion_failed", message: "traction control goes up to 10" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `setOpponents(roster: OpponentSpec[]): GameplayResult<nil>`
+
+**Choose the other cars of the next single race.**
+
+The next single race the player starts on the single player page has these opponents instead of the game's, from the front of the grid; the player starts last. Holds for that one race. Prize money stays the game's.
+
+- Path: `live`; native: `gtts_gameplay_setOpponents`
+- Errors: `invalid_opponent`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `roster` | `OpponentSpec[]` | One to 3 opponents. |
+
+Returns `nil`: Nil when the change is kept.
+
+Example (`gtts/lib/examples/gameplay/setOpponents.ts`):
+
+```ts
+import { setOpponents } from "gtts:gameplay";
+import type { OpponentSpec } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const roster: OpponentSpec[] = [
+    { carId: "s2000_99", aiSkill: 60 },
+    { carId: "viper_gts_99", aiSkill: 90, startDelaySeconds: 10 },
+  ];
+  const applied = setOpponents(roster);
+  if (!applied.ok) {
+    return { ok: false, code: applied.code, message: applied.message };
+  }
+  const none = setOpponents([]);
+  if (none.ok || none.code !== "invalid_opponent") {
+    return { ok: false, code: "assertion_failed", message: "an empty roster must be refused" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `opponents(): GameplayResult<OpponentSpec[]>`
+
+**Read the opponents this mod chose.**
+
+Returns a copy of what this mod last gave setOpponents(), or an empty list when nothing is waiting for the next race.
+
+- Path: `live`; native: `gtts_gameplay_opponents`
+- Errors: none documented
+
+Returns `OpponentSpec[]`: The opponents waiting for the next race.
+
+Example (`gtts/lib/examples/gameplay/opponents.ts`):
+
+```ts
+import { opponents, setOpponents } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const applied = setOpponents([{ carId: "s2000_99", aiSkill: 80 }]);
+  if (!applied.ok) {
+    return { ok: false, code: applied.code, message: applied.message };
+  }
+  const waiting = opponents();
+  if (!waiting.ok) {
+    return { ok: false, code: waiting.code, message: waiting.message };
+  }
+  if (waiting.value.length !== 1 || waiting.value[0].carId !== "s2000_99") {
+    return { ok: false, code: "assertion_failed", message: "unexpected opponents" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `clearOpponents(): GameplayResult<nil>`
+
+**Take back setOpponents().**
+
+The next single race has the game's own opponents again, unless another mod chose some.
+
+- Path: `live`; native: `gtts_gameplay_clearOpponents`
+- Errors: none documented
+
+Returns `nil`: Nil value.
+
+Example (`gtts/lib/examples/gameplay/clearOpponents.ts`):
+
+```ts
+import { clearOpponents, opponents, setOpponents } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  const applied = setOpponents([{ carId: "viper_gts_99", aiSkill: 75 }]);
+  if (!applied.ok) {
+    return { ok: false, code: applied.code, message: applied.message };
+  }
+  const cleared = clearOpponents();
+  if (!cleared.ok) {
+    return { ok: false, code: cleared.code, message: cleared.message };
+  }
+  const waiting = opponents();
+  if (!waiting.ok || waiting.value.length !== 0) {
+    return { ok: false, code: "assertion_failed", message: "no opponent should be left" };
+  }
+  return { ok: true, value: null };
+}
+```
+
+#### `launchRace(spec: RaceSpec): GameplayResult<nil>`
+
+**Start a race described by a mod.**
+
+Leaves the open menu for the race screen of this race, with its grid and settings; the player starts it there and may restart it, watch its replay or leave. Call it while a career menu is open, such as from a menu_open handler. Prize money is exactly spec.prizes; the player's options, garage and class are untouched, and the career day advances as after every single race.
+
+- Path: `live`; native: `gtts_gameplay_launchRace`
+- Errors: `invalid_race`, `invalid_course`, `invalid_laps`, `invalid_time_limit`, `invalid_start_type`, `invalid_assists`, `invalid_opponent`, `invalid_prize`, `invalid_car`, `race_in_progress`, `wrong_menu`, `unavailable`
+
+| Parameter | Type | Description |
+|---|---|---|
+| `spec` | `RaceSpec` | The race. |
+
+Returns `nil`: Nil when the race screen is about to open.
+
+Example (`gtts/lib/examples/gameplay/launchRace.ts`):
+
+```ts
+import { launchRace } from "gtts:gameplay";
+import type { RaceSpec } from "gtts:gameplay";
+
+export function run(): GttsExampleResult {
+  // Two laps of Autumn Ring's reverse layout in a lent AC 427 S/C.
+  const race: RaceSpec = {
+    courseId: "r_autumn_ps2",
+    laps: 2,
+    opponents: [
+      { carId: "s2000_99", aiSkill: 40 },
+      { carId: "viper_gts_99", aiSkill: 80, startDelaySeconds: 5 },
+      { carId: "_500_f_65", aiSkill: 0 },
+    ],
+    prizes: [30000, 10000, 5000],
+    playerCarId: "ac_427_sc_66",
+    startType: "rolling",
+    assists: { tcs: 3, asm: false },
+  };
+  const launched = launchRace(race);
+  if (!launched.ok) {
+    return { ok: false, code: launched.code, message: launched.message };
+  }
+  const again = launchRace(race);
+  if (again.ok || again.code !== "race_in_progress") {
+    return { ok: false, code: "assertion_failed", message: "a second race must wait for the first" };
   }
   return { ok: true, value: null };
 }
@@ -2959,7 +3401,9 @@ One entrant's championship standing.
 
 | Code | When |
 |---|---|
-| `invalid_credits` | credit amount or delta is negative (delta), non-finite, or outside 0..999999999 |
+| `invalid_car_id` | addCar() gets no car label: nothing, or not 1 to 64 characters of [A-Za-z0-9_.-] |
+| `unknown_car` | addCar() names a car the game does not have |
+| `invalid_credits` | a credit amount or delta is not a whole number, or the balance would leave 0..999999999 |
 | `invalid_licence` | licence id is empty, longer than 32 characters or contains characters outside [a-z0-9_-] |
 | `unknown_licence` | licence id is not a known licence category |
 | `invalid_event` | calendar event id is empty, longer than 64 characters or contains characters outside [A-Za-z0-9_.:-] |
@@ -3010,14 +3454,14 @@ export function run(): GttsExampleResult {
 
 #### `day(): CareerResult<int>`
 
-**Read the profile's credit balance.**
+**Read the career's day.**
 
-Returns the current credits in the active mod profile through the career adapter.
+Returns the day of the career in the active profile, counted from 1.
 
 - Path: `live`; native: `gtts_career_day`
 - Errors: `unavailable`
 
-Returns `int`: Credit balance, 0..999999999.
+Returns `int`: The day, 1 on the first.
 
 Example (`gtts/lib/examples/career/day.ts`):
 
@@ -3035,18 +3479,18 @@ export function run(): GttsExampleResult {
 
 #### `addCar(carLabel: string): CareerResult<int>`
 
-**Read the profile's credit balance.**
+**Put a car in the player's garage.**
 
-Returns the current credits in the active mod profile through the career adapter.
+Adds one car with this label to the garage of the active profile, in its first colour. Credits do not change.
 
 - Path: `live`; native: `gtts_career_addCar`
-- Errors: `unavailable`
+- Errors: `invalid_car_id`, `unknown_car`, `unavailable`
 
 | Parameter | Type | Description |
 |---|---|---|
 | `carLabel` | `string` | The car's spec database label, such as ac_427_sc_66. |
 
-Returns `int`: Credit balance, 0..999999999.
+Returns `int`: 0; it says nothing.
 
 Example (`gtts/lib/examples/career/addCar.ts`):
 

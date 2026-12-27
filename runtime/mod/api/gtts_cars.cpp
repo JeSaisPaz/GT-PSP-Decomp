@@ -30,11 +30,20 @@ CarStore::CarStore(std::map<std::string, std::string> catalog, std::vector<std::
       spec.car_id = id;
       spec.name = name;
       spec.price = 10000 + index * 1000;
+      spec.sell_price = spec.price / 4;
       spec.year = 1995;
-      spec.country = 0;
-      spec.maker_id = 0;
-      spec.tuner_id = -1;
+      spec.country_code = "JP";
+      spec.maker_label = "maker";
+      spec.tuner_label = "maker";
       spec.category = 0;
+      spec.power_ps = 120 + index * 40;
+      spec.torque = "15.0";
+      spec.mass_kg = 1050 + index * 100;
+      spec.length_mm = 3850 + index * 200;
+      spec.width_mm = 1690;
+      spec.height_mm = 1380;
+      spec.drivetrain = index == 0 ? "FF" : "FR";
+      spec.displacement = "1595";
       specs_[id] = spec;
     }
     ++index;
@@ -69,6 +78,9 @@ Result CarStore::select_car(std::string_view car_id) {
   if (catalog_.find(std::string(car_id)) == catalog_.end()) {
     return Result::fail("unknown_car", "unknown car: " + std::string(car_id));
   }
+  if (std::find(garage_.begin(), garage_.end(), car_id) == garage_.end()) {
+    return Result::fail("car_not_in_garage", "car not in garage: " + std::string(car_id));
+  }
   current_ = std::string(car_id);
   return Result::success();
 }
@@ -93,6 +105,7 @@ Result CarStore::remove_garage_car(std::string_view car_id) {
   auto it = std::find(garage_.begin(), garage_.end(), car_id);
   if (it == garage_.end()) return Result::fail("car_not_in_garage", "car not in garage: " + std::string(car_id));
   garage_.erase(it);
+  if (current_ == car_id) current_.clear();
   return Result::success();
 }
 
@@ -119,8 +132,12 @@ CarsDouble::CarsDouble()
     : catalog_{{"car_compact", "Compact"}, {"car_sport", "Sport"}},
       garage_{"car_compact"},
       current_("car_compact") {
-  specs_["car_compact"] = CarSpec{"car_compact", "Compact", 10000, 1995, 0, 0, -1, 0};
-  specs_["car_sport"] = CarSpec{"car_sport", "Sport", 11000, 1995, 0, 0, -1, 0};
+  specs_["car_compact"] = CarSpec{
+      "car_compact", "Compact", 10000, 2500, 1995, "JP", "maker", "maker", 0,
+      120, "15.0", 1050, 3850, 1690, 1380, "FF", "1595"};
+  specs_["car_sport"] = CarSpec{
+      "car_sport", "Sport", 11000, 2750, 1995, "JP", "maker", "maker", 0,
+      160, "15.0", 1150, 4050, 1690, 1380, "FR", "1595"};
 }
 
 void CarsDouble::log(const char* op, std::string_view car_id, const Result& r) {
@@ -157,6 +174,8 @@ Result CarsDouble::select_car(std::string_view car_id) {
   Result r = check_id(car_id);
   if (r.ok && catalog_.find(std::string(car_id)) == catalog_.end()) {
     r = Result::fail("unknown_car", "unknown car: " + std::string(car_id));
+  } else if (r.ok && std::find(garage_.begin(), garage_.end(), car_id) == garage_.end()) {
+    r = Result::fail("car_not_in_garage", "car not in garage: " + std::string(car_id));
   }
   if (r.ok) current_ = std::string(car_id);
   log("selectCar", car_id, r);
@@ -184,6 +203,7 @@ Result CarsDouble::remove_garage_car(std::string_view car_id) {
     if (it == garage_.end()) r = Result::fail("car_not_in_garage", "car not in garage: " + std::string(car_id));
     else garage_.erase(it);
   }
+  if (r.ok && current_ == car_id) current_.clear();
   log("removeGarageCar", car_id, r);
   return r;
 }

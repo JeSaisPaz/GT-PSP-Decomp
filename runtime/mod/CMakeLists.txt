@@ -206,15 +206,28 @@ add_library(gt_mod_host STATIC
   sandbox.cpp
   mod_host.cpp
   script_mods.cpp
+  pictures.cpp
 )
 target_compile_features(gt_mod_host PUBLIC cxx_std_20)
 target_include_directories(gt_mod_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(gt_mod_host PUBLIC gtmod_tables vfs)
+target_link_libraries(gt_mod_host PUBLIC gtmod_tables vfs ge)
 
-add_executable(script_mods_tests tests/script_mods_tests.cpp script_mods.cpp)
+add_executable(script_mods_tests tests/script_mods_tests.cpp)
 target_link_libraries(script_mods_tests PRIVATE gt_mod_host)
 target_compile_definitions(script_mods_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 add_test(NAME script_mods COMMAND script_mods_tests)
+
+# The script guard with the game's own run loop, which keeps pointers in 32 bits: a program at a low address.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+  set(_gt_adhoc ${CMAKE_CURRENT_SOURCE_DIR}/../../rewrite/adhoc)
+  add_executable(script_guard_tests tests/script_guard_tests.c ${_gt_adhoc}/vm_call_code.c ${_gt_adhoc}/vm_step.c
+    ${_gt_adhoc}/jump.c ${_gt_adhoc}/stack_push.c ${_gt_adhoc}/stack_pop.c ${_gt_adhoc}/vstack_pop.c
+    ${_gt_adhoc}/vstack_define_var.c ${_gt_adhoc}/frame_set_result.c ${_gt_adhoc}/frame_set_state.c)
+  target_compile_options(script_guard_tests PRIVATE -std=gnu11 -fno-pie -fno-strict-aliasing -fwrapv
+    -fno-delete-null-pointer-checks -w)
+  target_link_options(script_guard_tests PRIVATE -no-pie)
+  add_test(NAME script_guard COMMAND script_guard_tests)
+endif()
 
 add_executable(mod_host_tests tests/profile_tests.cpp)
 target_link_libraries(mod_host_tests PRIVATE gt_mod_host vfs)

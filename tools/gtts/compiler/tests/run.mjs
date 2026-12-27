@@ -7,12 +7,23 @@ import { fileURLToPath } from 'node:url';
 import { parseModule } from '../../../adhoc/lib/adc.mjs';
 import { walkFrames } from '../../../adhoc/lib/ir.mjs';
 import { OPCODES } from '../../../adhoc/lib/opcodes.mjs';
+import { MEMBERS, RESERVED } from '../members.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..', '..');
 const cli = resolve(root, 'tools', 'gtts', 'gtts.mjs');
 const dump = resolve(root, 'tools', 'adhoc', 'adc_dump.py');
 const outDir = mkdtempSync(join(tmpdir(), 'gtts-build-'));
+
+// The opcodes the game's mod loader accepts, read from its switch: a mod with any other is skipped.
+const loader = readFileSync(join(root, 'runtime', 'mod', 'script_mods.cpp'), 'utf8');
+const accepted = new Set([...loader.slice(loader.indexOf('void instruction('), loader.indexOf('default:', loader.indexOf('void instruction(')))
+  .matchAll(/case (0x[0-9a-f]+)/g)].map((m) => Number(m[1])));
+accepted.delete(0x0b);  // refused: an older compiler's build
+
+// The compiler refuses at build what the loader would skip a mod for, so their member lists are one.
+const listed = (name) => [...loader.slice(loader.indexOf(name), loader.indexOf('};', loader.indexOf(name))).matchAll(/"([^"]+)"/g)]
+  .map((m) => m[1]).sort().join(' ');
 
 const expected = {
   hello: ['FUNCTION_DEFINE'],
@@ -22,6 +33,10 @@ const expected = {
   numerics: ['INT_CONST', 'LONG_CONST', 'ULONG_CONST', 'FLOAT_CONST', 'DOUBLE_CONST'],
   nil_void: ['NIL_CONST', 'VOID_CONST'],
   gtts_import: ['FUNCTION_DEFINE', 'FUNCTION_CONST', 'CALL'],
+  held: ['ATTRIBUTE_EVAL', 'ATTRIBUTE_PUSH', 'ELEMENT_EVAL', 'ELEMENT_PUSH'],
+  literals: ['ARRAY_CONST', 'ARRAY_PUSH', 'MAP_CONST'],
+  classes: ['CLASS_DEFINE', 'ATTRIBUTE_DEFINE', 'ATTRIBUTE_PUSH'],
+  objects: ['MAP_CONST', 'MAP_INSERT', 'ATTRIBUTE_EVAL', 'ATTRIBUTE_PUSH'],
 };
 
 function runCompile(input, output) {
@@ -59,6 +74,32 @@ function checkGameFrames(bytes) {
   });
 }
 
+// The game's VM reads freed memory when a member or item is taken from a value that only its stack
+// holds, so the base of each is read from a variable, a member or an item.
+function checkHeld(bytes) {
+  const holds = ['VARIABLE_EVAL', 'ATTRIBUTE_EVAL', 'ELEMENT_EVAL'];
+  walkFrames(parseModule(bytes).root, (frame) => {
+    const names = frame.instructions.map((ins) => OPCODES[ins.op].name).filter((n) => n !== 'SOURCE_FILE');
+    names.forEach((name, i) => {
+      const base = name.startsWith('ATTRIBUTE_') && name !== 'ATTRIBUTE_DEFINE' ? names[i - 1]
+        : name.startsWith('ELEMENT_') ? names[i - 2] : null;
+      if (base !== null) check(holds.includes(base), 'held: ' + name + ' of a value from ' + base);
+    });
+  });
+}
+
+// The game evaluates a field's default once, when the class is defined, so a default that makes
+// something would be shared by every instance: at class level a field gets a constant only.
+function checkFields(bytes) {
+  walkFrames(parseModule(bytes).root, (frame) => {
+    const names = frame.instructions.map((ins) => OPCODES[ins.op].name).filter((n) => n !== 'SOURCE_FILE');
+    names.forEach((name, i) => {
+      if (name === 'ATTRIBUTE_DEFINE') check(names[i - 1].endsWith('_CONST') && !/^(ARRAY|MAP|FUNCTION)_/.test(names[i - 1]),
+        'classes: a field default from ' + names[i - 1]);
+    });
+  });
+}
+
 let failures = 0;
 function check(cond, message) {
   if (!cond) {
@@ -68,7 +109,7 @@ function check(cond, message) {
 }
 
 const fixtures = readdirSync(join(here, 'fixtures')).filter((n) => n.endsWith('.ts')).sort();
-check(fixtures.length === 7, 'expected 7 fixtures, got ' + fixtures.length);
+check(fixtures.length === 11, 'expected 11 fixtures, got ' + fixtures.length);
 for (const file of fixtures) {
   const name = basename(file, '.ts');
   const input = join(here, 'fixtures', file);
@@ -95,7 +136,14 @@ for (const file of fixtures) {
     for (const op of expected[name] || []) {
       check(names.has(op), name + ': missing opcode ' + op);
     }
+    walkFrames(parseModule(new Uint8Array(bytes1)).root, (frame) => {
+      for (const ins of frame.instructions) {
+        check(accepted.has(ins.op), name + ': the loader refuses ' + OPCODES[ins.op].name);
+      }
+    });
     if (name === 'gtts_import') checkGameFrames(new Uint8Array(bytes1));
+    if (name === 'held') checkHeld(new Uint8Array(bytes1));
+    if (name === 'classes') checkFields(new Uint8Array(bytes1));
     if (name === 'nil_void') check(names.has('NIL_CONST') && names.has('VOID_CONST'), name + ': nil/void opcodes');
     const d = spawnSync('python3', [dump, out1, '--stdout'], { cwd: root, encoding: 'utf8' });
     check(d.status === 0, name + ': adc_dump exit ' + d.status + ' ' + d.stderr);
@@ -121,6 +169,10 @@ for (const file of unsupported) {
       check(typeof d.message === 'string' && d.message.length > 0, file + ': diagnostic missing message');
     }
   }
+}
+
+for (const [loaderName, set] of [['kMembers[]', MEMBERS], ['kReserved[]', RESERVED]]) {
+  check(listed(loaderName) === [...set].sort().join(' '), 'members.mjs differs from the loader in ' + loaderName);
 }
 
 console.log('gtts build fixtures=' + fixtures.length + ' unsupported=' + unsupported.length + ' failures=' + failures);

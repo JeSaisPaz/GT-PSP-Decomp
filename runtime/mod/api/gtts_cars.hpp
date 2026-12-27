@@ -22,17 +22,25 @@ struct CarView {
   bool operator==(const CarView&) const = default;
 };
 
-// Live SpecDB values aligned with the named column map for GENERIC_CAR:
-// price, year, country, maker_id, tuner_id and category.
+// Live SpecDB values aligned with GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN.
 struct CarSpec {
   std::string car_id;
   std::string name;
   int price = 0;
+  int sell_price = 0;
   int year = 0;
-  int country = 0;
-  int maker_id = 0;
-  int tuner_id = -1;
+  std::string country_code;
+  std::string maker_label;
+  std::string tuner_label;
   int category = 0;
+  int power_ps = 0;
+  std::string torque;
+  int mass_kg = 0;
+  int length_mm = 0;
+  int width_mm = 0;
+  int height_mm = 0;
+  std::string drivetrain;
+  std::string displacement;
   bool operator==(const CarSpec&) const = default;
 };
 

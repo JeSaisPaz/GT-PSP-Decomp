@@ -43,7 +43,7 @@ function parsePermissions(text) {
 }
 
 export function parseArgs(argv) {
-  const out = { input: null, output: null, lib: defaultLib, json: false, mode: null, permissions: [], opt: 'all', module: null, gtts: loadGttsApi() };
+  const out = { input: null, output: null, lib: defaultLib, json: false, mode: null, permissions: [], opt: 'all', module: null, unsafe: false, gtts: loadGttsApi() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') out.json = true;
@@ -51,6 +51,7 @@ export function parseArgs(argv) {
     else if (arg === '--lib') out.lib = argv[++i];
     else if (arg === '--mode') out.mode = argv[++i];
     else if (arg === '--permissions') out.permissions = parsePermissions(argv[++i]);
+    else if (arg === '--unsafe') out.unsafe = true;
     else if (arg === '--opt') out.opt = argv[++i];
     else if (arg === '--module') out.module = argv[++i];
     else if (arg === '-h' || arg === '--help') out.help = true;
@@ -131,7 +132,7 @@ try {
   const mode = args.mode || (sourceText.includes('__exactLayout(') ? 'exact' : 'mod');
   diagnostics = [...checkSubset(fe.sourceFile, args.input, { mode }), ...typescriptDiagnostics(fe)];
   if (diagnostics.length === 0) {
-    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { mode, gtts: args.gtts, module: args.module ?? undefined, checker: fe.program.getTypeChecker() }), mode, args.opt);
+    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { mode, gtts: args.gtts, module: args.module ?? undefined, unsafe: args.unsafe, checker: fe.program.getTypeChecker() }), mode, args.opt);
     let ir = lower();
     const emitOptions = {};
     if (annotation && annotation.valid && annotation.hashMatches) {

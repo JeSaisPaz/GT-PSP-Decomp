@@ -1,9 +1,17 @@
 //! SVG to premultiplied RGBA8 pixels, for runtime/ge/hdtex.cpp through the C function below.
 use resvg::tiny_skia::{PixmapMut, Transform};
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{ImageHrefResolver, Options, Tree};
 
+/// A drawing holds all it shows: a link to another file is left out, never opened.
 pub fn parse(svg: &[u8]) -> Result<Tree, String> {
-    Tree::from_data(svg, &Options::default()).map_err(|e| e.to_string())
+    let options = Options {
+        image_href_resolver: ImageHrefResolver {
+            resolve_data: ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Options::default()
+    };
+    Tree::from_data(svg, &options).map_err(|e| e.to_string())
 }
 
 /// Draws the whole picture over `width` x `height` pixels. `out` is cleared first.

@@ -5,9 +5,10 @@ namespace gtts {
 
 namespace {
 
-const char* const kEventNames[] = {"game_start", "menu_open", "race_start", "race_end", "frame"};
+const char* const kEventNames[] = {"game_start", "menu_open", "race_start", "race_end", "tile_press", "frame"};
 constexpr EventKind kEventKinds[] = {EventKind::GameStart, EventKind::MenuOpen,
-                                     EventKind::RaceStart, EventKind::RaceEnd, EventKind::Frame};
+                                     EventKind::RaceStart, EventKind::RaceEnd, EventKind::TilePress,
+                                     EventKind::Frame};
 
 }  // namespace
 
@@ -80,6 +81,11 @@ const std::vector<NativeBinding>& native_bindings() {
       {"gtts:ui", "onChange", "gtts_ui_onChange"},
       {"gtts:ui", "onBack", "gtts_ui_onBack"},
       {"gtts:ui", "back", "gtts_ui_back"},
+      {"gtts:ui", "drawPicture", "gtts_ui_drawPicture"},
+      {"gtts:ui", "clearPicture", "gtts_ui_clearPicture"},
+      {"gtts:ui", "registerMenuTile", "gtts_ui_registerMenuTile"},
+      {"gtts:ui", "removeMenuTile", "gtts_ui_removeMenuTile"},
+      {"gtts:ui", "menuTiles", "gtts_ui_menuTiles"},
       {"gtts:devtools", "log", "gtts_devtools_log"},
       {"gtts:devtools", "mark", "gtts_devtools_mark"},
       {"gtts:devtools", "assert", "gtts_devtools_assert"},
@@ -120,6 +126,10 @@ const std::vector<NativeBinding>& native_bindings() {
       {"gtts:gameplay", "telemetry", "gtts_gameplay_telemetry"},
       {"gtts:gameplay", "assists", "gtts_gameplay_assists"},
       {"gtts:gameplay", "setAssists", "gtts_gameplay_setAssists"},
+      {"gtts:gameplay", "setOpponents", "gtts_gameplay_setOpponents"},
+      {"gtts:gameplay", "opponents", "gtts_gameplay_opponents"},
+      {"gtts:gameplay", "clearOpponents", "gtts_gameplay_clearOpponents"},
+      {"gtts:gameplay", "launchRace", "gtts_gameplay_launchRace"},
       {"gtts:career", "credits", "gtts_career_credits"},
       {"gtts:career", "addCredits", "gtts_career_addCredits"},
       {"gtts:career", "setCredits", "gtts_career_setCredits"},

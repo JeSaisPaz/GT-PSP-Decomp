@@ -1,17 +1,14 @@
-import { assists, setAssists } from "gtts:gameplay";
+import { setAssists } from "gtts:gameplay";
 
 export function run(): GttsExampleResult {
-  const applied = setAssists({ abs: true, tcs: false, asm: false, steeringAssist: false });
+  // Strong traction control for one race; everything else as the player set it.
+  const applied = setAssists({ tcs: 8 });
   if (!applied.ok) {
-    if (applied.code !== "unavailable") {
-      return { ok: false, code: "assertion_failed", message: "unexpected error: " + applied.code };
-    }
-    return { ok: true, value: null };
+    return { ok: false, code: applied.code, message: applied.message };
   }
-  const current = assists();
-  if (!current.ok) return { ok: false, code: "assertion_failed", message: "assists read failed: " + current.code };
-  if (current.value.abs !== true || current.value.tcs !== false || current.value.asm !== false || current.value.steeringAssist !== false) {
-    return { ok: false, code: "assertion_failed", message: "assist settings did not round-trip" };
+  const bad = setAssists({ tcs: 11 });
+  if (bad.ok || bad.code !== "invalid_assists") {
+    return { ok: false, code: "assertion_failed", message: "traction control goes up to 10" };
   }
   return { ok: true, value: null };
 }

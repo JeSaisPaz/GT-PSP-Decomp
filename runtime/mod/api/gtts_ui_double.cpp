@@ -2,6 +2,8 @@
 // contract. Kept in sync with UiCore by runtime/mod/tests/gtts_ui_contract_tests.
 #include "mod/api/gtts_ui.hpp"
 
+#include <algorithm>
+
 namespace gtts {
 
 namespace {
@@ -434,6 +436,64 @@ Result UiDouble::back(std::string_view container_id) {
     return succeed("back", container_id);
   }
   return fail("back", container_id, {}, 0, "unknown_container", "unknown container: " + std::string(container_id));
+}
+
+Result UiDouble::draw_picture(const PicturePlacement& placement) {
+  const auto refused = [&](const char* code, std::string message) {
+    return fail("drawPicture", placement.id, placement.picture, 0, code, std::move(message));
+  };
+  if (std::find(pictures_.begin(), pictures_.end(), placement.picture) == pictures_.end())
+    return refused("unknown_picture", "the mod has no picture " + placement.picture);
+  if (!in_menu_)
+    return refused("not_in_menu", "pictures can be drawn while a menu_open or tile_press handler runs, outside of races");
+  if (!picture_room(drawn_, placement)) return refused("picture_limit", "at most 8 pictures per mod on a page, one of them larger than 240x136");
+  for (auto& shown : drawn_) {
+    if (shown.id == placement.id) {
+      shown = placement;
+      return succeed("drawPicture", placement.id, placement.picture);
+    }
+  }
+  drawn_.push_back(placement);
+  return succeed("drawPicture", placement.id, placement.picture);
+}
+
+Result UiDouble::clear_picture(std::string_view id) {
+  for (auto it = drawn_.begin(); it != drawn_.end(); ++it) {
+    if (it->id == id) {
+      drawn_.erase(it);
+      return succeed("clearPicture", id);
+    }
+  }
+  return fail("clearPicture", id, {}, 0, "unknown_drawing", "no picture is drawn as " + std::string(id));
+}
+
+Result UiDouble::register_menu_tile(const MenuTileSpec& spec) {
+  if (std::find(pictures_.begin(), pictures_.end(), spec.picture) == pictures_.end())
+    return fail("registerMenuTile", spec.id, spec.picture, 0, "unknown_picture", "the mod has no picture " + spec.picture);
+  for (const auto& existing : tiles_) {
+    if (existing.id == spec.id) {
+      return fail("registerMenuTile", spec.id, {}, 0, "duplicate_tile", "tile already registered: " + spec.id);
+    }
+  }
+  if (tiles_.size() >= kUiMaxMenuTiles)
+    return fail("registerMenuTile", spec.id, {}, 0, "tile_limit", "at most 8 tiles per mod");
+  tiles_.push_back(spec);
+  return succeed("registerMenuTile", spec.id, spec.title);
+}
+
+Result UiDouble::remove_menu_tile(std::string_view id) {
+  for (auto it = tiles_.begin(); it != tiles_.end(); ++it) {
+    if (it->id == id) {
+      tiles_.erase(it);
+      return succeed("removeMenuTile", id);
+    }
+  }
+  return fail("removeMenuTile", id, {}, 0, "unknown_tile", "unknown tile: " + std::string(id));
+}
+
+Result UiDouble::menu_tiles(std::vector<MenuTileSpec>* out) {
+  if (out) *out = tiles_;
+  return succeed("menuTiles", {});
 }
 
 }  // namespace gtts

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -313,7 +314,8 @@ struct Vfs::Impl {
     std::shared_ptr<ByteFile> original(std::move(f));
     try {
       mount.vol_view = VolView::build(original, vol_overrides);
-    } catch (...) {
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "[vfs] no mod is in the game: %s\n", e.what());
       mount.vol_view.reset();
     }
   }

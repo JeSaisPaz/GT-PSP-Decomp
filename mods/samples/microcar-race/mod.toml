@@ -1,0 +1,16 @@
+id = "sample-microcar-race"
+name = "Microcar Race"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A race of its own: a lent AC 427 S/C against a Fiat 500, a Citroën 2CV and a Subaru 360.
+
+Each time you start the game, the first visit to the main menu takes you to two laps of Suzuka's East Course. You drive a lent AC 427 S/C, which never enters your garage, and the race pays 20,000, 10,000 or 5,000 credits for the first three places. Leave with the exit button whenever you like; the race does not come back before the next start of the game.
+
+Français : à chaque lancement du jeu, la première visite du menu principal vous mène à deux tours du circuit Est de Suzuka, dans une AC 427 S/C prêtée, face à une Fiat 500, une Citroën 2CV et une Subaru 360. Les trois premiers gagnent 20 000, 10 000 et 5 000 crédits. La voiture prêtée n'entre jamais dans votre garage.
+
+Español: cada vez que arrancas el juego, la primera visita al menú principal te lleva a dos vueltas del circuito Este de Suzuka, en un AC 427 S/C prestado, contra un Fiat 500, un Citroën 2CV y un Subaru 360. Los tres primeros ganan 20 000, 10 000 y 5 000 créditos. El coche prestado nunca entra en tu garaje.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1"

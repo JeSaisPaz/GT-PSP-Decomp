@@ -27,7 +27,7 @@ fn pack(assets: &Path, out: &Path) -> Result<String, String> {
     let mut names = BTreeSet::new();
     let table = read("table.tsv")?;
     for line in String::from_utf8_lossy(&table).lines().filter(|l| !l.starts_with('#')) {
-        let (_, svg) = line.split_once('\t').ok_or(format!("table.tsv: no drawing in {line:?}"))?;
+        let svg = line.split('\t').nth(1).ok_or(format!("table.tsv: no drawing in {line:?}"))?;
         names.insert(svg.to_string());
     }
     let drawings = names.len();

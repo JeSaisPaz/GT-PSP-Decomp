@@ -29,6 +29,7 @@
 #include "core/core.hpp"
 #include "ge/ge.hpp"
 #include "ge/hdtex.hpp"
+#include "mod/pictures.hpp"
 #include "app/car_portrait.hpp"
 #include "app/save_list_view.hpp"
 #include "app/launch_options.hpp"
@@ -431,6 +432,7 @@ static int play(int argc, char **argv)
                     options.drawings = art && *art ? std::filesystem::path(art) : gt::hle::program_dir() / "hdart.zip";
                     options.draw = gt_hdart_draw;
                     options.scale = gpu_options.scale;
+                    options.pictures = gt::mod::hd_pictures();
                     if (const char *mib = std::getenv("GT_HD_BUDGET_MB")) options.budget = std::strtoull(mib, nullptr, 10) << 20;
                     if (const char *threads = std::getenv("GT_HD_THREADS")) options.threads = static_cast<unsigned>(std::atoi(threads));
                     std::string why;

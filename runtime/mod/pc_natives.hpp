@@ -73,6 +73,10 @@ inline constexpr int kNatives = 6;
 // the PSP button that does it by the save's key map, which the script passes on through Set.
 void invoke(Engine&, Host&, Native, std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
 
+// A mod's function failed and was ended (gt_native_hle.h, gt_native_script_fault): the log has it, and the
+// gtts prelude asks pcText("gtts?stopped") for the names of such mods, to tell the player.
+void script_fault(std::string_view source, std::uint32_t line, std::string words, std::string_view name);
+
 // Adds pcGet, pcSet, pcList, pcCapture, pcCaptureState and pcText to `module`; fns are their code
 // pointers, in Native's order.
 void add_natives(Engine&, std::uint32_t module, const std::uint32_t (&fns)[kNatives]);

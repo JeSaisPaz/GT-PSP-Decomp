@@ -14,6 +14,7 @@
         "menu_open",
         "race_start",
         "race_end",
+        "tile_press",
         "frame"
       ],
       "functions": [
@@ -72,7 +73,8 @@
           "native": "gtts_ui_notify",
           "errors": [
             "invalid_message",
-            "text_too_long"
+            "text_too_long",
+            "unavailable"
           ]
         },
         {
@@ -276,6 +278,51 @@
             "page_not_open",
             "menu_not_open"
           ]
+        },
+        {
+          "name": "drawPicture",
+          "native": "gtts_ui_drawPicture",
+          "errors": [
+            "invalid_id",
+            "invalid_placement",
+            "unknown_picture",
+            "not_in_menu",
+            "picture_limit"
+          ]
+        },
+        {
+          "name": "clearPicture",
+          "native": "gtts_ui_clearPicture",
+          "errors": [
+            "invalid_id",
+            "unknown_drawing"
+          ]
+        },
+        {
+          "name": "registerMenuTile",
+          "native": "gtts_ui_registerMenuTile",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_tile",
+            "unknown_picture",
+            "duplicate_tile",
+            "tile_limit"
+          ]
+        },
+        {
+          "name": "removeMenuTile",
+          "native": "gtts_ui_removeMenuTile",
+          "errors": [
+            "invalid_id",
+            "unknown_tile"
+          ]
+        },
+        {
+          "name": "menuTiles",
+          "native": "gtts_ui_menuTiles",
+          "errors": []
         }
       ]
     },
@@ -362,6 +409,7 @@
           "errors": [
             "invalid_car_id",
             "unknown_car",
+            "car_not_in_garage",
             "unavailable"
           ]
         },
@@ -431,16 +479,14 @@
           "name": "setLapLimit",
           "native": "gtts_gameplay_setLapLimit",
           "errors": [
-            "invalid_laps",
-            "unavailable"
+            "invalid_laps"
           ]
         },
         {
           "name": "setTimeLimit",
           "native": "gtts_gameplay_setTimeLimit",
           "errors": [
-            "invalid_time_limit",
-            "unavailable"
+            "invalid_time_limit"
           ]
         },
         {
@@ -469,6 +515,41 @@
           "name": "setAssists",
           "native": "gtts_gameplay_setAssists",
           "errors": [
+            "invalid_assists"
+          ]
+        },
+        {
+          "name": "setOpponents",
+          "native": "gtts_gameplay_setOpponents",
+          "errors": [
+            "invalid_opponent"
+          ]
+        },
+        {
+          "name": "opponents",
+          "native": "gtts_gameplay_opponents",
+          "errors": []
+        },
+        {
+          "name": "clearOpponents",
+          "native": "gtts_gameplay_clearOpponents",
+          "errors": []
+        },
+        {
+          "name": "launchRace",
+          "native": "gtts_gameplay_launchRace",
+          "errors": [
+            "invalid_race",
+            "invalid_course",
+            "invalid_laps",
+            "invalid_time_limit",
+            "invalid_start_type",
+            "invalid_assists",
+            "invalid_opponent",
+            "invalid_prize",
+            "invalid_car",
+            "race_in_progress",
+            "wrong_menu",
             "unavailable"
           ]
         }
@@ -500,6 +581,8 @@
           "name": "addCar",
           "native": "gtts_career_addCar",
           "errors": [
+            "invalid_car_id",
+            "unknown_car",
             "unavailable"
           ]
         },

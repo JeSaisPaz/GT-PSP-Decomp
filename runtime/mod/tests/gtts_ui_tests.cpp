@@ -53,6 +53,10 @@ struct HostSpy final : IUiHost {
   void list_selected(const std::string& list_id, int index) override {
     trace.push_back("list_selected:" + list_id + ":" + std::to_string(index));
   }
+  void picture_drawn(const PicturePlacement& p) override { trace.push_back("picture_drawn:" + p.id + ":" + p.picture); }
+  void picture_cleared(const std::string& id) override { trace.push_back("picture_cleared:" + id); }
+  void menu_tile_registered(const MenuTileSpec& spec) override { trace.push_back("tile_registered:" + spec.id); }
+  void menu_tile_removed(const std::string& id) override { trace.push_back("tile_removed:" + id); }
 };
 
 struct PadStub final : IPadInput {
@@ -103,7 +107,7 @@ int main() {
   for (const auto& b : native_bindings()) {
     if (std::string(b.module) == "gtts:ui") bindings.push_back(b);
   }
-  CHECK(bindings.size() == 26);
+  CHECK(bindings.size() == 31);
   std::string ui_decl = declare_block(read_file(std::string(GT_REPO_ROOT) + "/api/gtts.d.ts"), "gtts:ui");
   CHECK(!ui_decl.empty());
   CHECK(ui_decl.find("AdhocGame") == std::string::npos);
@@ -126,7 +130,7 @@ int main() {
   register_gtts_natives([&](const NativeBinding& b) {
     if (std::string(b.module) == "gtts:ui") registered++;
   });
-  CHECK(registered == 26);
+  CHECK(registered == 31);
 
   // Id and button parsing.
   CHECK(ui_valid_id("lap_time"));
@@ -342,14 +346,56 @@ int main() {
   core.set_pad_input(nullptr);
   CHECK(call_is_button_pressed(core, "cross", &down).ok && !down);
 
-  // Host forwarding trace (tail) matches the changes requested.
-  bool saw_menu_shown = false, saw_list_selected = false, saw_focus = false;
+  // Pictures on the menus.
+  core.set_pictures({"trophy", "logo"});
+  CHECK(describe(call_draw_picture(core, {"", "trophy", 0, 0, 64, 64})) == "error:invalid_id");
+  CHECK(describe(call_draw_picture(core, {"cup", "Trophy", 0, 0, 64, 64})) == "error:invalid_id");
+  CHECK(describe(call_draw_picture(core, {"cup", "missing", 0, 0, 64, 64})) == "error:unknown_picture");
+  CHECK(describe(call_draw_picture(core, {"cup", "trophy", 450, 0, 64, 64})) == "error:invalid_placement");
+  CHECK(describe(call_draw_picture(core, {"cup", "trophy", 0, 0, 0, 64})) == "error:invalid_placement");
+  CHECK(describe(call_draw_picture(core, {"cup", "trophy", 0x7fffffff, 0, 0x7fffffff, 64})) == "error:invalid_placement");
+  core.set_in_menu(false);
+  CHECK(describe(call_draw_picture(core, {"cup", "trophy", 0, 0, 480, 272})) == "error:not_in_menu");
+  core.set_in_menu(true);
+  CHECK(call_draw_picture(core, {"cup", "trophy", 0, 0, 480, 272}).ok);
+  CHECK(call_draw_picture(core, {"cup", "logo", 24, 24, 64, 64}).ok);  // the same place again: replaced
+  CHECK(core.drawn().size() == 1 && core.drawn()[0].x == 24 && core.drawn()[0].picture == "logo");
+  for (int i = 1; i < 8; ++i) CHECK(call_draw_picture(core, {"p" + std::to_string(i), "logo", 0, 0, 8, 8}).ok);
+  CHECK(describe(call_draw_picture(core, {"p8", "logo", 0, 0, 8, 8})) == "error:picture_limit");
+  CHECK(call_draw_picture(core, {"p1", "logo", 0, 0, 241, 8}).ok);
+  CHECK(describe(call_draw_picture(core, {"p2", "logo", 0, 0, 8, 137})) == "error:picture_limit");
+  CHECK(call_draw_picture(core, {"p1", "logo", 0, 0, 480, 272}).ok);  // the large one itself
+  CHECK(call_draw_picture(core, {"p3", "logo", 0, 0, 240, 136}).ok);
+  CHECK(call_clear_picture(core, "cup").ok);
+  CHECK(describe(call_clear_picture(core, "cup")) == "error:unknown_drawing");
+  CHECK(describe(call_clear_picture(core, "")) == "error:invalid_id");
+
+  // Tiles of the main menu.
+  CHECK(describe(call_register_menu_tile(core, {"T", "Title", "", "logo"})) == "error:invalid_id");
+  CHECK(describe(call_register_menu_tile(core, {"t", " ", "", "logo"})) == "error:invalid_message");
+  CHECK(describe(call_register_menu_tile(core, {"t", std::string(33, 'a'), "", "logo"})) == "error:text_too_long");
+  CHECK(describe(call_register_menu_tile(core, {"t", "Title", std::string(41, 'a'), "logo"})) == "error:text_too_long");
+  CHECK(describe(call_register_menu_tile(core, {"t", "Title", "", "missing"})) == "error:unknown_picture");
+  CHECK(call_register_menu_tile(core, {"t", std::string(32, 'a'), std::string(40, 'a'), "logo"}).ok);
+  CHECK(describe(call_register_menu_tile(core, {"t", "Again", "", "logo"})) == "error:duplicate_tile");
+  std::vector<MenuTileSpec> tiles;
+  CHECK(call_menu_tiles(core, &tiles).ok && tiles.size() == 1 && tiles[0].id == "t");
+  tiles[0].id = "changed";  // a copy
+  CHECK(core.tiles()[0].id == "t");
+  for (int i = 1; i < 8; ++i) CHECK(call_register_menu_tile(core, {"t" + std::to_string(i), "Title", "", "logo"}).ok);
+  CHECK(describe(call_register_menu_tile(core, {"t8", "Title", "", "logo"})) == "error:tile_limit");
+  CHECK(call_remove_menu_tile(core, "t").ok);
+  CHECK(describe(call_remove_menu_tile(core, "t")) == "error:unknown_tile");
+
+  bool saw_menu_shown = false, saw_list_selected = false, saw_focus = false, saw_picture = false, saw_tile_reg = false;
   for (const auto& entry : spy.trace) {
     if (entry == "menu_shown:pause_menu") saw_menu_shown = true;
     if (entry == "list_selected:gear_choice:1") saw_list_selected = true;
     if (entry == "focus_set:help_page:line:1") saw_focus = true;
+    if (entry == "picture_drawn:cup:logo") saw_picture = true;
+    if (entry == "tile_registered:t") saw_tile_reg = true;
   }
-  CHECK(saw_menu_shown && saw_list_selected && saw_focus);
+  CHECK(saw_menu_shown && saw_list_selected && saw_focus && saw_picture && saw_tile_reg);
 
   // Determinism: two fresh cores produce the same host trace for the same calls.
   HostSpy spy_a, spy_b;
@@ -369,6 +415,6 @@ int main() {
     std::fprintf(stderr, "gtts_ui_tests: %d failure(s)\n", g_failures);
     return 1;
   }
-  std::printf("gtts_ui_tests: PASS (22 functions, validation/state/host/determinism)\n");
+  std::printf("gtts_ui_tests: PASS (31 functions, validation/state/host/determinism)\n");
   return 0;
 }

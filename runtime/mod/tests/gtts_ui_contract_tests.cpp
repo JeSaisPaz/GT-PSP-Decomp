@@ -187,6 +187,31 @@ class LoggingUi final : public IUi {
     record("back", container_id, {}, 0, r);
     return r;
   }
+  Result draw_picture(const PicturePlacement& placement) override {
+    Result r = core_.draw_picture(placement);
+    record("drawPicture", placement.id, placement.picture, 0, r);
+    return r;
+  }
+  Result clear_picture(std::string_view id) override {
+    Result r = core_.clear_picture(id);
+    record("clearPicture", id, {}, 0, r);
+    return r;
+  }
+  Result register_menu_tile(const MenuTileSpec& spec) override {
+    Result r = core_.register_menu_tile(spec);
+    record("registerMenuTile", spec.id, r.ok ? spec.title : (r.code == "unknown_picture" ? spec.picture : std::string{}), 0, r);
+    return r;
+  }
+  Result remove_menu_tile(std::string_view id) override {
+    Result r = core_.remove_menu_tile(id);
+    record("removeMenuTile", id, {}, 0, r);
+    return r;
+  }
+  Result menu_tiles(std::vector<MenuTileSpec>* out) override {
+    Result r = core_.menu_tiles(out);
+    record("menuTiles", {}, {}, 0, r);
+    return r;
+  }
 
  private:
   void record(const char* op, std::string_view a, std::string_view b, int index, const Result& r) {
@@ -332,14 +357,37 @@ static Observation run_scenario(IUi& ui) {
   note(obs, call_is_button_held(ui, "r", &down), down ? "true" : "false");
   note(obs, call_is_button_held(ui, "l", &down), down ? "true" : "false");
   note(obs, call_is_button_held(ui, "turbo", &down));
+
+  // Pictures on the menus.
+  note(obs, call_draw_picture(ui, {"cup", "trophy", 16, 16, 64, 64}));
+  note(obs, call_draw_picture(ui, {"cup", "trophy", 24, 16, 64, 64}));
+  note(obs, call_draw_picture(ui, {"cup", "missing", 16, 16, 64, 64}));
+  note(obs, call_draw_picture(ui, {"cup", "trophy", 440, 16, 64, 64}));
+  for (int i = 1; i < 9; ++i) note(obs, call_draw_picture(ui, {"p" + std::to_string(i), "trophy", 0, 0, 8, 8}));
+  note(obs, call_clear_picture(ui, "cup"));
+  note(obs, call_clear_picture(ui, "cup"));
+
+  // Tiles of the main menu.
+  note(obs, call_register_menu_tile(ui, {"cups", "Trophy room", "Your victories", "trophy"}));
+  note(obs, call_register_menu_tile(ui, {"cups", "Again", "", "trophy"}));
+  note(obs, call_register_menu_tile(ui, {"bad", "Bad", "", "missing"}));
+  note(obs, call_register_menu_tile(ui, {"long", std::string(33, 'a'), "", "trophy"}));
+  std::vector<MenuTileSpec> tiles;
+  r = call_menu_tiles(ui, &tiles);
+  note(obs, r, std::to_string(tiles.size()) + ":" + (tiles.empty() ? std::string{} : tiles[0].id));
+  for (int i = 1; i < 9; ++i) note(obs, call_register_menu_tile(ui, {"t" + std::to_string(i), "Tile", "", "trophy"}));
+  note(obs, call_remove_menu_tile(ui, "cups"));
+  note(obs, call_remove_menu_tile(ui, "cups"));
   return obs;
 }
 
 int main() {
   PadStub pad;
   UiCore core(nullptr, &pad);
+  core.set_pictures({"trophy"});
   LoggingUi logging(core);
   UiDouble dbl;
+  dbl.set_pictures({"trophy"});
   dbl.set_button(PadButton::Cross, true, false);
   dbl.set_button(PadButton::R, false, true);
 
@@ -394,8 +442,8 @@ int main() {
     ui_bindings++;
     CHECK(called.count(b.name) == 1);
   }
-  CHECK(ui_bindings == 26);
-  CHECK(called.size() == 26);
+  CHECK(ui_bindings == 31);
+  CHECK(called.size() == 31);
 
   // The double's asserted call contract checks itself and detects a mismatch.
   CHECK(dbl.expect_calls(dbl.calls()).empty());
@@ -408,6 +456,6 @@ int main() {
     std::fprintf(stderr, "gtts_ui_contract_tests: %d failure(s)\n", g_failures);
     return 1;
   }
-  std::printf("gtts_ui_contract_tests: PASS (live vs double, %zu calls, 26 natives)\n", dbl.calls().size());
+  std::printf("gtts_ui_contract_tests: PASS (live vs double, %zu calls, 31 natives)\n", dbl.calls().size());
   return 0;
 }

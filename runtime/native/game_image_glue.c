@@ -74,6 +74,10 @@ uint64_t gt_native_import_call(uint32_t slot, const uint32_t *regs, uint32_t nre
 
 void gt_native_poll(void) { g_host.poll(); }
 void gt_native_trap(const char *symbol) { g_host.trap(symbol); }
+void gt_native_script_fault(const char *source, uint32_t line, const char *words, const char *name)
+{
+    g_host.script_fault(source, line, words, name);
+}
 uint32_t *gt_native_k0(void) { return g_host.k0(); }
 uint32_t gt_native_sp(void) { return g_host.sp(); }
 uint32_t gt_native_code_to_guest(uint32_t code) { return g_host.code_to_guest(code); }

@@ -2,7 +2,7 @@
 // Contract: mirrors runtime/mod/api/gtts_test_doubles.cpp (events) and the
 // native error codes and semantics in gtts/lib/manifest.json.
 
-export const EVENT_NAMES = ['game_start', 'menu_open', 'race_start', 'race_end', 'frame'];
+export const EVENT_NAMES = ['game_start', 'menu_open', 'race_start', 'race_end', 'tile_press', 'frame'];
 
 export function createEventsDouble() {
   const subs = new Map();
@@ -159,15 +159,25 @@ export function createDataDouble() {
 export function createCarsDouble() {
   const known = new Map([['car_compact', 'Compact'], ['car_sport', 'Sport']]);
   const specs = new Map([
-    ['car_compact', { carId: 'car_compact', name: 'Compact', price: 10000, year: 1995, country: 0, makerId: 0, tunerId: -1, category: 0 }],
-    ['car_sport', { carId: 'car_sport', name: 'Sport', price: 11000, year: 1995, country: 0, makerId: 0, tunerId: -1, category: 0 }],
+    ['car_compact', {
+      carId: 'car_compact', name: 'Compact', price: 10000, sellPrice: 2500, year: 1995,
+      countryCode: 'JP', makerLabel: 'maker', tunerLabel: 'maker', category: 0,
+      powerPs: 120, torque: '15.0', massKg: 1050, lengthMm: 3850, widthMm: 1690, heightMm: 1380,
+      drivetrain: 'FF', displacement: '1595',
+    }],
+    ['car_sport', {
+      carId: 'car_sport', name: 'Sport', price: 11000, sellPrice: 2750, year: 1995,
+      countryCode: 'JP', makerLabel: 'maker', tunerLabel: 'maker', category: 0,
+      powerPs: 160, torque: '15.0', massKg: 1150, lengthMm: 4050, widthMm: 1690, heightMm: 1380,
+      drivetrain: 'FR', displacement: '1595',
+    }],
   ]);
   const garage = ['car_compact'];
   let current = 'car_compact';
   const calls = [];
   const err = (code, message) => ({ ok: false, code, message });
   const record = (op, r) => { calls.push({ op, ok: r.ok, ...(r.ok ? {} : { code: r.code }) }); return r; };
-  const checkId = (carId) => CAR_RE.test(carId || '') ? null : err('invalid_car_id', 'invalid carId: ' + String(carId));
+  const checkId = (carId) => typeof carId === 'string' && CAR_RE.test(carId) ? null : err('invalid_car_id', 'invalid carId: ' + String(carId));
   return {
     calls,
     module: {
@@ -182,6 +192,7 @@ export function createCarsDouble() {
       selectCar(carId) {
         let r = checkId(carId);
         if (!r && !known.has(carId)) r = err('unknown_car', 'unknown car: ' + carId);
+        if (!r && !garage.includes(carId)) r = err('car_not_in_garage', 'car not in garage: ' + carId);
         if (!r) { current = carId; r = { ok: true, value: null }; }
         return record('selectCar', r);
       },
@@ -199,6 +210,7 @@ export function createCarsDouble() {
         if (!r) {
           const idx = garage.indexOf(carId);
           garage.splice(idx, 1);
+          if (current === carId) current = '';
           r = { ok: true, value: null };
         }
         return record('removeGarageCar', r);
@@ -224,10 +236,61 @@ export function createGameplayDouble() {
     phase: 'racing', lapLimit: 3, timeLimitSeconds: 0, aiDifficulty: 'normal',
     telemetry: { phase: 'racing', speedKph: 0, lap: 1, totalLaps: 3, position: 1, fieldSize: 8, gapAheadSeconds: 0, gapBehindSeconds: 0 },
     assists: { abs: true, tcs: true, asm: false, steeringAssist: false },
+    opponents: [],
+    launched: null,
   };
+  // The few cars and courses of the game this double knows; the limits are those of
+  // runtime/mod/gtts/gameplay.ts.
+  const cars = new Set(['ac_427_sc_66', 's2000_99', 'viper_gts_99', '_500_f_65', '_787b_91']);
+  const courses = new Set(['autumn_ps2', 'r_autumn_ps2', 'suzuka_east_ps2', 'montecarlo_ps2', 'grandcanyon_ps2']);
+  // Some cars never go on dirt.
+  const roadCars = new Set(['ac_427_sc_66', '_787b_91']);
+  const canRun = (car, course) => !roadCars.has(car) || course !== 'grandcanyon_ps2';
   const calls = [];
   const err = (code, message) => ({ ok: false, code, message });
   const record = (op, r) => { calls.push({ op, ok: r.ok, ...(r.ok ? {} : { code: r.code }) }); return r; };
+  const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const within = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+  const given = (value) => value !== undefined && value !== null;
+  // Each answers the error of a bad argument, or null.
+  function badAssists(settings) {
+    if (!isObject(settings)) return err('invalid_assists', 'assists must be an object');
+    if (given(settings.tcs) && !within(settings.tcs, 0, 10)) return err('invalid_assists', 'tcs must be a whole number from 0 to 10');
+    if (given(settings.asm) && typeof settings.asm !== 'boolean') return err('invalid_assists', 'asm must be true or false');
+    if (given(settings.steeringAssist) && !within(settings.steeringAssist, 0, 2)) return err('invalid_assists', 'steeringAssist must be a whole number from 0 to 2');
+    return null;
+  }
+  function badOpponents(list) {
+    if (!Array.isArray(list) || list.length > 3) return err('invalid_opponent', 'opponents must be a list of at most 3');
+    for (const entry of list) {
+      if (!isObject(entry)) return err('invalid_opponent', 'an opponent must be an object');
+      if (!cars.has(entry.carId)) return err('invalid_opponent', "an opponent's carId is not a car of the game");
+      if (!within(entry.aiSkill, 0, 100)) return err('invalid_opponent', 'aiSkill must be a whole number from 0 to 100');
+      if (given(entry.startDelaySeconds) && !within(entry.startDelaySeconds, 0, 120)) return err('invalid_opponent', 'startDelaySeconds must be a whole number from 0 to 120');
+    }
+    return null;
+  }
+  function badRace(spec) {
+    if (state.launched) return err('race_in_progress', 'a race is starting or running');
+    if (!isObject(spec)) return err('invalid_race', 'the race must be an object');
+    if (!courses.has(spec.courseId)) return err('invalid_course', 'courseId is not a course of the game');
+    if (!within(spec.laps, 1, 99)) return err('invalid_laps', 'laps must be a whole number from 1 to 99');
+    if (given(spec.timeLimitSeconds) && !within(spec.timeLimitSeconds, 0, 3600)) return err('invalid_time_limit', 'timeLimitSeconds must be a whole number from 0 to 3600');
+    if (given(spec.startType) && spec.startType !== 'grid' && spec.startType !== 'rolling') return err('invalid_start_type', 'startType must be grid or rolling');
+    if (given(spec.playerStartDelaySeconds) && !within(spec.playerStartDelaySeconds, 0, 120)) return err('invalid_start_type', 'playerStartDelaySeconds must be a whole number from 0 to 120');
+    const bad = (given(spec.assists) ? badAssists(spec.assists) : null) || badOpponents(spec.opponents);
+    if (bad) return bad;
+    if (!spec.opponents.every((entry) => canRun(entry.carId, spec.courseId))) return err('invalid_opponent', "an opponent's car cannot drive on this course");
+    if (given(spec.prizes)) {
+      if (!Array.isArray(spec.prizes) || spec.prizes.length > 4) return err('invalid_prize', 'prizes must be a list of at most 4');
+      if (!spec.prizes.every((prize) => within(prize, 0, 99000000))) return err('invalid_prize', 'a prize must be a whole number from 0 to 99000000');
+    }
+    if (given(spec.playerCarId) && !cars.has(spec.playerCarId)) return err('invalid_car', 'playerCarId is not a car of the game');
+    if (given(spec.playerCarId) && !canRun(spec.playerCarId, spec.courseId)) return err('invalid_car', 'the lent car cannot drive on this course');
+    return null;
+  }
+  const copies = (list) => list.map((entry) => ({ carId: entry.carId, aiSkill: entry.aiSkill, startDelaySeconds: entry.startDelaySeconds ?? 0 }));
+  const done = { ok: true, value: null };
   return {
     calls,
     module: {
@@ -263,9 +326,24 @@ export function createGameplayDouble() {
         return record('assists', { ok: true, value: { ...state.assists } });
       },
       setAssists(settings) {
-        const s = settings && typeof settings === 'object' ? settings : {};
-        state.assists = { abs: s.abs !== false, tcs: s.tcs !== false, asm: s.asm === true, steeringAssist: s.steeringAssist === true };
-        return record('setAssists', { ok: true, value: null });
+        return record('setAssists', badAssists(settings) || done);
+      },
+      setOpponents(roster) {
+        const bad = badOpponents(roster) || (roster.length === 0 ? err('invalid_opponent', 'opponents must be a list of 1 to 3') : null);
+        if (!bad) state.opponents = copies(roster);
+        return record('setOpponents', bad || done);
+      },
+      opponents() {
+        return record('opponents', { ok: true, value: copies(state.opponents) });
+      },
+      clearOpponents() {
+        state.opponents = [];
+        return record('clearOpponents', done);
+      },
+      launchRace(spec) {
+        const bad = badRace(spec);
+        if (!bad) state.launched = spec;
+        return record('launchRace', bad || done);
       },
     },
   };
@@ -310,6 +388,13 @@ export function createCareerDouble() {
     calls,
     module: {
       credits() { return record('credits', { ok: true, value: state.credits }); },
+      day() { return record('day', { ok: true, value: 1 }); },
+      addCar(carId) {
+        // The game also refuses a car its catalogue does not hold (unknown_car).
+        const r = typeof carId === 'string' && CAR_RE.test(carId)
+          ? { ok: true, value: 0 } : err('invalid_car_id', 'invalid carId: ' + String(carId));
+        return record('addCar', r);
+      },
       addCredits(delta) {
         let r;
         const next = state.credits + delta;
@@ -421,7 +506,8 @@ const UI_MAX_ID = 32;
 const UI_MAX_TEXT = 256;
 const UI_BUTTONS = ['up', 'down', 'left', 'right', 'cross', 'circle', 'square', 'triangle', 'start', 'select', 'l', 'r'];
 
-export function createUiDouble() {
+// `pictures`: the names of the pictures the mod ships.
+export function createUiDouble({ pictures = ['trophy'] } = {}) {
   const calls = [];
   const err = (code, message) => ({ ok: false, code, message });
   const ok = (value) => ({ ok: true, value });
@@ -458,6 +544,9 @@ export function createUiDouble() {
   const lists = new Map();
   const actions = [];
   let nextAction = 1;
+  const drawn = [];
+  const state = { inMenu: true };  // set to false for a call outside of a menu's handler
+  const tiles = [];
 
   function invokeActions(kind, containerId, itemId, index) {
     for (const entry of [...actions]) {
@@ -510,8 +599,9 @@ export function createUiDouble() {
   }
   function notify(message) {
     const res = (() => {
-      const bad = checkText('message', message);
-      if (bad) return bad;
+      // The game counts the bytes of the text. It also refuses outside the main menu (unavailable).
+      if (typeof message !== 'string' || /^ *$/.test(message)) return err('invalid_message', 'notify takes a text of 1 to 256 characters');
+      if (Buffer.byteLength(message) > UI_MAX_TEXT) return err('text_too_long', 'notify takes a text of 1 to 256 characters');
       notifications.push(message);
       return ok(null);
     })();
@@ -836,8 +926,92 @@ export function createUiDouble() {
     return record(res, 'back', containerId);
   }
 
+  // The live script takes a literal, not an object of a mod's own class.
+  const isMap = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+  const known = (picture) => pictures.includes(picture) ? null : err('unknown_picture', 'the mod has no picture ' + picture);
+
+  function drawPicture(placement) {
+    const res = (() => {
+      if (!isMap(placement) || typeof placement.id !== 'string' || typeof placement.picture !== 'string') {
+        return err('invalid_id', 'id and picture must be texts');
+      }
+      const { id, picture, x, y, width, height } = placement;
+      if (![x, y, width, height].every(Number.isInteger)) return err('invalid_placement', 'x, y, width and height must be int');
+      const badId = checkId('id', id) || checkId('picture', picture);
+      if (badId) return badId;
+      if (x < 0 || y < 0 || width < 1 || height < 1 || x + width > 480 || y + height > 272) {
+        return err('invalid_placement', 'a picture must lie inside the screen of 480x272');
+      }
+      const missing = known(picture);
+      if (missing) return missing;
+      if (!state.inMenu) return err('not_in_menu', 'pictures can be drawn while a menu_open or tile_press handler runs, outside of races');
+      const at = drawn.findIndex((p) => p.id === id);
+      const others = drawn.filter((p) => p.id !== id);
+      const large = (p) => p.width > 240 || p.height > 136;
+      if (others.length >= 8 || (large({ width, height }) && others.some(large))) {
+        return err('picture_limit', 'at most 8 pictures per mod on a page, one of them larger than 240x136');
+      }
+      drawn.splice(at < 0 ? drawn.length : at, 1, { id, picture, x, y, width, height });
+      return ok(null);
+    })();
+    return record(res, 'drawPicture', placement && placement.id);
+  }
+
+  function clearPicture(id) {
+    const res = (() => {
+      const badId = checkId('id', id);
+      if (badId) return badId;
+      const at = drawn.findIndex((p) => p.id === id);
+      if (at < 0) return err('unknown_drawing', 'no picture is drawn as ' + id);
+      drawn.splice(at, 1);
+      return ok(null);
+    })();
+    return record(res, 'clearPicture', id);
+  }
+
+  function registerMenuTile(spec) {
+    const res = (() => {
+      if (!isMap(spec) || ![spec.id, spec.title, spec.picture].every((t) => typeof t === 'string')) {
+        return err('invalid_tile', 'id, title and picture must be texts');
+      }
+      const { id, title, picture } = spec;
+      const subtitle = spec.subtitle ?? '';
+      if (typeof subtitle !== 'string') return err('invalid_tile', 'subtitle must be a text');
+      const badId = checkId('tile id', id);
+      if (badId) return badId;
+      if (title.trim() === '') return err('invalid_message', 'tile title must not be empty');
+      if (Buffer.byteLength(title) > 32 || Buffer.byteLength(subtitle) > 40) {
+        return err('text_too_long', "a tile's title has at most 32 bytes and its subtitle 40");
+      }
+      const missing = checkId('picture', picture) || known(picture);
+      if (missing) return missing;
+      if (tiles.some((t) => t.id === id)) return err('duplicate_tile', 'tile already registered: ' + id);
+      if (tiles.length >= 8) return err('tile_limit', 'at most 8 tiles per mod');
+      tiles.push({ id, title, subtitle, picture });
+      return ok(null);
+    })();
+    return record(res, 'registerMenuTile', spec && spec.id);
+  }
+
+  function removeMenuTile(id) {
+    const res = (() => {
+      const badId = checkId('id', id);
+      if (badId) return badId;
+      const idx = tiles.findIndex((t) => t.id === id);
+      if (idx < 0) return err('unknown_tile', 'unknown tile: ' + id);
+      tiles.splice(idx, 1);
+      return ok(null);
+    })();
+    return record(res, 'removeMenuTile', id);
+  }
+
+  function menuTiles() {
+    return record(ok(tiles.map((t) => ({ ...t }))), 'menuTiles');
+  }
+
   return {
     calls,
+    state,
     module: {
       setHudText,
       clearHudText,
@@ -865,6 +1039,11 @@ export function createUiDouble() {
       onChange,
       onBack,
       back,
+      drawPicture,
+      clearPicture,
+      registerMenuTile,
+      removeMenuTile,
+      menuTiles,
     },
   };
 }

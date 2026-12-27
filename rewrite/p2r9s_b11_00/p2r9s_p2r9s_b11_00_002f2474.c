@@ -18,7 +18,9 @@ typedef float (*VcallFloat_002f2474)(void *, u32, void *);
 void p2r9s_p2r9s_b11_00_002f2474(Arg0Object_90c6e2 *object, s32 value2, Arg2Object_1749f2 *object3)
 {
   /* EBOOT keeps this VM operand stack in unwritten stack memory; 0 matches the allowed deterministic choice. */
-  Word_002f2474 st[258] GT_FRAME_INIT;
+  /* 276 words as in the EBOOT, the stack starting at the fifth: operands just outside it stay in the array */
+  Word_002f2474 frame[276] GT_FRAME_INIT;
+  Word_002f2474 *const st = frame + 4;
   u8 *pc = GT_LOAD_P(u8, SLOT32(object, 0)) + value2;
   s32 fp = 0;
   s32 sp = 1;

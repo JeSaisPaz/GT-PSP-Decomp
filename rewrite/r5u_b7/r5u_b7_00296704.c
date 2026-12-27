@@ -1,5 +1,6 @@
 /* GT PSP EBOOT 0x00296704 - format an array object and its elements as text */
 #include "r5u_b7.h"
+#include "../include/gt_script.h"
 
 R5uB7StrSlot_00296704 *r5u_b7_00296704(R5uB7StrSlot_00296704 *out, R5uB7Obj_00296704 *object)
 {
@@ -16,6 +17,14 @@ R5uB7StrSlot_00296704 *r5u_b7_00296704(R5uB7StrSlot_00296704 *out, R5uB7Obj_0029
 
   text = 0;
   item = 0;
+  if (GT_SCRIPT_FAIL(gt_stack_left(&alloc_tmp) < 0x4000u, "makes a text of a list that holds itself"))
+  {
+    r5u_callee_002a75dc(&text); /* an empty text */
+    slot = r5u_callee_002a7540(&text);
+    r5u_callee_00384f44(out, slot);
+    r5u_b7_release_string(text, &alloc_tmp);
+    return out;
+  }
   r5u_callee_002a75dc(&text);
   r5u_callee_002a7a8c(&text, r5u_str_004ae3d4);
   named = GT_LOAD_FN(GtFn_R5uB7Vt_00296704_f_24, GT_LOAD_P(R5uB7Vt_00296704, object->f_0)->f_24)(object);

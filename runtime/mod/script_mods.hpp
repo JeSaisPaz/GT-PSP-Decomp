@@ -21,10 +21,10 @@ namespace gt::mod {
 
 inline constexpr std::size_t kScriptSlots = 8;
 
-// The compiled mod script `adc` as slot `slot` takes it (module "gtmod<slot>"). Empty with `error`
-// set when it cannot run. `trusted` skips the allow list.
+// The compiled mod script `adc` as slot `slot` takes it (module "gtmod<slot>"), with `source` as the name
+// of its source file. Empty with `error` set when it cannot run. `trusted` skips the allow list.
 std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, std::size_t slot,
-                                             bool trusted, std::string& error);
+                                             bool trusted, const std::string& source, std::string& error);
 
 // The files that make the game run the mods' scripts, as volume paths. Empty when no script can
 // run, so a game without script mods stays as it is. `log` gets one line per script.

@@ -22,7 +22,8 @@ Polyphony Digital. Gran Turismo and all car, maker and sponsor names and logos b
 | `tools/`, `rust/r9`, `tests/` | build, verification and format tools |
 | `third_party/` | scripts that fetch and build SDL3, FFmpeg and lcs-recomp |
 
-To write mods, read [docs/modding.md](docs/modding.md).
+To write mods, read [docs/modding.md](docs/modding.md). Before sending a change, read
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 Many files in `rewrite/` started as Ghidra's decompiler output and were then corrected against the game's code;
 their headers say so. Ghidra's raw exports and the function registry (`decomp/`, `registry/`) are not published, so

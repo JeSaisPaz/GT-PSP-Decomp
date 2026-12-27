@@ -67,6 +67,12 @@ const HOST_APIS = new Set([
   'WeakMap', 'WeakSet', 'Map', 'Set',
 ]);
 
+// What the game's VM has nothing of, named so that the refusal says so.
+const JS_GLOBALS = new Set([
+  'String', 'Number', 'Boolean', 'Array', 'Object', 'Error', 'parseInt', 'parseFloat', 'isNaN', 'isFinite',
+  'Infinity', 'NaN',
+]);
+
 const DENIED_STATEMENTS = [
   [ts.SyntaxKind.TryStatement, 'UNSUPPORTED_TRY', 'try/catch is not supported'],
   [ts.SyntaxKind.ThrowStatement, 'UNSUPPORTED_THROW', 'throw is not supported'],
@@ -168,7 +174,8 @@ export function checkSubset(sourceFile, fileLabel, options = {}) {
         add(node, 'UNSUPPORTED_INTRINSIC', "internal compiler intrinsic '" + node.text + "' is not available in mod mode");
       } else if (node.text === 'eval' && !isPropName && !inType) {
         add(node, 'UNSUPPORTED_EVAL', 'eval is not allowed');
-      } else if (HOST_APIS.has(node.text) && !isPropName && !inType && !declaredNames.has(node.text)) {
+      } else if ((HOST_APIS.has(node.text) || (!exactMode && JS_GLOBALS.has(node.text))) && !isPropName && !inType &&
+                 !declaredNames.has(node.text)) {
         add(node, 'UNSUPPORTED_HOST_API', "host JS API '" + node.text + "' is not available");
       }
     }

@@ -11,7 +11,7 @@ Usage:
   python3 tools/adhoc/adc_dump.py FILE [FILE]  # selected files
 Options:
   --out-dir DIR   output directory (default work/adhoc/listings)
-  --audit FILE    byte-coverage TSV (default work/adhoc/adc_audit.tsv)
+  --audit FILE    byte-coverage TSV (default work/adhoc/adc_audit.tsv when no files are named)
   --stdout        print selected listings instead of writing files
 """
 
@@ -435,13 +435,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Disassemble GT PSP Adhoc .adc bytecode')
     ap.add_argument('files', nargs='*', help='adc files (default: all under extracted/vol)')
     ap.add_argument('--out-dir', default=os.path.join(root_dir, 'work', 'adhoc', 'listings'))
-    ap.add_argument('--audit', default=os.path.join(root_dir, 'work', 'adhoc', 'adc_audit.tsv'))
+    ap.add_argument('--audit')
     ap.add_argument('--stdout', action='store_true')
     args = ap.parse_args(argv)
 
     if args.files:
         files = [os.path.abspath(p) for p in args.files]
     else:
+        args.audit = args.audit or os.path.join(root_dir, 'work', 'adhoc', 'adc_audit.tsv')
         files = sorted(glob.glob(os.path.join(root_dir, 'extracted', 'vol', '**', '*.adc'), recursive=True))
 
     rows = []
@@ -478,8 +479,8 @@ def main(argv=None):
             print('%-70s ERROR: %s' % (rel, exc))
             rows.append((rel, os.path.getsize(path), 0, 0, 0, 1, 0, 'FAIL'))
 
-    if not args.stdout:
-        os.makedirs(os.path.dirname(args.audit), exist_ok=True)
+    if not args.stdout and args.audit:
+        os.makedirs(os.path.dirname(os.path.abspath(args.audit)), exist_ok=True)
         with open(args.audit, 'w') as f:
             f.write('file\tbytes\tsymbols\tframes\tinstructions\tgaps\toverlaps\tstatus\n')
             for row in rows:

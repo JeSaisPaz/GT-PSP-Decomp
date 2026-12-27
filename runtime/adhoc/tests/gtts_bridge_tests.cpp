@@ -552,7 +552,8 @@ static void test_native_resolver_hook_denies_bare_name() {
         std::vector<std::string> asked;
         if (mode != Mode::NoHook) {
             const bool allow = mode == Mode::HookAllow;
-            bridge.set_native_resolver([&](const std::string& name, GttsNativeId* out_id) {
+            // `allow` by value: the bridge keeps the resolver after this block ends.
+            bridge.set_native_resolver([&asked, allow](const std::string& name, GttsNativeId* out_id) {
                 asked.push_back(name);
                 if (!allow || name != "denied_native") {
                     return false;

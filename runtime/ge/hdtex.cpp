@@ -376,13 +376,16 @@ bool decode_png(std::span<const uint8_t> file, Picture& out, std::string* error,
 
 struct HdTextures::Item {
     enum class State : uint8_t { Idle, Waiting, Ready, Resident, Failed };
-    enum class Kind : uint8_t { Pack, Drawing, Letter };
+    enum class Kind : uint8_t { Pack, Drawing, Letter, Own };
     // Fixed: the loading threads read them.
     const File* file = nullptr;
     const std::string* name = nullptr;
+    std::shared_ptr<const std::vector<uint8_t>> png;  // of an own picture, which has no file
     Kind kind = Kind::Pack;
     uint32_t width = 0, height = 0;      // of a drawing, as drawn
     float share_u = 1, share_v = 1;      // of the game's texture it covers
+    std::vector<std::array<uint32_t, 4>> parts;  // x, y, width, height: only these are drawn, when there are any;
+    std::vector<uint32_t> original;              // around them stays the game's own picture
     WrittenLetter letter{};              // of a letter: its place in the cell
     std::array<uint32_t, 16> colours{};  // and the texture's palette
     // From here on the render thread's.
@@ -453,7 +456,9 @@ struct HdTextures::Impl {
             try {
                 std::vector<uint8_t> file;
                 Picture picture;
-                if (item.kind != Item::Kind::Pack) {
+                if (item.kind == Item::Kind::Own) {
+                    if (decode_png(*item.png, picture, &result.error, false)) premultiplied(std::move(picture), result);
+                } else if (item.kind != Item::Kind::Pack) {
                     if (read_picture(options.drawings, *item.file, file, &result.error)) draw(item, std::move(file), result);
                 } else if (read_picture(pack, *item.file, file, &result.error) && decode_png(file, picture, &result.error)) {
                     result.levels = mip_chain(std::move(picture));
@@ -467,6 +472,20 @@ struct HdTextures::Impl {
             held.lock();
             waiting += bytes;
             done.push_back(std::move(result));
+        }
+    }
+
+    static void premultiplied(Picture picture, Done& result) {
+        result.opaque = std::all_of(picture.rgba.begin(), picture.rgba.end(), [](uint32_t p) { return p >> 24 == 255; });
+        result.levels = mip_chain(std::move(picture));
+        if (result.opaque) return;
+        for (Picture& level : result.levels) {
+            for (uint32_t& p : level.rgba) {
+                const uint32_t a = p >> 24;
+                uint32_t v = a << 24;
+                for (int c = 0; c < 24; c += 8) v |= ((p >> c & 255u) * a + 127) / 255 << c;
+                p = v;
+            }
         }
     }
 
@@ -491,6 +510,35 @@ struct HdTextures::Impl {
         placed.append(text.substr(open + 1, close - open - 1)).append("</g></svg>");
         svg.assign(placed.begin(), placed.end());
         return true;
+    }
+
+    // Of a picture with many symbols in it only some are drawn: the others as the GE shows them, smooth between pixels.
+    void keep_others(const Item& item, Picture& level) const {
+        const uint32_t w = item.width / options.scale, h = item.height / options.scale;
+        const float across = static_cast<float>(w) / static_cast<float>(level.width), down = static_cast<float>(h) / static_cast<float>(level.height);
+        for (uint32_t y = 0; y < level.height; ++y) {
+            const float v = (static_cast<float>(y) + 0.5f) * down, fy = std::clamp(v - 0.5f, 0.0f, static_cast<float>(h - 1));
+            for (uint32_t x = 0; x < level.width; ++x) {
+                const float u = (static_cast<float>(x) + 0.5f) * across, fx = std::clamp(u - 0.5f, 0.0f, static_cast<float>(w - 1));
+                const auto drawn = [&](const auto& p) {
+                    return u >= static_cast<float>(p[0]) && u < static_cast<float>(p[0] + p[2]) && v >= static_cast<float>(p[1]) && v < static_cast<float>(p[1] + p[3]);
+                };
+                if (std::any_of(item.parts.begin(), item.parts.end(), drawn)) continue;
+                const auto x0 = static_cast<uint32_t>(fx), y0 = static_cast<uint32_t>(fy);
+                const float right = fx - static_cast<float>(x0), below = fy - static_cast<float>(y0);
+                float sum[4] = {};  // colour times alpha
+                for (uint32_t i = 0; i < 4; ++i) {
+                    const uint32_t px = std::min(x0 + (i & 1u), w - 1), py = std::min(y0 + (i >> 1), h - 1);
+                    const uint32_t p = item.original[size_t{py} * w + px];
+                    const float a = static_cast<float>(p >> 24) * ((i & 1u) != 0 ? right : 1 - right) * (i > 1 ? below : 1 - below);
+                    for (int k = 0; k < 3; ++k) sum[k] += a * static_cast<float>(p >> (8 * k) & 255u) / 255;
+                    sum[3] += a;
+                }
+                uint32_t& out = level.rgba[size_t{y} * level.width + x];
+                out = 0;
+                for (int k = 0; k < 4; ++k) out |= static_cast<uint32_t>(sum[k] + 0.5f) << (8 * k);
+            }
+        }
     }
 
     void draw(const Item& item, std::vector<uint8_t> svg, Done& result) const {
@@ -526,9 +574,21 @@ struct HdTextures::Impl {
         for (Picture& p : levels) {
             p.rgba.assign(from, from + size_t{p.width} * p.height);
             from += p.rgba.size();
+            if (!item.parts.empty()) keep_others(item, p);
         }
         result.opaque = std::all_of(levels[0].rgba.begin(), levels[0].rgba.end(), [](uint32_t p) { return p >> 24 == 255; });
         result.levels = std::move(levels);
+    }
+
+    // The entry for the game's picture `key` of w x h pixels, which lies in a texture with sides of powers of two.
+    Item& drawing(const std::string& key, uint32_t w, uint32_t h) {
+        const uint32_t across = std::bit_ceil(w), down = std::bit_ceil(h);
+        Item& item = drawings[key];
+        item.share_u = static_cast<float>(w) / static_cast<float>(across);
+        item.share_v = static_cast<float>(h) / static_cast<float>(down);
+        auto& known = sizes[uint64_t{across} << 32 | down];
+        if (std::find(known.begin(), known.end(), std::pair{w, h}) == known.end()) known.emplace_back(w, h);
+        return item;
     }
 
     void open_drawings() {
@@ -544,19 +604,18 @@ struct HdTextures::Impl {
             const size_t tab = line.find('\t');
             uint32_t w = 0, h = 0;
             if (tab == line.npos || std::sscanf(line.c_str(), "%ux%u-", &w, &h) != 2 || w == 0 || h == 0 || w > 512 || h > 512) continue;
-            const auto svg = art.find(line.substr(tab + 1));
+            const size_t rest = std::min(line.find('\t', tab + 1), line.size());
+            const auto svg = art.find(line.substr(tab + 1, rest - tab - 1));
             if (svg == art.end()) continue;
-            const uint32_t across = std::bit_ceil(w), down = std::bit_ceil(h);
-            Item& item = drawings[line.substr(0, tab)];
+            Item& item = drawing(line.substr(0, tab), w, h);
             item.kind = Item::Kind::Drawing;
             item.file = &svg->second;
             item.name = &svg->first;
             item.width = w * options.scale;
             item.height = h * options.scale;
-            item.share_u = static_cast<float>(w) / static_cast<float>(across);
-            item.share_v = static_cast<float>(h) / static_cast<float>(down);
-            auto& known = sizes[uint64_t{across} << 32 | down];
-            if (std::find(known.begin(), known.end(), std::pair{w, h}) == known.end()) known.emplace_back(w, h);
+            std::istringstream parts(line.substr(rest));
+            for (std::string part; parts >> part;)
+                if (std::array<uint32_t, 4> p; std::sscanf(part.c_str(), "%u,%u,%u,%u", &p[0], &p[1], &p[2], &p[3]) == 4) item.parts.push_back(p);
         }
         stats.drawings = static_cast<uint32_t>(drawings.size());
         stats.outlines = static_cast<uint32_t>(std::count_if(art.begin(), art.end(), [](const auto& f) { return f.first.starts_with("letters/"); }));
@@ -610,7 +669,14 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
         }
     }
     d->stats.pictures = static_cast<uint32_t>(d->files.size());
-    if (d->files.empty() && d->art.empty()) return nullptr;
+    if (d->files.empty() && d->art.empty() && options.pictures.empty()) return nullptr;
+    for (const OwnPicture& own : options.pictures) {
+        Item& item = d->drawing(own.key, own.width, own.height);
+        if (item.file != nullptr) continue;  // the same pixels as one of the game's
+        item.kind = Item::Kind::Own;
+        item.name = &d->drawings.find(own.key)->first;
+        item.png = own.png;
+    }
     std::istringstream lines{std::string(table)};
     for (std::string line; std::getline(lines, line);) {
         std::istringstream words(line);
@@ -644,7 +710,10 @@ HdTextures::Item* HdTextures::find_drawing(const uint32_t* rgba, uint32_t width,
             for (uint32_t y = 0; y < h; ++y) std::memcpy(&d_->scratch[size_t{y} * w], rgba + size_t{y} * width, size_t{w} * 4);
             shown = d_->scratch.data();
         }
-        if (const auto it = d_->drawings.find(texture_key(shown, w, h)); it != d_->drawings.end()) return &it->second;
+        const auto it = d_->drawings.find(texture_key(shown, w, h));
+        if (it == d_->drawings.end()) continue;
+        if (Item& item = it->second; !item.parts.empty() && item.original.empty()) item.original.assign(shown, shown + size_t{w} * h);
+        return &it->second;
     }
     return nullptr;
 }
@@ -692,6 +761,7 @@ HdTextures::Item* HdTextures::find_letter(const uint8_t* bytes, uint32_t pitch, 
 }
 
 bool HdTextures::opaque(const Item& item) { return item.opaque; }
+bool HdTextures::own(const Item& item) { return item.kind == Item::Kind::Own; }
 
 TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
     Impl& d = *d_;
@@ -772,7 +842,7 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
 void HdTextures::count(const Item* shown) {
     Stats& s = d_->stats;
     ++s.binds;
-    if (shown != nullptr) ++(shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Drawing ? s.drawn : s.letters);
+    if (shown != nullptr) ++(shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Letter ? s.letters : s.drawn);
 }
 
 void HdTextures::next_frame() {

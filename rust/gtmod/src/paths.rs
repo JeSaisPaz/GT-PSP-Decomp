@@ -221,6 +221,7 @@ pub fn compile_script(
     script_rel: &str,
     output: &Path,
     permissions: &[String],
+    unsafe_mod: bool,
     api: Option<&ApiManifest>,
     confine: Option<std::time::Duration>,
 ) -> Result<Vec<u8>, Vec<Diagnostic>> {
@@ -258,6 +259,10 @@ pub fn compile_script(
         .arg("--json");
     if !permissions.is_empty() {
         cmd.arg("--permissions").arg(permissions.join(","));
+    }
+    // An unsafe mod the player allows is not held to the loader's member rule.
+    if unsafe_mod {
+        cmd.arg("--unsafe");
     }
     let run = match confine {
         Some(limit) => output_within(&mut cmd, limit),

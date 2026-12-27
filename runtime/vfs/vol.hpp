@@ -98,6 +98,7 @@ class VolView : public ByteFile {
     uint64_t begin = 0;
     uint64_t end = 0;
     std::shared_ptr<std::vector<uint8_t>> buffer;  // null => original
+    uint64_t from = 0;                             // of the original: where the segment begins in it
   };
 
   VolView() = default;

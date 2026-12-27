@@ -25,7 +25,7 @@ declare module "gtts:events" {
   export type EventsResult<T> = EventsOk<T> | EventsError;
 
   /** Every game event a mod can subscribe to. */
-  export type EventName = "game_start" | "menu_open" | "race_start" | "race_end" | "frame";
+  export type EventName = "game_start" | "menu_open" | "race_start" | "race_end" | "tile_press" | "frame";
 
   /** Payload for the game_start event; fired once when the game boots into its main loop. */
   export interface GameStartPayload {
@@ -67,6 +67,14 @@ declare module "gtts:events" {
     readonly prize: int;
   }
 
+  /** Payload for the tile_press event; only the mod that registered the tile gets it. */
+  export interface TilePressPayload {
+    /** Discriminant; always "tile_press". */
+    readonly kind: "tile_press";
+    /** The id registerMenuTile() was given. */
+    readonly tileId: string;
+  }
+
   /** Payload for the frame event; fired once per game frame. */
   export interface FramePayload {
     /** Discriminant; always "frame". */
@@ -76,7 +84,7 @@ declare module "gtts:events" {
   }
 
   /** Union of all event payloads, discriminated by kind. */
-  export type EventPayload = GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | FramePayload;
+  export type EventPayload = GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | TilePressPayload | FramePayload;
 
   /** Event handler callback. Returns an ok result on success or an error result that is reported without affecting other handlers. */
   export type EventHandler = (payload: EventPayload) => EventsResult<nil>;
@@ -108,7 +116,7 @@ declare module "gtts:events" {
 
 declare module "gtts:ui" {
   /** Stable error codes for gtts:ui. */
-  export type UiErrorCode = "invalid_id" | "invalid_message" | "text_too_long" | "unknown_hud" | "invalid_page" | "duplicate_page" | "unknown_page" | "page_not_open" | "invalid_menu" | "duplicate_menu" | "unknown_menu" | "menu_not_open" | "unknown_dialog" | "dialog_limit" | "unknown_container" | "unknown_target" | "unknown_button" | "invalid_list" | "unknown_list" | "item_disabled" | "index_out_of_range" | "invalid_handler";
+  export type UiErrorCode = "unavailable" | "invalid_id" | "invalid_message" | "text_too_long" | "unknown_hud" | "invalid_page" | "duplicate_page" | "unknown_page" | "page_not_open" | "invalid_menu" | "duplicate_menu" | "unknown_menu" | "menu_not_open" | "unknown_dialog" | "dialog_limit" | "unknown_container" | "unknown_target" | "unknown_button" | "invalid_list" | "unknown_list" | "item_disabled" | "index_out_of_range" | "invalid_handler" | "unknown_picture" | "invalid_placement" | "not_in_menu" | "picture_limit" | "unknown_drawing" | "invalid_tile" | "duplicate_tile" | "unknown_tile" | "tile_limit";
   /** Successful result envelope for gtts:ui. */
   export interface UiOk<T> {
     readonly ok: true;
@@ -212,6 +220,34 @@ declare module "gtts:ui" {
   /** Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused. */
   export type ActionSubscriptionId = int;
 
+  /** A picture of the mod and its place on the game's screen of 480x272. */
+  export interface PicturePlacement {
+    /** What clearPicture() calls it, matching [a-z0-9][a-z0-9_.-]{0,31}; drawing with the same id again moves or replaces the picture. */
+    readonly id: string;
+    /** The picture: "logo" for the mod's pictures/logo.png or pictures/logo.svg. */
+    readonly picture: string;
+    /** Left edge, 0..479. */
+    readonly x: int;
+    /** Top edge, 0..271. */
+    readonly y: int;
+    /** Width, 1..480, with x + width at most 480. */
+    readonly width: int;
+    /** Height, 1..272, with y + height at most 272. */
+    readonly height: int;
+  }
+
+  /** A tile of the mod on the pages after the main menu's own. */
+  export interface MenuTileSpec {
+    /** The tile's id in its mod, matching [a-z0-9][a-z0-9_.-]{0,31}; tile_press events carry it. */
+    readonly id: string;
+    /** What the tile's tooltip says, at most 32 bytes (an accented letter takes two). */
+    readonly title: string;
+    /** What the tooltip says after the title and a colon, at most 40 bytes. */
+    readonly subtitle?: string;
+    /** The mod's picture on the tile, drawn at 80x68: "logo" for pictures/logo.png or pictures/logo.svg. */
+    readonly picture: string;
+  }
+
   /** Create or update a HUD text overlay slot.
    * 
    * Sets the text of the HUD overlay slot named by id. The same id is reused across frames: updating it replaces the text without changing slot order. Hides the underlying text/widget classes; the live UI adapter forwards the slot to the runtime HUD layer and headless runs record it deterministically.
@@ -226,9 +262,9 @@ declare module "gtts:ui" {
    * Data path: live. Native: gtts_ui_clearHudText. */
   export function clearHudText(id: string): UiResult<nil>;
 
-  /** Show a transient notification message.
+  /** Put a line in the main menu's news ticker.
    * 
-   * Shows a short-lived notification with message. Notifications do not block gameplay or accept input; they are queued in call order and expire after the runtime's display duration. No game message class is exposed.
+   * Adds message to the news ticker of the main menu and shows it at once. It does not block or accept input. Other menus have no ticker: there it answers unavailable and shows nothing.
    * 
    * Data path: live. Native: gtts_ui_notify. */
   export function notify(message: string): UiResult<nil>;
@@ -393,6 +429,41 @@ declare module "gtts:ui" {
    * 
    * Data path: live. Native: gtts_ui_back. */
   export function back(containerId: string): UiResult<nil>;
+
+  /** Show a picture of the mod on the menu that is open.
+   * 
+   * Shows a picture of the mod's pictures folder over the menu whose menu_open or tile_press handler runs. It goes with the menu, or with the page of tiles it was drawn on; clearPicture() takes it away before. The same id again moves the picture or changes it. A mod may show 8 at once, one of them larger than 240x136. Races have no such pictures.
+   * 
+   * Data path: live. Native: gtts_ui_drawPicture. */
+  export function drawPicture(placement: PicturePlacement): UiResult<nil>;
+
+  /** Take away a picture of the mod.
+   * 
+   * Takes away the picture drawPicture() showed as id. Pictures of other mods are not reached.
+   * 
+   * Data path: live. Native: gtts_ui_clearPicture. */
+  export function clearPicture(id: string): UiResult<nil>;
+
+  /** Add a tile to the main menu.
+   * 
+   * Adds a tile to the pages after the main menu's own, which the player opens with L and R or the arrow beside the tiles. Pressing it sends tile_press to the mod that registered it and to no other. A mod may have 8 tiles; the pages hold those of all mods in the order they were registered.
+   * 
+   * Data path: live. Native: gtts_ui_registerMenuTile. */
+  export function registerMenuTile(spec: MenuTileSpec): UiResult<nil>;
+
+  /** Remove a tile of the mod.
+   * 
+   * Removes the tile registerMenuTile() added as id. Tiles of other mods are not reached.
+   * 
+   * Data path: live. Native: gtts_ui_removeMenuTile. */
+  export function removeMenuTile(id: string): UiResult<nil>;
+
+  /** List the tiles of the mod.
+   * 
+   * Returns copies of the mod's own tiles in the order they were registered.
+   * 
+   * Data path: live. Native: gtts_ui_menuTiles. */
+  export function menuTiles(): UiResult<MenuTileSpec[]>;
 }
 
 declare module "gtts:data" {
@@ -479,15 +550,15 @@ declare module "gtts:cars" {
     readonly count: int;
   }
 
-  /** Live snapshot of the current event car. */
+  /** Snapshot of the car the player drives. */
   export interface CarView {
-    /** Car id of the current event car. */
+    /** Car id; empty while there is no current car. */
     readonly carId: string;
     /** Display name from the loaded car record; empty string when unavailable. */
     readonly name: string;
   }
 
-  /** Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly. */
+  /** Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. No field depends on the units the player chose. */
   export interface CarSpec {
     /** Car id / SpecDB row id. */
     readonly carId: string;
@@ -495,16 +566,34 @@ declare module "gtts:cars" {
     readonly name: string;
     /** GENERIC_CAR.price (u32 at offset 8) in credits. */
     readonly price: int;
+    /** Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4). */
+    readonly sellPrice: int;
     /** GENERIC_CAR.year (i16 at offset 12). */
     readonly year: int;
-    /** GENERIC_CAR.country (u8 at offset 18). */
-    readonly country: int;
-    /** GENERIC_CAR.maker_id (i8 at offset 19). */
-    readonly makerId: int;
-    /** GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned. */
-    readonly tunerId: int;
+    /** Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable. */
+    readonly countryCode: string;
+    /** Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable. */
+    readonly makerLabel: string;
+    /** Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable. */
+    readonly tunerLabel: string;
     /** GENERIC_CAR.category (u8 at offset 21). */
     readonly category: int;
+    /** ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPs, always in PS; 0 when unlisted. */
+    readonly powerPs: int;
+    /** ENGINE.torque from MSpecDB.getCarCatalogTq, always in kgfm with two decimals, such as 66.40; empty when unlisted. */
+    readonly torque: string;
+    /** CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted. */
+    readonly massKg: int;
+    /** CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted. */
+    readonly lengthMm: int;
+    /** Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted. */
+    readonly widthMm: int;
+    /** CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted. */
+    readonly heightMm: int;
+    /** DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted. */
+    readonly drivetrain: string;
+    /** ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted. */
+    readonly displacement: string;
   }
 
   /** Read the live garage collection.
@@ -514,37 +603,37 @@ declare module "gtts:cars" {
    * Data path: live. Native: gtts_cars_garageCars. */
   export function garageCars(): CarsResult<GarageView>;
 
-  /** Read the live current event car.
+  /** Read the car the player drives.
    * 
-   * Returns the car id and display name of the current event car through the car state adapter.
+   * Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
    * 
    * Data path: live. Native: gtts_cars_currentCar. */
   export function currentCar(): CarsResult<CarView>;
 
-  /** Select a known car as the current event car.
+  /** Select a car of the garage as the car driven.
    * 
-   * Changes the live current event car to carId. The car must exist in the loaded car data.
+   * Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.
    * 
    * Data path: live. Native: gtts_cars_selectCar. */
   export function selectCar(carId: string): CarsResult<nil>;
 
   /** Add a known car to the live garage.
    * 
-   * Adds carId to the live garage collection. Fails when the car is unknown, already present or the garage is full.
+   * Adds carId to the live garage collection, in its first colour. Fails when the car is unknown, already present in one colour or another, or the garage is full.
    * 
    * Data path: live. Native: gtts_cars_addGarageCar. */
   export function addGarageCar(carId: string): CarsResult<nil>;
 
   /** Remove a car from the live garage.
    * 
-   * Removes carId from the live garage collection. Fails when the car is not in the garage.
+   * Removes one carId from the live garage collection, the first colour owned. Fails when the car is not in the garage. Afterwards there is no current car if it was the one removed.
    * 
    * Data path: live. Native: gtts_cars_removeGarageCar. */
   export function removeGarageCar(carId: string): CarsResult<nil>;
 
   /** Read live SpecDB values for a car.
    * 
-   * Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.
+   * Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, countryCode, makerLabel, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.
    * 
    * Data path: live. Native: gtts_cars_carSpec. */
   export function carSpec(carId: string): CarsResult<CarSpec>;
@@ -559,7 +648,7 @@ declare module "gtts:cars" {
 
 declare module "gtts:gameplay" {
   /** Stable error codes for gtts:gameplay. */
-  export type GameplayErrorCode = "invalid_laps" | "invalid_time_limit" | "invalid_difficulty" | "unavailable";
+  export type GameplayErrorCode = "invalid_race" | "invalid_course" | "invalid_laps" | "invalid_time_limit" | "invalid_difficulty" | "invalid_start_type" | "invalid_assists" | "invalid_opponent" | "invalid_prize" | "invalid_car" | "race_in_progress" | "wrong_menu" | "unavailable";
   /** Successful result envelope for gtts:gameplay. */
   export interface GameplayOk<T> {
     readonly ok: true;
@@ -622,6 +711,51 @@ declare module "gtts:gameplay" {
     readonly steeringAssist: boolean;
   }
 
+  /** How the cars start: grid is a standing start, rolling a flying one, with the clock starting at the line. */
+  export type StartType = "grid" | "rolling";
+
+  /** Driving assists of the player for one race. One left out stays as the player set it in the options, which never change. */
+  export interface RaceAssists {
+    /** Traction control, 0 (off) to 10. */
+    readonly tcs?: int;
+    /** Active stability management; always off on dirt and snow, as in the game. */
+    readonly asm?: boolean;
+    /** Active steering: 0 off, 1 weak, 2 strong. */
+    readonly steeringAssist?: int;
+  }
+
+  /** One of the other cars of a race. */
+  export interface OpponentSpec {
+    /** The car, by its spec database label, such as ac_427_sc_66. */
+    readonly carId: string;
+    /** How well it is driven, 0 to 100. */
+    readonly aiSkill: int;
+    /** Seconds it waits after the start, 0 to 120. */
+    readonly startDelaySeconds?: int;
+  }
+
+  /** A race described by a mod. */
+  export interface RaceSpec {
+    /** The course, by its spec database label, such as autumn_ps2; r_autumn_ps2 is its reverse layout. */
+    readonly courseId: string;
+    /** Laps, 1 to 99. */
+    readonly laps: int;
+    /** The other cars, at most 3, from the front of the grid; the player starts last. */
+    readonly opponents: OpponentSpec[];
+    /** Credits for the first, second, third and fourth place. The race pays exactly these; a place left out pays nothing. */
+    readonly prizes?: int[];
+    /** A car lent to the player for this race only, by its spec database label. Without it he drives the car he chose on the single player page. */
+    readonly playerCarId?: string;
+    /** How the cars start; grid when left out. */
+    readonly startType?: StartType;
+    /** Seconds the player waits after the start, 0 to 120. */
+    readonly playerStartDelaySeconds?: int;
+    /** The race ends unfinished, without a prize, after this time, which runs from the moment the cars appear; 0 to 3600, 0 for no limit. */
+    readonly timeLimitSeconds?: int;
+    /** Driving assists for this race only. */
+    readonly assists?: RaceAssists;
+  }
+
   /** Read the current race session phase.
    * 
    * Returns the live lifecycle phase of the current race session through the gameplay adapter.
@@ -636,16 +770,16 @@ declare module "gtts:gameplay" {
    * Data path: live. Native: gtts_gameplay_rules. */
   export function rules(): GameplayResult<RaceRules>;
 
-  /** Set the race lap limit.
+  /** Set the laps of the next single race.
    * 
-   * Sets the live race lap limit to laps (1..99). The change takes effect on the next rule evaluation; a rule that finishes a race earlier changes race outcomes deterministically.
+   * The next single race the player starts on the single player page has this many laps. Holds for that one race; prize money follows the laps as in the game.
    * 
    * Data path: live. Native: gtts_gameplay_setLapLimit. */
   export function setLapLimit(laps: int): GameplayResult<nil>;
 
-  /** Set the race time limit in seconds.
+  /** Set a time limit for the next single race.
    * 
-   * Sets the live race time limit (0 disables the limit; otherwise 1..3600 seconds).
+   * The next single race the player starts on the single player page ends unfinished, without a prize, after this time. Holds for that one race; 0 takes the limit back.
    * 
    * Data path: live. Native: gtts_gameplay_setTimeLimit. */
   export function setTimeLimit(seconds: int): GameplayResult<nil>;
@@ -671,17 +805,45 @@ declare module "gtts:gameplay" {
    * Data path: live. Native: gtts_gameplay_assists. */
   export function assists(): GameplayResult<AssistSettings>;
 
-  /** Set the driving assist switches.
+  /** Set driving assists for the next single race.
    * 
-   * Replaces the live ABS, TCS, ASM and steering assist switches with settings through the gameplay adapter seam. The change applies immediately to the active race session.
+   * The next single race the player starts on the single player page is driven with these assists. Holds for that one race; the player's options never change.
    * 
    * Data path: live. Native: gtts_gameplay_setAssists. */
-  export function setAssists(settings: AssistSettings): GameplayResult<nil>;
+  export function setAssists(settings: RaceAssists): GameplayResult<nil>;
+
+  /** Choose the other cars of the next single race.
+   * 
+   * The next single race the player starts on the single player page has these opponents instead of the game's, from the front of the grid; the player starts last. Holds for that one race. Prize money stays the game's.
+   * 
+   * Data path: live. Native: gtts_gameplay_setOpponents. */
+  export function setOpponents(roster: OpponentSpec[]): GameplayResult<nil>;
+
+  /** Read the opponents this mod chose.
+   * 
+   * Returns a copy of what this mod last gave setOpponents(), or an empty list when nothing is waiting for the next race.
+   * 
+   * Data path: live. Native: gtts_gameplay_opponents. */
+  export function opponents(): GameplayResult<OpponentSpec[]>;
+
+  /** Take back setOpponents().
+   * 
+   * The next single race has the game's own opponents again, unless another mod chose some.
+   * 
+   * Data path: live. Native: gtts_gameplay_clearOpponents. */
+  export function clearOpponents(): GameplayResult<nil>;
+
+  /** Start a race described by a mod.
+   * 
+   * Leaves the open menu for the race screen of this race, with its grid and settings; the player starts it there and may restart it, watch its replay or leave. Call it while a career menu is open, such as from a menu_open handler. Prize money is exactly spec.prizes; the player's options, garage and class are untouched, and the career day advances as after every single race.
+   * 
+   * Data path: live. Native: gtts_gameplay_launchRace. */
+  export function launchRace(spec: RaceSpec): GameplayResult<nil>;
 }
 
 declare module "gtts:career" {
   /** Stable error codes for gtts:career. */
-  export type CareerErrorCode = "invalid_credits" | "invalid_licence" | "unknown_licence" | "invalid_event" | "unknown_event" | "unavailable" | "invalid_championship" | "duplicate_championship" | "unknown_championship" | "invalid_round" | "unknown_round" | "invalid_entrant" | "invalid_position" | "prize_not_available" | "prize_already_claimed";
+  export type CareerErrorCode = "invalid_car_id" | "unknown_car" | "invalid_credits" | "invalid_licence" | "unknown_licence" | "invalid_event" | "unknown_event" | "unavailable" | "invalid_championship" | "duplicate_championship" | "unknown_championship" | "invalid_round" | "unknown_round" | "invalid_entrant" | "invalid_position" | "prize_not_available" | "prize_already_claimed";
   /** Successful result envelope for gtts:career. */
   export interface CareerOk<T> {
     readonly ok: true;
@@ -753,16 +915,16 @@ declare module "gtts:career" {
    * Data path: live. Native: gtts_career_credits. */
   export function credits(): CareerResult<int>;
 
-  /** Read the profile's credit balance.
+  /** Read the career's day.
    * 
-   * Returns the current credits in the active mod profile through the career adapter.
+   * Returns the day of the career in the active profile, counted from 1.
    * 
    * Data path: live. Native: gtts_career_day. */
   export function day(): CareerResult<int>;
 
-  /** Read the profile's credit balance.
+  /** Put a car in the player's garage.
    * 
-   * Returns the current credits in the active mod profile through the career adapter.
+   * Adds one car with this label to the garage of the active profile, in its first colour. Credits do not change.
    * 
    * Data path: live. Native: gtts_career_addCar. */
   export function addCar(carLabel: string): CareerResult<int>;

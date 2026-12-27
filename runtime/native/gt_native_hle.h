@@ -46,6 +46,10 @@ GT_GUEST_ABI uint32_t *gt_native_k0(void);
 /* gt_stack_address() (rewrite/include/gt_types.h): the current guest thread's guest stack pointer. */
 GT_GUEST_ABI uint32_t gt_native_sp(void);
 
+/* A mod's function failed and was ended (rewrite/adhoc/script_guard.inc). `source` as script_mods.cpp marked it, `words`
+ * says what it did, with %s for `name`. */
+GT_GUEST_ABI void gt_native_script_fault(const char *source, uint32_t line, const char *words, const char *name);
+
 #ifdef __cplusplus
 }
 #endif

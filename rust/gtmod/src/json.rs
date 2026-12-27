@@ -25,6 +25,7 @@ pub const E_API_MANIFEST: &str = "E_API_MANIFEST";
 pub const E_API_INCOMPATIBLE: &str = "E_API_INCOMPATIBLE";
 pub const E_PATCH_FILE: &str = "E_PATCH_FILE";
 pub const E_PATCH_CONFLICT: &str = "E_PATCH_CONFLICT";
+pub const E_PICTURE: &str = "E_PICTURE";
 pub const E_BUDGET_OVER: &str = "E_BUDGET_OVER";
 pub const E_BUDGET_VM: &str = "E_BUDGET_VM";
 pub const E_INTERNAL_INTRINSIC: &str = "E_INTERNAL_INTRINSIC";
@@ -198,6 +199,7 @@ pub struct Checks {
     pub permissions: bool,
     pub sandbox: bool,
     pub patches: bool,
+    pub pictures: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget: Option<bool>,
 }
@@ -210,6 +212,7 @@ impl Default for Checks {
             permissions: true,
             sandbox: true,
             patches: true,
+            pictures: true,
             budget: None,
         }
     }

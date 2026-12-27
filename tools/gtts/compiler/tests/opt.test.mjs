@@ -15,7 +15,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..', '..');
 const cli = resolve(root, 'tools', 'gtts', 'gtts.mjs');
 const dump = resolve(root, 'tools', 'adhoc', 'adc_dump.py');
-const runner = resolve(root, 'build', 'runtime', 'gt_adhoc_run');
+const runner = process.env.GT_ADHOC_RUN || resolve(root, 'build', 'runtime', 'gt_adhoc_run');
+// The engine comparisons need the runner: one line instead of a failure for each fixture.
+if (!existsSync(runner)) {
+  console.error(`opt tests: ${runner} is not built. Build it (cmake --build <runtime build> --target gt_adhoc_run) or set GT_ADHOC_RUN.`);
+  process.exit(1);
+}
 const outDir = mkdtempSync(join(tmpdir(), 'gtts-opt-'));
 const spec = JSON.parse(readFileSync(join(here, 'opt', 'fixtures.json'), 'utf8'));
 
@@ -98,7 +103,6 @@ function gttsInstructionCount(adcPath, entry) {
 }
 
 function runEngine(engine, adcPath, entry) {
-  if (!existsSync(runner)) return { available: false, reason: 'runner_missing' };
   const r = spawnSync(runner, [adcPath, '--vm', engine, '--fn', entry, '--json'], {
     cwd: root, encoding: 'utf8', timeout: 30000,
   });

@@ -6,7 +6,7 @@ use gtcore::scan::scan_package_with_limits;
 use gtcore::package::pack_dir;
 use gtcore::scan::{
     E_SCAN_ADHOC, E_SCAN_ASSET_FORMAT, E_SCAN_EXECUTABLE, E_SCAN_KNOWN_HASH, E_SCAN_LIMIT,
-    E_SCAN_MANIFEST, E_SCAN_RECIPE, KnownHashes, scan_mod_dir, scan_package,
+    E_SCAN_MANIFEST, E_SCAN_PICTURE, E_SCAN_RECIPE, KnownHashes, scan_mod_dir, scan_package,
     detect_asset_signature,
 };
 use gtcore::sha256_hex;
@@ -60,6 +60,21 @@ fn valid_content_and_script_mods_are_accepted_deterministically() {
     assert!(pa.ok, "{:?}", pa.violations);
     assert_eq!(pa, pb);
     assert_eq!(pa.mod_id.as_deref(), Some("car-price-spec"));
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn pictures_are_decoded_as_the_game_will() {
+    let sample = scan_mod_dir(&repo_root().join("mods/samples/trophy-room"), &empty_known()).unwrap();
+    assert!(sample.ok, "{:?}", sample.violations);
+
+    let root = temp_dir("pictures");
+    let png = fs::read(repo_root().join("mods/samples/trophy-room/pictures/trophy.png")).unwrap();
+    let cut = &png[..png.len() / 2];
+    let dir = write_mod(&root, &[("pictures/good.png", &png), ("pictures/cut.png", cut), ("pictures/Bad Name.png", &png)]);
+    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
+    assert_eq!(found, [(E_SCAN_PICTURE, "pictures/Bad Name.png"), (E_SCAN_PICTURE, "pictures/cut.png")]);
     let _ = fs::remove_dir_all(root);
 }
 

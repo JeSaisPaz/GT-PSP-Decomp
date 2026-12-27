@@ -65,7 +65,7 @@ void register_gtts_natives(Add&& add) {
 }
 
 // gtts:events ---------------------------------------------------------------
-enum class EventKind { GameStart, MenuOpen, RaceStart, RaceEnd, Frame };
+enum class EventKind { GameStart, MenuOpen, RaceStart, RaceEnd, TilePress, Frame };
 
 bool parse_event_name(std::string_view name, EventKind* out);
 const char* event_name(EventKind kind);

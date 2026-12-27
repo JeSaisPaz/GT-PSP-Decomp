@@ -123,7 +123,7 @@ pub fn run_build(args: &[String]) -> (String, i32) {
             script.strip_suffix(".ts").unwrap_or(script.as_str())
         );
         let out = mod_root.join(&out_rel);
-        match compile_script(&mod_root, &manifest.id, script, &out, &manifest.permissions, Some(&api), None) {
+        match compile_script(&mod_root, &manifest.id, script, &out, &manifest.permissions, manifest.effective_unsafe(), Some(&api), None) {
             Ok(bytes) => {
                 artifacts.scripts.push(out_rel);
                 compiled.insert(script.clone(), bytes);
@@ -179,6 +179,8 @@ pub fn run_build(args: &[String]) -> (String, i32) {
             }
         }
     }
+
+    diagnostics.extend(crate::pictures::build(&mod_root).into_iter().map(|d| d.with_mod(manifest.id.clone())));
 
     if !diagnostics.is_empty() {
         return response_fail(Some(mod_info), artifacts, data, diagnostics);

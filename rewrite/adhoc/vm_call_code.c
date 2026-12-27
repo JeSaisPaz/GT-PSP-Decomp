@@ -1,5 +1,8 @@
 /* GT PSP EBOOT 0x0025edc8 - enter a call: bind parameters and push a call frame. */
 #include "adhoc.h"
+#if !GT_GUEST_LAYOUT
+#include "script_guard.inc"
+#endif
 
 static void vm_bind_param(GtAdhocValueStack *stack, GtAdhocParam *param,
                           void *source)
@@ -31,6 +34,10 @@ s32 adhoc_call_code(GtAdhocThread *f, GT_PTR32(GtAdhocCode) *code_slot, GT_PTR32
     u32 index;
     s32 last;
 
+#if !GT_GUEST_LAYOUT
+    if (script_skips(f, GT_LOAD_P(GtAdhocCode, *code_slot)))
+        return 0;
+#endif
     call = (GtAdhocCallFrame *)gt_alloc(0x24, 4);
     GT_STORE_P(call->vtbl , &gt_frame_vtbl_004cf6c0);
     GT_STORE_P(call->scope , GT_LOAD_P(GtAdhocObject, f->scope));
@@ -134,5 +141,8 @@ s32 adhoc_call_code(GtAdhocThread *f, GT_PTR32(GtAdhocCode) *code_slot, GT_PTR32
         GT_STORE_P(f->control_end , GT_LOAD_P(GT_PTR32(GtAdhocControlEntry), f->control_end) + 1);
     }
     adhoc_frame_set_state(f, 3);
+#if !GT_GUEST_LAYOUT
+    script_call(f, inst, index);
+#endif
     return (s32)index;
 }

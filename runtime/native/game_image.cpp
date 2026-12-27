@@ -159,7 +159,8 @@ const GtGameImage &load_game_image(const std::filesystem::path &path)
     *image.host = GtGameHost{&gt_native_import_call, &gt_native_poll, &gt_native_trap, &gt_native_k0, &gt_native_sp,
                              &host_code_to_guest, &host_dot, &host_sincos, &host_exp2, &host_rcp, &host_rsq, &host_sqrt,
                              reinterpret_cast<const void *>(&gt_recomp_entry),
-                             &pc_native_call, &pc_module_created, &pc_fog_scale, &pc_race_pad, &pc_menu_input};
+                             &pc_native_call, &pc_module_created, &pc_fog_scale, &pc_race_pad, &pc_menu_input,
+                             &script_fault};
     use_image_natives(image.pc_natives);
     return image;
 }

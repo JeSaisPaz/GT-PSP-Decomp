@@ -152,6 +152,7 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/core/core.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pc_natives.cpp"
   "${GT_REPO_ROOT}/runtime/mod/script_mods.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/pictures.cpp"
   "${GT_REPO_ROOT}/runtime/platform/pc_settings.cpp"
   "${GT_NATIVE_GEN}/import_names.inc")
 target_include_directories(gt_native_hle PUBLIC

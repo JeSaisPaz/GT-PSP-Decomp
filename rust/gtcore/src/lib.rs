@@ -12,6 +12,7 @@ pub mod job;
 pub mod launch;
 pub mod manifest;
 pub mod package;
+pub mod picture;
 pub mod profile;
 pub mod recipe;
 pub mod resolver;

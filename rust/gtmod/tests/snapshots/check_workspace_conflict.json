@@ -22,7 +22,8 @@
     "api": true,
     "permissions": true,
     "sandbox": true,
-    "patches": false
+    "patches": false,
+    "pictures": true
   },
   "patches": {
     "count": 2,

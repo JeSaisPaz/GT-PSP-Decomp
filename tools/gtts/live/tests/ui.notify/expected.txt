@@ -1,0 +1,9 @@
+observed cash={cash} day={day} ac427={ac427} ...
+notify Hello from the live test
+notify language en
+notify refused invalid_message invalid_message invalid_message text_too_long
+observed cash={cash} day={day} ac427={ac427} ...
+observed cash={cash} day={day} ac427={ac427} ...
+notify Hello from the live test
+notify language en
+notify refused invalid_message invalid_message invalid_message text_too_long

@@ -24,10 +24,10 @@ static HandlerResult ok_handler() { return HandlerResult{}; }
 
 int main() {
   // Event name parsing and native bindings.
-  const char* names[] = {"game_start", "menu_open", "race_start", "race_end", "frame"};
+  const char* names[] = {"game_start", "menu_open", "race_start", "race_end", "tile_press", "frame"};
   EventKind kinds[] = {EventKind::GameStart, EventKind::MenuOpen, EventKind::RaceStart,
-                       EventKind::RaceEnd, EventKind::Frame};
-  for (int i = 0; i < 5; ++i) {
+                       EventKind::RaceEnd, EventKind::TilePress, EventKind::Frame};
+  for (int i = 0; i < 6; ++i) {
     EventKind parsed;
     CHECK(parse_event_name(names[i], &parsed));
     CHECK(parsed == kinds[i]);

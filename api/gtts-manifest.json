@@ -22,6 +22,7 @@
         "menu_open",
         "race_start",
         "race_end",
+        "tile_press",
         "frame"
       ],
       "errorCodes": [
@@ -48,6 +49,7 @@
             "menu_open",
             "race_start",
             "race_end",
+            "tile_press",
             "frame"
           ]
         },
@@ -152,6 +154,25 @@
           ]
         },
         {
+          "name": "TilePressPayload",
+          "kind": "interface",
+          "doc": "Payload for the tile_press event; only the mod that registered the tile gets it.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"tile_press\"",
+              "readonly": true,
+              "doc": "Discriminant; always \"tile_press\"."
+            },
+            {
+              "name": "tileId",
+              "type": "string",
+              "readonly": true,
+              "doc": "The id registerMenuTile() was given."
+            }
+          ]
+        },
+        {
           "name": "FramePayload",
           "kind": "interface",
           "doc": "Payload for the frame event; fired once per game frame.",
@@ -174,7 +195,7 @@
           "name": "EventPayload",
           "kind": "alias",
           "doc": "Union of all event payloads, discriminated by kind.",
-          "type": "GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | FramePayload"
+          "type": "GameStartPayload | MenuOpenPayload | RaceStartPayload | RaceEndPayload | TilePressPayload | FramePayload"
         },
         {
           "name": "EventHandler",
@@ -287,6 +308,10 @@
       "events": [],
       "errorCodes": [
         {
+          "code": "unavailable",
+          "when": "notify() is called outside the main menu"
+        },
+        {
           "code": "invalid_id",
           "when": "an id argument is empty, longer than 32 characters, or contains characters outside [a-z0-9_.-]"
         },
@@ -373,6 +398,42 @@
         {
           "code": "invalid_handler",
           "when": "onSelect(), onChange() or onBack() is given a handler that is not callable"
+        },
+        {
+          "code": "unknown_picture",
+          "when": "drawPicture() or registerMenuTile() names a picture the mod does not ship in its pictures folder"
+        },
+        {
+          "code": "invalid_placement",
+          "when": "drawPicture() is given a rectangle that is no int or does not lie inside the 480x272 screen"
+        },
+        {
+          "code": "not_in_menu",
+          "when": "drawPicture() is called outside of a menu_open or tile_press handler, or during a race"
+        },
+        {
+          "code": "picture_limit",
+          "when": "drawPicture() would show more than 8 pictures of one mod at once, or two larger than 240x136"
+        },
+        {
+          "code": "unknown_drawing",
+          "when": "clearPicture() names a picture that is not shown"
+        },
+        {
+          "code": "invalid_tile",
+          "when": "registerMenuTile() is given a tile whose id, title, subtitle or picture is no text"
+        },
+        {
+          "code": "duplicate_tile",
+          "when": "registerMenuTile() uses the id of another tile of the same mod"
+        },
+        {
+          "code": "unknown_tile",
+          "when": "removeMenuTile() names a tile the mod has not registered"
+        },
+        {
+          "code": "tile_limit",
+          "when": "registerMenuTile() would give one mod more than 8 tiles"
         }
       ],
       "types": [
@@ -613,6 +674,81 @@
           "kind": "alias",
           "type": "int",
           "doc": "Positive, monotonically increasing identifier of a registered UI action handler; ids are never reused."
+        },
+        {
+          "name": "PicturePlacement",
+          "kind": "interface",
+          "doc": "A picture of the mod and its place on the game's screen of 480x272.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "What clearPicture() calls it, matching [a-z0-9][a-z0-9_.-]{0,31}; drawing with the same id again moves or replaces the picture."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "The picture: \"logo\" for the mod's pictures/logo.png or pictures/logo.svg."
+            },
+            {
+              "name": "x",
+              "type": "int",
+              "readonly": true,
+              "doc": "Left edge, 0..479."
+            },
+            {
+              "name": "y",
+              "type": "int",
+              "readonly": true,
+              "doc": "Top edge, 0..271."
+            },
+            {
+              "name": "width",
+              "type": "int",
+              "readonly": true,
+              "doc": "Width, 1..480, with x + width at most 480."
+            },
+            {
+              "name": "height",
+              "type": "int",
+              "readonly": true,
+              "doc": "Height, 1..272, with y + height at most 272."
+            }
+          ]
+        },
+        {
+          "name": "MenuTileSpec",
+          "kind": "interface",
+          "doc": "A tile of the mod on the pages after the main menu's own.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The tile's id in its mod, matching [a-z0-9][a-z0-9_.-]{0,31}; tile_press events carry it."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "doc": "What the tile's tooltip says, at most 32 bytes (an accented letter takes two)."
+            },
+            {
+              "name": "subtitle",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the tooltip says after the title and a colon, at most 40 bytes."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "The mod's picture on the tile, drawn at 80x68: \"logo\" for pictures/logo.png or pictures/logo.svg."
+            }
+          ]
         }
       ],
       "functions": [
@@ -672,14 +808,14 @@
         },
         {
           "name": "notify",
-          "summary": "Show a transient notification message.",
-          "description": "Shows a short-lived notification with message. Notifications do not block gameplay or accept input; they are queued in call order and expire after the runtime's display duration. No game message class is exposed.",
+          "summary": "Put a line in the main menu's news ticker.",
+          "description": "Adds message to the news ticker of the main menu and shows it at once. It does not block or accept input. Other menus have no ticker: there it answers unavailable and shows nothing.",
           "path": "live",
           "params": [
             {
               "name": "message",
               "type": "string",
-              "doc": "Notification text, 1 to 256 characters."
+              "doc": "The line, a text of 1 to 256 bytes of UTF-8."
             }
           ],
           "returns": {
@@ -689,7 +825,8 @@
           "resultType": "UiResult<nil>",
           "errors": [
             "invalid_message",
-            "text_too_long"
+            "text_too_long",
+            "unavailable"
           ],
           "native": "gtts_ui_notify",
           "example": "gtts/lib/examples/ui/notify.ts"
@@ -1318,6 +1455,125 @@
           ],
           "native": "gtts_ui_back",
           "example": "gtts/lib/examples/ui/back.ts"
+        },
+        {
+          "name": "drawPicture",
+          "summary": "Show a picture of the mod on the menu that is open.",
+          "description": "Shows a picture of the mod's pictures folder over the menu whose menu_open or tile_press handler runs. It goes with the menu, or with the page of tiles it was drawn on; clearPicture() takes it away before. The same id again moves the picture or changes it. A mod may show 8 at once, one of them larger than 240x136. Races have no such pictures.",
+          "path": "live",
+          "params": [
+            {
+              "name": "placement",
+              "type": "PicturePlacement",
+              "doc": "The picture and its place."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the picture is shown."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_placement",
+            "unknown_picture",
+            "not_in_menu",
+            "picture_limit"
+          ],
+          "native": "gtts_ui_drawPicture",
+          "example": "gtts/lib/examples/ui/drawPicture.ts"
+        },
+        {
+          "name": "clearPicture",
+          "summary": "Take away a picture of the mod.",
+          "description": "Takes away the picture drawPicture() showed as id. Pictures of other mods are not reached.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "The id the picture was drawn with, matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the picture is gone."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_drawing"
+          ],
+          "native": "gtts_ui_clearPicture",
+          "example": "gtts/lib/examples/ui/clearPicture.ts"
+        },
+        {
+          "name": "registerMenuTile",
+          "summary": "Add a tile to the main menu.",
+          "description": "Adds a tile to the pages after the main menu's own, which the player opens with L and R or the arrow beside the tiles. Pressing it sends tile_press to the mod that registered it and to no other. A mod may have 8 tiles; the pages hold those of all mods in the order they were registered.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "MenuTileSpec",
+              "doc": "The tile."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the tile is registered."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "invalid_message",
+            "text_too_long",
+            "invalid_tile",
+            "unknown_picture",
+            "duplicate_tile",
+            "tile_limit"
+          ],
+          "native": "gtts_ui_registerMenuTile",
+          "example": "gtts/lib/examples/ui/registerMenuTile.ts"
+        },
+        {
+          "name": "removeMenuTile",
+          "summary": "Remove a tile of the mod.",
+          "description": "Removes the tile registerMenuTile() added as id. Tiles of other mods are not reached.",
+          "path": "live",
+          "params": [
+            {
+              "name": "id",
+              "type": "string",
+              "doc": "The tile's id, matching [a-z0-9][a-z0-9_.-]{0,31}."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the tile is removed."
+          },
+          "resultType": "UiResult<nil>",
+          "errors": [
+            "invalid_id",
+            "unknown_tile"
+          ],
+          "native": "gtts_ui_removeMenuTile",
+          "example": "gtts/lib/examples/ui/removeMenuTile.ts"
+        },
+        {
+          "name": "menuTiles",
+          "summary": "List the tiles of the mod.",
+          "description": "Returns copies of the mod's own tiles in the order they were registered.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "MenuTileSpec[]",
+            "doc": "The mod's tiles."
+          },
+          "resultType": "UiResult<MenuTileSpec[]>",
+          "errors": [],
+          "native": "gtts_ui_menuTiles",
+          "example": "gtts/lib/examples/ui/menuTiles.ts"
         }
       ]
     },
@@ -1568,7 +1824,7 @@
         },
         {
           "code": "car_not_in_garage",
-          "when": "removeGarageCar() names a car not in the garage"
+          "when": "selectCar() or removeGarageCar() names a car not in the garage"
         },
         {
           "code": "garage_full",
@@ -1576,7 +1832,7 @@
         },
         {
           "code": "unavailable",
-          "when": "the live car adapter is not connected (for example in a build-time sandbox)"
+          "when": "the game has no profile yet (at game_start), or the live car adapter is not connected (for example in a build-time sandbox)"
         }
       ],
       "types": [
@@ -1602,13 +1858,13 @@
         {
           "name": "CarView",
           "kind": "interface",
-          "doc": "Live snapshot of the current event car.",
+          "doc": "Snapshot of the car the player drives.",
           "fields": [
             {
               "name": "carId",
               "type": "string",
               "readonly": true,
-              "doc": "Car id of the current event car."
+              "doc": "Car id; empty while there is no current car."
             },
             {
               "name": "name",
@@ -1621,7 +1877,7 @@
         {
           "name": "CarSpec",
           "kind": "interface",
-          "doc": "Live SpecDB values for a car, named from the GENERIC_CAR column map. makerId/tunerId may be signed; tunerId is negative when the maker is used directly.",
+          "doc": "Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. No field depends on the units the player chose.",
           "fields": [
             {
               "name": "carId",
@@ -1642,34 +1898,88 @@
               "doc": "GENERIC_CAR.price (u32 at offset 8) in credits."
             },
             {
+              "name": "sellPrice",
+              "type": "int",
+              "readonly": true,
+              "doc": "Resale value in credits from MSpecDB.getCarSellPrice (GENERIC_CAR.price / 4)."
+            },
+            {
               "name": "year",
               "type": "int",
               "readonly": true,
               "doc": "GENERIC_CAR.year (i16 at offset 12)."
             },
             {
-              "name": "country",
-              "type": "int",
+              "name": "countryCode",
+              "type": "string",
               "readonly": true,
-              "doc": "GENERIC_CAR.country (u8 at offset 18)."
+              "doc": "Country code label from MSpecDB.getCarCountry (for example JP, DE, US); empty when unavailable."
             },
             {
-              "name": "makerId",
-              "type": "int",
+              "name": "makerLabel",
+              "type": "string",
               "readonly": true,
-              "doc": "GENERIC_CAR.maker_id (i8 at offset 19)."
+              "doc": "Maker label from MSpecDB.getMakerLabel (for example honda, nissan); empty when unavailable."
             },
             {
-              "name": "tunerId",
-              "type": "int",
+              "name": "tunerLabel",
+              "type": "string",
               "readonly": true,
-              "doc": "GENERIC_CAR.tuner_id (i8 at offset 20); negative when not tuned."
+              "doc": "Tuner label from MSpecDB.getTunerLabel (for example nismo, or the maker label when untuned); empty when unavailable."
             },
             {
               "name": "category",
               "type": "int",
               "readonly": true,
               "doc": "GENERIC_CAR.category (u8 at offset 21)."
+            },
+            {
+              "name": "powerPs",
+              "type": "int",
+              "readonly": true,
+              "doc": "ENGINE.power_ps (u16 at offset 30) from MSpecDB.getCarCatalogPs, always in PS; 0 when unlisted."
+            },
+            {
+              "name": "torque",
+              "type": "string",
+              "readonly": true,
+              "doc": "ENGINE.torque from MSpecDB.getCarCatalogTq, always in kgfm with two decimals, such as 66.40; empty when unlisted."
+            },
+            {
+              "name": "massKg",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.mass (u16 at offset 12) in kilograms from MSpecDB.getCarCatalogMs; 0 when unlisted."
+            },
+            {
+              "name": "lengthMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.length (u16 at offset 8) in millimetres from MSpecDB.getCarCatalogLength; 0 when unlisted."
+            },
+            {
+              "name": "widthMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "Car width in millimetres from MSpecDB.getCarCatalogWidth; 0 when unlisted."
+            },
+            {
+              "name": "heightMm",
+              "type": "int",
+              "readonly": true,
+              "doc": "CHASSIS.height (u16 at offset 10) in millimetres from MSpecDB.getCarCatalogHeight; 0 when unlisted."
+            },
+            {
+              "name": "drivetrain",
+              "type": "string",
+              "readonly": true,
+              "doc": "DRIVETRAIN.drivetrain_type label from MSpecDB.getCarDriveTrain (for example FF, FR, MR, RR, 4WD); empty when unlisted."
+            },
+            {
+              "name": "displacement",
+              "type": "string",
+              "readonly": true,
+              "doc": "ENGINE.displacement_text_id catalog string without unit from MSpecDB.getCarCatalogDisplacement; empty when unlisted."
             }
           ]
         }
@@ -1694,8 +2004,8 @@
         },
         {
           "name": "currentCar",
-          "summary": "Read the live current event car.",
-          "description": "Returns the car id and display name of the current event car through the car state adapter.",
+          "summary": "Read the car the player drives.",
+          "description": "Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.",
           "path": "live",
           "params": [],
           "returns": {
@@ -1711,14 +2021,14 @@
         },
         {
           "name": "selectCar",
-          "summary": "Select a known car as the current event car.",
-          "description": "Changes the live current event car to carId. The car must exist in the loaded car data.",
+          "summary": "Select a car of the garage as the car driven.",
+          "description": "Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.",
           "path": "live",
           "params": [
             {
               "name": "carId",
               "type": "string",
-              "doc": "Known car id matching [A-Za-z0-9_.-]{1,64}."
+              "doc": "Car id currently in the garage."
             }
           ],
           "returns": {
@@ -1729,6 +2039,7 @@
           "errors": [
             "invalid_car_id",
             "unknown_car",
+            "car_not_in_garage",
             "unavailable"
           ],
           "native": "gtts_cars_selectCar",
@@ -1737,7 +2048,7 @@
         {
           "name": "addGarageCar",
           "summary": "Add a known car to the live garage.",
-          "description": "Adds carId to the live garage collection. Fails when the car is unknown, already present or the garage is full.",
+          "description": "Adds carId to the live garage collection, in its first colour. Fails when the car is unknown, already present in one colour or another, or the garage is full.",
           "path": "live",
           "params": [
             {
@@ -1764,7 +2075,7 @@
         {
           "name": "removeGarageCar",
           "summary": "Remove a car from the live garage.",
-          "description": "Removes carId from the live garage collection. Fails when the car is not in the garage.",
+          "description": "Removes one carId from the live garage collection, the first colour owned. Fails when the car is not in the garage. Afterwards there is no current car if it was the one removed.",
           "path": "live",
           "params": [
             {
@@ -1789,7 +2100,7 @@
         {
           "name": "carSpec",
           "summary": "Read live SpecDB values for a car.",
-          "description": "Reads the live car's SpecDB values through the car state adapter seam. Field names align with the GENERIC_CAR named column map (price, year, country, maker_id, tuner_id, category; camelCase in TS). Unknown ids return unknown_car; invalid ids return invalid_car_id.",
+          "description": "Reads the live car's SpecDB values through the car state adapter seam, including GENERIC_CAR metadata (price, sellPrice, year, countryCode, makerLabel, tunerLabel, category) and ENGINE/CHASSIS/DRIVETRAIN catalog values (powerPs, torque, massKg, lengthMm, widthMm, heightMm, drivetrain, displacement). Unknown ids return unknown_car; invalid ids return invalid_car_id.",
           "path": "live",
           "params": [
             {
@@ -1852,20 +2163,56 @@
       "events": [],
       "errorCodes": [
         {
+          "code": "invalid_race",
+          "when": "launchRace() is not given an object"
+        },
+        {
+          "code": "invalid_course",
+          "when": "launchRace() names no course of the course menu, or a reverse layout that does not exist"
+        },
+        {
           "code": "invalid_laps",
-          "when": "lap limit is outside 1..99"
+          "when": "laps is not a whole number from 1 to 99"
         },
         {
           "code": "invalid_time_limit",
-          "when": "time limit is outside 0..3600 seconds (0 disables the limit)"
+          "when": "the time limit is not a whole number from 0 to 3600 seconds (0 for none)"
         },
         {
           "code": "invalid_difficulty",
           "when": "AI difficulty is not easy, normal or hard"
         },
         {
+          "code": "invalid_start_type",
+          "when": "launchRace() names no StartType, or playerStartDelaySeconds is not a whole number from 0 to 120"
+        },
+        {
+          "code": "invalid_assists",
+          "when": "an assist is not of its type or out of its range"
+        },
+        {
+          "code": "invalid_opponent",
+          "when": "the opponents are not a list of at most 3, a carId is no car of the game, aiSkill is not a whole number from 0 to 100, or startDelaySeconds not one from 0 to 120"
+        },
+        {
+          "code": "invalid_prize",
+          "when": "prizes is not a list of at most 4 whole numbers from 0 to 99000000"
+        },
+        {
+          "code": "invalid_car",
+          "when": "playerCarId is no car of the game, or it is left out and the player has chosen no car"
+        },
+        {
+          "code": "race_in_progress",
+          "when": "launchRace() is called while a race is starting or the race screen is open"
+        },
+        {
+          "code": "wrong_menu",
+          "when": "launchRace() is called in the challenges, in an ad hoc session or outside the career menus"
+        },
+        {
           "code": "unavailable",
-          "when": "the live gameplay adapter is not connected"
+          "when": "launchRace() is called while no career menu is open, such as at game_start"
         }
       ],
       "types": [
@@ -2000,6 +2347,136 @@
               "doc": "Steering assist enabled."
             }
           ]
+        },
+        {
+          "name": "StartType",
+          "kind": "union",
+          "doc": "How the cars start: grid is a standing start, rolling a flying one, with the clock starting at the line.",
+          "members": [
+            "grid",
+            "rolling"
+          ]
+        },
+        {
+          "name": "RaceAssists",
+          "kind": "interface",
+          "doc": "Driving assists of the player for one race. One left out stays as the player set it in the options, which never change.",
+          "fields": [
+            {
+              "name": "tcs",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "Traction control, 0 (off) to 10."
+            },
+            {
+              "name": "asm",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Active stability management; always off on dirt and snow, as in the game."
+            },
+            {
+              "name": "steeringAssist",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "Active steering: 0 off, 1 weak, 2 strong."
+            }
+          ]
+        },
+        {
+          "name": "OpponentSpec",
+          "kind": "interface",
+          "doc": "One of the other cars of a race.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "doc": "The car, by its spec database label, such as ac_427_sc_66."
+            },
+            {
+              "name": "aiSkill",
+              "type": "int",
+              "readonly": true,
+              "doc": "How well it is driven, 0 to 100."
+            },
+            {
+              "name": "startDelaySeconds",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "Seconds it waits after the start, 0 to 120."
+            }
+          ]
+        },
+        {
+          "name": "RaceSpec",
+          "kind": "interface",
+          "doc": "A race described by a mod.",
+          "fields": [
+            {
+              "name": "courseId",
+              "type": "string",
+              "readonly": true,
+              "doc": "The course, by its spec database label, such as autumn_ps2; r_autumn_ps2 is its reverse layout."
+            },
+            {
+              "name": "laps",
+              "type": "int",
+              "readonly": true,
+              "doc": "Laps, 1 to 99."
+            },
+            {
+              "name": "opponents",
+              "type": "OpponentSpec[]",
+              "readonly": true,
+              "doc": "The other cars, at most 3, from the front of the grid; the player starts last."
+            },
+            {
+              "name": "prizes",
+              "type": "int[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "Credits for the first, second, third and fourth place. The race pays exactly these; a place left out pays nothing."
+            },
+            {
+              "name": "playerCarId",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "A car lent to the player for this race only, by its spec database label. Without it he drives the car he chose on the single player page."
+            },
+            {
+              "name": "startType",
+              "type": "StartType",
+              "readonly": true,
+              "optional": true,
+              "doc": "How the cars start; grid when left out."
+            },
+            {
+              "name": "playerStartDelaySeconds",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "Seconds the player waits after the start, 0 to 120."
+            },
+            {
+              "name": "timeLimitSeconds",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "The race ends unfinished, without a prize, after this time, which runs from the moment the cars appear; 0 to 3600, 0 for no limit."
+            },
+            {
+              "name": "assists",
+              "type": "RaceAssists",
+              "readonly": true,
+              "optional": true,
+              "doc": "Driving assists for this race only."
+            }
+          ]
         }
       ],
       "functions": [
@@ -2039,8 +2516,8 @@
         },
         {
           "name": "setLapLimit",
-          "summary": "Set the race lap limit.",
-          "description": "Sets the live race lap limit to laps (1..99). The change takes effect on the next rule evaluation; a rule that finishes a race earlier changes race outcomes deterministically.",
+          "summary": "Set the laps of the next single race.",
+          "description": "The next single race the player starts on the single player page has this many laps. Holds for that one race; prize money follows the laps as in the game.",
           "path": "live",
           "params": [
             {
@@ -2051,20 +2528,19 @@
           ],
           "returns": {
             "type": "nil",
-            "doc": "Nil when the rule is applied."
+            "doc": "Nil when the change is kept."
           },
           "resultType": "GameplayResult<nil>",
           "errors": [
-            "invalid_laps",
-            "unavailable"
+            "invalid_laps"
           ],
           "native": "gtts_gameplay_setLapLimit",
           "example": "gtts/lib/examples/gameplay/setLapLimit.ts"
         },
         {
           "name": "setTimeLimit",
-          "summary": "Set the race time limit in seconds.",
-          "description": "Sets the live race time limit (0 disables the limit; otherwise 1..3600 seconds).",
+          "summary": "Set a time limit for the next single race.",
+          "description": "The next single race the player starts on the single player page ends unfinished, without a prize, after this time. Holds for that one race; 0 takes the limit back.",
           "path": "live",
           "params": [
             {
@@ -2075,12 +2551,11 @@
           ],
           "returns": {
             "type": "nil",
-            "doc": "Nil when the rule is applied."
+            "doc": "Nil when the change is kept."
           },
           "resultType": "GameplayResult<nil>",
           "errors": [
-            "invalid_time_limit",
-            "unavailable"
+            "invalid_time_limit"
           ],
           "native": "gtts_gameplay_setTimeLimit",
           "example": "gtts/lib/examples/gameplay/setTimeLimit.ts"
@@ -2145,26 +2620,113 @@
         },
         {
           "name": "setAssists",
-          "summary": "Set the driving assist switches.",
-          "description": "Replaces the live ABS, TCS, ASM and steering assist switches with settings through the gameplay adapter seam. The change applies immediately to the active race session.",
+          "summary": "Set driving assists for the next single race.",
+          "description": "The next single race the player starts on the single player page is driven with these assists. Holds for that one race; the player's options never change.",
           "path": "live",
           "params": [
             {
               "name": "settings",
-              "type": "AssistSettings",
-              "doc": "New assist switch state."
+              "type": "RaceAssists",
+              "doc": "The assists to set; one left out stays as the player set it."
             }
           ],
           "returns": {
             "type": "nil",
-            "doc": "Nil when the assist switches are applied."
+            "doc": "Nil when the change is kept."
           },
           "resultType": "GameplayResult<nil>",
           "errors": [
-            "unavailable"
+            "invalid_assists"
           ],
           "native": "gtts_gameplay_setAssists",
           "example": "gtts/lib/examples/gameplay/setAssists.ts"
+        },
+        {
+          "name": "setOpponents",
+          "summary": "Choose the other cars of the next single race.",
+          "description": "The next single race the player starts on the single player page has these opponents instead of the game's, from the front of the grid; the player starts last. Holds for that one race. Prize money stays the game's.",
+          "path": "live",
+          "params": [
+            {
+              "name": "roster",
+              "type": "OpponentSpec[]",
+              "doc": "One to 3 opponents."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the change is kept."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "invalid_opponent"
+          ],
+          "native": "gtts_gameplay_setOpponents",
+          "example": "gtts/lib/examples/gameplay/setOpponents.ts"
+        },
+        {
+          "name": "opponents",
+          "summary": "Read the opponents this mod chose.",
+          "description": "Returns a copy of what this mod last gave setOpponents(), or an empty list when nothing is waiting for the next race.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "OpponentSpec[]",
+            "doc": "The opponents waiting for the next race."
+          },
+          "resultType": "GameplayResult<OpponentSpec[]>",
+          "errors": [],
+          "native": "gtts_gameplay_opponents",
+          "example": "gtts/lib/examples/gameplay/opponents.ts"
+        },
+        {
+          "name": "clearOpponents",
+          "summary": "Take back setOpponents().",
+          "description": "The next single race has the game's own opponents again, unless another mod chose some.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil value."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [],
+          "native": "gtts_gameplay_clearOpponents",
+          "example": "gtts/lib/examples/gameplay/clearOpponents.ts"
+        },
+        {
+          "name": "launchRace",
+          "summary": "Start a race described by a mod.",
+          "description": "Leaves the open menu for the race screen of this race, with its grid and settings; the player starts it there and may restart it, watch its replay or leave. Call it while a career menu is open, such as from a menu_open handler. Prize money is exactly spec.prizes; the player's options, garage and class are untouched, and the career day advances as after every single race.",
+          "path": "live",
+          "params": [
+            {
+              "name": "spec",
+              "type": "RaceSpec",
+              "doc": "The race."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the race screen is about to open."
+          },
+          "resultType": "GameplayResult<nil>",
+          "errors": [
+            "invalid_race",
+            "invalid_course",
+            "invalid_laps",
+            "invalid_time_limit",
+            "invalid_start_type",
+            "invalid_assists",
+            "invalid_opponent",
+            "invalid_prize",
+            "invalid_car",
+            "race_in_progress",
+            "wrong_menu",
+            "unavailable"
+          ],
+          "native": "gtts_gameplay_launchRace",
+          "example": "gtts/lib/examples/gameplay/launchRace.ts"
         }
       ]
     },
@@ -2182,8 +2744,16 @@
       "events": [],
       "errorCodes": [
         {
+          "code": "invalid_car_id",
+          "when": "addCar() gets no car label: nothing, or not 1 to 64 characters of [A-Za-z0-9_.-]"
+        },
+        {
+          "code": "unknown_car",
+          "when": "addCar() names a car the game does not have"
+        },
+        {
           "code": "invalid_credits",
-          "when": "credit amount or delta is negative (delta), non-finite, or outside 0..999999999"
+          "when": "a credit amount or delta is not a whole number, or the balance would leave 0..999999999"
         },
         {
           "code": "invalid_licence",
@@ -2402,13 +2972,13 @@
         },
         {
           "name": "day",
-          "summary": "Read the profile's credit balance.",
-          "description": "Returns the current credits in the active mod profile through the career adapter.",
+          "summary": "Read the career's day.",
+          "description": "Returns the day of the career in the active profile, counted from 1.",
           "path": "live",
           "params": [],
           "returns": {
             "type": "int",
-            "doc": "Credit balance, 0..999999999."
+            "doc": "The day, 1 on the first."
           },
           "resultType": "CareerResult<int>",
           "errors": [
@@ -2419,8 +2989,8 @@
         },
         {
           "name": "addCar",
-          "summary": "Read the profile's credit balance.",
-          "description": "Returns the current credits in the active mod profile through the career adapter.",
+          "summary": "Put a car in the player's garage.",
+          "description": "Adds one car with this label to the garage of the active profile, in its first colour. Credits do not change.",
           "path": "live",
           "params": [
             {
@@ -2431,10 +3001,12 @@
           ],
           "returns": {
             "type": "int",
-            "doc": "Credit balance, 0..999999999."
+            "doc": "0; it says nothing."
           },
           "resultType": "CareerResult<int>",
           "errors": [
+            "invalid_car_id",
+            "unknown_car",
             "unavailable"
           ],
           "native": "gtts_career_addCar",

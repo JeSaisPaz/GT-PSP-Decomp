@@ -1,5 +1,6 @@
 /* GT PSP EBOOT 0x0025fc5c - execute instructions until the thread state leaves the run loop. */
 #include "adhoc.h"
+#include "../include/gt_script.h"
 
 u32 adhoc_vm_step(GtAdhocThread *f, u32 limit)
 {
@@ -31,6 +32,10 @@ u32 adhoc_vm_step(GtAdhocThread *f, u32 limit)
         if (gt_debug_flag_004fb20c != 0 && f->debug_flag == 0)
             f->debug_flag = 1;
         GT_STORE_P(f->pc , GT_LOAD_P(GT_PTR32(GtAdhocInstr), f->pc) + 1);
+#if !GT_GUEST_LAYOUT
+        if (gt_script_guards != 0)
+            gt_script_step(f);
+#endif
         GT_LOAD_FN(GtFn_GtAdhocInstrVtbl_execute, GT_LOAD_P(const GtAdhocInstrVtbl, instr->vtbl)->execute)(instr, f);
         state = f->state;
         if (state == 0) {

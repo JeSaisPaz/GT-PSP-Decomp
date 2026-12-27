@@ -20,6 +20,12 @@ constexpr size_t kUiMaxPageLines = 16;
 constexpr size_t kUiMaxMenuItems = 32;
 constexpr size_t kUiMaxListItems = 32;
 constexpr size_t kUiMaxOpenDialogs = 4;
+constexpr int kUiScreenWidth = 480;
+constexpr int kUiScreenHeight = 272;
+constexpr size_t kUiMaxPictures = 8;  // shown at once, one of them larger than 240x136
+constexpr size_t kUiMaxMenuTiles = 8;
+constexpr size_t kUiMaxTileTitle = 32;  // bytes of UTF-8
+constexpr size_t kUiMaxTileSubtitle = 40;
 
 bool ui_valid_id(std::string_view id);
 
@@ -58,6 +64,24 @@ struct ListItem {
   std::string id;
   std::string label;
   bool operator==(const ListItem&) const = default;
+};
+
+struct PicturePlacement {
+  std::string id;
+  std::string picture;  // "logo" for the mod's pictures/logo.png
+  int x = 0;
+  int y = 0;
+  int width = 0;
+  int height = 0;
+  bool operator==(const PicturePlacement&) const = default;
+};
+
+struct MenuTileSpec {
+  std::string id;
+  std::string title;
+  std::string subtitle;
+  std::string picture;
+  bool operator==(const MenuTileSpec&) const = default;
 };
 
 enum class DialogStatus { Pending, Confirmed, Cancelled };
@@ -129,6 +153,10 @@ class IUiHost {
   virtual void focus_set(const std::string& container_id, const std::string& target_id) = 0;
   virtual void list_items(const std::string& list_id, const std::vector<ListItem>& items) = 0;
   virtual void list_selected(const std::string& list_id, int index) = 0;
+  virtual void picture_drawn(const PicturePlacement& placement) { (void)placement; }
+  virtual void picture_cleared(const std::string& id) { (void)id; }
+  virtual void menu_tile_registered(const MenuTileSpec& spec) { (void)spec; }
+  virtual void menu_tile_removed(const std::string& id) { (void)id; }
 };
 
 class IUi {
@@ -162,6 +190,11 @@ class IUi {
   virtual Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) = 0;
   virtual Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) = 0;
   virtual Result back(std::string_view container_id) = 0;
+  virtual Result draw_picture(const PicturePlacement& placement) = 0;
+  virtual Result clear_picture(std::string_view id) = 0;
+  virtual Result register_menu_tile(const MenuTileSpec& spec) = 0;
+  virtual Result remove_menu_tile(std::string_view id) = 0;
+  virtual Result menu_tiles(std::vector<MenuTileSpec>* out) = 0;
 };
 
 // Typed native adapters: parse/validate raw arguments (validation is part of
@@ -189,12 +222,20 @@ Result call_focused(IUi& ui, std::string_view container_id, std::optional<std::s
 Result call_is_button_pressed(IUi& ui, std::string_view button, bool* out);
 Result call_is_button_held(IUi& ui, std::string_view button, bool* out);
 Result call_set_list_items(IUi& ui, std::string_view list_id, const std::vector<ListItem>& items);
- Result call_select_list_item(IUi& ui, std::string_view list_id, int index);
+Result call_select_list_item(IUi& ui, std::string_view list_id, int index);
 Result call_selected_list_item(IUi& ui, std::string_view list_id, int* out_index);
 Result call_on_select(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_on_change(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_on_back(IUi& ui, std::string_view container_id, UiActionHandler handler, int* out_subscription);
 Result call_back(IUi& ui, std::string_view container_id);
+// Whether `placement` fits beside the other pictures in `drawn`.
+bool picture_room(const std::vector<PicturePlacement>& drawn, const PicturePlacement& placement);
+
+Result call_draw_picture(IUi& ui, const PicturePlacement& placement);
+Result call_clear_picture(IUi& ui, std::string_view id);
+Result call_register_menu_tile(IUi& ui, const MenuTileSpec& spec);
+Result call_remove_menu_tile(IUi& ui, std::string_view id);
+Result call_menu_tiles(IUi& ui, std::vector<MenuTileSpec>* out);
 
 // Live deterministic desktop/HUD state model. The runtime attaches the live
 // IUiHost adapter and IPadInput source; headless runs attach recorders.
@@ -245,13 +286,24 @@ class UiCore final : public IUi {
   Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result back(std::string_view container_id) override;
+  Result draw_picture(const PicturePlacement& placement) override;
+  Result clear_picture(std::string_view id) override;
+  Result register_menu_tile(const MenuTileSpec& spec) override;
+  Result remove_menu_tile(std::string_view id) override;
+  Result menu_tiles(std::vector<MenuTileSpec>* out) override;
 
   // Deterministic state accessors for headless assertions and state export.
   const std::vector<UiHudSlot>& hud_slots() const { return hud_; }
   std::optional<std::string> hud_text(std::string_view id) const;
-   const std::vector<std::string>& notifications() const { return notifications_; }
+  const std::vector<std::string>& notifications() const { return notifications_; }
   const std::vector<UiMessage>& messages() const { return messages_; }
   const std::vector<UiActionError>& action_errors() const { return action_errors_; }
+  const std::vector<PicturePlacement>& drawn() const { return drawn_; }
+  const std::vector<MenuTileSpec>& tiles() const { return tiles_; }
+
+  // The names of the pictures the mod ships, and whether a menu is there to draw on.
+  void set_pictures(std::vector<std::string> names) { pictures_ = std::move(names); }
+  void set_in_menu(bool in_menu) { in_menu_ = in_menu; }
 
  private:
   struct ActionEntry {
@@ -301,12 +353,16 @@ class UiCore final : public IUi {
   std::vector<UiMessage> messages_;
   std::vector<Dialog> dialogs_;
   int next_dialog_ = 1;
-   std::vector<Page> pages_;
+  std::vector<Page> pages_;
   std::vector<Menu> menus_;
   std::vector<List> lists_;
   std::vector<ActionEntry> actions_;
   int next_action_id_ = 1;
   std::vector<UiActionError> action_errors_;
+  std::vector<std::string> pictures_;
+  bool in_menu_ = true;
+  std::vector<PicturePlacement> drawn_;
+  std::vector<MenuTileSpec> tiles_;
 };
 
 // Per-module test double with fixture semantics and an asserted call contract.
@@ -347,15 +403,22 @@ class UiDouble final : public IUi {
   Result is_button_pressed(PadButton button, bool* out) override;
   Result is_button_held(PadButton button, bool* out) override;
   Result set_list_items(std::string_view list_id, const std::vector<ListItem>& items) override;
-   Result select_list_item(std::string_view list_id, int index) override;
+  Result select_list_item(std::string_view list_id, int index) override;
   Result selected_list_item(std::string_view list_id, int* out_index) override;
   Result on_select(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_change(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result on_back(std::string_view container_id, UiActionHandler handler, int* out_subscription) override;
   Result back(std::string_view container_id) override;
+  Result draw_picture(const PicturePlacement& placement) override;
+  Result clear_picture(std::string_view id) override;
+  Result register_menu_tile(const MenuTileSpec& spec) override;
+  Result remove_menu_tile(std::string_view id) override;
+  Result menu_tiles(std::vector<MenuTileSpec>* out) override;
   const std::vector<UiActionError>& action_errors() const { return action_errors_; }
 
   const std::vector<UiCallRecord>& calls() const { return calls_; }
+  void set_pictures(std::vector<std::string> names) { pictures_ = std::move(names); }
+  void set_in_menu(bool in_menu) { in_menu_ = in_menu; }
   // Returns "" when calls == expected, otherwise a description of the first diff.
   std::string expect_calls(const std::vector<UiCallRecord>& expected) const;
 
@@ -402,6 +465,10 @@ class UiDouble final : public IUi {
   std::vector<ActionEntry> actions_;
   int next_action_id_ = 1;
   std::vector<UiActionError> action_errors_;
+  std::vector<std::string> pictures_;
+  bool in_menu_ = true;
+  std::vector<PicturePlacement> drawn_;
+  std::vector<MenuTileSpec> tiles_;
   bool pressed_[12] = {};
   bool held_[12] = {};
   std::vector<UiCallRecord> calls_;

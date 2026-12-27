@@ -9,7 +9,8 @@ disc. Only keys and names of drawings go into the table. Run it after adding a d
 (rust/hdart, hdart-pack) checks that every drawing named is there and can be drawn.
 
 A drawing belongs to a picture by drawn/*.tsv (picture, drawing), by its own place (tunner_logo_M/ford.svg draws
-piece_gt5m/tunner_logo_M/ford.img) or by same_as.tsv (picture name, drawing).
+piece_gt5m/tunner_logo_M/ford.img) or by same_as.tsv (picture name, drawing). A third column in drawn/*.tsv lists
+the rectangles "x,y,width,height" the drawing covers; the rest of that picture stays the game's own.
 """
 import csv
 import sys
@@ -53,7 +54,7 @@ def main():
     for tsv in sorted((assets / "drawn").glob("*.tsv")):
         if not tsv.stem.endswith("_skipped"):
             for row in rows(tsv):
-                add(Path(row[0]).stem, row[1], tsv.name)
+                add(Path(row[0]).stem, "\t".join(row[1:]), tsv.name)
     for svg in sorted(assets.glob("*/*.svg")):
         if svg.parent.name != "letters":
             name = svg.relative_to(assets).with_suffix("").as_posix()

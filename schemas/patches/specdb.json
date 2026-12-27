@@ -724,13 +724,13 @@
           "name": "power_rpm_text_id",
           "offset": 20,
           "type": "u32",
-          "doc": "spec_car_spec_get_name_b (0x13228c) resolves u32 at 0x14 through UnistrDB (MSpecDB.getCarCatalogPSRPM)"
+          "doc": "spec_car_spec_get_name_b (0x13228c) resolves u32 at 0x14 through UnistrDB (MSpecDB.getCarCatalogPsRpm)"
         },
         {
           "name": "torque_rpm_text_id",
           "offset": 24,
           "type": "u32",
-          "doc": "spec_car_spec_get_name_c (0x1322d8) resolves u32 at 0x18 through UnistrDB (MSpecDB.getCarCatalogTQRPM)"
+          "doc": "spec_car_spec_get_name_c (0x1322d8) resolves u32 at 0x18 through UnistrDB (MSpecDB.getCarCatalogTqRpm)"
         },
         {
           "name": "f_1c",
@@ -743,13 +743,13 @@
           "name": "power_ps",
           "offset": 30,
           "type": "u16",
-          "doc": "spec_car_spec_ps (0x12e988) reads u16 at 0x1e; MSpecDB.getCarCatalogPS converts it for display"
+          "doc": "spec_car_spec_ps (0x12e988) reads u16 at 0x1e; MSpecDB.getCarCatalogPs converts it for display"
         },
         {
           "name": "torque",
           "offset": 32,
           "type": "u16",
-          "doc": "spec_car_spec_tq (0x12e9e0) reads u16 at 0x20; MSpecDB.getCarCatalogTQ converts it for display"
+          "doc": "spec_car_spec_tq (0x12e9e0) reads u16 at 0x20; MSpecDB.getCarCatalogTq converts it for display"
         },
         {
           "name": "f_22",

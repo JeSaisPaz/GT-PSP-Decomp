@@ -1,0 +1,18 @@
+id = "sample-drift-school"
+name = "Drift School"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+Four drift lessons with prepared cars, from a wet yard to an ordinary road, and your own best scores.
+
+Press R on the main menu and choose the tyre marks. Each lesson lends you a car with its own set-up and changes the grip of the road: the first one slides by itself, the last one is the game as it is. The points of a whole lap count. Your best scores and stars stay in your preset; the game's own records are not touched.
+
+Français : quatre leçons de drift avec des voitures préparées, d'une cour mouillée à une route ordinaire. Appuyez sur R dans le menu principal et choisissez les traces de pneus. Vos meilleurs scores et vos étoiles restent dans le préréglage ; les records du jeu ne changent pas.
+
+Español: cuatro lecciones de drift con coches preparados, de un patio mojado a una carretera normal. Pulsa R en el menú principal y elige las marcas de neumáticos. Tus mejores puntuaciones y estrellas se guardan en el perfil; los récords del juego no cambian.
+
+中文：四节漂移课，使用预先调校的赛车，从湿滑场地到普通路面。在主菜单按 R，选择轮胎印图标。最高分和星级保存在预设中，不影响游戏本身的纪录。
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.1"

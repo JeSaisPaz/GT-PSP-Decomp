@@ -1,0 +1,23 @@
+observed ...
+observed ...
+log moon rules
+observed race ...
+physics gravity=0.3
+physics car 0 power=2
+physics car 0 grip=0.8
+physics car 1 grip=0.8
+physics car 2 grip=0.8
+physics car 3 grip=0.8
+physics gravity=0.3
+physics car 0 power=2
+physics car 0 grip=0.8
+physics car 1 grip=0.8
+physics car 2 grip=0.8
+physics car 3 grip=0.8
+log hop
+physics push car 0 by 0 6 0
+log physics back to normal
+log physics back to normal
+observed race ...
+observed ...
+observed ...

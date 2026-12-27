@@ -2,19 +2,8 @@
 // TypeScript, against the test double authors get: same answers, and no mod reaches another's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { load } from './game.mjs';
 import { createUiDouble } from '../../lib/tests/doubles.mjs';
-
-const ts = createRequire(new URL('../../../adhoc/package.json', import.meta.url))('typescript');
-
-function load(name) {
-  const source = readFileSync(new URL('../../../../runtime/mod/gtts/' + name, import.meta.url), 'utf8');
-  const options = { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } };
-  const module = { exports: {} };
-  new Function('exports', ts.transpileModule(source, options).outputText)(module.exports);
-  return module.exports;
-}
 
 const answer = (r) => (r.ok ? 'ok' : r.code + ': ' + r.message);
 
@@ -66,18 +55,16 @@ test('a mod sees and changes its own tiles only, and gets copies', () => {
   assert.equal(live.at(0).owner, 0);
 });
 
-test('tile_press reaches the mod that owns the tile, whichever of its scripts listens', () => {
+test('tile_press reaches the mod that owns the tile, all its handlers and nobody else', () => {
   const events = load('events.ts');
-  // Slots 1 and 2 are two scripts of one mod.
-  events.share(2, 1);
   const heard = [];
-  for (const slot of [0, 1, 2]) {
-    events.own(slot);
-    events.on('tile_press', (p) => heard.push([slot, p.tileId, events.owner()]));
+  for (const [mod, name] of [[0, 'a'], [1, 'b'], [1, 'c']]) {
+    events.own(mod);
+    events.on('tile_press', (p) => heard.push([name, p.tileId, events.owner()]));
   }
   events.own(-1);
   events.press(1, 'x', null);
-  assert.deepEqual(heard, [[1, 'x', 1], [2, 'x', 1]]);
+  assert.deepEqual(heard, [['b', 'x', 1], ['c', 'x', 1]]);
   assert.equal(events.owner(), -1);
   assert.equal(events.current(), null);
 });

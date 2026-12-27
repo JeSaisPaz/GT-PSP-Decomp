@@ -125,6 +125,49 @@ impl Storage {
         Ok((Staged(path), file))
     }
 
+    /// Where the parts of one account's upload are put together. A new first part replaces what is there.
+    fn part_path(&self, user_id: i64) -> PathBuf {
+        self.quarantine.join(format!("part-{user_id}"))
+    }
+
+    /// The file a part that starts at `offset` goes behind, or how much of the upload is there instead.
+    pub fn part(&self, user_id: i64, offset: u64) -> Result<Result<File, u64>, String> {
+        let path = self.part_path(user_id);
+        let failed = |e: std::io::Error| format!("quarantine part: {e}");
+        if offset == 0 {
+            return Ok(Ok(File::create(path).map_err(failed)?));
+        }
+        let there = fs::metadata(&path).map_or(0, |meta| meta.len());
+        if there != offset {
+            return Ok(Err(there));
+        }
+        Ok(Ok(OpenOptions::new().append(true).open(path).map_err(failed)?))
+    }
+
+    /// The parts, all there, as a staged upload.
+    pub fn whole(&self, user_id: i64) -> Result<Staged, String> {
+        let path = self.quarantine.join(format!("upload-{}.tmp", random_hex(16)?));
+        fs::rename(self.part_path(user_id), &path).map_err(|e| format!("quarantine part: {e}"))?;
+        Ok(Staged(path))
+    }
+
+    pub fn drop_part(&self, user_id: i64) {
+        let _ = fs::remove_file(self.part_path(user_id));
+    }
+
+    /// Uploads in parts that nobody has added to for a day.
+    pub fn sweep_parts(&self) {
+        for entry in fs::read_dir(&self.quarantine).into_iter().flatten().flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() > 24 * 3600));
+            if old && entry.file_name().to_string_lossy().starts_with("part-") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
     pub fn promote(
         &self,
         temp: &Path,

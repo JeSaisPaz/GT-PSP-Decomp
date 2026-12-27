@@ -1,0 +1,19 @@
+{
+  "name": "Escuela de drift",
+  "tile": "Cuatro lecciones, tus propias marcas",
+  "subtitle": "Cuentan los puntos de una vuelta entera",
+  "help": "El coche es prestado y está preparado. Tu garaje y los récords del juego no cambian.",
+  "wet": "El patio mojado",
+  "wetHelp": "Mazda RX-7, 60 % de agarre: basta con poco gas. Estrellas con {1}, {2} y {3} puntos.",
+  "power": "Demasiada potencia",
+  "powerHelp": "AC 427, 90 % de agarre, 120 % de potencia: con suavidad. Estrellas con {1}, {2} y {3} puntos.",
+  "slow": "A cámara lenta",
+  "slowHelp": "Honda S2000, 80 % de agarre, el tiempo va al 80 %. Estrellas con {1}, {2} y {3} puntos.",
+  "road": "La carretera normal",
+  "roadHelp": "Mazda RX-7 y el juego tal como es. Estrellas con {1}, {2} y {3} puntos.",
+  "none": "sin hacer",
+  "score": "{1} puntos, {2} de 3 estrellas",
+  "nothing": "Escuela de drift, {1}: sin puntos. Frena tarde, gira y mantén el deslizamiento.",
+  "record": "Escuela de drift, {1}: {2} puntos, ¡tu récord! {3} de 3 estrellas.",
+  "again": "Escuela de drift, {1}: {2} puntos. Tu récord es {3}."
+}

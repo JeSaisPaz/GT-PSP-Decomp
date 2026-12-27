@@ -98,7 +98,7 @@ fn valid_two_mod_order_is_resolved_by_dependency() {
     let profile = resolve(&mods, &["addon".into(), "base".into()], "data").unwrap();
     assert_eq!(profile.version, 1);
     assert_eq!(profile.game, GAME_ID);
-    assert_eq!(profile.api_version, "1.0.0");
+    assert_eq!(profile.api_version, gtcore::API_VERSION);
     let ids: Vec<&str> = profile.mods.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["base", "addon"]);
     assert_eq!(profile.mods[0].order, 0);
@@ -152,6 +152,16 @@ fn conflict_is_rejected() {
     let err = resolve(&fixtures_of("conflict"), &[], "data").unwrap_err();
     assert_eq!(err.code, E_CONFLICT);
     assert_eq!(err.mod_id.as_deref(), Some("a"));
+}
+
+#[test]
+fn api_ranges_of_this_and_older_versions_load() {
+    let mut mods = fixtures_of("valid");
+    for (range, loads) in [("^1", true), ("^1.0", true), ("^1.1", true), ("^1.99", false), ("^2", false)] {
+        mods[0].api = range.into();
+        assert_eq!(mods[0].check_api().is_ok(), loads, "{range}");
+        assert_eq!(resolve(&mods, &[], "data").is_ok(), loads, "{range}");
+    }
 }
 
 #[test]
@@ -255,7 +265,7 @@ fn profile_json_decodes_expected_top_level_shape() {
     let value: serde_json::Value = serde_json::from_str(&profile.to_json()).unwrap();
     assert_eq!(value["version"], 1);
     assert_eq!(value["game"], "UCES01245@2.00");
-    assert_eq!(value["api_version"], "1.0.0");
+    assert_eq!(value["api_version"], gtcore::API_VERSION);
     assert!(value["mods"].is_array());
     let base = &value["mods"][0];
     for key in [

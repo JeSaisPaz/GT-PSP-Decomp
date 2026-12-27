@@ -74,6 +74,26 @@ pub struct RatingSummary {
 pub struct ModWithRating {
     pub row: ModRow,
     pub ratings: RatingSummary,
+    /// What the version the listing shows changes, as its scan found it.
+    pub areas: Option<Vec<String>>,
+}
+
+/// The columns [`with_rating`] reads.
+const RATED_COLUMNS: &str = "m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at,
+    (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
+    (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id),
+    (SELECT json_extract(v.scan_json, '$.areas') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version)";
+
+fn with_rating(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModWithRating> {
+    Ok(ModWithRating {
+        row: mod_from_row(row)?,
+        ratings: RatingSummary { average: row.get(12)?, count: row.get(13)? },
+        areas: parse_areas(row.get(14)?),
+    })
+}
+
+fn parse_areas(json: Option<String>) -> Option<Vec<String>> {
+    serde_json::from_str(&json?).ok()
 }
 
 #[derive(Debug, Clone)]
@@ -118,6 +138,7 @@ pub struct VersionInfo {
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
+    pub areas: Option<Vec<String>>,
 }
 
 impl VersionInfo {
@@ -802,20 +823,9 @@ impl Db {
     pub fn find_mod_with_rating(&self, id: &str) -> Result<Option<ModWithRating>, ApiError> {
         let conn = self.conn.lock().expect("db mutex");
         conn.query_row(
-            "SELECT m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at,
-                    (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
-                    (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id)
-             FROM mods m WHERE m.id = ?1",
+            &format!("SELECT {RATED_COLUMNS} FROM mods m WHERE m.id = ?1"),
             params![id],
-            |row| {
-                let row_data = mod_from_row(row)?;
-                let average: Option<f64> = row.get(12)?;
-                let count: i64 = row.get(13)?;
-                Ok(ModWithRating {
-                    row: row_data,
-                    ratings: RatingSummary { average, count },
-                })
-            },
+            with_rating,
         )
         .optional()
         .map_err(db_err)
@@ -844,29 +854,19 @@ impl Db {
             .map_err(db_err)?;
         let offset = ((page.max(1) - 1) as i64) * per_page as i64;
         let mut stmt = conn
-            .prepare(
-                "SELECT m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at,
-                        (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
-                        (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id)
+            .prepare(&format!(
+                "SELECT {RATED_COLUMNS}
                  FROM mods m
                  WHERE m.status = 'active'
                  AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
                    AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
                         OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
                         OR m.summary LIKE ?2 ESCAPE '\\' COLLATE NOCASE)
-                 ORDER BY m.updated_at DESC, m.id ASC LIMIT ?3 OFFSET ?4",
-            )
+                 ORDER BY m.updated_at DESC, m.id ASC LIMIT ?3 OFFSET ?4"
+            ))
             .map_err(db_err)?;
         let rows = stmt
-            .query_map(params![q, pattern, per_page as i64, offset], |row| {
-                let row_data = mod_from_row(row)?;
-                let average: Option<f64> = row.get(12)?;
-                let count: i64 = row.get(13)?;
-                Ok(ModWithRating {
-                    row: row_data,
-                    ratings: RatingSummary { average, count },
-                })
-            })
+            .query_map(params![q, pattern, per_page as i64, offset], with_rating)
             .map_err(db_err)?;
         let mut out = Vec::new();
         for row in rows {
@@ -881,7 +881,8 @@ impl Db {
             .prepare(
                 "SELECT v.version, v.sha256, v.size, v.created_at, v.review_state, v.review_reason, v.pulled,
                         (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
-                        (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version)
+                        (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
+                        json_extract(v.scan_json, '$.areas')
                  FROM mod_versions v WHERE v.mod_id = ?1 ORDER BY v.created_at DESC, v.rowid DESC",
             )
             .map_err(db_err)?;
@@ -896,6 +897,7 @@ impl Db {
                     review_reason: row.get(5)?,
                     pulled: row.get::<_, i64>(6)? != 0,
                     ratings: RatingSummary { average: row.get(7)?, count: row.get(8)? },
+                    areas: parse_areas(row.get(9)?),
                 })
             })
             .map_err(db_err)?;
@@ -908,6 +910,31 @@ impl Db {
 
     pub fn find_version(&self, mod_id: &str, version: &str) -> Result<Option<VersionRow>, ApiError> {
         version_in(&self.conn(), mod_id, version)
+    }
+
+    /// Stored packages whose scan is from before it listed what a mod changes: (mod, version, package).
+    pub fn without_areas(&self) -> Result<Vec<(String, String, String)>, ApiError> {
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare(
+                "SELECT mod_id, version, package_path FROM mod_versions
+                 WHERE package_path != '' AND json_extract(scan_json, '$.areas') IS NULL",
+            )
+            .map_err(db_err)?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    pub fn set_areas(&self, mod_id: &str, version: &str, areas: &[String]) -> Result<(), ApiError> {
+        let areas = serde_json::to_string(areas).map_err(|_| ApiError::internal("areas"))?;
+        self.conn()
+            .execute(
+                "UPDATE mod_versions SET scan_json = json_set(scan_json, '$.areas', json(?3))
+                 WHERE mod_id = ?1 AND version = ?2",
+                params![mod_id, version, areas],
+            )
+            .map_err(db_err)?;
+        Ok(())
     }
 
     /// Whether players may know this mod exists.

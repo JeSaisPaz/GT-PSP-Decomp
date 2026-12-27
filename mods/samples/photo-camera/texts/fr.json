@@ -1,0 +1,7 @@
+{
+  "name": "Appareil photo", "tile": "Tournez autour de votre voiture", "subtitle": "Pour les courses et les ralentis",
+  "keys": "En course ou au ralenti : F7 caméra oui/non, J L tourner, I K monter et descendre, U O près et loin",
+  "light": "Lumière", "lightHelp": "À partir de la prochaine course", "own": "Celle du circuit", "evening": "Soir doré", "blue": "Heure bleue", "fog": "Brouillard épais", "night": "Nuit",
+  "distance": "Distance", "height": "Hauteur", "fov": "Angle de vue", "fovHelp": "Petit : téléobjectif, grand : grand-angle",
+  "turn": "Rotation automatique", "turnHelp": "0 : elle reste où vous la mettez", "replay": "Dès le début du ralenti", "slow": "Temps ralenti pendant le ralenti"
+}

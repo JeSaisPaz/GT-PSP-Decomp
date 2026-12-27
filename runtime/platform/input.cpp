@@ -379,16 +379,16 @@ bool source_active(const ControlSource &source) {
     return false;
 }
 
-// A trigger is a pedal while no button has it.
-bool is_pedal(const ControlSource &trigger) {
+// A trigger that is on none is a pedal.
+bool on_no_button(const ControlSource &source) {
     return std::none_of(g_slots.begin(), g_slots.end(), [&](const Slot &slot) {
-        return std::find(slot.sources.begin(), slot.sources.end(), trigger) != slot.sources.end();
+        return std::find(slot.sources.begin(), slot.sources.end(), source) != slot.sources.end();
     });
 }
 
 // How far a trigger is pressed; 0 when it is on a button.
 uint8_t pedal(SDL_GamepadAxis axis) {
-    if (!is_pedal({ControlSource::Kind::PadAxisPositive, axis})) return 0;
+    if (!on_no_button({ControlSource::Kind::PadAxisPositive, axis})) return 0;
     return pedal_to_u8(SDL_GetGamepadAxis(g_gamepad, axis), g_pedal_full_at);
 }
 
@@ -474,7 +474,7 @@ std::string input_control_text(uint32_t button, int pedal) {
     if (pedal == 0) return text;
     const ControlSource trigger{ControlSource::Kind::PadAxisPositive,
                                 pedal > 0 ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER};
-    if (!is_pedal(trigger)) return text;
+    if (!on_no_button(trigger)) return text;
     if (text.empty()) return source_name(trigger);
     // After the first key, before the other names.
     if (text.starts_with("Pad")) return source_name(trigger) + ", " + text;
@@ -548,9 +548,22 @@ bool input_capture_press(const std::string &source) {
     return true;
 }
 
+void input_mute() { g_muted = true; }
+
 void input_set_stick(uint8_t deadzone_pct, uint16_t sensitivity_pct) {
     g_deadzone = deadzone_pct;
     g_sensitivity = sensitivity_pct;
+}
+
+bool input_free_key(const std::string &name) {
+    ControlSource source;
+    return parse_source(name, source) && source.kind == ControlSource::Kind::Key &&
+           source.code != SDL_SCANCODE_F11 && on_no_button(source) && source_active(source);
+}
+
+bool input_rumble(float strength, uint32_t ms) {
+    const auto power = static_cast<Uint16>(strength * 65535.0f);
+    return g_gamepad != nullptr && SDL_RumbleGamepad(g_gamepad, power, power, ms);
 }
 
 uint8_t stick_to_u8(int raw, uint8_t deadzone_pct, uint16_t sensitivity_pct) {

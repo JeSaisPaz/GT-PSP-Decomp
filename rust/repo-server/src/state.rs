@@ -74,7 +74,26 @@ impl AppState {
             uploading: Mutex::default(),
         });
         state.sweep(state.now());
+        state.list_areas();
         Ok(state)
+    }
+
+    /// Packages stored before the scan listed what a mod changes are read once more for that alone, so that the
+    /// listing tells it of every mod.
+    fn list_areas(&self) {
+        let Ok(old) = self.db.without_areas() else { return };
+        for (mod_id, version, package) in old {
+            let areas = self.storage.stored_file(&package).ok().and_then(|(path, _)| {
+                gtcore::scan::scan_package(&path, &self.known_hashes).ok()?.areas
+            });
+            let done = match areas {
+                Some(areas) => self.db.set_areas(&mod_id, &version, &areas).is_ok(),
+                None => false,
+            };
+            if !done {
+                eprintln!("repo-server: cannot list what {mod_id} {version} changes");
+            }
+        }
     }
 
     pub fn quota(&self) -> Quota {
@@ -87,6 +106,7 @@ impl AppState {
 
     /// Delete the packages rejected longer ago than the configured delay.
     pub fn sweep(&self, now: i64) {
+        self.storage.sweep_parts();
         match self.db.purge_rejected(now.saturating_sub(self.config.rejected_keep_secs)) {
             Ok(paths) => paths.iter().for_each(|path| self.storage.remove_package(path)),
             Err(e) => eprintln!("repo-server: cannot purge rejected packages: {e}"),

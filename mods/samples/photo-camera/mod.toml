@@ -1,0 +1,18 @@
+id = "sample-photo-camera"
+name = "Photo Camera"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A camera that circles your car in races and replays, with evening, blue-hour, fog and night light.
+
+Press R on the main menu and choose the camera to set distance, height, angle and light with sliders. In a race or its replay F7 switches the camera on and off; J and L turn it, I and K move it up and down, U and O nearer and farther. In a replay it can start by itself and time can run slowly while it is on. The records of a race still count: only camera and light change.
+
+Français : une caméra qui tourne autour de votre voiture en course et dans les ralentis, avec lumière du soir, heure bleue, brouillard ou nuit. Appuyez sur R dans le menu principal et choisissez l'appareil photo. En course ou dans le ralenti, F7 l'allume et l'éteint ; J et L tournent, I et K montent et descendent, U et O rapprochent et éloignent.
+
+Español: una cámara que gira alrededor de tu coche en carreras y repeticiones, con luz de atardecer, hora azul, niebla o noche. Pulsa R en el menú principal y elige la cámara. En la carrera o su repetición F7 la enciende y la apaga; J y L giran, I y K suben y bajan, U y O acercan y alejan.
+
+中文：在比赛和回放中围绕赛车旋转的相机，可选黄昏、蓝调、浓雾或夜晚光线。在主菜单按 R，选择相机图标进行设置。比赛或回放中按 F7 开关相机；J 和 L 旋转，I 和 K 升降，U 和 O 拉近拉远。
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.1"

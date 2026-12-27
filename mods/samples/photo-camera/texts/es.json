@@ -1,0 +1,7 @@
+{
+  "name": "Cámara de fotos", "tile": "Gira alrededor de tu coche", "subtitle": "Para carreras y repeticiones",
+  "keys": "En la carrera o repetición: F7 cámara sí/no, J L girar, I K subir y bajar, U O cerca y lejos",
+  "light": "Luz", "lightHelp": "Desde la próxima carrera", "own": "La del circuito", "evening": "Atardecer dorado", "blue": "Hora azul", "fog": "Niebla espesa", "night": "Noche",
+  "distance": "Distancia", "height": "Altura", "fov": "Ángulo de visión", "fovHelp": "Pequeño: teleobjetivo; grande: gran angular",
+  "turn": "Giro automático", "turnHelp": "0: se queda donde la pones", "replay": "Desde el inicio de la repetición", "slow": "Cámara lenta en la repetición"
+}

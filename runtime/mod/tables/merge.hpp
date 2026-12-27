@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "mod/tables/content.hpp"
 #include "mod/tables/specdb.hpp"
 #include "mod/tables/strdb.hpp"
 #include "mod/tables/xml_list.hpp"
@@ -27,12 +28,15 @@ struct PatchModInput {
   std::vector<PatchFileInput> patch_files;  // in deterministic load order
   // Whole-file table overrides (volume-relative paths, e.g. "textdata/gt5m/carlist.xml").
   std::vector<std::pair<std::string, std::vector<uint8_t>>> whole_file_overrides;
+  // A file of the mod's folder, for what a gt.content.v1 op names (a logo).
+  std::function<bool(const std::string&, std::vector<uint8_t>*)> read_asset;
 };
 
 struct MergeInput {
   std::vector<PatchModInput> mods;  // load order, last wins
   // Reads the vanilla bytes of a volume-relative table path; returns false if missing.
   std::function<bool(const std::string&, std::vector<uint8_t>*)> read_base;
+  std::function<bool(const std::vector<uint8_t>&, Image*)> decode_png;
 };
 
 struct MergeConflict {
@@ -57,6 +61,8 @@ struct MergeResult {
   // gt.strdb.v1 patches with symbolic keys against a table the game does not ship (e.g. "ui_strings"):
   // table -> key -> text, merged in load order (last wins). Game tables are never touched by these.
   std::map<std::string, std::map<std::string, std::string>> mod_strings;
+  // Cars and brands of the mods (gt.content.v1).
+  Content content;
   bool ok() const { return errors.empty(); }
 };
 

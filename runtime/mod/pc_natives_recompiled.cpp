@@ -1,6 +1,7 @@
 #include "mod/pc_natives_recompiled.hpp"
 
 #include "core/core.hpp"
+#include "mod/api/gtts_host.hpp"
 #include "mod/menu_mouse.hpp"
 
 #include <psprecomp/allegrex_context.hpp>
@@ -69,12 +70,14 @@ void native(psprecomp::Runtime& rt, psprecomp::AllegrexContext& ctx) {
 
 void bind_recompiled(psprecomp::Runtime& rt, Host& host, const std::uint32_t (&fns)[kNatives]) {
   g_host = &host;
+  gt::mod::register_host_functions();
   rt.register_function(fns[0], &native<Native::Get>, "pcGet");
   rt.register_function(fns[1], &native<Native::Set>, "pcSet");
   rt.register_function(fns[2], &native<Native::List>, "pcList");
   rt.register_function(fns[3], &native<Native::Capture>, "pcCapture");
   rt.register_function(fns[4], &native<Native::CaptureState>, "pcCaptureState");
   rt.register_function(fns[5], &native<Native::Text>, "pcText");
+  rt.register_function(fns[6], &native<Native::Host>, "pcHost");
 }
 
 bool recompiled_entry(psprecomp::Runtime& rt, psprecomp::AllegrexContext& ctx, std::uint32_t pc,

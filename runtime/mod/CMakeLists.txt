@@ -1,145 +1,34 @@
-# GTTS standard library native modules and per-module test doubles.
+# The events of the script engine that hooks of unsafe mods run in (hook_loader.cpp).
 add_library(gtts_api STATIC
   api/gtts.cpp
   api/gtts_events.cpp
-  api/gtts_cars.cpp
-  api/gtts_gameplay.cpp
-  api/gtts_career.cpp
-  api/gtts_data.cpp
-  api/gtts_ui.cpp
-  api/gtts_devtools.cpp
-  api/gtts_unsafe_fs.cpp
-  api/gtts_unsafe_json.cpp
-  api/gtts_unsafe_mem.cpp
-  api/gtts_unsafe_net.cpp
-  api/gtts_save.cpp
 )
 target_compile_features(gtts_api PUBLIC cxx_std_20)
 target_include_directories(gtts_api PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
-add_library(gtts_test_doubles STATIC
-  api/gtts_test_doubles.cpp
-  api/gtts_data_build_double.cpp
-)
-target_compile_features(gtts_test_doubles PUBLIC cxx_std_20)
-target_link_libraries(gtts_test_doubles PUBLIC gtts_api)
-
-add_executable(pc_natives_tests tests/pc_natives_tests.cpp pc_natives.cpp)
+add_executable(pc_natives_tests tests/pc_natives_tests.cpp pc_natives.cpp script_values.cpp api/gtts_host.cpp api/gtts_json.cpp)
 target_compile_features(pc_natives_tests PRIVATE cxx_std_20)
 target_include_directories(pc_natives_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_test(NAME pc_natives COMMAND pc_natives_tests)
+
+add_executable(gtts_host_tests tests/gtts_host_tests.cpp script_values.cpp api/gtts_host.cpp api/gtts_json.cpp)
+target_compile_features(gtts_host_tests PRIVATE cxx_std_20)
+target_include_directories(gtts_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+add_test(NAME gtts_host COMMAND gtts_host_tests)
 
 add_executable(gtts_events_tests tests/gtts_events_tests.cpp)
 target_link_libraries(gtts_events_tests PRIVATE gtts_api)
 target_compile_definitions(gtts_events_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 add_test(NAME gtts_events COMMAND gtts_events_tests)
 
-add_executable(gtts_events_contract_tests tests/gtts_events_contract_tests.cpp)
-target_link_libraries(gtts_events_contract_tests PRIVATE gtts_api gtts_test_doubles)
-add_test(NAME gtts_events_contract COMMAND gtts_events_contract_tests)
-
-add_library(gtts_ui_double STATIC
-  api/gtts_ui_double.cpp
-)
-target_compile_features(gtts_ui_double PUBLIC cxx_std_20)
-target_link_libraries(gtts_ui_double PUBLIC gtts_api)
-
-add_executable(gtts_ui_tests tests/gtts_ui_tests.cpp)
-target_link_libraries(gtts_ui_tests PRIVATE gtts_api)
-target_compile_definitions(gtts_ui_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_ui COMMAND gtts_ui_tests)
-
-add_executable(gtts_ui_contract_tests tests/gtts_ui_contract_tests.cpp)
-target_link_libraries(gtts_ui_contract_tests PRIVATE gtts_api gtts_ui_double)
-add_test(NAME gtts_ui_contract COMMAND gtts_ui_contract_tests)
-
-add_library(gtts_unsafe_double STATIC
-  api/gtts_unsafe_double.cpp
-)
-target_compile_features(gtts_unsafe_double PUBLIC cxx_std_20)
-target_link_libraries(gtts_unsafe_double PUBLIC gtts_api)
-
-add_executable(gtts_unsafe_tests tests/gtts_unsafe_tests.cpp)
-target_link_libraries(gtts_unsafe_tests PRIVATE gtts_api)
-add_test(NAME gtts_unsafe COMMAND gtts_unsafe_tests)
-
-add_executable(gtts_unsafe_no_host_pointer_tests tests/gtts_unsafe_no_host_pointer_tests.cpp)
-target_link_libraries(gtts_unsafe_no_host_pointer_tests PRIVATE gtts_api)
-target_compile_definitions(gtts_unsafe_no_host_pointer_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_unsafe_no_host_pointer COMMAND gtts_unsafe_no_host_pointer_tests)
-
-add_executable(gtts_unsafe_contract_tests tests/gtts_unsafe_contract_tests.cpp)
-target_link_libraries(gtts_unsafe_contract_tests PRIVATE gtts_api gtts_unsafe_double)
-add_test(NAME gtts_unsafe_contract COMMAND gtts_unsafe_contract_tests)
-
-add_library(gtts_unsafe_net_double STATIC
-  api/gtts_unsafe_net_double.cpp
-)
-target_compile_features(gtts_unsafe_net_double PUBLIC cxx_std_20)
-target_link_libraries(gtts_unsafe_net_double PUBLIC gtts_api)
-
-add_executable(gtts_unsafe_net_tests tests/gtts_unsafe_net_tests.cpp)
-target_link_libraries(gtts_unsafe_net_tests PRIVATE gtts_api)
-add_test(NAME gtts_unsafe_net COMMAND gtts_unsafe_net_tests)
-
-add_executable(gtts_unsafe_net_no_raw_socket_tests tests/gtts_unsafe_net_no_raw_socket_tests.cpp)
-target_link_libraries(gtts_unsafe_net_no_raw_socket_tests PRIVATE gtts_api)
-target_compile_definitions(gtts_unsafe_net_no_raw_socket_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_unsafe_net_no_raw_socket COMMAND gtts_unsafe_net_no_raw_socket_tests)
-
-add_executable(gtts_unsafe_net_no_host_memory_tests tests/gtts_unsafe_net_no_host_memory_tests.cpp)
-target_link_libraries(gtts_unsafe_net_no_host_memory_tests PRIVATE gtts_api)
-target_compile_definitions(gtts_unsafe_net_no_host_memory_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_unsafe_net_no_host_memory COMMAND gtts_unsafe_net_no_host_memory_tests)
-
-add_executable(gtts_unsafe_net_contract_tests tests/gtts_unsafe_net_contract_tests.cpp)
-target_link_libraries(gtts_unsafe_net_contract_tests PRIVATE gtts_api gtts_unsafe_net_double)
-add_test(NAME gtts_unsafe_net_contract COMMAND gtts_unsafe_net_contract_tests)
-
-add_executable(gtts_data_tests tests/gtts_data_tests.cpp)
-target_link_libraries(gtts_data_tests PRIVATE gtts_api)
-target_compile_definitions(gtts_data_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_data COMMAND gtts_data_tests)
-
-add_executable(gtts_data_contract_tests tests/gtts_data_contract_tests.cpp)
-target_link_libraries(gtts_data_contract_tests PRIVATE gtts_api gtts_test_doubles)
-target_compile_definitions(gtts_data_contract_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME gtts_data_contract COMMAND gtts_data_contract_tests)
-
-add_executable(gtts_cars_tests tests/gtts_cars_tests.cpp)
-target_link_libraries(gtts_cars_tests PRIVATE gtts_api)
-add_test(NAME gtts_cars COMMAND gtts_cars_tests)
-
-add_executable(gtts_gameplay_tests tests/gtts_gameplay_tests.cpp)
-target_link_libraries(gtts_gameplay_tests PRIVATE gtts_api)
-add_test(NAME gtts_gameplay COMMAND gtts_gameplay_tests)
-
-add_executable(gtts_gameplay_contract_tests tests/gtts_gameplay_contract_tests.cpp)
-target_link_libraries(gtts_gameplay_contract_tests PRIVATE gtts_api gtts_test_doubles)
-add_test(NAME gtts_gameplay_contract COMMAND gtts_gameplay_contract_tests)
-
-add_executable(gtts_career_tests tests/gtts_career_tests.cpp)
-target_link_libraries(gtts_career_tests PRIVATE gtts_api)
-add_test(NAME gtts_career COMMAND gtts_career_tests)
-
-add_executable(gtts_career_contract_tests tests/gtts_career_contract_tests.cpp)
-target_link_libraries(gtts_career_contract_tests PRIVATE gtts_api gtts_test_doubles)
-add_test(NAME gtts_career_contract COMMAND gtts_career_contract_tests)
-
-add_executable(gtts_save_tests tests/gtts_save_tests.cpp)
-target_link_libraries(gtts_save_tests PRIVATE gtts_api)
-add_test(NAME gtts_save COMMAND gtts_save_tests)
-
-add_executable(gtts_save_contract_tests tests/gtts_save_contract_tests.cpp)
-target_link_libraries(gtts_save_contract_tests PRIVATE gtts_api)
-add_test(NAME gtts_save_contract COMMAND gtts_save_contract_tests)
-
-# C1-C4 table codecs, patch merge and local round-trip checks.
 add_library(gtmod_tables STATIC
   tables/specdb.cpp
   tables/strdb.cpp
   tables/xml_list.cpp
   tables/merge.cpp
+  tables/content.cpp
+  tables/garage_park.cpp
+  tables/maker_names.cpp
 )
 target_compile_features(gtmod_tables PUBLIC cxx_std_20)
 target_include_directories(gtmod_tables PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -150,6 +39,9 @@ foreach(_tbl_test specdb_codec xml_codec strdb_codec)
   target_compile_definitions(${_tbl_test}_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_test(NAME ${_tbl_test} COMMAND ${_tbl_test}_tests)
 endforeach()
+add_executable(garage_park_tests tests/garage_park_tests.cpp)
+target_link_libraries(garage_park_tests PRIVATE gtmod_tables)
+add_test(NAME garage_park_tests COMMAND garage_park_tests)
 add_executable(merge_tests_tests tests/merge_tests.cpp)
 target_link_libraries(merge_tests_tests PRIVATE gtmod_tables)
 target_compile_definitions(merge_tests_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -162,43 +54,49 @@ add_test(NAME tables_local_roundtrip COMMAND tables_local_roundtrip_tests)
 
 # G5: cost model budget ABI (shares runtime/bench/cost_model.json with gtmod).
 find_package(Threads REQUIRED)
-find_program(GT_BUDGET_CARGO cargo REQUIRED)
 set(GTTS_BUDGET_FFI_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../../rust/target/debug/libgtts_vm_ffi.a")
 add_executable(gtts_budget_tests tests/gtts_budget_tests.cpp)
 target_compile_features(gtts_budget_tests PRIVATE cxx_std_20)
 target_include_directories(gtts_budget_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../rust/gtts-vm-ffi/include")
 target_compile_definitions(gtts_budget_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_custom_command(TARGET gtts_budget_tests PRE_BUILD
-  COMMAND ${GT_BUDGET_CARGO} build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/../../rust/Cargo.toml"
-          -p gtts-vm-ffi --lib --target-dir "${CMAKE_CURRENT_SOURCE_DIR}/../../rust/target"
-  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
-  VERBATIM)
+add_dependencies(gtts_budget_tests gtts_vm_ffi_build)  # the one rule that builds the library (adhoc/CMakeLists.txt)
 target_link_libraries(gtts_budget_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} "${GTTS_BUDGET_FFI_LIB}")
 target_link_libraries(gtts_budget_tests PRIVATE m)
 add_test(NAME gtts_budget COMMAND gtts_budget_tests)
 
-# C5/C6: profile-scoped save isolation and extended-save sidecar codec.
+# C5/C6: profile-scoped save isolation and what gtts:save keeps.
 add_library(gt_save STATIC
   save_scope.cpp
-  extended_save.cpp
-  save_adapter.cpp
+  save_store.cpp
 )
 target_compile_features(gt_save PUBLIC cxx_std_20)
 target_include_directories(gt_save PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+find_package(ZLIB REQUIRED)
+target_link_libraries(gt_save PUBLIC ZLIB::ZLIB)
 
 add_executable(save_scope_tests tests/save_scope_tests.cpp)
 target_link_libraries(save_scope_tests PRIVATE gt_save vfs)
 target_compile_definitions(save_scope_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 add_test(NAME save_scope COMMAND save_scope_tests)
 
-add_executable(extended_save_tests tests/extended_save_tests.cpp)
-target_link_libraries(extended_save_tests PRIVATE gt_save)
-target_compile_definitions(extended_save_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-add_test(NAME extended_save COMMAND extended_save_tests)
+if(NOT WIN32)
+  add_executable(save_store_tests tests/save_store_tests.cpp)  # kills itself with fork()
+  target_link_libraries(save_store_tests PRIVATE gt_save)
+  add_test(NAME save_store COMMAND save_store_tests)
+endif()
 
-add_executable(save_adapter_tests tests/save_adapter_tests.cpp)
-target_link_libraries(save_adapter_tests PRIVATE gt_save gtts_api)
-add_test(NAME save_adapter COMMAND save_adapter_tests)
+# Mods' own sounds, where the minimal FFmpeg is built (third_party/build_ffmpeg.sh).
+set(GT_FFMPEG_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../work/ffmpeg-lgpl/install" CACHE PATH "Minimal LGPL FFmpeg install")
+find_library(GT_AVFORMAT_LIBRARY NAMES avformat HINTS "${GT_FFMPEG_ROOT}/lib" NO_DEFAULT_PATH)
+if(GT_AVFORMAT_LIBRARY)
+  add_executable(sound_mixer_tests tests/sound_mixer_tests.cpp sound_mixer.cpp)
+  target_compile_features(sound_mixer_tests PRIVATE cxx_std_20)
+  target_include_directories(sound_mixer_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. "${GT_FFMPEG_ROOT}/include")
+  target_compile_definitions(sound_mixer_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(sound_mixer_tests PRIVATE ${GT_AVFORMAT_LIBRARY} "${GT_FFMPEG_ROOT}/lib/libavcodec.so"
+    "${GT_FFMPEG_ROOT}/lib/libavutil.so")
+  add_test(NAME sound_mixer COMMAND sound_mixer_tests)
+endif()
 
 # B2: resolved profile loader + per-mod sandbox (runtime mod host tests).
 add_library(gt_mod_host STATIC
@@ -206,7 +104,13 @@ add_library(gt_mod_host STATIC
   sandbox.cpp
   mod_host.cpp
   script_mods.cpp
+  script_values.cpp
+  api/gtts_host.cpp
+  api/gtts_json.cpp
   pictures.cpp
+  page_files.cpp
+  page_model.cpp
+  mod_texts.cpp
 )
 target_compile_features(gt_mod_host PUBLIC cxx_std_20)
 target_include_directories(gt_mod_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -228,6 +132,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_6
   target_link_options(script_guard_tests PRIVATE -no-pie)
   add_test(NAME script_guard COMMAND script_guard_tests)
 endif()
+
+add_executable(pages_tests tests/pages_tests.cpp)
+target_link_libraries(pages_tests PRIVATE gt_mod_host)
+add_test(NAME pages COMMAND pages_tests)
 
 add_executable(mod_host_tests tests/profile_tests.cpp)
 target_link_libraries(mod_host_tests PRIVATE gt_mod_host vfs)

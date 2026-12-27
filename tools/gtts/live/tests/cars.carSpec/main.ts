@@ -12,7 +12,7 @@ export function main(): void {
       if (spec.ok && !unknown.ok) {
         const car = spec.value;
         notify("test id=" + car.carId + " name=[" + car.name + "] price=" + car.price + " sell=" + car.sellPrice + " year=" + car.year + " unknown=" + unknown.code);
-        notify("test numbers=" + (car.category >= 0 && car.powerPs > 0 && car.massKg > 0 && car.lengthMm > 0 && car.widthMm > 0 && car.heightMm > 0));
+        notify("test numbers=" + (car.category >= 0 && car.powerPs > 0 && car.powerPs < 10000 && car.massKg > 0 && car.lengthMm > 0 && car.widthMm > 0 && car.heightMm > 0));
         notify("test texts=" + (car.countryCode != "" && car.makerLabel != "" && car.tunerLabel != "" && car.torque != "" && car.drivetrain != "" && car.displacement != ""));
       }
     }

@@ -22,6 +22,18 @@ void mspecdb_get_car_color_name(void *ret, s32 argc, void *argv)
         name = spec_car_spec_get_name_a(ctx);
         if (name == NULL)
             name = s_no_such_car_color_00498434;
+#if !GT_GUEST_LAYOUT
+        {
+            /* A car of a mod that is not there is shown without a colour (runtime/mod/tables/garage_park.hpp). */
+            u32 gt_native_garage(u32 op, const void *object, const void *in, u32 in_size, const void *vacant, void *out);
+            u32 words[2] = {(u32)code, (u32)(code >> 32)};
+            char missing[0x100];
+            missing[0] = 0;
+            gt_native_garage(6, 0, words, sizeof words, 0, missing);
+            if (missing[0] != 0)
+                name = " ";
+        }
+#endif
         specdb_ret_string(ret, name);
         spec_car_spec_dtor(ctx);
     }

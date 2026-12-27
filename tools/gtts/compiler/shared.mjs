@@ -40,7 +40,7 @@ export function sharedVariables(sourceFile, checker) {
     const declaration = symbol?.valueDeclaration;
     if (!declaration || declaration.name === node || declaration.getSourceFile() !== sourceFile) return;
     if (!ts.isVariableDeclaration(declaration) && !ts.isParameter(declaration) &&
-        !ts.isFunctionDeclaration(declaration)) {
+        !ts.isFunctionDeclaration(declaration) && !ts.isBindingElement(declaration)) {
       return;
     }
     const owner = functionOf(declaration);

@@ -1,0 +1,23 @@
+observed cash={cash} day={day} ...
+car give ka_01
+car select ka_01
+race launch suzuka_east_ps2
+log launched: ok
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+car remove ka_01
+log ended finished=false reason=left
+car select impreza_lm_race_00
+observed cash={cash} day={day} ...
+observed race course=suzuka_east_ps2 ...
+observed cash={cash} day={day+1} ...
+observed cash={cash} day={day+1} ...

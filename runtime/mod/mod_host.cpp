@@ -1,4 +1,5 @@
 #include "mod/mod_host.hpp"
+#include "ge/hdtex.hpp"
 
 #include <cctype>
 #include <cstring>
@@ -135,6 +136,9 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     ordered_mod_dirs_.emplace_back(mod.path);
     tables::PatchModInput pmi;
     pmi.mod_id = mod.id;
+    pmi.read_asset = [root = fs::path(mod.path)](const std::string& rel, std::vector<uint8_t>* out) {
+      return safe_relative(rel) && read_bytes(root / rel, out);
+    };
     std::set<std::string> seen_patch_files;
     auto add_patch_file = [&](const std::string& rel, bool required) -> bool {
       if (!safe_relative(rel)) return !required ? true : fail("unsafe patch path '" + rel + "' in mod " + mod.id);
@@ -173,6 +177,15 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     input.mods.push_back(std::move(pmi));
   }
 
+  input.decode_png = [](const std::vector<uint8_t>& png, tables::Image* out) {
+    gt::ge::Picture picture;
+    std::string why;
+    if (png.size() > (1u << 22) || !gt::ge::decode_png(png, picture, &why, false)) return false;
+    out->width = picture.width;
+    out->height = picture.height;
+    out->rgba = std::move(picture.rgba);
+    return true;
+  };
   merge_ = tables::merge_profile(input, spec_schema, xml_schema);
   if (!merge_.errors.empty()) {
     return fail("table patch merge failed: " + merge_.errors.front().code + ": " + merge_.errors.front().message);

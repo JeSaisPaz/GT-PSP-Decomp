@@ -57,10 +57,11 @@ cd "$root/build-ffmpeg"
     --arch=x86_64 --target-os=mingw32 --enable-cross-compile --cc="$root/bin/gt-cc" --ar="$root/bin/gt-ar" \
     --ranlib="$root/bin/gt-ranlib" --cross-prefix="$root/bin/gt-" --nm=nm --strip=true --pkg-config=false \
     --disable-everything --disable-programs --disable-doc \
-    --disable-avformat --disable-avfilter --disable-avdevice --disable-swresample --disable-postproc --disable-network \
+    --disable-avfilter --disable-avdevice --disable-swresample --disable-postproc --disable-network \
     --disable-autodetect --disable-x86asm --disable-debug \
-    --enable-shared --disable-static --enable-avcodec --enable-avutil --enable-swscale \
-    --enable-decoder=h264,atrac3p --enable-parser=h264 \
+    --enable-shared --disable-static --enable-avcodec --enable-avformat --enable-avutil --enable-swscale \
+    --enable-decoder=h264,atrac3p,vorbis,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
+    --enable-demuxer=ogg,wav --enable-parser=h264 \
     --disable-gpl --disable-version3 --disable-nonfree \
     --extra-cflags='-O2 -fno-sanitize=undefined'
 # FFmpeg keeps its configure line in the DLLs: no folder of the building PC may travel in them.

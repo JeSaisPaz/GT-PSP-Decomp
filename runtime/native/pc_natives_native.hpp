@@ -23,6 +23,10 @@ GT_GUEST_ABI float pc_fog_scale();
 GT_GUEST_ABI void pc_race_pad(std::uint32_t state);
 GT_GUEST_ABI void pc_menu_input(std::uint32_t device);
 GT_GUEST_ABI void script_fault(const char *source, std::uint32_t line, const char *words, const char *name);
+GT_GUEST_ABI void script_number(char *text, std::uint32_t size, double value, std::uint32_t single);
+GT_GUEST_ABI std::uint32_t race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c); // race_hooks.h
+GT_GUEST_ABI std::uint32_t garage_call(std::uint32_t op, const void *collection, const void *in, std::uint32_t in_size,
+                                       const void *vacant, void *out);
 // With --code the natives the game calls are the image's (GtGameImage::pc_natives).
 void use_image_natives(void (*const *fns)(std::uint32_t, std::uint32_t, std::uint32_t));
 

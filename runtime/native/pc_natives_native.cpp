@@ -2,10 +2,18 @@
 
 #include "gt_native_fn.h"
 #include "core/core.hpp"
+#include "mod/api/gtts_host.hpp"
+#include "mod/api/race_physics.hpp"
+#include "mod/api/race_scene.hpp"
 #include "mod/menu_mouse.hpp"
+#include "mod/save_store.hpp"
+#include "mod/tables/garage_park.hpp"
+#include "mod/tables/maker_names.hpp"
 #include "native_host.hpp"
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 // Host addresses are the natives' code pointers: native code calls them as they are, recompiled code
@@ -16,6 +24,10 @@ extern "C" void gt_pc_native_list(std::uint32_t out, std::uint32_t argc, std::ui
 extern "C" void gt_pc_native_capture(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
 extern "C" void gt_pc_native_capture_state(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
 extern "C" void gt_pc_native_text(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
+extern "C" void gt_pc_native_host(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
+#if GT_NATIVE_LINKED_GAME
+extern "C" std::uint32_t gt_script_mods_off; // rewrite/adhoc/script_guard.inc
+#endif
 
 namespace gt::native {
 namespace {
@@ -39,7 +51,8 @@ const std::uint32_t (&natives())[pc::kNatives]
     static std::uint32_t fns[pc::kNatives] = {
         code_address(&gt_pc_native_get),     code_address(&gt_pc_native_set),
         code_address(&gt_pc_native_list),    code_address(&gt_pc_native_capture),
-        code_address(&gt_pc_native_capture_state), code_address(&gt_pc_native_text)};
+        code_address(&gt_pc_native_capture_state), code_address(&gt_pc_native_text),
+        code_address(&gt_pc_native_host)};
     if (g_image_natives != nullptr)
         for (int i = 0; i < pc::kNatives; ++i) fns[i] = code_address(g_image_natives[i]);
     return fns;
@@ -78,6 +91,7 @@ private:
 void add(NativeEngine &engine, std::uint32_t module)
 {
     pc::add_natives(engine, module, natives());
+    gt::mod::add_maker_names(engine);
     std::fprintf(stderr, "[native] PC natives added\n");
 }
 
@@ -146,7 +160,7 @@ void pc_module_created(std::uint32_t module)
 // 1 leaves the fog as the game set it; recompiled fog is scaled at its entry instead.
 float pc_fog_scale()
 {
-    return !g_fog_recompiled && g_fog_scale ? g_fog_scale() : 1.0f;
+    return !g_fog_recompiled && g_fog_scale && !gt::mod::race::own_fog() ? g_fog_scale() : 1.0f;
 }
 
 void pc_race_pad(std::uint32_t state)
@@ -166,16 +180,93 @@ void script_fault(const char *source, std::uint32_t line, const char *words, con
     pc::script_fault(source, line, words, name);
 }
 
+void script_number(char *text, std::uint32_t size, double value, std::uint32_t single)
+{
+    const double magnitude = std::fabs(value);
+    if (!std::isfinite(value) || value == 0) {
+        std::snprintf(text, size, "%s", std::isnan(value) ? "NaN" : value == 0 ? "0" : value > 0 ? "Infinity" : "-Infinity");
+        return;
+    }
+    // Very large and very small ones with an exponent, the others with as few places as give them back.
+    const bool exponent = magnitude >= 1e21 || magnitude < 1e-7;
+    for (int digits = exponent; digits < 24; ++digits) {
+        std::snprintf(text, size, exponent ? "%.*g" : "%.*f", digits, value);
+        const double back = std::strtod(text, nullptr);
+        if (single != 0u ? static_cast<float>(back) == static_cast<float>(value) : back == value) return;
+    }
+}
+
+std::uint32_t race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
+{
+    return gt::mod::race::hook(point, a, b, c);
+}
+
+// The copy of mods' cars beside the save belongs to the career in memory: read with it, or written from it.
+bool g_garage_copy_known = false;
+
+// A copy that could not be put back (its career was changed by a build that drops such cars, or another career was
+// begun) is not lost to the next one: it goes to garage.old1 and on, to be brought back by hand.
+void keep_garage_copy(gt::save::SaveStore &store)
+{
+    const std::string *copy = store.get("@cars", "garage");
+    if (std::exchange(g_garage_copy_known, true) || copy == nullptr) return;
+    const std::string kept = *copy;
+    for (int n = 1; n <= 9; ++n) {
+        const std::string key = "garage.old" + std::to_string(n);
+        const std::string *old = store.get("@cars", key);
+        if (old != nullptr && *old == kept) return;
+        if (old != nullptr && n < 9) continue;
+        const bool done = store.set("@cars", key, kept);
+        std::fprintf(stderr, "[mods] garage: the saved cars of mods do not fit this career; %s %s\n",
+                     done ? "their copy is kept as" : "there is no room to keep them as", key.c_str());
+        return;
+    }
+}
+
+std::uint32_t garage_call(std::uint32_t op, const void *collection, const void *in, std::uint32_t in_size,
+                          const void *vacant, void *out)
+{
+    const auto *bytes = static_cast<const std::uint8_t *>(in);
+    // The part of the save that mods' cars are in is also kept beside it, for when a build that does not know it
+    // has saved over it (mod/tables/garage_park.hpp). Only the collection's own save and load have a store to use.
+    auto &store = gt::save::mod_store();
+    std::vector<std::uint8_t> restored;
+    if (op == 0) g_garage_copy_known = !gt::mod::garage_copy({bytes, in_size}).empty();
+    if (op == 0 && store.usable())
+        if (const std::string *copy = store.get("@cars", "garage"); copy && copy->size() > 2)
+            if (gt::mod::garage_restore({bytes, in_size}, copy->substr(1, copy->size() - 2), &restored)) {
+                bytes = restored.data();
+                in_size = static_cast<std::uint32_t>(restored.size());
+                g_garage_copy_known = true;
+            }
+    const std::uint32_t size = gt::mod::garage_hook(op, collection, bytes, in_size,
+                                                    static_cast<const std::uint8_t *>(vacant),
+                                                    static_cast<std::uint8_t *>(out));
+    if (op == 1 && out != nullptr && size != 0 && store.usable()) {
+        keep_garage_copy(store);
+        const std::string copy = gt::mod::garage_copy({static_cast<const std::uint8_t *>(out), size});
+        if (copy.empty())
+            store.erase("@cars", "garage");
+        else
+            store.set("@cars", "garage", '"' + copy + '"');
+    }
+    return size;
+}
+
 void use_image_natives(void (*const *fns)(std::uint32_t, std::uint32_t, std::uint32_t)) { g_image_natives = fns; }
 
 void install_pc_natives(pc::Host &host, RecompBridge *recomp, std::function<float()> fog_scale)
 {
     g_host = &host;
     g_fog_scale = std::move(fog_scale);
+    gt::mod::register_host_functions();
+#if GT_NATIVE_LINKED_GAME
+    gt::mod::host_off_bits(&gt_script_mods_off);
+#endif
     if (recomp == nullptr) return;
     g_fog_recompiled = recomp->runs_recompiled(pc::kImageBase + pc::kCourseFog);
     for (auto *fn : {&gt_pc_native_get, &gt_pc_native_set, &gt_pc_native_list, &gt_pc_native_capture,
-                     &gt_pc_native_capture_state, &gt_pc_native_text})
+                     &gt_pc_native_capture_state, &gt_pc_native_text, &gt_pc_native_host})
         recomp->add_host_native(fn);
     recomp->set_entry_listener(&recompiled_entry);
 }
@@ -193,12 +284,29 @@ GT_PC_NATIVE(gt_pc_native_list, List)
 GT_PC_NATIVE(gt_pc_native_capture, Capture)
 GT_PC_NATIVE(gt_pc_native_capture_state, CaptureState)
 GT_PC_NATIVE(gt_pc_native_text, Text)
+GT_PC_NATIVE(gt_pc_native_host, Host)
 #undef GT_PC_NATIVE
 
 #if GT_NATIVE_LINKED_GAME
 extern "C" void gt_native_script_fault(const char *source, std::uint32_t line, const char *words, const char *name)
 {
     gt::native::script_fault(source, line, words, name);
+}
+
+extern "C" void gt_native_script_number(char *text, std::uint32_t size, double value, std::uint32_t single)
+{
+    gt::native::script_number(text, size, value, single);
+}
+
+extern "C" std::uint32_t gt_native_race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
+{
+    return gt::native::race_hook(point, a, b, c);
+}
+
+extern "C" std::uint32_t gt_native_garage(std::uint32_t op, const void *collection, const void *in,
+                                          std::uint32_t in_size, const void *vacant, void *out)
+{
+    return gt::native::garage_call(op, collection, in, in_size, vacant, out);
 }
 
 // --wrap=fn_str_existpatch_002230ac (CMakeLists.txt): pc::kModuleSetup, which creates MSystemPatch.

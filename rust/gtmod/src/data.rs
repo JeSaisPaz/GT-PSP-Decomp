@@ -1,5 +1,5 @@
 //! Build-time `gtts:data` sandbox: compile a mod's data entry in gtts-vm with
-//! only the five gtts:data natives registered and collect record patches.
+//! only the gtts:data natives registered and collect record patches.
 
 use std::collections::BTreeMap;
 
@@ -19,6 +19,12 @@ const FN_SPECDB_DELETE: NativeId = 2;
 const FN_XML_UPSERT: NativeId = 3;
 const FN_XML_DELETE: NativeId = 4;
 const FN_TEXT_SET: NativeId = 5;
+const FN_ADD_CAR: NativeId = 6;
+const FN_ADD_MAKER: NativeId = 7;
+const FN_ADD_DEALER: NativeId = 8;
+
+/// The countries of the program's list (runtime/mod/tables/content.cpp).
+const COUNTRIES: [&str; 12] = ["JP", "US", "GB", "DE", "FR", "IT", "AU", "KR", "BE", "NL", "SE", "ES"];
 
 struct FlatPatch {
     format: &'static str,
@@ -196,6 +202,120 @@ fn parse_fields(vm: &Vm, value: &Value) -> Result<BTreeMap<String, serde_json::V
     Ok(out)
 }
 
+/// An id of a new car or brand: what the game's tables and picture names can hold.
+fn valid_id(value: &str, most: usize) -> bool {
+    !value.is_empty() && value.len() <= most && value.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+}
+
+/// gtts:data addCar(carId, like, change), addMaker(makerId, maker), addToDealer(makerId, change) as the row of a
+/// gt.content.v1 patch: its table, its id and flat fields ("tables" become "TABLE.field", a list of cars one text).
+fn content_patch(
+    vm: &Vm,
+    id: NativeId,
+    args: &[Value],
+) -> Result<(&'static str, String, BTreeMap<String, serde_json::Value>), FieldsError> {
+    let bad = |message: &str| Err(FieldsError::new("invalid_fields", message));
+    let (table, id_length, count) = match id {
+        FN_ADD_CAR => ("car", 32, 3),
+        FN_ADD_MAKER => ("maker", 24, 2),
+        _ => ("dealer", 24, 2),
+    };
+    if args.len() != count {
+        return bad("wrong number of arguments");
+    }
+    let row = match string_arg(&args[0]) {
+        Some(r) if valid_id(&r, id_length) || (id == FN_ADD_DEALER && valid_chars(&r, 24, b"_")) => r,
+        _ => return Err(FieldsError::new("invalid_row", format!("an id is 1 to {id_length} of a-z, 0-9 and _"))),
+    };
+    let Some(change) = read_fields_of(&args[count - 1], vm) else {
+        return bad("the last argument must be an object");
+    };
+    let mut out = BTreeMap::new();
+    if id == FN_ADD_CAR {
+        match string_arg(&args[1]) {
+            Some(like) if valid_key(&like) => out.insert("like".to_string(), serde_json::Value::String(like)),
+            _ => return bad("like must be the id of a car of the game"),
+        };
+    }
+    for (name, value) in change {
+        let value = match (table, name.as_str(), &value) {
+            (_, _, Value::Nil) => continue,
+            ("car", "name", v) | ("maker", "name", v) => match string_arg(v) {
+                Some(t) if !t.is_empty() && t.len() <= if table == "car" { 64 } else { 40 } && !t.contains('\0') => t.into(),
+                _ => return bad("name: a text of 1 to 64 bytes for a car, 40 for a brand"),
+            },
+            ("car", "makerId", v) => match string_arg(v) {
+                Some(t) if valid_chars(&t, 24, b"_") => t.into(),
+                _ => return bad("makerId must be a brand id"),
+            },
+            ("car", "price", v) | ("car", "year", v) | ("dealer", "everyDays", v) => {
+                let (low, high) = match name.as_str() {
+                    "price" => (0, 100_000_000),
+                    "year" => (1880, 2100),
+                    _ => (1, 350),
+                };
+                match data_value_to_json(v).ok().and_then(|v| v.as_i64()) {
+                    Some(n) if (low..=high).contains(&n) => n.into(),
+                    _ => return bad(&format!("{name} must be a whole number from {low} to {high}")),
+                }
+            }
+            ("car", "tables", v) => {
+                let Some(tables) = read_fields_of(v, vm) else {
+                    return bad("tables must be an object of tables, each an object of fields");
+                };
+                for (table_name, fields) in tables {
+                    if !valid_table(&table_name) {
+                        return bad(&format!("tables: invalid table name {table_name}"));
+                    }
+                    for (field, value) in parse_fields(vm, &fields)? {
+                        out.insert(format!("{table_name}.{field}"), value);
+                    }
+                }
+                continue;
+            }
+            ("maker", "country", v) => match string_arg(v) {
+                Some(t) if COUNTRIES.contains(&t.as_str()) => t.into(),
+                _ => return bad(&format!("country must be one of {}", COUNTRIES.join(", "))),
+            },
+            ("maker", "logo", v) => match string_arg(v) {
+                Some(t) if t.ends_with(".png") && !t.starts_with('/') && !t.contains("..") && !t.contains('\\') => t.into(),
+                _ => return bad("logo must be a .png file of the mod"),
+            },
+            ("dealer", "cars", Value::Object(list)) => match vm.store.get(*list) {
+                Ok(Object::Array(cars)) => {
+                    let mut ids = Vec::new();
+                    for car in cars {
+                        match string_arg(car) {
+                            Some(c) if valid_key(&c) => ids.push(c),
+                            _ => return bad("cars must be a list of car ids"),
+                        }
+                    }
+                    if ids.is_empty() {
+                        return bad("cars must not be empty");
+                    }
+                    ids.join(",").into()
+                }
+                _ => return bad("cars must be a list of car ids"),
+            },
+            _ => return bad(&format!("unknown field {name}")),
+        };
+        out.insert(name, value);
+    }
+    let needed: &[&str] = match table {
+        "car" => &["name"],
+        "maker" => &["name", "country", "logo"],
+        _ => &[],
+    };
+    if let Some(missing) = needed.iter().find(|n| !out.contains_key(**n)) {
+        return bad(&format!("{missing} is missing"));
+    }
+    // A dealer entry of the brand's own cars names no field.
+    if out.is_empty() {
+        out.insert("everyDays".to_string(), 2.into());
+    }
+    Ok((table, row, out))
+}
+
 fn read_fields_of(value: &Value, vm: &Vm) -> Option<Vec<(String, Value)>> {
     match value {
         Value::Object(id) => match vm.store.get(*id) {
@@ -240,6 +360,9 @@ impl Host for DataHost {
             "xmlListUpsert" => Some(FN_XML_UPSERT),
             "xmlListDelete" => Some(FN_XML_DELETE),
             "textKeySet" => Some(FN_TEXT_SET),
+            "addCar" => Some(FN_ADD_CAR),
+            "addMaker" => Some(FN_ADD_MAKER),
+            "addToDealer" => Some(FN_ADD_DEALER),
             _ => None,
         }
     }
@@ -252,6 +375,14 @@ impl Host for DataHost {
         vm: &mut Vm,
     ) -> VmResult<Value> {
         match id {
+            FN_ADD_CAR | FN_ADD_MAKER | FN_ADD_DEALER => Ok(match content_patch(vm, id, args) {
+                Ok((table, row, fields)) => {
+                    let op = PatchOp { op: "upsert".to_string(), row: Some(row), key: None, fields: Some(fields), element: None, value: None };
+                    self.push("gt.content.v1", table.to_string(), op);
+                    result_ok(vm)
+                }
+                Err(e) => result_err(vm, e.code, e.message),
+            }),
             FN_SPECDB_UPSERT => {
                 if args.len() != 3 {
                     return Ok(result_err(vm, "invalid_fields", "specdbUpsert expects 3 arguments"));

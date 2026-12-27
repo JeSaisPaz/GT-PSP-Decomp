@@ -50,6 +50,13 @@ GT_GUEST_ABI uint32_t gt_native_sp(void);
  * says what it did, with %s for `name`. */
 GT_GUEST_ABI void gt_native_script_fault(const char *source, uint32_t line, const char *words, const char *name);
 
+/* `value` as JavaScript writes it, into `text` (rewrite/adhoc/script_guard.inc): the game image has no C library. */
+GT_GUEST_ABI void gt_native_script_number(char *text, uint32_t size, double value, uint32_t single);
+
+/* The cars of mods in a saved garage (rewrite/garage, mod/tables/garage_park.hpp garage_hook). */
+GT_GUEST_ABI uint32_t gt_native_garage(uint32_t op, const void *collection, const void *in, uint32_t in_size,
+                                       const void *vacant, void *out);
+
 #ifdef __cplusplus
 }
 #endif

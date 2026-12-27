@@ -1,12 +1,65 @@
-// What runtime/mod/script_mods.cpp knows of the mods it loaded: it puts its own texts in the place of
-// these two (built with `--module gtts:mods`).
+// gtts:mods: which mods run, and messages between them.
+type Any = any;
 
-// For each script slot the first slot of its mod, a digit each.
-export function firstSlots(): string {
-  return "@FIRST_SLOTS@";
+class Message {
+  kind: string = "mod_message";
+  from: string = "";
+  name: string = "";
+  data: string = "";
 }
 
-// The pictures of all mods, " <first slot>/<name> <first slot>/<name> ... ".
-export function pictures(): string {
-  return "@PICTURES@";
+class Letter {
+  to: int = -1;
+  message: Any = null;
+}
+
+// What was sent in this frame; it arrives in the next.
+let sent: Letter[] = [];
+let begun: boolean = false;
+
+export function mods(): Any {
+  return __var("gtts:events::answer")(__var("gtts:events::host")("mods.list", []));
+}
+
+export function info(): Any {
+  return __var("gtts:events::answer")(__var("gtts:events::host")("mods.info", []));
+}
+
+export function send(modId: Any, name: Any, data: Any): Any {
+  const told: Any = __var("gtts:events::host")("mods.send", [modId, name, data, sent.length]);
+  const result: Any = __var("gtts:events::answer")(told);
+  if (!result.ok) {
+    return result;
+  }
+  if (!begun) {
+    begun = true;
+    __var("gtts:events::onFrame")(deliver);
+  }
+  const receivers: Any = result.value["to"];
+  let i: int = 0;
+  while (i < receivers.size) {
+    const l: Letter = new Letter();
+    l.to = receivers[i];
+    const m: Message = new Message();
+    m.from = result.value["from"];
+    m.name = name;
+    m.data = data;
+    l.message = m;
+    sent.push(l);
+    i = i + 1;
+  }
+  return __var("gtts:events::success")(null);
+}
+
+function deliver(deltaMs: float): void {
+  if (sent.length == 0) {
+    return;
+  }
+  const letters: Letter[] = sent;
+  sent = [];
+  let i: int = 0;
+  while (i < letters.length) {
+    __var("gtts:events::emitTo")(letters[i].message, letters[i].to);
+    i = i + 1;
+  }
 }

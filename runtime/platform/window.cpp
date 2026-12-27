@@ -1,6 +1,7 @@
 #include "platform/window.hpp"
 
 #include "mod/menu_mouse.hpp"
+#include "mod/text_entry.hpp"
 #include "platform/input.hpp"
 
 #include <SDL3/SDL.h>
@@ -210,11 +211,38 @@ void Window::apply(const gt::pc::PcSettings &settings) {
     options_.fullscreen = settings.screen_mode != gt::pc::ScreenMode::Windowed;
 }
 
+namespace {
+
+// What the keyboard and the pad do while a text is written. True when the event was for it.
+bool write_text(const SDL_Event &event, gt::pc::TextEntry &entry) {
+    if (event.type == SDL_EVENT_TEXT_INPUT) {
+        entry.type(event.text.text);
+    } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        const SDL_Keycode key = event.key.key;
+        if (key == SDLK_BACKSPACE) entry.erase();
+        else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) entry.finish(true);
+        else if (key == SDLK_ESCAPE) entry.finish(false);
+    } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH) entry.finish(true);
+        else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) entry.finish(false);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 void Window::pump_events() {
     if (window_ == nullptr) return;
     gt::pc::MenuMouse &mouse = gt::pc::g_menu_mouse;
+    gt::pc::TextEntry &entry = gt::pc::g_text_entry;
+    if (entry.active() != SDL_TextInputActive(window_))
+        entry.active() ? SDL_StartTextInput(window_) : SDL_StopTextInput(window_);
+    if (entry.active()) gt::input_mute();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        if (entry.active() && write_text(event, entry)) continue;
         if (event.type == SDL_EVENT_QUIT) quit_ = true;
         else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit_ = true;
         else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&

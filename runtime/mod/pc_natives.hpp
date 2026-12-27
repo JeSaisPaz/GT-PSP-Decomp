@@ -32,6 +32,12 @@ inline constexpr std::uint32_t kMenuInput = 0x00179118u;
 // Pedals of 0..255 into that state. A button that is pressed stays full.
 void apply_pedals(std::uint8_t* state, std::uint8_t accel, std::uint8_t brake);
 
+// What the race last made of the pad, for the mods: steering -1 (left) to 1, the pedals 0 to 1.
+struct RacePad {
+  float steering = 0, throttle = 0, brake = 0;
+};
+extern RacePad g_race_pad;
+
 struct Engine {
   virtual ~Engine() = default;
   virtual void read(std::uint32_t addr, void* out, std::size_t n) = 0;
@@ -65,8 +71,8 @@ struct Host {
   }
 };
 
-enum class Native { Get, Set, List, Capture, CaptureState, Text };
-inline constexpr int kNatives = 6;
+enum class Native { Get, Set, List, Capture, CaptureState, Text, Host };  // Host: the mods' door, api/gtts_host.hpp
+inline constexpr int kNatives = 7;
 
 // The natives' body: `out` is the result holder, argv the argument objects. They accept only the
 // keys listed in pc_natives.cpp. Capture and Text take what the player does ("accelerate"), and find
@@ -77,7 +83,7 @@ void invoke(Engine&, Host&, Native, std::uint32_t out, std::uint32_t argc, std::
 // gtts prelude asks pcText("gtts?stopped") for the names of such mods, to tell the player.
 void script_fault(std::string_view source, std::uint32_t line, std::string words, std::string_view name);
 
-// Adds pcGet, pcSet, pcList, pcCapture, pcCaptureState and pcText to `module`; fns are their code
+// Adds pcGet, pcSet, pcList, pcCapture, pcCaptureState, pcText and pcHost to `module`; fns are their code
 // pointers, in Native's order.
 void add_natives(Engine&, std::uint32_t module, const std::uint32_t (&fns)[kNatives]);
 

@@ -3,6 +3,8 @@ use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
+use gtcore::archive::MAX_MOD_BYTES;
+
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
 pub const DEFAULT_PUBLIC_URL: &str = "http://127.0.0.1:8787";
 pub const DEFAULT_DB_PATH: &str = "work/repo-server/repo.sqlite3";
@@ -15,7 +17,8 @@ pub const DEFAULT_CLIENT_IP_HEADER: &str = "cf-connecting-ip";
 pub const DEFAULT_SESSION_TTL_SECS: i64 = 24 * 3600;
 pub const DEFAULT_OAUTH_STATE_TTL_SECS: i64 = 10 * 60;
 pub const DEFAULT_EXCHANGE_TTL_SECS: i64 = 2 * 60;
-pub const DEFAULT_MAX_UPLOAD_BYTES: usize = 32 * 1024 * 1024;
+/// The largest mod (`gtcore::archive::MAX_MOD_BYTES`).
+pub const DEFAULT_MAX_UPLOAD_BYTES: usize = MAX_MOD_BYTES as usize;
 pub const DEFAULT_RATE_WINDOW_SECS: i64 = 3600;
 pub const DEFAULT_START_RATE_LIMIT: usize = 30;
 pub const DEFAULT_EXCHANGE_RATE_LIMIT: usize = 30;
@@ -25,7 +28,8 @@ pub const DEFAULT_CALLBACK_RATE_LIMIT: usize = 60;
 pub const DEFAULT_RATING_RATE_LIMIT: usize = 30;
 pub const DEFAULT_DOWNLOAD_RATE_LIMIT: usize = 60;
 pub const DEFAULT_READ_RATE_LIMIT: usize = 1200;
-pub const DEFAULT_USER_MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// Room for a few versions of the largest mod.
+pub const DEFAULT_USER_MAX_BYTES: u64 = 4 * MAX_MOD_BYTES;
 pub const DEFAULT_USER_MAX_PENDING: usize = 5;
 pub const DEFAULT_STORAGE_MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 pub const DEFAULT_REJECTED_KEEP_SECS: i64 = 7 * 24 * 3600;
@@ -34,9 +38,10 @@ pub const DEFAULT_UPLOAD_GRACE_SECS: u64 = 10;
 pub const DEFAULT_UPLOAD_MIN_RATE: u64 = 64 * 1024;
 pub const DEFAULT_PACKAGE_WAIT_SECS: u64 = 60;
 pub const DEFAULT_STALL_SECS: u64 = 30;
-pub const DEFAULT_SCAN_MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
-pub const DEFAULT_SCAN_MAX_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
-pub const DEFAULT_SCAN_MAX_ENTRIES: usize = 1024;
+/// What `gtmod` packs and the launcher installs is what the scan takes (`gtcore::archive::Limits`).
+pub const DEFAULT_SCAN_MAX_TOTAL_BYTES: u64 = MAX_MOD_BYTES;
+pub const DEFAULT_SCAN_MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+pub const DEFAULT_SCAN_MAX_ENTRIES: usize = 4096;
 pub const DEFAULT_SCAN_TIMEOUT_SECS: u64 = 30;
 pub const DEFAULT_MAX_CONCURRENT_SCANS: usize = 2;
 

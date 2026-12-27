@@ -77,7 +77,7 @@ std::string strdb_target_path(std::string_view table) {
 
 bool is_known_patch_format(std::string_view format) {
   return format == "gt.specdb.row.v1" || format == "gt.xmllist.v1" || format == "gt.strdb.v1" ||
-         format == "gt.patches.v1";
+         format == "gt.content.v1" || format == "gt.patches.v1";
 }
 
 MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_schema,
@@ -88,6 +88,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
   std::set<std::string> touched;
   std::vector<PatchRef> patch_refs;
   std::map<std::string, std::vector<std::string>> whole_override_mods;
+  std::vector<ContentOp> content_ops;
 
   auto ensure_loaded = [&](const std::string& path) -> bool {
     if (loaded[path]) return true;
@@ -142,6 +143,18 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
         if (!format_val || !format_val->is_string() || !table_val || !table_val->is_string() ||
             !ops_val || !ops_val->is_array()) {
           result.errors.push_back({"E_PATCH_FORMAT", file.name + ": malformed patch group"});
+          continue;
+        }
+        if (format_val->string == "gt.content.v1") {
+          const size_t before = content_ops.size();
+          if (!parse_content_patch(group_json, &content_ops, &result.errors)) continue;
+          for (size_t i = before; i < content_ops.size(); ++i) {
+            content_ops[i].mod_id = mod.mod_id;
+            content_ops[i].read_asset = mod.read_asset;
+            // A dealer adds up over the mods: only cars and makers can clash.
+            if (content_ops[i].kind != "dealer")
+              patch_refs.push_back({mod.mod_id, format_val->string, content_ops[i].kind, content_ops[i].id, {}});
+          }
           continue;
         }
         LoadedGroup group;
@@ -258,6 +271,25 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
       }
       (void)errors_before;
     }
+  }
+
+  // New cars and brands, from the tables as the patches left them.
+  if (!content_ops.empty()) {
+    ContentFiles files;
+    files.read = [&](const std::string& path) -> const std::vector<uint8_t>* {
+      if (loaded[path]) return &current[path];
+      std::vector<uint8_t> bytes;
+      if (!input.read_base || !input.read_base(path, &bytes)) return nullptr;
+      loaded[path] = true;
+      return &(current[path] = std::move(bytes));
+    };
+    files.write = [&](const std::string& path, std::vector<uint8_t> bytes) {
+      current[path] = std::move(bytes);
+      loaded[path] = true;
+      touched.insert(path);
+    };
+    files.decode_png = input.decode_png;
+    result.content = apply_content(content_ops, specdb_schema, files);
   }
 
   // Conflict detection: duplicate record keys across/in mods.

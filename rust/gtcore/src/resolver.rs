@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::profile::mod_entry;
 use crate::table_patch::{Group, MAX_ROWS, TablePatch};
 use crate::{
-    API_VERSION, CoreError, E_API_INCOMPATIBLE, E_CONFLICT, E_DEP_MISSING, E_DUPLICATE_ID,
+    API_VERSION, CoreError, E_CONFLICT, E_DEP_MISSING, E_DUPLICATE_ID,
     E_MANIFEST_FIELD, E_MANIFEST_IO, E_ORDER_CYCLE, E_PATCH_CONFLICT, E_PATCH_FILE,
     E_PATCH_OVERLAP, E_PROFILE_ORDER_DUP, E_PROFILE_UNKNOWN, GAME_ID, Manifest, PROFILE_VERSION,
     PatchLevel, Result, ResolvedProfile, ScriptPatch,
@@ -32,6 +32,7 @@ fn table_patch_target_path(format: &str, table: &str) -> String {
             }
         }
         "gt.xmllist.v1" => format!("textdata/gt5m/{table}.xml"),
+        "gt.content.v1" => format!("content/{table}"),
         _ => String::new(),
     }
 }
@@ -185,6 +186,10 @@ fn clashes(sorted: &[&Manifest]) -> Result<Vec<(Clash, CoreError)>> {
                     let record = op.record().ok_or_else(|| {
                         blame(E_PATCH_FILE, format!("patch op in table '{table}' is missing a record key"))
                     })?;
+                    // What mods add to one dealer adds up.
+                    if format == "gt.content.v1" && table == "dealer" {
+                        continue;
+                    }
                     refs.push(TablePatchRef {
                         mod_id: manifest.id.clone(),
                         format: format.clone(),
@@ -280,26 +285,9 @@ pub fn resolve(
         }
     }
 
-    let host_api = semver::Version::parse(API_VERSION).expect("API_VERSION is valid semver");
     for manifest in &sorted {
         manifest.validate()?;
-        let requirement = semver::VersionReq::parse(&manifest.api).map_err(|e| {
-            CoreError::new(
-                crate::E_MANIFEST_FIELD,
-                format!("api '{}': {e}", manifest.api),
-            )
-            .with_mod(&manifest.id)
-        })?;
-        if !requirement.matches(&host_api) {
-            return Err(CoreError::new(
-                E_API_INCOMPATIBLE,
-                format!(
-                    "mod '{}' requires api '{}', host api is {API_VERSION}",
-                    manifest.id, manifest.api
-                ),
-            )
-            .with_mod(&manifest.id));
-        }
+        manifest.check_api()?;
     }
 
     let by_id: BTreeMap<&str, usize> = sorted

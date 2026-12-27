@@ -65,6 +65,8 @@ NativeWindow::NativeWindow(const GuestView *gpu_guest, const platform::GpuGe::Op
         if (!vulkan_.init(&window_, backend)) throw NoGraphics("Vulkan: no device can show a picture");
     }
     if (!gt::input_load_controls(controls.string())) gt::input_use_default_controls();
+    gt::core::g_key_hook = gt::input_free_key;
+    gt::core::g_rumble_hook = gt::input_rumble;
     if (pc_ != nullptr) {
         if (!fullscreen) window_.apply(pc_->settings());
         pc_->input = platform::input_hooks();

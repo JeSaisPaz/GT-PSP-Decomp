@@ -12,8 +12,8 @@
 
 /* Below 2 GiB, above the arena (up to 1.3 GB) and the uncached aliases at 0x44000000 and 0x48000000. */
 #define GT_GAME_IMAGE_BASE 0x60000000u
-#define GT_GAME_IMAGE_MAGIC 0x36474d47u /* "GMG6"; changes with either struct */
-#define GT_PC_NATIVES 6 /* mod/pc_natives.hpp, in pc::Native's order */
+#define GT_GAME_IMAGE_MAGIC 0x39474d47u /* "GMG9"; changes with either struct */
+#define GT_PC_NATIVES 7 /* mod/pc_natives.hpp, in pc::Native's order */
 
 /* Host functions the game calls: gt_native_hle.h, gt_recomp_entry (recomp_bridge_x64.S). */
 typedef struct GtGameHost {
@@ -38,6 +38,11 @@ typedef struct GtGameHost {
     void (GT_GUEST_ABI *pc_race_pad)(uint32_t state);
     void (GT_GUEST_ABI *pc_menu_input)(uint32_t device);
     void (GT_GUEST_ABI *script_fault)(const char *source, uint32_t line, const char *words, const char *name);
+    uint32_t (GT_GUEST_ABI *race_hook)(uint32_t point, uint32_t a, uint32_t b, uint32_t c); /* race_hooks.h */
+    /* gt_native_garage (gt_native_hle.h). */
+    uint32_t (GT_GUEST_ABI *garage)(uint32_t op, const void *collection, const void *in, uint32_t in_size,
+                                    const void *vacant, void *out);
+    void (GT_GUEST_ABI *script_number)(char *text, uint32_t size, double value, uint32_t single);
 } GtGameHost;
 
 typedef struct GtGameImage {
@@ -51,6 +56,7 @@ typedef struct GtGameImage {
     /* GT_PC_NATIVES functions that call host->pc_native: the game keeps code pointers in 32 bits, so the
      * natives it calls have to be here. */
     void (*const *pc_natives)(uint32_t out, uint32_t argc, uint32_t argv);
+    uint32_t *mods_off; /* script_guard.inc: a bit for each mod that is switched off, for the host to set, too */
 } GtGameImage;
 
 #endif

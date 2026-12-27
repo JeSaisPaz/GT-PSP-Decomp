@@ -3,6 +3,7 @@
  * without any library and every system runs the same code. Compile with -ffreestanding -fno-builtin. */
 #include "gt_game_image.h"
 #include "gt_native_hle.h"
+#include "race_hooks.c" /* one file for the image and for a linked game */
 
 extern const GtNativeFnEntry gt_native_fn_table[];
 extern const size_t gt_native_fn_table_count;
@@ -27,11 +28,14 @@ PC_NATIVE(2)
 PC_NATIVE(3)
 PC_NATIVE(4)
 PC_NATIVE(5)
+PC_NATIVE(6)
 static void (*const pc_natives[GT_PC_NATIVES])(uint32_t, uint32_t, uint32_t) = {pc_native_0, pc_native_1, pc_native_2,
-                                                                                pc_native_3, pc_native_4, pc_native_5};
+                                                                                pc_native_3, pc_native_4, pc_native_5,
+                                                                                pc_native_6};
+extern uint32_t gt_script_mods_off;
 
 const GtGameImage gt_game_image = {GT_GAME_IMAGE_MAGIC, 0, gt_native_fn_table, &gt_native_fn_table_count, &g_host, _end,
-                                   (const void *)&recomp_entry, pc_natives};
+                                   (const void *)&recomp_entry, pc_natives, &gt_script_mods_off};
 
 /* 0x2230ac creates the script module the PC natives join: the link wraps it (--wrap; build_game.py). */
 int32_t *__real_fn_str_existpatch_002230ac(int32_t *object);
@@ -77,6 +81,16 @@ void gt_native_trap(const char *symbol) { g_host.trap(symbol); }
 void gt_native_script_fault(const char *source, uint32_t line, const char *words, const char *name)
 {
     g_host.script_fault(source, line, words, name);
+}
+uint32_t gt_native_race_hook(uint32_t point, uint32_t a, uint32_t b, uint32_t c) { return g_host.race_hook(point, a, b, c); }
+uint32_t gt_native_garage(uint32_t op, const void *collection, const void *in, uint32_t in_size, const void *vacant,
+                          void *out)
+{
+    return g_host.garage(op, collection, in, in_size, vacant, out);
+}
+void gt_native_script_number(char *text, uint32_t size, double value, uint32_t single)
+{
+    g_host.script_number(text, size, value, single);
 }
 uint32_t *gt_native_k0(void) { return g_host.k0(); }
 uint32_t gt_native_sp(void) { return g_host.sp(); }

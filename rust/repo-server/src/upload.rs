@@ -54,11 +54,32 @@ fn scan_limits(state: &AppState) -> ArchiveLimits {
     }
 }
 
+/// A package larger than one request may be (Cloudflare passes 100 MB) comes in parts, one request each and in
+/// order, each saying where it starts and how long the whole is. Without these headers the body is the package.
+pub const OFFSET_HEADER: &str = "x-upload-offset";
+pub const TOTAL_HEADER: &str = "x-upload-total";
+
+#[derive(Debug, Clone, Copy)]
+struct Part {
+    offset: u64,
+    total: u64,
+}
+
+fn part_of(headers: &HeaderMap) -> Result<Option<Part>, ApiError> {
+    let number = |name| headers.get(name).map(|v| v.to_str().ok().and_then(|v| v.parse::<u64>().ok()));
+    match (number(OFFSET_HEADER), number(TOTAL_HEADER)) {
+        (None, None) => Ok(None),
+        (Some(Some(offset)), Some(Some(total))) if offset < total => Ok(Some(Part { offset, total })),
+        _ => Err(ApiError::bad_request("invalid_part", "x-upload-offset must be a number below x-upload-total")),
+    }
+}
+
 /// The right to upload, taken before a byte of the body is read: a signed-in account that is not
 /// banned, within its rate and quota, with nothing else uploading, and a free receiving slot.
 pub struct UploadSlot {
     state: Arc<AppState>,
     user_id: i64,
+    part: Option<Part>,
     open: OpenUpload,
     receiving: OwnedSemaphorePermit,
 }
@@ -94,18 +115,23 @@ impl UploadSlot {
             return Err(ApiError::forbidden("banned", "this account may not publish"));
         }
         let config = &state.config;
+        let part = part_of(headers)?;
         let key = format!("upload:{}", user.id);
-        if !state.limiter.check(&key, state.now(), config.rate_window_secs, config.upload_rate_limit) {
+        // An upload counts once, with its first part; the others only go behind it.
+        if part.is_none_or(|part| part.offset == 0)
+            && !state.limiter.check(&key, state.now(), config.rate_window_secs, config.upload_rate_limit)
+        {
             return Err(ApiError::rate_limited("too many uploads"));
         }
         let declared = headers
             .get(header::CONTENT_LENGTH)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok());
-        if declared.is_some_and(|len| len > config.max_upload_bytes as u64) {
+        let whole = part.map(|part| part.total).or(declared);
+        if whole.max(declared).is_some_and(|len| len > config.max_upload_bytes as u64) {
             return Err(ApiError::too_large("upload exceeds the configured size limit"));
         }
-        state.db.check_quota(user.id, declared.unwrap_or(0), state.quota())?;
+        state.db.check_quota(user.id, whole.unwrap_or(0), state.quota())?;
         let busy = |message| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", message);
         let receiving = state
             .upload_semaphore
@@ -116,21 +142,23 @@ impl UploadSlot {
             return Err(busy("one upload at a time"));
         }
         let open = OpenUpload { state: Arc::clone(state), user_id: user.id };
-        Ok(Self { state: Arc::clone(state), user_id: user.id, open, receiving })
+        Ok(Self { state: Arc::clone(state), user_id: user.id, part, open, receiving })
     }
 }
 
-/// The body, written to quarantine as it arrives: only a piece of it is ever in memory. It must
-/// keep arriving at the minimum rate: each byte buys time. Returns the file and its SHA-256.
-async fn read_upload(state: &AppState, body: Body) -> Result<(Staged, String), ApiError> {
+fn unstaged<E>(_: E) -> ApiError {
+    ApiError::internal("could not stage upload for scanning")
+}
+
+/// The body, written behind `file` as it arrives: only a piece of it is ever in memory. It must
+/// keep arriving at the minimum rate: each byte buys time. Returns its length, at most `most`.
+async fn read_body(state: &AppState, body: Body, file: std::fs::File, most: u64, mut seen: impl FnMut(&[u8])) -> Result<u64, ApiError> {
     let config = &state.config;
     let too_large = || ApiError::too_large("request body is missing or exceeds the upload size limit");
-    let unwritten = |_| ApiError::internal("could not stage upload for scanning");
     let start = Instant::now() + Duration::from_secs(config.upload_grace_secs);
     let mut chunks = body.into_data_stream();
-    let (staged, file) = state.storage.stage().map_err(|_| ApiError::internal("could not stage upload for scanning"))?;
     let mut file = tokio::fs::File::from_std(file);
-    let (mut len, mut hash) = (0, Sha256::new());
+    let mut len = 0u64;
     loop {
         let deadline = start + Duration::from_secs_f64(len as f64 / config.upload_min_rate as f64);
         // A deadline in the past still lets a chunk that is already here through, so check too.
@@ -140,35 +168,76 @@ async fn read_upload(state: &AppState, body: Body) -> Result<(Staged, String), A
         };
         let Some(chunk) = next else { break };
         let chunk = chunk.map_err(|_| too_large())?;
-        len += chunk.len();
-        if len > config.max_upload_bytes {
+        len += chunk.len() as u64;
+        if len > most {
             return Err(too_large());
         }
-        hash.update(&chunk);
-        file.write_all(&chunk).await.map_err(unwritten)?;
+        seen(&chunk);
+        file.write_all(&chunk).await.map_err(unstaged)?;
     }
     if len == 0 {
         return Err(ApiError::bad_request("empty_upload", "uploaded package is empty"));
     }
-    file.flush().await.map_err(unwritten)?;
-    file.sync_all().await.map_err(unwritten)?;
-    let sha256 = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Ok((staged, sha256))
+    file.flush().await.map_err(unstaged)?;
+    file.sync_all().await.map_err(unstaged)?;
+    Ok(len)
+}
+
+enum Arrived {
+    /// The package in quarantine and its SHA-256.
+    All(Staged, String),
+    /// So many bytes of an upload in parts are there.
+    Some(u64),
+}
+
+async fn read_upload(state: &AppState, body: Body, user_id: i64, part: Option<Part>) -> Result<Arrived, ApiError> {
+    let limit = state.config.max_upload_bytes as u64;
+    let Some(Part { offset, total }) = part else {
+        let (staged, file) = state.storage.stage().map_err(unstaged)?;
+        let mut hash = Sha256::new();
+        read_body(state, body, file, limit, |chunk| hash.update(chunk)).await?;
+        let sha256 = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        return Ok(Arrived::All(staged, sha256));
+    };
+    let file = state.storage.part(user_id, offset).map_err(unstaged)?.map_err(|there| {
+        ApiError::conflict("upload_offset", format!("{there} bytes of the upload are here; send it from the start"))
+    })?;
+    let len = match read_body(state, body, file, total - offset, |_| {}).await {
+        Ok(len) => offset + len,
+        Err(e) => {
+            state.storage.drop_part(user_id);
+            return Err(e);
+        }
+    };
+    if len < total {
+        return Ok(Arrived::Some(len));
+    }
+    let staged = state.storage.whole(user_id).map_err(unstaged)?;
+    let path = staged.path().to_path_buf();
+    let sha256 = blocking(move || gtcore::sha256_file(&path).map_err(unstaged)).await?;
+    Ok(Arrived::All(staged, sha256))
 }
 
 impl UploadSlot {
     /// Take in the body and wait for a turn at scanning it. The receiving slot is kept until then,
-    /// so uploads that wait are as limited in number as those that arrive.
-    async fn receive(self, body: Body) -> Result<Received, ApiError> {
-        let (staged, sha256) = read_upload(&self.state, body).await?;
-        let UploadSlot { state, user_id, receiving, open } = self;
+    /// so uploads that wait are as limited in number as those that arrive. For a part that is not the last, the
+    /// answer to it instead.
+    async fn receive(self, body: Body) -> Result<Result<Received, Response>, ApiError> {
+        let (staged, sha256) = match read_upload(&self.state, body, self.user_id, self.part).await? {
+            Arrived::All(staged, sha256) => (staged, sha256),
+            Arrived::Some(there) => {
+                let body = Json(serde_json::json!({ "received": there }));
+                return Ok(Err((StatusCode::ACCEPTED, body).into_response()));
+            }
+        };
+        let UploadSlot { state, user_id, receiving, open, .. } = self;
         let wait = Duration::from_secs(state.config.package_wait_secs);
         let permit = tokio::time::timeout(wait, state.package_semaphore.clone().acquire_owned())
             .await
             .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", "too many concurrent scans"))?
             .map_err(|_| ApiError::internal("package slots closed"))?;
         drop(receiving);
-        Ok(Received { user_id, staged, sha256, permit: Arc::new(permit), _open: open })
+        Ok(Ok(Received { user_id, staged, sha256, permit: Arc::new(permit), _open: open }))
     }
 }
 
@@ -287,7 +356,10 @@ pub async fn create_mod(
     body: Body,
 ) -> Result<Response, ApiError> {
     let now = state.now();
-    let upload = slot.receive(body).await?;
+    let upload = match slot.receive(body).await? {
+        Ok(upload) => upload,
+        Err(more) => return Ok(more),
+    };
     // Scan in quarantine first; only a passing package is ever promoted.
     let report = scan_upload(&state, &upload).await?;
     if !report.ok {
@@ -324,7 +396,10 @@ pub async fn add_version(
     let now = state.now();
     let (st, id, user_id) = (Arc::clone(&state), mod_id.clone(), slot.user_id);
     blocking(move || may_add_version(&st, &id, user_id)).await?;
-    let upload = slot.receive(body).await?;
+    let upload = match slot.receive(body).await? {
+        Ok(upload) => upload,
+        Err(more) => return Ok(more),
+    };
     let report = scan_upload(&state, &upload).await?;
     if !report.ok {
         return Ok(scan_rejection_response(report));

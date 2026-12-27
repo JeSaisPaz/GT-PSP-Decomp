@@ -8,6 +8,7 @@
 
 #if GT_GUEST_LAYOUT
 #define GT_SCRIPT_FAIL(bad, words) 0
+#define gt_script_number(text, size, value, single) 0
 #else
 struct GtScriptGuard;
 extern struct GtScriptGuard *gt_script_guards; /* the running calls of mods' functions, or none */
@@ -18,6 +19,11 @@ void gt_script_assert(void);
 /* For a check of ours in a function that can still answer something harmless: the call ends after the current
  * instruction. 0 when no mod's call led here. */
 u32 gt_script_late(const char *words);
+
+/* A number put into a text while a mod's code runs: the shortest digits that read back as the float
+ * (`single`) or double, as JavaScript writes numbers, where the game writes eight or sixteen digits after the
+ * point. 0, with nothing written, in the game's own scripts. */
+int gt_script_number(char *text, u32 size, double value, int single);
 
 /* Bytes a native function may still take. Host fiber stacks fill blocks of 128 KiB (kFiberStackSize,
  * runtime/native/native_host.hpp). */

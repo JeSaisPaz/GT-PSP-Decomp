@@ -46,6 +46,14 @@ void *gen_sg2_b2_00054298(void *value, u32 value2)
   result2 = gen_callee_97c4b2_000a2c78();
   gen_callee_ea40ef_002910d0(frame.f_40, 0, result2, 0x10);
   gen_callee_1cf6d3_fix3b7354_000a2f74(handle2, GT_LOAD_P(GenObj_sg2_b2_GenObjNest_00054298_1, frame.f_40[0])->f_14);
+#if !GT_GUEST_LAYOUT
+  {
+    /* Read as no car and still none: saved as it was (runtime/mod/tables/garage_park.hpp). */
+    void *blob = gt_ptr_from_u32(GT_LOAD_P(GenObj_sg2_b2_GenObjNest_00054298_1, frame.f_40[0])->f_14);
+    u32 gt_native_garage(u32 op, const void *object, const void *in, u32 in_size, const void *vacant, void *out);
+    gt_native_garage(4, handle2, blob, 0x4c0, 0, blob);
+  }
+#endif
   if (GT_LOAD_P(GenObj_sg2_b2_00054298_obj1, frame.f_44) == 0)
   {
     gen_callee_c7890d_00257b7c(gen_arru8_0049a554);

@@ -17,7 +17,7 @@
   "diagnostics": [
     {
       "code": "E_COMPILE",
-      "message": "throw is not supported",
+      "message": "throw is not supported: the game has no exceptions: a gtts function answers { ok: true, value } or { ok: false, code, message }, so test ok",
       "mod": "bad-script",
       "file": "scripts/main.ts",
       "line": 2,

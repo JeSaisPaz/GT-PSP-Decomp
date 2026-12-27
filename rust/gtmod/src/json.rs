@@ -26,6 +26,8 @@ pub const E_API_INCOMPATIBLE: &str = "E_API_INCOMPATIBLE";
 pub const E_PATCH_FILE: &str = "E_PATCH_FILE";
 pub const E_PATCH_CONFLICT: &str = "E_PATCH_CONFLICT";
 pub const E_PICTURE: &str = "E_PICTURE";
+pub const E_TEXTS: &str = "E_TEXTS";
+pub const E_SOUND: &str = "E_SOUND";
 pub const E_BUDGET_OVER: &str = "E_BUDGET_OVER";
 pub const E_BUDGET_VM: &str = "E_BUDGET_VM";
 pub const E_INTERNAL_INTRINSIC: &str = "E_INTERNAL_INTRINSIC";
@@ -155,6 +157,9 @@ pub struct NewResponse {
 pub struct BuildMod {
     pub id: String,
     pub version: String,
+    /// What players are told the mod changes (`gtcore::areas`), from what was built.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -192,6 +197,10 @@ pub struct CheckMod {
     pub data_entry: Option<String>,
 }
 
+fn passed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Checks {
     pub manifest: bool,
@@ -200,6 +209,10 @@ pub struct Checks {
     pub sandbox: bool,
     pub patches: bool,
     pub pictures: bool,
+    pub texts: bool,
+    /// Left out while true.
+    #[serde(default = "passed", skip_serializing_if = "Clone::clone")]
+    pub sounds: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget: Option<bool>,
 }
@@ -213,6 +226,8 @@ impl Default for Checks {
             sandbox: true,
             patches: true,
             pictures: true,
+            texts: true,
+            sounds: true,
             budget: None,
         }
     }

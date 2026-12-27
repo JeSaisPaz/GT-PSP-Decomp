@@ -60,14 +60,14 @@ FFMPEG_CFLAGS=""
 FFMPEG_LIBS=""
 if [ -d "$FFMPEG_PREFIX/include/libavcodec" ]; then
   FFMPEG_CFLAGS="-I $FFMPEG_PREFIX/include"
-  FFMPEG_LIBS="-L $FFMPEG_PREFIX/lib -Wl,-rpath,$FFMPEG_PREFIX/lib -lavcodec -lswscale -lavutil"
+  FFMPEG_LIBS="-L $FFMPEG_PREFIX/lib -Wl,-rpath,$FFMPEG_PREFIX/lib -lavformat -lavcodec -lswscale -lavutil"
 fi
 mkdir -p "$OF/runtime"
-printf '%s\n' runtime/vfpu/vfpu.cpp runtime/core/core.cpp runtime/hle/*.cpp runtime/hle/font/font.cpp runtime/mod/save_scope.cpp runtime/mod/mod_host.cpp runtime/mod/profile.cpp runtime/mod/sandbox.cpp runtime/mod/script_mods.cpp runtime/mod/pc_natives.cpp runtime/mod/pc_natives_recompiled.cpp runtime/platform/pc_settings.cpp runtime/mod/tables/*.cpp runtime/app/launch_options.cpp runtime/app/car_portrait_page.cpp runtime/app/gt_headless.cpp |
+printf '%s\n' runtime/vfpu/vfpu.cpp runtime/core/core.cpp runtime/hle/*.cpp runtime/hle/font/font.cpp runtime/mod/save_scope.cpp runtime/mod/save_store.cpp runtime/mod/sound_mixer.cpp runtime/mod/mod_host.cpp runtime/mod/profile.cpp runtime/mod/sandbox.cpp runtime/mod/script_mods.cpp runtime/mod/pictures.cpp runtime/mod/page_files.cpp runtime/mod/page_model.cpp runtime/mod/mod_texts.cpp runtime/mod/pc_natives.cpp runtime/mod/pc_natives_recompiled.cpp runtime/mod/script_values.cpp runtime/mod/api/gtts_host.cpp runtime/mod/api/gtts_json.cpp $(ls runtime/mod/api/host_*.cpp | grep -vE '/host_(physics|camera|scene|drive)\.cpp') runtime/mod/api/race_recompiled.cpp runtime/platform/pc_settings.cpp runtime/mod/tables/*.cpp runtime/app/launch_options.cpp runtime/app/car_portrait_page.cpp runtime/app/gt_headless.cpp |
   xargs -P "$JOBS" -I{} sh -c '"$0" -c "$1" -o "'"$OF"'/runtime/$(basename "$1" .cpp).o" '"$CXXFLAGS $CAPTURE_DEF -O2 $FFMPEG_CFLAGS -I $RU/include -I $GEN -I $ROOT/tools/trace -I $ROOT -I $ROOT/runtime -I $ROOT/runtime/vfpu"  "$CXX" {}
 $CXX $CXXFLAGS -O2 -I "$ROOT" -I "$ROOT/runtime" -c tools/ge/softraster.cpp -o "$OF/runtime/png.o"
 mkdir -p "$OF/play_ge"
-for f in engine state vertex gemath texture; do
+for f in engine state vertex gemath texture hdtex; do
   src="$ROOT/runtime/ge/$f.cpp"; obj="$OF/play_ge/$f.o"
   if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
     $CXX $CXXFLAGS -O2 -I "$ROOT/runtime" -DGT_GE_HAVE_TEXTURE=1 -c "$src" -o "$obj"

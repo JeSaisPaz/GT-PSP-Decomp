@@ -51,7 +51,9 @@ class Profile {
 
   static constexpr uint32_t kProfileVersion = 1;
   static constexpr const char* kGameId = "UCES01245@2.00";
-  static constexpr const char* kApiVersion = "1.0.0";
+  static constexpr const char* kApiVersion =
+#include "../../api/gtts-version.inc"
+      ;
 
   // Load and validate a resolved profile JSON file. On failure returns false
   // and sets *error; on success mods are in deterministic load order.

@@ -140,7 +140,8 @@ async fn zstd_cumulative_decompression_limit_rejects_without_storage() {
         .filter_map(|v| v["code"].as_str())
         .collect();
     assert!(codes.contains(&E_SCAN_LIMIT), "{codes:?}");
-    assert!(body["scan"]["files_scanned"].as_u64().unwrap() <= 3);
+    // The areas list is one of the files.
+    assert!(body["scan"]["files_scanned"].as_u64().unwrap() <= 4);
     assert_eq!(count_stored_packages(&h.root), 0);
 }
 

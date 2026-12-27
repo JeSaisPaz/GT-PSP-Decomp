@@ -130,6 +130,16 @@ NativeHost::NativeHost(psprecomp::Runtime &rt) : rt_(rt)
     g_host = this;
     gt::core::g_code_address_to_guest = &gt_native_code_to_guest;
     gt_fiber_main();
+    short_.resize(gt_native_import_count, Short::No);
+    for (std::uint32_t i = 0; i < gt_native_import_count; ++i) {
+        const GtNativeImport &imp = gt_native_imports[i];
+        if (std::strcmp(imp.library, "Kernel_Library") != 0) continue;
+        short_[i] = imp.nid == 0xBEA46419u   ? Short::Lock
+                    : imp.nid == 0x15B6446Bu ? Short::Unlock
+                    : imp.nid == 0x092968F4u ? Short::Suspend
+                    : imp.nid == 0x5F10D406u ? Short::Resume
+                                             : Short::No;
+    }
 }
 
 NativeHost::~NativeHost()
@@ -197,9 +207,11 @@ void NativeHost::resume(HostFiber &f, psprecomp::AllegrexContext &ctx)
     f.set_cpu(ctx);
     HostFiber *const prev = g_running;
     g_running = &f;
+    ++turn_;
     gt_fiber_switch(f.fiber);
     while (f.to_host == HostFiber::ToHost::HostWork) {
         (*f.work)();
+        ++turn_;
         gt_fiber_switch(f.fiber);
     }
     g_running = prev;
@@ -367,6 +379,72 @@ void NativeHost::loop_edge_from_fiber()
     park(*f);
 }
 
+// The game's heap locks a mutex around every malloc and free, its reference counts are changed with the interrupts
+// off, and its script engine does little else. When nobody else holds or waits for the mutex, such a call changes only
+// its own state and the time: that is done here, on the fiber. Whatever could run other guest code or switch threads
+// (an event that is due, a better thread that is ready, a second owner) and every run that writes its imports down
+// goes the long way: false. What these calls do otherwise is in hle/threadman.cpp and hle/kernel_library.cpp.
+bool NativeHost::short_import(std::uint32_t slot, const std::uint32_t *regs, std::uint32_t &value)
+{
+    using namespace gt::core;
+    static const bool written_down =
+        std::getenv("GT_RECENT_HLE") != nullptr || std::getenv("PSPRECOMP_HLE_HISTOGRAM") != nullptr;
+    if (written_down || g_trace || rt_.stopped()) return false;
+    // Only the long way changes the threads, the events and the mutexes: what is read of them holds until then.
+    const std::int32_t uid = g_threads.current_uid;
+    if (short_turn_ != turn_) {
+        short_turn_ = turn_;
+        short_mutex_ = nullptr;
+        short_until_ = std::min({g_next_vblank_ns, next_alarm_ns(), g_next_wake_ns});
+        const std::uint32_t own = thread_priority(uid);
+        for (const Continuation &c : g_threads.continuations)
+            if (thread_priority(c.uid) < own) short_until_ = 0u;
+    }
+    const std::uint64_t now = g_virtual_time_ns + kDispatchChargeNs + kImportChargeNs;
+    if (now >= short_until_) return false;
+    if (stop_at_us_ != 0u && now / 1000u >= stop_at_us_) return false;
+    if (g_wall_limit > 0.0 && ((g_dispatch_count + 1u) & 0x3FFu) == 0u) return false;
+
+    const Short kind = short_[slot];
+    value = 0u;
+    if (kind == Short::Suspend) {
+        value = g_interrupts_suspended ? 0u : 1u;
+        g_interrupts_suspended = true;
+    } else if (kind == Short::Resume) {
+        g_interrupts_suspended = (regs[0] & 1u) == 0u;
+    } else {
+        if (short_mutex_ == nullptr || short_workarea_ != regs[0]) {
+            const auto mutex = g_lwmux.muxes.find(regs[0]);
+            if (mutex == g_lwmux.muxes.end()) return false;
+            short_workarea_ = regs[0];
+            short_mutex_ = &mutex->second;
+        }
+        LwMutexState &m = *short_mutex_;
+        const auto count = static_cast<std::int32_t>(regs[1] != 0u ? regs[1] : 1u);
+        if (!m.waiters.empty()) return false;
+        if (kind == Short::Lock) {
+            if (m.lock_level != 0 && (m.lock_thread != uid || (m.attr & 0x200u) == 0u)) return false;
+            m.lock_level += count;
+            m.lock_thread = uid;
+        } else {
+            if (m.lock_level <= 0 || m.lock_thread != uid) return false;
+            if ((m.lock_level -= count) <= 0) {
+                m.lock_level = 0;
+                m.lock_thread = 0;
+            }
+        }
+        // The game's copy of what changed (write_lw_workarea); its memory is the process's own here.
+        auto *const copy = reinterpret_cast<std::int32_t *>(static_cast<std::uintptr_t>(m.workarea));
+        copy[0] = m.lock_level;
+        copy[1] = m.lock_thread;
+    }
+    g_virtual_time_ns = now;
+    ++g_dispatch_count;
+    ++stats_.imports;
+    edges_since_import_ = 0u;
+    return true;
+}
+
 std::uint64_t NativeHost::import_call(std::uint32_t slot, const std::uint32_t *regs, std::uint32_t nregs)
 {
     HostFiber *const f = g_running;
@@ -384,6 +462,9 @@ std::uint64_t NativeHost::import_call(std::uint32_t slot, const std::uint32_t *r
                      " switched guest threads outside the native scheduler");
         return result(ctx);
     }
+    if (std::uint32_t value; short_[slot] != Short::No && f->uid != kSyncUid && f->import_depth == 0u &&
+                             short_import(slot, regs, value))
+        return value;
     f->import_slot = slot;
     f->nregs = std::min(nregs, 8u);
     std::copy_n(regs, f->nregs, f->regs);

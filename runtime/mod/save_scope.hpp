@@ -1,5 +1,5 @@
-// Profile-scoped save isolation (C5): computes the per-profile ms0: root and
-// sidecar locations so modded profiles can never open/write vanilla saves.
+// Profile-scoped save isolation (C5): computes the per-profile ms0: root so
+// modded profiles can never open/write vanilla saves.
 #pragma once
 
 #include <filesystem>
@@ -40,9 +40,6 @@ struct SaveScope {
   // `<root>/PSP/SAVEDATA` — the game's save directory under this profile.
   std::filesystem::path save_dir() const;
   std::filesystem::path vanilla_save_dir() const;
-  // Versioned extended-save sidecar next to the profile's saves.
-  std::filesystem::path sidecar_path() const;
-
   // Create the scoped PSP/SAVEDATA directory (never touches the vanilla save
   // files during a modded run).
   bool ensure(std::string* error = nullptr) const;

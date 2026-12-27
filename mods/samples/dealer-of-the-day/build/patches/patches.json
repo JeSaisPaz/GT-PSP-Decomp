@@ -1,0 +1,75 @@
+{
+  "format": "gt.patches.v1",
+  "mod": "sample-dealer-of-the-day",
+  "patches": [
+    {
+      "format": "gt.content.v1",
+      "table": "maker",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "halden",
+          "fields": {
+            "country": "SE",
+            "logo": "logo.png",
+            "name": "Halden Motors"
+          }
+        }
+      ]
+    },
+    {
+      "format": "gt.content.v1",
+      "table": "car",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "halden_fjord",
+          "fields": {
+            "CHASSIS.mass": 820,
+            "like": "elise_111r_04",
+            "makerId": "halden",
+            "name": "Halden Fjord '26",
+            "price": 38000,
+            "year": 2026
+          }
+        },
+        {
+          "op": "upsert",
+          "row": "halden_saga",
+          "fields": {
+            "like": "s2000_99",
+            "makerId": "halden",
+            "name": "Halden Saga '26",
+            "price": 31000,
+            "year": 2026
+          }
+        },
+        {
+          "op": "upsert",
+          "row": "halden_tor",
+          "fields": {
+            "CHASSIS.mass": 1380,
+            "like": "r34_gtr_v_99",
+            "makerId": "halden",
+            "name": "Halden Tor '26",
+            "price": 64000,
+            "year": 2026
+          }
+        }
+      ]
+    },
+    {
+      "format": "gt.content.v1",
+      "table": "dealer",
+      "ops": [
+        {
+          "op": "upsert",
+          "row": "halden",
+          "fields": {
+            "everyDays": 2
+          }
+        }
+      ]
+    }
+  ]
+}

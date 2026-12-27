@@ -17,6 +17,7 @@
     "sandbox": true,
     "patches": true,
     "pictures": true,
+    "texts": true,
     "budget": true
   },
   "patches": {

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <iterator>
 #include <vector>
 
 #ifdef GT_GE_HAVE_TEXTURE
@@ -187,6 +188,7 @@ struct GeEngine::Impl {
     bool state_valid = false;
     GeState last_state;  // what the backend has
     GeState state;       // from the registers, before per-draw changes
+    uint32_t tint = 0;  // blue, green, red of tinted_prim(); 0: none
     uint8_t stale = 0xFF;  // WordUse bits of registers written since what they feed was rebuilt
     uint64_t texture_epoch = 0;
 
@@ -404,7 +406,8 @@ struct GeEngine::Impl {
         ++stats.commands;
         ++stats.seen[op];
         switch (op) {
-        case 0x04: ctx.cmd[op] = word; prim(data); return;
+        case 0x04: ctx.cmd[op] = word; tinted_prim(data); return;
+        case 0x0D: tint = data; return;
         case 0x05: case 0x06: ctx.cmd[op] = word; ++stats.patches; return;
         case 0x07: ctx.cmd[op] = word; bounding_box(data & 0xFFFFu); return;
         case 0x08: case 0x09: case 0x0A: case 0x0B: case 0x0C: case 0x0E: case 0x0F: case 0x14:
@@ -422,6 +425,11 @@ struct GeEngine::Impl {
         default: break;
         }
         if (is_unknown_command(op)) ++stats.unknown[op];
+        state_word(word);
+    }
+
+    void state_word(uint32_t word) {
+        const uint32_t op = word >> 24;
         // Matrix words advance a cursor: the same word again is a change.
         if (ctx.cmd[op] != word || (op >= 0x2A && op <= 0x41)) stale |= word_use(op);
         apply_state_word(ctx, word);
@@ -565,6 +573,21 @@ struct GeEngine::Impl {
         v.count = count;
         v.indices = ip;
         return &v;
+    }
+
+    // The colour a mod gives the sky (runtime/native/race_hooks.c), as command 0x0D, which the PSP does not have and the
+    // game does not write. What is drawn without light gets it as the light of a scene without lamps, which multiplies.
+    void tinted_prim(uint32_t data) {
+        if (tint == 0 || (ctx.cmd[0x17] & 1u)) return prim(data);
+        const uint32_t words[] = {0x17000001u, 0x18000000u, 0x19000000u, 0x1A000000u, 0x1B000000u,
+                                  0x53000001u, 0x54000000u, 0x5C000000u | tint, 0x5D0000FFu};
+        uint32_t own[std::size(words)];
+        for (size_t i = 0; i < std::size(words); ++i) {
+            own[i] = ctx.cmd[words[i] >> 24];
+            state_word(words[i]);
+        }
+        prim(data);
+        for (size_t i = 0; i < std::size(words); ++i) state_word((words[i] & 0xFF000000u) | (own[i] & 0x00FFFFFFu));
     }
 
     void prim(uint32_t data) {

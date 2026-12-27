@@ -14,21 +14,27 @@
 #include <string>
 #include <vector>
 
+#include "mod/page_files.hpp"
 #include "mod/profile.hpp"
 #include "vfs/vfs.hpp"
 
 namespace gt::mod {
 
-inline constexpr std::size_t kScriptSlots = 8;
+inline constexpr std::size_t kScriptSlots = 32;  // as many mods as the game's guard can tell apart
 
 // The compiled mod script `adc` as slot `slot` takes it (module "gtmod<slot>"), with `source` as the name
 // of its source file. Empty with `error` set when it cannot run. `trusted` skips the allow list.
 std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, std::size_t slot,
                                              bool trusted, const std::string& source, std::string& error);
 
+// The gtts scripts the loader requires at the start, in order; null past the last.
+const char* library_script(std::size_t i);
+
 // The files that make the game run the mods' scripts, as volume paths. Empty when no script can
-// run, so a game without script mods stays as it is. `log` gets one line per script.
+// run, so a game without script mods stays as it is. `log` gets one line per script. `read` reads the disc's volume,
+// for the pages mods open (page_files.hpp); without it none opens.
 std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<ProfileMod>& mods,
-                                                        const std::function<void(const std::string&)>& log);
+                                                        const std::function<void(const std::string&)>& log,
+                                                        const ReadVolume& read = {});
 
 }  // namespace gt::mod

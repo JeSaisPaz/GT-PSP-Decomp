@@ -71,7 +71,20 @@ u32 gen_sg2_b2_000544a0(u32 value, GenObj_sg2_b2_arg1_f85da6 *object2)
       gen_callee_c7890d_00257b7c(gen_str_0049a14c);
     }
     handle2 = (void *) GT_LOAD_FN(GenVfn_000544a0_1, GT_LOAD_P(GenVt_000544a0_obj1, ((GenObj_sg2_b2_000544a0_obj1 *) GT_LOAD_P(GenObj_sg2_b2_000544a0_obj1, frame.f_34))->f_0)->f_dc)(GT_LOAD_P(GenObj_sg2_b2_000544a0_obj1, frame.f_34), 0);
+#if !GT_GUEST_LAYOUT
+    {
+      /* The car of a mod that is not there is read as no car (runtime/mod/tables/garage_park.hpp). */
+      u8 without[0x4c0];
+      u32 gt_native_garage(u32 op, const void *object, const void *in, u32 in_size, const void *vacant, void *out);
+      if (gt_native_garage(3, handle, handle2, 0x4c0, 0, without) != 0)
+      {
+        handle2 = without;
+      }
+      gen_callee_92b6b4_000a2de4(handle, handle2);
+    }
+#else
     gen_callee_92b6b4_000a2de4(handle, handle2);
+#endif
     gen_callee_3403e7_002579ec(&frame.f_34);
   }
   return gen_callee_3403e7_002579ec(&frame.f_38);

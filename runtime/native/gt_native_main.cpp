@@ -588,6 +588,7 @@ static int play(int argc, char **argv)
         log_line("[boot] running from entry " + hex32(boot.entry));
         if (g_trace) g_trace->state("entry", boot.entry, virtual_time_us(), g_threads.current_uid, "module_start");
         host.run();
+        if (g_mod_data_flush) g_mod_data_flush();
 #ifndef _WIN32
         gt::native::finish_native_verify(rt->stop_reason());
 #endif

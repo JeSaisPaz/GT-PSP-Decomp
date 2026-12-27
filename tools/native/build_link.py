@@ -247,7 +247,9 @@ def runtime_native_symbols():
     gt_native_k0, ...; rewrite/include/gt_fpu.h: gt_vfpu_c_dot, ...): defined by gt_native itself, never trapped."""
     src = "".join((ROOT / p).read_text(errors="replace")
                   for p in ("runtime/native/gt_native_hle.h", "rewrite/include/gt_fpu.h"))
-    return set(re.findall(r"^[A-Za-z_][\w\s\*]*?\b(gt_native_\w+|gt_vfpu_c_\w+)\s*\(", src, re.M))
+    # race_hooks.c is part of the image and of a linked game; the rewrite reads its variables.
+    values = re.findall(r"^uint32_t (gt_\w+);", (ROOT / "runtime/native/race_hooks.c").read_text(), re.M)
+    return set(re.findall(r"^[A-Za-z_][\w\s\*]*?\b(gt_native_\w+|gt_vfpu_c_\w+)\s*\(", src, re.M)) | set(values)
 
 
 def runtime_adhoc_symbols():

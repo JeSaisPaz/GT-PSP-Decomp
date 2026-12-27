@@ -15,6 +15,12 @@ let clearPicture!: AdhocVal;
 let registerMenuTile!: AdhocVal;
 let removeMenuTile!: AdhocVal;
 let menuTiles!: AdhocVal;
+let openPage!: any;
+let updatePage!: any;
+let closePage!: any;
+let ask!: any;
+let text!: any;
+let language!: any;
 export {};
 __module(["gtts:ui"]);
 // Writes `line` to the game log, where the launcher's lessons look for what a mod did.
@@ -54,8 +60,8 @@ __rawFunctionDefine("notify", (message: AdhocVal) => {
   if ((message.size as number) > (256 as int)) {
     return __var("gtts:events::failure", 1)("text_too_long", "notify takes a text of 1 to 256 characters");
   }
-  page = __var("gtts:events::current", 2)();
-  if (page == null || page.name != "GTTopRoot") {
+  page = __var("gtts:events::home", 2)();
+  if (page == null) {
     return __var("gtts:events::failure", 1)("unavailable", "notify shows in the main menu only");
   }
   __var("gtts:ui::show", 3)(page, message);
@@ -117,10 +123,7 @@ __rawFunctionDefine("isInt", (value: any) => {
 __pushStmt(null);
 __pushStmt(null);
 __rawFunctionDefine("known", (owner: any, name: any) => {
-  let pictures!: any;
-  pictures = __var("gtts:mods::pictures", 0)();
-  // The game's rfind searches from the front.
-  return pictures.rfind(__str(" ", owner, "/", name, " ")) != (-1 as int);
+  return __var("gtts:events::host", 0)("core.picture", [owner, name] as any);
 });
 // The file of a picture to be shown at `width` x `height`: the smallest that is large enough
 // (kPictureBoxes in runtime/mod/pictures.hpp).
@@ -211,6 +214,32 @@ __rawFunctionDefine("removeMenuTile", (id: any) => {
 });
 __rawFunctionDefine("menuTiles", () => {
   return __var("gtts:ui_state::ownTiles", 0)(__var("gtts:events::owner", 1)());
+});
+// Pages, questions and texts are in gtts:pages.
+__pushStmt(null);
+__rawFunctionDefine("openPage", (page: any) => {
+  return __var("gtts:pages::openPage", 0)(page);
+});
+__pushStmt(null);
+__pushStmt(null);
+__rawFunctionDefine("updatePage", (id: any, changes: any) => {
+  return __var("gtts:pages::updatePage", 0)(id, changes);
+});
+__pushStmt(null);
+__rawFunctionDefine("closePage", (id: any) => {
+  return __var("gtts:pages::closePage", 0)(id);
+});
+__pushStmt(null);
+__rawFunctionDefine("ask", (question: any) => {
+  return __var("gtts:pages::ask", 0)(question);
+});
+__pushStmt(null);
+__pushStmt(null);
+__rawFunctionDefine("text", (key: any, values: any) => {
+  return __var("gtts:pages::text", 0)(key, values);
+});
+__rawFunctionDefine("language", () => {
+  return __var("gtts:pages::language", 0)();
 });
 __state(0);
 __state(0);

@@ -56,13 +56,14 @@ void register_audio(psprecomp::Runtime &rt) {
         reg("sceAudio", 0x2D53F36Eu, [](Runtime &rt, AllegrexContext &ctx) {
             // sceAudioOutput2OutputBlocking(vol, dataPtr): returns sample count.
             const std::uint32_t count = g_audio_src_samples;
-            if (g_audio_output_hook && rt.memory().contains(ctx.gpr[5], count * 4u)) {
+            if ((g_audio_output_hook || g_audio_mix_hook) && rt.memory().contains(ctx.gpr[5], count * 4u)) {
                 std::vector<std::int16_t> pcm(count * 2u);
                 std::memcpy(pcm.data(), rt.memory().raw_pointer(ctx.gpr[5], count * 4u), count * 4u);
                 const std::int32_t volume = static_cast<std::int32_t>(std::min(ctx.gpr[4], 0x8000u)); // 0x8000 = full
                 if (volume != 0x8000)
                     for (std::int16_t &sample : pcm) sample = static_cast<std::int16_t>(sample * volume / 0x8000);
-                g_audio_output_hook(pcm.data(), count);
+                if (g_audio_mix_hook) g_audio_mix_hook(pcm.data(), count);
+                if (g_audio_output_hook) g_audio_output_hook(pcm.data(), count);
             }
             const std::uint64_t us = (static_cast<std::uint64_t>(count) * 1000000ull) / 44100ull;
             delay_current_thread(rt, ctx, static_cast<std::uint32_t>(us == 0u ? 1u : us), count);

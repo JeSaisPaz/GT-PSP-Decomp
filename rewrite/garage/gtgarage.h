@@ -480,6 +480,10 @@ void *car_collection_serialize_full(GtCarCollectionData *c, void *out);
 void car_collection_unserialize_full(GtCarCollectionData *c, const void *in);
 void *car_collection_engine_of_script(GtScriptObject *self);
 void car_collection_read_binary(GtScriptObject *self, GT_PTR32(GtHObject) const *holder);
+#if !GT_GUEST_LAYOUT
+/* runtime/native: the cars of mods in a saved collection (runtime/mod/tables/garage_park.hpp). */
+u32 gt_native_garage(u32 op, const void *collection, const void *in, u32 in_size, const void *vacant, void *out);
+#endif
 s32 car_collection_self_check_strict(GtHValue *out, GT_PTR32(GtHObject) const *holder);
 void car_collection_self_init(GtHValue *out, GtAdhocContext *ctx);
 s32 car_collection_ride_record(GtCarCollectionData *c, u32 unused, u32 code_low, u32 code_high,

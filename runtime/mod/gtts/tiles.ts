@@ -67,9 +67,6 @@ __static("onPageOut");
 
 // Runs once, before the mods.
 __rawFunctionDefine("start", () => {
-  let i!: int;
-  let first!: any;
-  let digit!: any;
   context = null;
   root = null;
   sheet = 0 as int;
@@ -78,17 +75,10 @@ __rawFunctionDefine("start", () => {
   arrows = null;
   drawn = [];
   packed = null;
-  first = __var("gtts:mods::firstSlots", 0)();
-  i = 0 as int;
-  while (i < first.size) {
-    digit = first.substr(i, 1 as int);
-    __var("gtts:events::share", 1)(i, digit.toInt());
-    i = i + (1 as int);
-  }
-  onPageIn = __var("main::SequenceUtil::on_page_in_start_", 2);
-  onPageOut = __var("main::SequenceUtil::on_page_out_end_", 3);
-  __storeVarPop("main::SequenceUtil::on_page_in_start_", 2, pageIn);
-  __storeVarPop("main::SequenceUtil::on_page_out_end_", 3, pageOut);
+  onPageIn = __var("main::SequenceUtil::on_page_in_start_", 0);
+  onPageOut = __var("main::SequenceUtil::on_page_out_end_", 1);
+  __storeVarPop("main::SequenceUtil::on_page_in_start_", 0, pageIn);
+  __storeVarPop("main::SequenceUtil::on_page_out_end_", 1, pageOut);
   return;
 });
 

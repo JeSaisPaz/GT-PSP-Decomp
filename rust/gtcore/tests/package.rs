@@ -121,7 +121,11 @@ fn pack_unpack_roundtrip_and_deterministic_hash() {
     assert!(names.contains(&"assets/tex.bin"));
     assert!(names.contains(&"README.txt"));
     assert!(!names.iter().any(|n| n.ends_with(ASSET_SUFFIX)));
-    assert_eq!(collect_tree(&src), tree, "installed folder must equal dev folder");
+    // Packing adds the one file: the list of what the mod changes, from the files and not the manifest.
+    let mut expected = collect_tree(&src);
+    expected.push(("areas.json".to_string(), b"{\"areas\":[\"tables\"],\"schema\":\"gt.areas.v1\"}\n".to_vec()));
+    expected.sort();
+    assert_eq!(expected, tree, "installed folder must equal dev folder");
 
     // Repacking the installed folder yields the same deterministic bytes/hash.
     let pkg3 = base.join("out3.gtmod");

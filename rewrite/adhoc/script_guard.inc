@@ -1,10 +1,10 @@
 /* Runs a mod's function so that an error in it ends that call only (native build; part of vm_call_code.c).
  *
  * The host's loader (runtime/mod/script_mods.cpp) marks the code of mods: its source name starts with byte 1
- * and a digit, the mod. Byte 2 marks the function that calls a mod's main(). adhoc_call_code hands every call
- * of such code to script_call, which runs it to its end in a loop of its own. An error jumps back to there; the
- * script's frames are taken down the way a return does it, and the call answers nil. The mod's code does not run
- * again.
+ * and a character, '0' for the first mod to 'O' for the 32nd, whose low five bits number the mods' bits here.
+ * Byte 2 marks the function that calls a mod's main(). adhoc_call_code hands every call of such code to
+ * script_call, which runs it to its end in a loop of its own. An error jumps back to there; the script's frames
+ * are taken down the way a return does it, and the call answers nil. The mod's code does not run again.
  *
  * What a game function held when its assertion failed stays held (the thread's count is put right): in practice
  * nothing, as they check their arguments first. */
@@ -29,9 +29,10 @@ struct GtScriptGuard {
 
 struct GtScriptGuard *gt_script_guards;
 u32 gt_script_mods;
-static u32 script_mods_off; /* bit: mod */
+u32 gt_script_mods_off; /* bit: mod; the host sets them, too */
 
 void gt_native_script_fault(const char *source, u32 line, const char *words, const char *name);
+void gt_native_script_number(char *text, u32 size, double value, u32 single);
 u32 sceKernelTotalFreeMemSize(void);
 extern const GtAdhocValueVtbl gen_tbl_004b3328; /* of a text */
 
@@ -62,6 +63,14 @@ static struct GtScriptGuard *script_running(void)
     return g;
 }
 
+int gt_script_number(char *text, u32 size, double value, int single)
+{
+    if (gt_script_guards == 0 || script_running() == 0)
+        return 0;
+    gt_native_script_number(text, size, value, single);
+    return 1;
+}
+
 /* Reports the error at the mod's innermost line and switches the mod off. */
 static void script_report(struct GtScriptGuard *g, const char *words, const char *name)
 {
@@ -80,9 +89,9 @@ static void script_report(struct GtScriptGuard *g, const char *words, const char
         source = code_source(GT_LOAD_P(GtAdhocCode, call->code));
         line = call->line;
     }
-    if ((script_mods_off >> (source[1] & 31) & 1u) == 0)
+    if ((gt_script_mods_off >> (source[1] & 31) & 1u) == 0)
         gt_native_script_fault(source, line, words, name);
-    script_mods_off |= 1u << (source[1] & 31);
+    gt_script_mods_off |= 1u << (source[1] & 31);
 }
 
 /* What the instruction was about to do, for the log: %s is `name`. */
@@ -136,8 +145,17 @@ void gt_script_assert(void)
     struct GtScriptGuard *g = gt_script_guards != 0 ? script_running() : 0;
     const char *name = "";
 
-    if (g == 0)
+    if (g == 0) {
+        GtAdhocThread *f = gt_script_mods != 0 ? GT_LOAD_P(GtAdhocThread, *(GT_PTR32(void) *)gt_thread_shared_258b28()) : 0;
+
+        /* In the library or a script of the game, which goes on into a null object: the log at least says where. */
+        if (f != 0 && f->pc != 0) {
+            const char *words = script_words(f, &name);
+
+            gt_native_script_fault(code_source(GT_LOAD_P(GtAdhocCode, f->code)), f->line, words, name);
+        }
         return;
+    }
     if (g->words == 0) {
         const char *words = script_words(g->f, &name);
 
@@ -237,7 +255,7 @@ static u32 script_skips(GtAdhocThread *f, GtAdhocCode *code)
 {
     const char *source = code_source(code);
 
-    if (source[0] != 1 || (script_mods_off >> (source[1] & 31) & 1u) == 0 || script_guard(f) != 0)
+    if (source[0] != 1 || (gt_script_mods_off >> (source[1] & 31) & 1u) == 0 || script_guard(f) != 0)
         return 0;
     adhoc_stack_push(f, &gt_holder_null_004f2ed8);
     if (f->control_end != f->control_begin)

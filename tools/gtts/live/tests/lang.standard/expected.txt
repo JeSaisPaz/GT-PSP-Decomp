@@ -1,0 +1,29 @@
+observed ...
+notify test 1 32[n][é][€]a=1;b=2;s4s90p1q78
+notify test 2 n moving moving third ? *b.c.end.6 race
+notify test 3 Kei + Elise 2 Zonda,Kei,Elise
+notify test 4 Kei,Elise,Zonda then Zonda,Kei,Elise
+notify test 5 Elise none true 1 -1
+notify test 6 true false true 1 3 -1
+notify test 7 1,4 | 13 | 51413678 | 5,1,4,1,3
+notify test 8 54311 31415 apple,fig,pear 14 60
+notify test 9 5 1 9,7,3,4,6,6 8,2 6 9 3
+notify test 10 514 0,1,4,9 true 10 true,false 1.5;0.1
+notify test 11 GRAND TURISMO, THE REAL DRIVING SIMULATOR
+notify test 12 6 the real driving simulator true true true 1 40
+notify test 13 GRand Turismo, the real driving simulator / Gand Tuismo, the eal diving simulato / Grand simulator Turismo Gr.
+notify test 14 007|ab...|ababab|ÉCLAIR Ñ|äö|3|€|98
+notify test 15 -1 abc 4 zyx 12true 43 17 2.5 true
+notify test 16 0.5 0.75 true 2 -1.5 300 1000000.5
+notify test 17 75.2 75 0.3333 75 75 76 -2 -3 -2 3
+notify test 18 3 3.5 1 7 7 3 10 -1 1024 8 9
+notify test 19 0.000 -1.000 0.7854 6.28319 true
+notify test 20 Kei 100 64 80 64 true 1 20 4 5,6 2 1
+notify test 21 a,c 6,3 true false true 6
+notify test 22 a:6
+notify test 22 c:3
+notify test 23 42 true false true 0 2 true x,y
+notify test 24 hi Ann! hi Bo?hi Bo? 6 15
+notify test 25 parts 2+4+6:2:4:6
+observed ...
+observed ...

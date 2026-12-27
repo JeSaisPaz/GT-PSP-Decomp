@@ -99,6 +99,8 @@ struct CompilerResult {
     ok: bool,
     #[serde(default)]
     diagnostics: Vec<CompilerDiag>,
+    #[serde(default)]
+    warnings: Vec<CompilerDiag>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -296,6 +298,14 @@ pub fn compile_script(
             .with_mod(mod_id)]);
         }
     };
+    // On stderr: stdout is the command's answer.
+    for w in &result.warnings {
+        let at = match (&w.file, w.line, w.col) {
+            (Some(file), Some(line), Some(col)) => format!("{}:{line}:{col}: ", display_rel(file, mod_root)),
+            _ => String::new(),
+        };
+        eprintln!("{at}warning: {}", w.message);
+    }
     if !result.ok || out.status.code() != Some(0) {
         let mut diags: Vec<Diagnostic> = result
             .diagnostics
@@ -400,7 +410,8 @@ fn walk_frame(frame: &gtts_vm::FrameDef, out: &mut Vec<(String, String)>) {
         // Static sandbox/permission checks and the budget model need those references too.
         if ins.op == gtts_vm::Opcode::VariableEval {
             if let gtts_vm::Operands::SymsIdx { syms, .. } = &ins.operands {
-                if syms.len() >= 2 && syms[0].starts_with("gtts:") {
+                // gtts:std is the compiler's own, for TypeScript's lists, texts and maps: no mod imports it.
+                if syms.len() >= 2 && syms[0].starts_with("gtts:") && syms[0] != "gtts:std" {
                     out.push((syms[0].clone(), syms[1].clone()));
                 }
             }

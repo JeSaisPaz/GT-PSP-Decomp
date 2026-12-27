@@ -3,24 +3,13 @@
 // there. Its answers must be those of the double the library's examples run on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { createCarsDouble } from '../../lib/tests/doubles.mjs';
+import { load } from './game.mjs';
 
-const ts = createRequire(new URL('../../../adhoc/package.json', import.meta.url))('typescript');
 const NO_CODE = -1;
 
-function run(file, scope) {
-  const source = readFileSync(new URL('../../../../runtime/mod/gtts/' + file, import.meta.url), 'utf8');
-  const options = { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } };
-  new Function(...Object.keys(scope), ts.transpileModule(source, options).outputText)(...Object.values(scope));
-}
-
 // Every value of the game's VM answers isInstanceOf, and its texts have these methods.
-const kinds = { 'System::String': 'string' };
-for (const [name, value] of Object.entries({
-  isInstanceOf(kind) { return typeof this.valueOf() === kind; },
-})) Object.defineProperty(Object.prototype, name, { value, configurable: true, writable: true });
+Object.defineProperty(Object.prototype, 'isInstanceOf', { value: () => false, configurable: true, writable: true });
 Object.defineProperty(String.prototype, 'rfind', { value: String.prototype.indexOf, configurable: true });
 Object.defineProperty(String.prototype, 'toInt', { value() { return parseInt(this, 10); }, configurable: true });
 
@@ -47,7 +36,7 @@ function game({ owned = { 1: [1, 0] }, riding = [1, 0], profile = true, units = 
   const state = { garage, owned, units, racing: null, arcade: null };
   const MSpecDB = 'main::gtengine::MSpecDB::', MUnit = 'main::pdiext::MUnit::';
   const names = {
-    ...kinds,
+    'System::String': 'String', 'System::Int': 'Int', 'main::pdiext::MSystemPatch::pcHost': () => 0,
     'main::GlobalStatus::checkout': () => (profile ? { user_profile: { garage } } : null),
     'main::GlobalStatus::game_context': {
       setCar: (car) => { state.racing = [car.code, car.colour]; },
@@ -78,22 +67,10 @@ function game({ owned = { 1: [1, 0] }, riding = [1, 0], profile = true, units = 
     [MUnit + 'SetUnitOfTorque']: (unit) => { units[1] = unit; },
     'gtts:ui::trace': () => {},
   };
-  const events = {};
-  run('events.ts', { exports: events });
-  for (const [name, value] of Object.entries(events)) names['gtts:events::' + name] = value;
-  let scope = '';
-  for (const file of ['career.ts', 'cars.ts']) run(file, {
-    exports: {},
-    __exactLayout: () => {}, __module: ([name]) => { scope = name; }, __pushStmt: () => {}, __state: () => {},
-    __rawFunctionDefine: (name, body) => { names[`${scope}::${name}`] = body; },
-    __var: (name) => {
-      assert.ok(name in names, `the game has no ${name}`);
-      return names[name];
-    },
-  });
-  const cars = {};
-  for (const name of ['currentCar', 'selectCar', 'addGarageCar', 'removeGarageCar', 'carSpec', 'carPrice'])
-    cars[name] = names['gtts:cars::' + name];
+  for (const [name, value] of Object.entries(load('events.ts', names))) names['gtts:events::' + name] = value;
+  names['gtts:events::careerStands'] = () => profile;
+  for (const [name, value] of Object.entries(load('career.ts', names))) names['gtts:career::' + name] = value;
+  const cars = load('cars.ts', names);
   return { cars, state };
 }
 

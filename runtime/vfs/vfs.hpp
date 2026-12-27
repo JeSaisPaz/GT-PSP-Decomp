@@ -123,6 +123,8 @@ class Vfs {
 
   // One level, on "ms0:" only (discs are read-only).
   int mkdir(std::string_view path);
+  // Writes a whole memory-stick file in one step (whole_file.hpp).
+  bool put_file(std::string_view path, std::string_view bytes);
 
  private:
   struct Impl;

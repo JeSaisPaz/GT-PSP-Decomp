@@ -182,6 +182,9 @@ inline std::uint8_t g_ctrl_brake = 0u;
 // The pedals as they were when the game last read its pad (mod/pc_natives.hpp gives them to the race).
 inline std::uint8_t g_pad_accel = 0u;
 inline std::uint8_t g_pad_brake = 0u;
+// For the mods, where there is a window: whether a key of the PC is down, which the game does not use itself; and rumble.
+inline std::function<bool(const std::string &)> g_key_hook;
+inline std::function<bool(float strength, std::uint32_t ms)> g_rumble_hook;
 struct ScriptedInput {
     std::uint64_t start_us = 0;
     std::uint64_t end_us = 0;
@@ -278,6 +281,15 @@ inline std::function<void()> g_pacer_present_hook;
 inline std::function<void(std::uint32_t top)> g_display_target_hook;
 // Host playback of what the game outputs: interleaved S16 stereo at 44.1 kHz, already at the call's volume.
 inline std::function<void(const std::int16_t *samples, std::uint32_t frames)> g_audio_output_hook;
+// Mods' own sounds are added to the game's before it is played (runtime/mod/api/host_sound.cpp).
+inline std::function<void(std::int16_t *samples, std::uint32_t frames)> g_audio_mix_hook;
+// Writes what mods keep (runtime/mod/save_store.hpp): after the game has saved, and at the program's end.
+inline std::function<void()> g_mod_data_flush;
+// The game writes its career (GAME.DAT): called with its bytes before, and after with whether it is on the disk.
+inline std::function<void(std::string_view bytes)> g_career_saving;
+inline std::function<void(bool written)> g_career_saved;
+// The game has read its career from the disk.
+inline std::function<void()> g_career_loaded;
 
 inline std::uint64_t virtual_time_us() { return g_virtual_time_ns / 1000ull; }
 

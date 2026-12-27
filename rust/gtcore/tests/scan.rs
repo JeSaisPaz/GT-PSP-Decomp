@@ -6,7 +6,7 @@ use gtcore::scan::scan_package_with_limits;
 use gtcore::package::pack_dir;
 use gtcore::scan::{
     E_SCAN_ADHOC, E_SCAN_ASSET_FORMAT, E_SCAN_EXECUTABLE, E_SCAN_KNOWN_HASH, E_SCAN_LIMIT,
-    E_SCAN_MANIFEST, E_SCAN_PICTURE, E_SCAN_RECIPE, KnownHashes, scan_mod_dir, scan_package,
+    E_SCAN_MANIFEST, E_SCAN_PICTURE, E_SCAN_RECIPE, E_SCAN_SOUND, KnownHashes, scan_mod_dir, scan_package,
     detect_asset_signature,
 };
 use gtcore::sha256_hex;
@@ -226,8 +226,8 @@ fn cumulative_zstd_expansion_aborts_fast_at_total_limit() {
     let report = scan_package_with_limits(&pkg, &empty_known(), &limits).unwrap();
     assert!(!report.ok);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_LIMIT), "{:?}", report.violations);
-    // mod.toml + at most two assets were scanned; the third aborted before full decompression.
-    assert!(report.files_scanned <= 3, "files_scanned={}", report.files_scanned);
+    // The script, the areas list and at most two assets were scanned; the third aborted before full decompression.
+    assert!(report.files_scanned <= 4, "files_scanned={}", report.files_scanned);
     assert!(report.bytes_scanned <= limits.max_total_size, "bytes_scanned={}", report.bytes_scanned);
     let _ = fs::remove_dir_all(root);
 }
@@ -374,5 +374,17 @@ fn a_recipe_is_a_short_text() {
     write_zip_atomic(&pkg, &entries, &Limits::default()).unwrap();
     let report = scan_package(&pkg, &empty_known()).unwrap();
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_LIMIT), "{:?}", report.violations);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_plain_wav_in_sounds_is_no_game_asset_and_a_bad_sound_is_refused() {
+    let mut wav = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x04\0\0\0".to_vec();
+    wav.extend([0; 4]);
+    let root = temp_dir("sounds");
+    let dir = write_mod(&root, &[("sounds/beep.wav", &wav), ("sounds/bad.ogg", b"OggS nothing"), ("copied.wav", &wav)]);
+    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
+    assert_eq!(found, [(E_SCAN_ASSET_FORMAT, "copied.wav"), (E_SCAN_SOUND, "sounds/bad.ogg")]);
     let _ = fs::remove_dir_all(root);
 }

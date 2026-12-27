@@ -1,0 +1,19 @@
+{
+  "tile": "La oferta del día",
+  "day": "Día {1}",
+  "offer": "Solo hoy: 20 % menos",
+  "help": "Mañana, otro coche. Todos los Halden están en el concesionario.",
+  "power": "Potencia",
+  "ps": " CV",
+  "weight": "Peso",
+  "dealer": "En el concesionario",
+  "today": "Hoy",
+  "buy": "Comprar",
+  "sold": "Vendido",
+  "yours": "Tus créditos",
+  "sure": "¿Comprar este coche por {1}?",
+  "yes": "Comprar",
+  "no": "Cancelar",
+  "poor": "No tienes suficientes créditos.",
+  "full": "En tu garaje no cabe otro coche como este."
+}

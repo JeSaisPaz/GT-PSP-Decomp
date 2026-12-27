@@ -1,4 +1,5 @@
-//! `gtmod new`: scaffold a mod directory with mod.toml and scripts/main.ts.
+//! `gtmod new`: scaffold a mod directory with mod.toml, scripts/main.ts and what a TypeScript editor needs to
+//! show the errors the build shows: tsconfig.json and the two declaration files the compiler reads.
 
 use std::fs;
 use std::path::Path;
@@ -6,7 +7,7 @@ use std::path::Path;
 use crate::json::{
     to_json, Diagnostic, ModRef, NewResponse, E_MANIFEST_FIELD, E_TARGET_EXISTS, E_USAGE,
 };
-use crate::paths::normalize_rel;
+use crate::paths::{normalize_rel, repo_root};
 
 fn toml_string(value: &str) -> String {
     let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
@@ -15,6 +16,21 @@ fn toml_string(value: &str) -> String {
 
 const HELLO_SCRIPT: &str = r#"export function main(): void {
   // Register handlers with on(...) from "gtts:events" when needed.
+}
+"#;
+
+/// The compiler's own settings; `noLib`, as a mod has none of TypeScript's libraries (types/gtts-lib.d.ts).
+const TSCONFIG: &str = r#"{
+  "compilerOptions": {
+    "noLib": true,
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "skipLibCheck": true
+  },
+  "include": ["scripts", "types"]
 }
 "#;
 
@@ -163,10 +179,31 @@ pub fn run_new(args: &[String]) -> (String, i32) {
             vec![Diagnostic::simple(crate::json::E_COMPILER, format!("cannot write scripts/main.ts: {e}"))],
         );
     }
+    let mut files = vec!["mod.toml".to_string(), "scripts/main.ts".to_string()];
+    if let Err(e) = write_editor_files(root, &mut files) {
+        return respond(false, None, Vec::new(), vec![Diagnostic::simple(crate::json::E_COMPILER, e)]);
+    }
     respond(
         true,
         Some(ModRef { id, name, path: normalize_rel(root) }),
-        vec!["mod.toml".to_string(), "scripts/main.ts".to_string()],
+        files,
         Vec::new(),
     )
+}
+
+/// tsconfig.json and types/, copies of the declarations of this install; `gtmod pack` leaves them out.
+fn write_editor_files(root: &Path, files: &mut Vec<String>) -> Result<(), String> {
+    let write = |name: &str, text: &[u8]| {
+        fs::write(root.join(name), text).map_err(|e| format!("cannot write {name}: {e}"))
+    };
+    fs::create_dir_all(root.join("types")).map_err(|e| format!("cannot create types/: {e}"))?;
+    write("tsconfig.json", TSCONFIG.as_bytes())?;
+    files.push("tsconfig.json".to_string());
+    for name in ["gtts-lib.d.ts", "gtts.d.ts"] {
+        let from = repo_root().join("api").join(name);
+        let text = fs::read(&from).map_err(|e| format!("cannot read {}: {e}", from.display()))?;
+        write(&format!("types/{name}"), &text)?;
+        files.push(format!("types/{name}"));
+    }
+    Ok(())
 }

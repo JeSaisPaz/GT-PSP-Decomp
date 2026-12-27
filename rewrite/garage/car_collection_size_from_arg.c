@@ -20,5 +20,8 @@ void car_collection_size_from_arg(GtHValue *out, GtAdhocContext *ctx, s32 argc, 
     if (arg == 0)
         gt_hvalue_throw("HObject");
     count = GT_LOAD_FN(GtFn_GtHObjectVtbl_slot_4c, GT_LOAD_P(const GtHObjectVtbl, arg->vtbl)->slot_4c)(arg);
+#if !GT_GUEST_LAYOUT
+    gt_native_garage(2, c, 0, 0, 0, 0); /* a new collection has no cars of mods aside */
+#endif
     car_collection_init(c, (s32)count);
 }

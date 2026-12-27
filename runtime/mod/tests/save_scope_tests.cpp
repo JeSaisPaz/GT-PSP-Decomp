@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "mod/extended_save.hpp"
 #include "mod/save_scope.hpp"
 #include "vfs/vfs.hpp"
 
@@ -57,7 +56,6 @@ int main() {
   const fs::path vanilla_save = vanilla / "PSP/SAVEDATA/UCES01245/GAME.DAT";
   write_bytes(vanilla_save, "VANILLA-SAVE-BYTES");
   const std::string vanilla_bytes = read_bytes(vanilla_save);
-  const std::string vanilla_hash = ExtendedSave::sha256_hex(vanilla_bytes);
 
   // Modded profile A writes through the VFS; vanilla file must stay byte-identical.
   const fs::path profile_a_dir = base / "profiles/a";
@@ -69,14 +67,12 @@ int main() {
   CHECK(!scope_a.uses_vanilla_root());
   CHECK(scope_a.ms0_root() == profile_a_dir);
   CHECK(scope_a.save_dir() == profile_a_dir / "PSP/SAVEDATA");
-  CHECK(scope_a.sidecar_path() == profile_a_dir / "PSP/SAVEDATA/gt_extended_save.json");
   gt::vfs::Vfs vfs_a;
   vfs_a.mount("ms0:", scope_a.ms0_root());
   fs::create_directories(profile_a_dir / "PSP/SAVEDATA/UCES01245");
   CHECK(vfs_write_all(vfs_a, "ms0:/PSP/SAVEDATA/UCES01245/GAME.DAT", "PROFILE-A-SAVE"));
   CHECK(read_bytes(profile_a_dir / "PSP/SAVEDATA/UCES01245/GAME.DAT") == "PROFILE-A-SAVE");
   CHECK(read_bytes(vanilla_save) == vanilla_bytes);
-  CHECK(ExtendedSave::sha256_hex(read_bytes(vanilla_save)) == vanilla_hash);
 
   // Profile B is isolated from A and vanilla.
   const fs::path profile_b_dir = base / "profiles/b";
@@ -136,8 +132,8 @@ int main() {
   CHECK(!scope_a.resolve_ms0("ms0:/../memstick/PSP/SAVEDATA/UCES01245/GAME.DAT", &resolved, &err));
   CHECK(!scope_a.resolve_ms0("disc0:/PSP/SAVEDATA/x", &resolved, &err));
 
-  // Vanilla save hash still untouched after all modded writes.
-  CHECK(ExtendedSave::sha256_hex(read_bytes(vanilla_save)) == vanilla_hash);
+  // Vanilla save still untouched after all modded writes.
+  CHECK(read_bytes(vanilla_save) == vanilla_bytes);
 
   fs::remove_all(base);
   if (g_failures) {

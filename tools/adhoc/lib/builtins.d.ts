@@ -22,12 +22,12 @@ interface AdhocSlots {
   [key: number]: AdhocVal;
 }
 interface AdhocCallable {
-  (...args: AdhocVal[]): AdhocVal;
+  (...args: any[]): AdhocVal;
 }
 interface AdhocObject {
   [key: string]: AdhocVal;
   [key: number]: AdhocVal;
-  (...args: AdhocVal[]): AdhocVal;
+  (...args: any[]): AdhocVal;
   toInt(): int;
   toFloat(): float;
   toDouble(): double;
@@ -36,7 +36,7 @@ interface AdhocObject {
 }
 interface Number {
   [key: string]: AdhocVal;
-  (...args: AdhocVal[]): AdhocVal;
+  (...args: any[]): AdhocVal;
   toInt(): int;
   toFloat(): float;
   toDouble(): double;
@@ -45,7 +45,7 @@ interface Number {
 }
 interface String {
   [key: string]: AdhocVal;
-  (...args: AdhocVal[]): AdhocVal;
+  (...args: any[]): AdhocVal;
   toInt(): int;
   toFloat(): float;
   toDouble(): double;
@@ -54,7 +54,7 @@ interface String {
 }
 interface Boolean {
   [key: string]: AdhocVal;
-  (...args: AdhocVal[]): AdhocVal;
+  (...args: any[]): AdhocVal;
   toInt(): int;
   toFloat(): float;
   toDouble(): double;
@@ -88,7 +88,7 @@ declare function __jumpIfFalseStmt(cond: unknown, target: number): void;
 declare function __jumpIfTrueStmt(cond: unknown, target: number): void;
 declare function __requireValue(value: unknown): void;
 declare function __printValue(...values: unknown[]): void;
-declare function __var(name: string, idx?: number): AdhocVal;
+declare function __var(name: string, idx?: number): any;
 declare function __varSyms(syms: unknown, idx: number): AdhocVal;
 declare function __attr(obj: unknown, name: string): AdhocVal;
 declare function __attrSyms(obj: unknown, syms: unknown): AdhocVal;

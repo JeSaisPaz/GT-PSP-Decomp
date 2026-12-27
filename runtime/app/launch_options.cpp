@@ -2,7 +2,12 @@
 
 #include "app/car_portrait.hpp"
 #include "core/core.hpp"
+#include "mod/api/host_cars.hpp"
+#include "mod/save_store.hpp"
 #include "mod/script_mods.hpp"
+#include "mod/sound_packages.hpp"
+#include "mod/tables/garage_park.hpp"
+#include "mod/tables/maker_names.hpp"
 #include "vfs/vol.hpp"
 
 #include <cstdio>
@@ -176,6 +181,18 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
     g_vfs.mount("disc0:", options.game);
     g_vfs.mount("umd0:", options.game);
     g_vfs.mount("ms0:", scope.ms0_root());
+    if (mods_active) {
+        // What the mods keep, beside the preset's saves; written after the game's save and at the end.
+        auto &store = gt::save::mod_store();
+        store.open(scope.save_dir());
+        if (!store.note.empty()) log_line("[mods] " + store.note);
+        g_career_saving = [](std::string_view bytes) { gt::save::mod_store().career_saving(bytes); };
+        g_career_saved = [](bool written) { gt::save::mod_store().career_saved(written); };
+        g_career_loaded = [] { gt::save::mod_store().career_loaded(); };
+        g_mod_data_flush = [] {
+            if (auto &s = gt::save::mod_store(); !s.flush()) log_line("[mods] " + s.note);
+        };
+    }
     if (mods_active && options.profile.resolved_profile.empty()) g_vfs.add_override_dir("mods");
     if (!options.profile.resolved_profile.empty()) {
         gt::mod::ModHostOptions host_options;
@@ -190,12 +207,18 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
         }
         for (const auto &mod : host.profile().mods) {
             log_line("[mods] " + mod.id + " " + mod.version);
+            gt::sound::packages()[mod.id] = mod.path;
             // No host runs the mod's hooks yet: say so instead of dropping them silently.
             if (!mod.script_patches.empty() || !mod.raw_hooks.empty())
                 log_line("[mods] " + mod.id + ": script patches and raw hooks are not run by this host");
         }
         host.apply_to_vfs(g_vfs, gt::mod::script_overrides(host.profile().mods,
-                                                           [](const std::string &line) { log_line(line); }));
+                                                           [](const std::string &line) { log_line(line); },
+                                                           host_options.read_base));
+        for (const auto &warning : host.merge().content.warnings) log_line("[mods] " + warning);
+        gt::mod::set_mod_cars(host.merge().content.cars);
+        gt::mod::set_new_makers(host.merge().content.makers);
+        gt::mod::set_car_host(disc_tables(), host.merge().content.makers);
         for (const auto &conflict : host.merge().conflicts)
             log_line("[mods] patch conflict " + conflict.code + " " + conflict.key + " mods=" + conflict.mod_id +
                      (conflict.other_mod ? "/" + *conflict.other_mod : ""));

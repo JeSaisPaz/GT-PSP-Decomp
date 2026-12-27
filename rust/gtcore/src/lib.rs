@@ -2,6 +2,7 @@
 //! persisted `profile.resolved.json` format.
 
 pub mod archive;
+pub mod areas;
 pub mod art;
 pub mod controls;
 pub mod converters;
@@ -18,8 +19,10 @@ pub mod recipe;
 pub mod resolver;
 pub mod saves;
 pub mod scan;
+pub mod sound;
 pub mod settings;
 pub mod table_patch;
+pub mod texts;
 
 use std::fmt;
 
@@ -32,8 +35,8 @@ pub use resolver::resolve;
 
 /// The only supported game profile (EU UCES01245 v2.00).
 pub const GAME_ID: &str = "UCES01245@2.00";
-/// Host curated API version; manifests declare a semver requirement that must match it.
-pub const API_VERSION: &str = "1.0.0";
+/// The version of the gtts library (apiVersion in gtts/lib/manifest.json); a mod's `api` must match it.
+pub const API_VERSION: &str = include!("../../../api/gtts-version.inc");
 
 // Stable error codes.
 pub const E_MANIFEST_IO: &str = "E_MANIFEST_IO";
@@ -107,6 +110,20 @@ pub fn shortened(text: String) -> String {
 }
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
+
+/// [`sha256_hex`] of a file, without holding it in memory.
+pub fn sha256_file(path: &std::path::Path) -> std::io::Result<String> {
+    let mut digest = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut chunk = vec![0; 64 * 1024];
+    loop {
+        let read = std::io::Read::read(&mut file, &mut chunk)?;
+        if read == 0 {
+            return Ok(digest.finalize().iter().map(|b| format!("{b:02x}")).collect());
+        }
+        digest.update(&chunk[..read]);
+    }
+}
 
 /// Lowercase SHA-256 hex digest, used for mod content integrity.
 pub fn sha256_hex(bytes: &[u8]) -> String {

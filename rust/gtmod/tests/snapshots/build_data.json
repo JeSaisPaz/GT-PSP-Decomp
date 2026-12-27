@@ -3,7 +3,10 @@
   "command": "build",
   "mod": {
     "id": "data-mod",
-    "version": "0.1.0"
+    "version": "0.1.0",
+    "areas": [
+      "tables"
+    ]
   },
   "artifacts": {
     "scripts": [

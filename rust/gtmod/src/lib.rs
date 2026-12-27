@@ -10,6 +10,8 @@ pub mod new;
 pub mod pack;
 pub mod paths;
 pub mod pictures;
+pub mod texts;
+pub mod sounds;
 
 /// Execute a CLI invocation. Returns `(stdout_json_with_trailing_newline, exit_code)`.
 /// Exit codes: 0 ok, 1 check/build failure, 2 usage/internal.

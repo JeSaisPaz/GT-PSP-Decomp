@@ -1,0 +1,29 @@
+// Value objects of the game's script engine, read and made through an Engine (pc_natives.hpp).
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "mod/api/gtts_host.hpp"
+#include "mod/pc_natives.hpp"
+
+namespace gt::pc {
+
+// Value object vtables and helpers of the EBOOT (ELF VA + kImageBase).
+constexpr std::uint32_t at(std::uint32_t va) { return kImageBase + va; }
+inline constexpr std::uint32_t kStringVtbl = at(0x004b3328u), kIntVtbl = at(0x004b4578u),
+                               kFunctionVtbl = at(0x004baf70u), kMethodVtbl = at(0x004cba70u);
+
+// The text of a string object of at most `max` bytes.
+std::optional<std::string> string_arg(Engine& e, std::uint32_t object, std::uint32_t max);
+
+// The entries of the list `array` with all they hold. What is no plain value comes as a GameObject, and so does one
+// that is larger or deeper than a call may carry, or a list that holds itself.
+gt::mod::Value::List read_args(Engine& e, std::uint32_t array);
+
+// Puts `value` into the result holder `out`; nil leaves it as it is, which is nil.
+void give_value(Engine& e, std::uint32_t out, const gt::mod::Value& value);
+
+}  // namespace gt::pc

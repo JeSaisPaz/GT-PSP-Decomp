@@ -47,6 +47,7 @@ fn table_target_path(format: &str, table: &str) -> Option<String> {
         } else {
             format!("textdata/gt5m/{table}.xml")
         }),
+        "gt.content.v1" => Some(format!("content/{table}")),
         _ => None,
     }
 }
@@ -327,6 +328,8 @@ enum Cat {
     Sandbox,
     Patches,
     Pictures,
+    Texts,
+    Sounds,
     Budget,
 }
 
@@ -344,6 +347,8 @@ impl State {
             Cat::Sandbox => self.checks.sandbox = false,
             Cat::Patches => self.checks.patches = false,
             Cat::Pictures => self.checks.pictures = false,
+            Cat::Texts => self.checks.texts = false,
+            Cat::Sounds => self.checks.sounds = false,
             Cat::Budget => self.checks.budget = Some(false),
         }
         self.diagnostics.push(diag);
@@ -582,6 +587,12 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     for (idx, l) in loaded.iter().enumerate() {
         for d in crate::pictures::check(&l.dir) {
             state.add(Cat::Pictures, d.with_mod(l.manifest.id.clone()));
+        }
+        for d in crate::texts::check(&l.dir) {
+            state.add(Cat::Texts, d.with_mod(l.manifest.id.clone()));
+        }
+        for d in crate::sounds::check(&l.dir) {
+            state.add(Cat::Sounds, d.with_mod(l.manifest.id.clone()));
         }
         let vol_dir = l.dir.join("GT.VOL");
         if vol_dir.is_dir() {

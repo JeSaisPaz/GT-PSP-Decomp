@@ -18,6 +18,7 @@
 
 #include "internal.hpp"
 #include "vol.hpp"
+#include "whole_file.hpp"
 
 namespace gt::vfs {
 
@@ -918,6 +919,17 @@ int Vfs::mkdir(std::string_view path) {
   std::error_code ec;
   if (!std::filesystem::is_directory(hr.actual.parent_path(), ec)) return KErrENOENT;
   return std::filesystem::create_directory(hr.actual, ec) && !ec ? 0 : KErrEACCES;
+}
+
+bool Vfs::put_file(std::string_view path, std::string_view bytes) {
+  ParsedPath pp;
+  if (parse_path(path, pp) != 0 || pp.parts.empty() || pp.trailing_slash) return false;
+  std::lock_guard<std::mutex> lock(impl_->mu);
+  auto* mount = impl_->find_mount(pp.device);
+  if (!mount || !mount->is_ms0) return false;
+  const HRes hr = resolve_host(mount->root, pp.parts);
+  if (hr.kind == HFind::kNotDir || (hr.kind == HFind::kOk && hr.is_dir)) return false;
+  return write_whole(hr.actual, bytes);
 }
 
 int Vfs::dopen(std::string_view path) {

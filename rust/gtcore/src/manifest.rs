@@ -142,6 +142,19 @@ impl Manifest {
         !self.permissions.is_empty() || self.effective_unsafe()
     }
 
+    /// Refuses a mod whose `api` asks for another version of the gtts library than this one.
+    pub fn check_api(&self) -> Result<(), CoreError> {
+        let requirement = semver::VersionReq::parse(&self.api).map_err(|e| {
+            CoreError::new(crate::E_MANIFEST_FIELD, format!("api '{}': {e}", self.api)).with_mod(&self.id)
+        })?;
+        let host = semver::Version::parse(crate::API_VERSION).expect("API_VERSION is valid semver");
+        if requirement.matches(&host) {
+            return Ok(());
+        }
+        let message = format!("mod '{}' requires api '{}', host api is {host}", self.id, self.api);
+        Err(CoreError::new(crate::E_API_INCOMPATIBLE, message).with_mod(&self.id))
+    }
+
     pub fn validate(&self) -> Result<()> {
         let fail = |msg: String| Err(CoreError::new(E_MANIFEST_FIELD, msg).with_mod(&self.id));
 

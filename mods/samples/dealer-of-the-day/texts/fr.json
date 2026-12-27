@@ -1,0 +1,19 @@
+{
+  "tile": "L'offre du jour",
+  "day": "Jour {1}",
+  "offer": "Aujourd'hui seulement : -20 %",
+  "help": "Demain, une autre voiture. Toutes les Halden sont chez le concessionnaire.",
+  "power": "Puissance",
+  "ps": " ch",
+  "weight": "Poids",
+  "dealer": "Chez le concessionnaire",
+  "today": "Aujourd'hui",
+  "buy": "Acheter",
+  "sold": "Vendue",
+  "yours": "Vos crédits",
+  "sure": "Acheter cette voiture pour {1} ?",
+  "yes": "Acheter",
+  "no": "Annuler",
+  "poor": "Vous n'avez pas assez de crédits.",
+  "full": "Votre garage n'a plus de place pour ce modèle."
+}

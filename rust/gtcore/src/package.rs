@@ -32,6 +32,8 @@ use crate::{
 pub const PACKAGE_FORMAT: &str = "gt.gtmod.v1";
 pub const PACKAGE_EXTENSION: &str = "gtmod";
 pub const ASSET_SUFFIX: &str = ".zst";
+/// The list of the areas a mod changes (`areas.rs`), which packing writes.
+pub const AREAS_FILE: &str = "areas.json";
 pub const ZSTD_LEVEL: i32 = 3;
 
 /// The most the file `name` of a package may hold. The manifest, recipes and table patches become
@@ -172,7 +174,13 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
 
     // All remaining regular files are assets compressed as zstd frames.
     let out_abs = std::path::absolute(out_path).unwrap_or_else(|_| out_path.to_path_buf());
-    for (rel, data) in walk_other_files(mod_dir, &out_abs)? {
+    let mut assets = walk_other_files(mod_dir, &out_abs)?;
+    // What the mod changes, for whoever reads the package. It is worked out again where it matters.
+    let areas = serde_json::json!({ "schema": "gt.areas.v1", "areas": crate::areas::of_dir(mod_dir) });
+    assets.push((AREAS_FILE.to_string(), format!("{areas}\n").into_bytes()));
+    // What unpacks, which is what an installation is held to; the zip below only sees it compressed.
+    let mut unpacked: u64 = entries.values().map(|(data, _)| data.len() as u64).sum();
+    for (rel, data) in assets {
         let limit = entry_limit(&rel, limits);
         if data.len() as u64 > limit {
             return Err(CoreError::new(
@@ -180,10 +188,17 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
                 format!("asset {rel:?} exceeds entry size limit {limit}"),
             ));
         }
+        unpacked += data.len() as u64;
         let zst = zstd::stream::encode_all(Cursor::new(&data), ZSTD_LEVEL).map_err(|e| {
             CoreError::new(E_PACKAGE_ZSTD, format!("zstd encode {rel}: {e}"))
         })?;
         add(&mut entries, format!("{rel}{ASSET_SUFFIX}"), zst, false)?;
+    }
+    if unpacked > limits.max_total_size {
+        return Err(CoreError::new(
+            E_PACKAGE_SIZE,
+            format!("the mod is larger than the {} MiB a mod may have", limits.max_total_size >> 20),
+        ));
     }
 
     let zip_entries: Vec<ZipInput> = entries
@@ -191,13 +206,13 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
         .map(|(name, (data, deflate))| ZipInput { name, data, deflate })
         .collect();
     archive::write_zip_atomic(out_path, &zip_entries, limits)?;
-    let bytes = fs::read(out_path).map_err(|e| archive::io_err(out_path, e))?;
-    let hash = format!("sha256:{}", crate::sha256_hex(&bytes));
+    let bytes = fs::metadata(out_path).map_err(|e| archive::io_err(out_path, e))?.len();
+    let hash = package_hash(out_path)?;
     Ok(PackInfo {
         path: out_path.to_string_lossy().replace('\\', "/"),
         hash,
         entries: zip_entries.len(),
-        bytes: bytes.len() as u64,
+        bytes,
     })
 }
 
@@ -411,6 +426,10 @@ fn walk_other_files(root: &Path, out_abs: &Path) -> Result<Vec<(String, Vec<u8>)
         let top = rel.split('/').next().unwrap_or(rel);
         !matches!(top, "scripts" | "patches" | "build" | ".git" | "node_modules" | "target")
             && rel != "mod.toml"
+            // Written anew; an unpacked package has the old one.
+            && !rel.eq_ignore_ascii_case(AREAS_FILE)
+            // The editor's files, which `gtmod new` writes (gtmod/src/new.rs).
+            && !matches!(rel.as_str(), "tsconfig.json" | "types/gtts-lib.d.ts" | "types/gtts.d.ts")
     });
     Ok(out)
 }
@@ -483,8 +502,8 @@ pub fn verify_package(package: &Path) -> Result<usize> {
 
 /// Compute the deterministic package hash of an existing file.
 pub fn package_hash(path: &Path) -> Result<String> {
-    let bytes = fs::read(path).map_err(|e| archive::io_err(path, e))?;
-    Ok(format!("sha256:{}", crate::sha256_hex(&bytes)))
+    let hex = crate::sha256_file(path).map_err(|e| archive::io_err(path, e))?;
+    Ok(format!("sha256:{hex}"))
 }
 
 /// Helper used by tests/CLI: return the package output path from a directory.

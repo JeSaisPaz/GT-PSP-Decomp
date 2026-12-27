@@ -1,0 +1,19 @@
+{
+  "tile": "The offer of the day",
+  "day": "Day {1}",
+  "offer": "Today only: 20 % off",
+  "help": "Another car tomorrow. All Haldens stand at the dealer.",
+  "power": "Power",
+  "ps": " PS",
+  "weight": "Weight",
+  "dealer": "At the dealer",
+  "today": "Today",
+  "buy": "Buy",
+  "sold": "Sold",
+  "yours": "Your credits",
+  "sure": "Buy this car for {1}?",
+  "yes": "Buy",
+  "no": "Cancel",
+  "poor": "You do not have enough credits.",
+  "full": "Your garage has no room for another one of these."
+}

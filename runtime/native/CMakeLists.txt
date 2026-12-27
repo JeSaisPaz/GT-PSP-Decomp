@@ -125,6 +125,7 @@ if(NOT TARGET vfs)
 endif()
 set(GT_FFMPEG_ROOT "${GT_REPO_ROOT}/work/ffmpeg-lgpl/install" CACHE PATH
     "Minimal LGPL FFmpeg install (third_party/build_ffmpeg.sh)")
+find_library(GT_AVFORMAT_LIBRARY NAMES avformat HINTS "${GT_FFMPEG_ROOT}/lib" REQUIRED NO_DEFAULT_PATH)
 find_library(GT_AVCODEC_LIBRARY NAMES avcodec HINTS "${GT_FFMPEG_ROOT}/lib" REQUIRED NO_DEFAULT_PATH)
 find_library(GT_SWSCALE_LIBRARY NAMES swscale HINTS "${GT_FFMPEG_ROOT}/lib" REQUIRED NO_DEFAULT_PATH)
 find_library(GT_AVUTIL_LIBRARY NAMES avutil HINTS "${GT_FFMPEG_ROOT}/lib" REQUIRED NO_DEFAULT_PATH)
@@ -137,7 +138,8 @@ add_custom_command(
   DEPENDS "${GT_REPO_ROOT}/tools/recomp/gen_import_names.py" "${GT_REPO_ROOT}/tools/trace/imports.json"
   COMMENT "Generating import_names.inc")
 file(GLOB GT_NATIVE_HLE_SOURCES "${GT_REPO_ROOT}/runtime/hle/*.cpp")
-file(GLOB GT_NATIVE_MOD_SOURCES "${GT_REPO_ROOT}/runtime/mod/tables/*.cpp")
+file(GLOB GT_NATIVE_MOD_SOURCES CONFIGURE_DEPENDS "${GT_REPO_ROOT}/runtime/mod/tables/*.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/api/host_*.cpp")
 add_library(gt_native_hle STATIC
   ${GT_NATIVE_HLE_SOURCES}
   # Launch contract 1 and the file mods / table patches (app/launch_options.hpp), as gt_play links them.
@@ -148,19 +150,30 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/profile.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sandbox.cpp"
   "${GT_REPO_ROOT}/runtime/mod/save_scope.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/save_store.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/sound_mixer.cpp"
   "${GT_REPO_ROOT}/runtime/hle/font/font.cpp"
   "${GT_REPO_ROOT}/runtime/core/core.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pc_natives.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/script_values.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/api/gtts_host.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/api/gtts_json.cpp"
   "${GT_REPO_ROOT}/runtime/mod/script_mods.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pictures.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/page_files.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/page_model.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/mod_texts.cpp"
   "${GT_REPO_ROOT}/runtime/platform/pc_settings.cpp"
   "${GT_NATIVE_GEN}/import_names.inc")
 target_include_directories(gt_native_hle PUBLIC
   "${GT_REPO_ROOT}" "${GT_REPO_ROOT}/runtime" "${GT_REPO_ROOT}/tools/trace" "${GT_NATIVE_GEN}"
   "${GT_FFMPEG_ROOT}/include")
 target_link_libraries(gt_native_hle PUBLIC gt_native_psprecomp vfs ZLIB::ZLIB
-  ${GT_AVCODEC_LIBRARY} ${GT_SWSCALE_LIBRARY} ${GT_AVUTIL_LIBRARY} ${_gt_system_libs})
+  ${GT_AVFORMAT_LIBRARY} ${GT_AVCODEC_LIBRARY} ${GT_SWSCALE_LIBRARY} ${GT_AVUTIL_LIBRARY} ${_gt_system_libs})
 target_compile_options(gt_native_hle PRIVATE -O2 -w)
+file(STRINGS "${GT_REPO_ROOT}/rust/Cargo.toml" _gt_version REGEX "^version = " LIMIT_COUNT 1)
+string(REGEX REPLACE "^version = \"(.*)\"$" "\\1" _gt_version "${_gt_version}")
+target_compile_definitions(gt_native_hle PRIVATE GT_BEYOND_VERSION="${_gt_version}")
 gt_native_target(gt_native_hle)
 
 # ---- HLE shims (tools/native/imports.json -> gen_callee_<stub>) and the native host ----
@@ -238,7 +251,8 @@ endif()
 if(NOT TARGET ge)
   add_subdirectory("${GT_REPO_ROOT}/runtime/ge" "${CMAKE_CURRENT_BINARY_DIR}/ge")
 endif()
-add_executable(gt_native gt_native_main.cpp pc_natives_native.cpp $<IF:$<BOOL:${WIN32}>,crash_report_win32.cpp,crash_report.cpp>
+add_executable(gt_native gt_native_main.cpp pc_natives_native.cpp "${GT_REPO_ROOT}/runtime/mod/api/race_physics.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/api/race_camera.cpp" "${GT_REPO_ROOT}/runtime/mod/api/race_scene.cpp" $<IF:$<BOOL:${WIN32}>,crash_report_win32.cpp,crash_report.cpp>
   "${GT_REPO_ROOT}/tools/ge/softraster.cpp")
 target_link_libraries(gt_native PRIVATE gt_native_host ge ge_softraster)
 target_compile_options(gt_native PRIVATE -Wall -Wextra)
@@ -259,7 +273,11 @@ if(GT_NATIVE_REWRITE_LINK)
   target_compile_definitions(gt_native PRIVATE GT_NATIVE_LINKED_GAME=1)
   # The PC natives' hooks in a linked game (a --code image wraps them itself).
   target_link_options(gt_native PRIVATE "LINKER:--wrap=fn_str_existpatch_002230ac" "LINKER:--wrap=FUN_0010a3a4"
-    "LINKER:--wrap=FUN_001277e8" "LINKER:--wrap=FUN_00179118")
+    "LINKER:--wrap=FUN_001277e8" "LINKER:--wrap=FUN_00179118"
+    "LINKER:--wrap=gen_callee_972eb5_0005c890" "LINKER:--wrap=gen_callee_43adab_000ddc04"
+    "LINKER:--wrap=gen_tailcallee_0009d94c_00149d9c" "LINKER:--wrap=r3_fn_0013a0fc" "LINKER:--wrap=gen_tailcallee_0010a75c_0010a41c" "LINKER:--wrap=gen_callee_fad5a3_00149484" "LINKER:--wrap=FUN_00122ae0"
+    "LINKER:--wrap=r6_scene_ext_002ee2a4")
+  target_sources(gt_native PRIVATE race_hooks.c)
   if(GT_NATIVE_LINK_RSP)
     target_link_options(gt_native PRIVATE "@${GT_NATIVE_LINK_RSP}")
     set_property(TARGET gt_native APPEND PROPERTY LINK_DEPENDS "${GT_NATIVE_LINK_RSP}")

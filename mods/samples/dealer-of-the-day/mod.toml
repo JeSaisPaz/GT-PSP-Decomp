@@ -1,0 +1,19 @@
+id = "sample-dealer-of-the-day"
+name = "Dealer of the Day"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A new brand, Halden Motors, with three cars of its own, and one of them cheaper every day.
+
+Halden stands among the dealerships. Press R on the main menu and choose the shop: it shows the offer of the day, 20 % below the price at the dealer, one car a day. The cars are existing ones under a new name, with their own weight and price. When you remove the mod, your Haldens are kept in the save and come back with it.
+
+Français : une nouvelle marque, Halden Motors, avec trois voitures, dont une moins chère chaque jour. Halden se trouve parmi les concessionnaires ; pour l'offre du jour, appuyez sur R dans le menu principal et choisissez la boutique. Si vous retirez le mod, vos Halden restent dans la sauvegarde et reviennent avec lui.
+
+Español: una marca nueva, Halden Motors, con tres coches, y uno de ellos más barato cada día. Halden está entre los concesionarios; para la oferta del día pulsa R en el menú principal y elige la tienda. Si quitas el mod, tus Halden se quedan en la partida y vuelven con él.
+
+中文：新品牌 Halden Motors，有三款车，每天有一款打八折。经销商中可以找到 Halden；在主菜单按 R 并选择商店图标，可看到当日优惠，每天限购一辆。移除模组后，你的 Halden 会保留在存档中，重新安装后恢复。
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.1"
+data_entry = "scripts/data.ts"

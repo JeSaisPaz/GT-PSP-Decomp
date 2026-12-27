@@ -1,0 +1,7 @@
+{
+  "name": "Coupe d'Automne",
+  "tile": "Trois manches, un vainqueur",
+  "news": "Coupe d'Automne : trois manches pour voitures jusqu'à 280 ch. Appuyez sur R pour la page suivante du menu.",
+  "going": "Coupe d'Automne : {1} manche(s) sur {2}, vous avez {3} points. Appuyez sur R pour continuer.",
+  "won": "Vous avez gagné la Coupe d'Automne !"
+}

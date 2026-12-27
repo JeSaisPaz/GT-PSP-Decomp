@@ -73,11 +73,15 @@ def main():
         for i in range(0, len(files), args.group):
             units.append(([ROOT / f for f in files[i:i + args.group]], f"obj/{folder.removeprefix('rewrite/')}/{i // args.group}", []))
 
+    # A changed header may be in any object: all are made again (25 s).
+    headers = max(h.stat().st_mtime for folder in ("rewrite", "runtime/native") for kind in ("*.h", "*.inc")
+                  for h in (ROOT / folder).rglob(kind))
+
     def compile_unit(sources, name, flags):
         """-> [object files], [(source, error)]"""
         obj, unit = out / f"{name}.o", sources[0]
         obj.parent.mkdir(parents=True, exist_ok=True)
-        newest = max(s.stat().st_mtime for s in sources)
+        newest = max(headers, *(s.stat().st_mtime for s in sources))
         if len(sources) > 1:
             unit = out / f"{name}.c"
             text = "".join(f'#include "{s.as_posix()}"\n' for s in sources)

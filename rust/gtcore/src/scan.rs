@@ -19,7 +19,7 @@ use crate::recipe::Recipe;
 use crate::table_patch::{MAX_ROWS, Op, TablePatch};
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_LIMIT, E_PACKAGE_PATH, E_PACKAGE_SIZE,
-    E_PACKAGE_SYMLINK, Manifest, Result, picture, sha256_hex, shortened,
+    E_PACKAGE_SYMLINK, Manifest, Result, areas, picture, sha256_hex, shortened, sound, texts,
 };
 
 /// More say nothing new to the author, and a mod may have a thousand files.
@@ -37,6 +37,8 @@ pub const E_SCAN_LIMIT: &str = "E_SCAN_LIMIT";
 pub const E_SCAN_PATH: &str = "E_SCAN_PATH";
 pub const E_SCAN_PATCH: &str = "E_SCAN_PATCH";
 pub const E_SCAN_PICTURE: &str = "E_SCAN_PICTURE";
+pub const E_SCAN_SOUND: &str = "E_SCAN_SOUND";
+pub const E_SCAN_TEXTS: &str = "E_SCAN_TEXTS";
 pub const E_SCAN_EXECUTABLE: &str = "E_SCAN_EXECUTABLE";
 pub const E_SCAN_ADHOC: &str = "E_SCAN_ADHOC";
 pub const E_SCAN_KNOWN_HASHES: &str = "E_SCAN_KNOWN_HASHES";
@@ -175,6 +177,10 @@ pub struct ScanReport {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub recipes: Vec<String>,
+    /// What the mod changes (`areas.rs`), worked out from its files. `None` only in a report stored before there
+    /// was such a list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub areas: Option<Vec<String>>,
     /// `<sha256>  <path>` of every file that is not plain text or that the game itself reads. Only
     /// the owner's approval makes such a file known; an update with a new one waits.
     #[serde(default)]
@@ -218,6 +224,7 @@ fn new_report() -> ScanReport {
         enhancement: false,
         permissions: Vec::new(),
         recipes: Vec::new(),
+        areas: None,
         needs_approval: Vec::new(),
         files_scanned: 0,
         bytes_scanned: 0,
@@ -545,6 +552,8 @@ struct ScanContext {
     patch_rows: usize,
     patched: HashSet<(String, String, String)>,
     pictures: usize,
+    sounds: usize,
+    areas: BTreeSet<&'static str>,
 }
 
 /// Whether the file reaches the game's own parsers: a table patch, or a file put into its volume or
@@ -607,7 +616,22 @@ fn scan_bytes(
             Some(hash.clone()),
         );
     }
-    if let Some(sig) = detect_asset_signature(logical, bytes) {
+    areas::add_file(logical, bytes, &mut ctx.areas);
+    let logical_lower = logical.to_ascii_lowercase();
+    // The mod's own sounds (`runtime/mod/api/host_sound.cpp`). A plain WAV is one, though the game's own
+    // sound comes in the same container, so it is asked first. Windows reads `Sounds/A.OGG` as one too.
+    let sound = sound::file_name(&logical_lower).map(|name| sound::check(name, bytes));
+    if let Some(result) = &sound {
+        ctx.sounds += 1;
+        if let Err(why) = result {
+            report.violation(logical, E_SCAN_SOUND, format!("sound rejected: {why}"), None);
+        } else if ctx.sounds == sound::MAX_SOUNDS + 1 {
+            report.violation(logical, E_SCAN_LIMIT, format!("more than {} sounds", sound::MAX_SOUNDS), None);
+        }
+    }
+    if let Some(sig) = detect_asset_signature(logical, bytes)
+        && !matches!(sound, Some(Ok(())))
+    {
         let (code, msg) = match sig {
             AssetSignatures::Elf | AssetSignatures::PspExecutable | AssetSignatures::HostProgram => {
                 (E_SCAN_EXECUTABLE, format!("host/PSP executable signature rejected: {}", sig.kind()))
@@ -629,7 +653,6 @@ fn scan_bytes(
     {
         ctx.unsafe_import = true;
     }
-    let logical_lower = logical.to_ascii_lowercase();
     if logical_lower == "mod.toml" && logical != "mod.toml" {
         report.violation(
             logical,
@@ -656,6 +679,16 @@ fn scan_bytes(
             report.violation(logical, E_SCAN_PICTURE, format!("picture rejected: {why}"), None);
         } else if ctx.pictures == picture::MAX_PICTURES + 1 {
             report.violation(logical, E_SCAN_LIMIT, format!("more than {} pictures", picture::MAX_PICTURES), None);
+        }
+    }
+    // The game's words of the mod (`runtime/mod/mod_texts.cpp`), checked as `gtmod build` checks them.
+    if logical_lower.starts_with(texts::FOLDER) {
+        let checked = match texts::stem(&logical_lower) {
+            Some(name) => texts::check(name, bytes),
+            None => Err("only <language>.json files belong here".to_string()),
+        };
+        if let Err(why) = checked {
+            report.violation(logical, E_SCAN_TEXTS, format!("texts rejected: {why}"), None);
         }
     }
     // The files the game reads as patches (`runtime/mod/mod_host.cpp`).
@@ -703,6 +736,7 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
         return;
     }
     ctx.manifest_checked = true;
+    report.areas = Some(areas::listed(&ctx.areas));
     let Some(text) = ctx.manifest_text.as_deref() else {
         report.violation("mod.toml", E_SCAN_MANIFEST, "mod.toml is required", None);
         return;

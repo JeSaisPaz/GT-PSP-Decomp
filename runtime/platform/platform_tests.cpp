@@ -1,3 +1,4 @@
+#include "mod/text_entry.hpp"
 #include "platform/input.hpp"
 #include "platform/audio.hpp"
 #include "platform/gpu_ge.hpp"
@@ -468,6 +469,49 @@ void test_capture(const std::filesystem::path &path) {
 
 } // namespace
 
+// A field of a mod's page: the keyboard writes in it, and the game sees none of the keys.
+static void test_writing() {
+    gt::platform::Window window;
+    if (!window.create("test", {})) {
+        std::printf("platform_tests: writing not tested: %s\n", SDL_GetError());
+        return;
+    }
+    gt::pc::TextEntry &entry = gt::pc::g_text_entry;
+    const auto key = [](SDL_Keycode code, SDL_Scancode scancode) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.key = code;
+        e.key.scancode = scancode;
+        e.key.down = true;
+        SDL_PushEvent(&e);
+    };
+    const auto text = [](const char *utf8) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_TEXT_INPUT;
+        e.text.text = utf8;
+        SDL_PushEvent(&e);
+    };
+    text("x"); // nobody writes yet
+    window.pump_events();
+    entry.begin("Ad", 8);
+    window.pump_events(); // SDL sends letters from here on
+    text("é");
+    text("中");
+    window.pump_events();
+    check(entry.text() == "Adé" && entry.refused(), "the letters the game has are written");
+    check(gt::poll().buttons == 0, "the game hears no key meanwhile");
+    key(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
+    text("a");
+    key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    text("z");
+    window.pump_events();
+    check(entry.text() == "Ada" && entry.end() == gt::pc::TextEntry::End::Kept, "Enter keeps the text");
+    entry.begin("Ada", 8);
+    key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    window.pump_events();
+    check(entry.end() == gt::pc::TextEntry::End::Dropped && !window.quit_requested(), "Escape drops it");
+}
+
 int main() {
     using namespace gt::platform;
 
@@ -510,6 +554,7 @@ int main() {
     check(window.create("test", options), "headless window create");
     check(window.options().internal_scale == 2, "window options");
     window.destroy();
+    test_writing();
 
     const std::string defaults = gt::input_default_controls();
     check(defaults.find("cross = Return, Z, PadA") != std::string::npos, "default controls text");

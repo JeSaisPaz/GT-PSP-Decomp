@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generate api/gtts.d.ts, api/gtts-manifest.json, api/gtts-docs.md and
-// api/gtts-registry.json from gtts/lib/manifest.json and its examples.
+// api/gtts-registry.json and the lists the game is built with (api/gtts-*.inc) from gtts/lib/manifest.json and its examples.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import {
   ManifestError, apiDir, exampleFile, examplesRoot, generatedFiles, loadManifest, repoRoot,
 } from './manifest.mjs';
 import {
-  renderDeclarations, renderDocs, renderManifestJson, renderRegistryJson,
+  renderDeclarations, renderDocs, renderManifestJson, renderMembers, renderProvided, renderRegistryJson, renderVersion,
 } from './types.mjs';
 
 export function readExampleSources(manifest, root = examplesRoot) {
@@ -37,6 +37,9 @@ export function renderAll(manifest, root = examplesRoot, catalog = loadDataCatal
     'gtts-manifest.json': renderManifestJson(manifest),
     'gtts-docs.md': renderDocs(manifest, exampleSources, catalog),
     'gtts-registry.json': renderRegistryJson(manifest),
+    'gtts-provided.inc': renderProvided(manifest),
+    'gtts-members.inc': renderMembers(manifest),
+    'gtts-version.inc': renderVersion(manifest),
   };
 }
 

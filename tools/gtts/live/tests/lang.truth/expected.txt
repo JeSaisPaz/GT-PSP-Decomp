@@ -1,0 +1,34 @@
+observed ...
+notify untyped 10true 01false 10true 10true 10true 10true
+notify obj 10iftrueAo
+notify nobj 01falseaO
+notify emptyobj 10iftrueAo
+notify list 10iftrueAo
+notify emptylist 10iftrueAo
+notify inst 10iftrueAo
+notify func 10iftrue
+notify str 10iftrueAo
+notify emptystr 01falseaO
+notify nstr 01falseaO
+notify optstr 10iftrueAo
+notify num 10iftrueAo
+notify zero 01falseaO
+notify nnum 01falseaO
+notify optnum 01falseaO
+notify half 10iftrueAo
+notify yes 10iftrueAo
+notify no 01falseaO
+notify nbool 01falseaO
+notify anyobj 10iftrueAo
+notify anystr 01falseaO
+notify anytext 10iftrueAo
+notify anynil 01falseaO
+notify anynum 01falseaO
+notify anylist 10iftrueAo
+notify anyfalse 01falseaO
+notify mixed 10iftrueAo
+notify undef 01falseaO
+notify kept 3 1 true false
+notify values n none filled k& 0 3 tags
+observed ...
+observed ...

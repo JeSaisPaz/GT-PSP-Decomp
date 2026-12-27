@@ -27,6 +27,9 @@ pub struct ModSummary {
     pub is_unsafe: bool,
     pub enhancement: bool,
     pub permissions: Vec<String>,
+    /// What the mod changes, as the server's scan found it (`gtcore::areas`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub areas: Option<Vec<String>>,
     pub ratings: RatingSummary,
     pub created_at: i64,
     pub updated_at: i64,
@@ -44,6 +47,7 @@ impl From<&ModWithRating> for ModSummary {
             is_unsafe: value.row.is_unsafe,
             enhancement: value.row.enhancement,
             permissions: value.row.permissions.clone(),
+            areas: value.areas.clone(),
             ratings: value.ratings.clone(),
             created_at: value.row.created_at,
             updated_at: value.row.updated_at,

@@ -1,0 +1,34 @@
+observed ...
+log int {"v":true}
+log int0 {"v":false}
+log not {"v":false}
+log notbool {"v":false}
+log and {"v":true}
+log and0 {"v":false}
+log or {"v":true}
+log or2 {"v":true}
+log or0 {"v":false}
+log nil==text {"v":false}
+log text==text {"v":true}
+log nil==int {"v":false}
+log int==int {"v":true}
+log nil==null {"v":true}
+log obj==null {"v":false}
+log obj!=null {"v":true}
+log float {"v":true}
+log floatint {"v":false}
+log bool== {"v":true}
+log obj==obj {"v":true}
+log kept {"v":true}
+log list {"v":[true,false]}
+log Boolean {"v":true}
+log set {"v":true}
+log cond {"v":"yes"}
+log filter {"v":[2,3]}
+log some {"v":true}
+log arrow {"v":true}
+log if ok
+log while 3 true
+log page ok
+observed ...
+observed ...

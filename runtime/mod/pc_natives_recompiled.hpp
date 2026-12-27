@@ -11,7 +11,7 @@
 namespace gt::pc {
 
 // Free guest addresses: the code pointers of the natives in a recompiled-only build.
-inline constexpr std::uint32_t kRecompiledFns[kNatives] = {0x20u, 0x24u, 0x28u, 0x2cu, 0x30u, 0x34u};
+inline constexpr std::uint32_t kRecompiledFns[kNatives] = {0x20u, 0x24u, 0x28u, 0x2cu, 0x30u, 0x34u, 0x38u};
 
 // Runs the natives when recompiled code calls `fns`. `host` must outlive `rt`.
 void bind_recompiled(psprecomp::Runtime& rt, Host& host, const std::uint32_t (&fns)[kNatives]);

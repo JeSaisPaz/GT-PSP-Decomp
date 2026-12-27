@@ -19,6 +19,7 @@
 
 #include "core/core.hpp"
 #include "mod/menu_mouse.hpp"
+#include "mod/text_entry.hpp"
 
 #include <csignal>
 #include <fcntl.h>
@@ -172,6 +173,13 @@ private:
         } else if (cmd == "key") {
             std::getline(in >> std::ws, a);
             if (!key || !key(a)) return reply("error: no key capture waiting");
+        } else if (cmd == "write") {  // letters for a field of a page, or the key that ends it
+            std::getline(in >> std::ws, a);
+            auto &entry = gt::pc::g_text_entry;
+            if (!entry.active()) return reply("error: no text is written");
+            if (a == "Return" || a == "Escape") entry.finish(a == "Return");
+            else if (a == "Backspace") entry.erase();
+            else entry.type(a);
         } else if (cmd == "shot") {
             in >> a;
             if (!shot || !shot(a)) return reply("error: no frame");

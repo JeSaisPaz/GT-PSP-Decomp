@@ -1,0 +1,16 @@
+id = "sample-race-engineer"
+name = "Race Engineer"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+The gaps to the cars around you, and your last and best sector and lap, in a few small lines beside the road.
+
+A new best lap brings a word and a short sound, a new best sector a sound. Press R on the main menu and choose the headset: there you switch each line, the word and the sounds on or off and choose where the lines stand. Your choice is kept. The mod changes nothing about the race.
+
+Français : les écarts avec les voitures autour de vous, votre dernier et votre meilleur secteur et tour, en quelques petites lignes au bord de l'écran. Un nouveau meilleur tour est annoncé par un mot et un son bref. Appuyez sur R dans le menu principal et choisissez le casque pour régler ce qui s'affiche, où, et les sons. Votre choix est gardé. Le mod ne change rien à la course.
+
+Español: la distancia con los coches de tu alrededor y tu último y tu mejor sector y vuelta, en unas pocas líneas pequeñas al borde de la pantalla. Una nueva mejor vuelta trae un aviso y un sonido breve. Pulsa R en el menú principal y elige los auriculares para decidir qué se muestra, dónde y si hay sonidos. Tu elección se guarda. El mod no cambia nada de la carrera.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.1"

@@ -8,7 +8,8 @@ export const repoRoot = resolve(here, '..', '..', '..');
 export const manifestPath = resolve(repoRoot, 'gtts', 'lib', 'manifest.json');
 export const examplesRoot = resolve(repoRoot, 'gtts', 'lib', 'examples');
 export const apiDir = resolve(repoRoot, 'api');
-export const generatedFiles = ['gtts.d.ts', 'gtts-manifest.json', 'gtts-docs.md', 'gtts-registry.json'];
+export const generatedFiles = ['gtts.d.ts', 'gtts-manifest.json', 'gtts-docs.md', 'gtts-registry.json',
+  'gtts-provided.inc', 'gtts-members.inc', 'gtts-version.inc'];
 
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const MODULE_ID = /^gtts:[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)?$/;

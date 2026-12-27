@@ -22,7 +22,7 @@ const accepted = new Set([...loader.slice(loader.indexOf('void instruction('), l
 accepted.delete(0x0b);  // refused: an older compiler's build
 
 // The compiler refuses at build what the loader would skip a mod for, so their member lists are one.
-const listed = (name) => [...loader.slice(loader.indexOf(name), loader.indexOf('};', loader.indexOf(name))).matchAll(/"([^"]+)"/g)]
+const listed = (name) => [...loader.slice(loader.indexOf(name), loader.indexOf('};', loader.indexOf(name))).matchAll(/"(\w+)"/g)]
   .map((m) => m[1]).sort().join(' ');
 
 const expected = {

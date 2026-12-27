@@ -105,8 +105,6 @@ fs::path SaveScope::vanilla_save_dir() const {
   return vanilla_root_ / "PSP" / "SAVEDATA";
 }
 
-fs::path SaveScope::sidecar_path() const { return save_dir() / "gt_extended_save.json"; }
-
 bool SaveScope::ensure(std::string* error) const {
   std::error_code ec;
   // For a modded profile create only the scoped directory tree. For vanilla

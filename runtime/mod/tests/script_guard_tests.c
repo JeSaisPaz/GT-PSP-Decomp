@@ -132,6 +132,12 @@ void gt_native_script_fault(const char *source, u32 line, const char *words, con
     snprintf(fault_text + strlen(fault_text), sizeof fault_text - strlen(fault_text), words, name);
 }
 
+void gt_native_script_number(char *text, u32 size, double value, u32 single)
+{
+    (void)single;
+    snprintf(text, size, "%g", value);
+}
+
 /* ---- scripts ---- */
 enum { NIL, CALL, RETURN, JUMP, TEST, LATE };
 static u32 op_of(u32 what) { return what == CALL ? 0x06 : what == TEST ? 0x0f : 0x17; }

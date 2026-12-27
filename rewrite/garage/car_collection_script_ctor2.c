@@ -23,6 +23,9 @@ void car_collection_script_ctor2(GtScriptObject *self)
         car_parameter_handle_new(&data->favorites[i], 0);
     gt_guest_memset(data, 0, 0x30);
     GT_STORE_P(self->engine , data);
+#if !GT_GUEST_LAYOUT
+    gt_native_garage(2, data, 0, 0, 0, 0); /* the memory may have held another collection */
+#endif
     if (DAT_00571128 == 0) {
         init = FUN_0036041c(&DAT_00571128);
         if (init != 0) {

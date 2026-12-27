@@ -1,0 +1,13 @@
+tile register flag
+tile register spare
+tile remove spare
+log my tiles: Flag
+observed ...
+observed ...
+observed ...
+tiles page 1
+picture draw big
+notify Press again to take the flag away.
+log tile flag, press 1
+picture clear big
+log tile flag, press 2

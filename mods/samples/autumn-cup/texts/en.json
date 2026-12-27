@@ -1,0 +1,7 @@
+{
+  "name": "Autumn Cup",
+  "tile": "Three rounds, one winner",
+  "news": "Autumn Cup: three rounds for cars up to 280 PS. Press R for the next page of this menu.",
+  "going": "Autumn Cup: {1} of {2} rounds driven, you have {3} points. Press R to go on.",
+  "won": "You have won the Autumn Cup!"
+}

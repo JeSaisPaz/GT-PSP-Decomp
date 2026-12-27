@@ -1,10 +1,11 @@
 #include "mod/pc_natives.hpp"
 
+#include "mod/api/gtts_host.hpp"
 #include "mod/menu_mouse.hpp"
-
-#include <cstdio>
+#include "mod/script_values.hpp"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace gt::pc {
 
@@ -23,18 +24,21 @@ void apply_pedals(std::uint8_t* state, std::uint8_t accel, std::uint8_t brake) {
   // others give a third of the throttle for most of the way.
   store(8, 0x02, 0x60, accel);
   store(10, 0x04, 0, brake);
+
+  const auto half = [state](std::size_t at) { return static_cast<std::int16_t>(state[at] | state[at + 1] << 8); };
+  const auto pedal = [&](std::size_t at, std::uint8_t analog) {
+    return (state[0] & analog) != 0 ? static_cast<float>(half(at)) / 4096.0f : half(at) != 0 ? 1.0f : 0.0f;
+  };
+  // The game counts to the left.
+  g_race_pad = {(state[0] & 1) != 0 ? static_cast<float>(-half(4)) / 8192.0f : static_cast<float>(std::clamp<int>(-half(4), -1, 1)),
+                pedal(8, 0x02), pedal(10, 0x04)};
 }
+
+RacePad g_race_pad;
 
 namespace {
 
-// Value object vtables and helpers of the EBOOT (ELF VA + kImageBase).
-constexpr std::uint32_t at(std::uint32_t va) { return kImageBase + va; }
-constexpr std::uint32_t kStringVtbl = at(0x004b3328u), kIntVtbl = at(0x004b4578u);
-constexpr std::uint32_t kNewInt = at(0x00281b1cu), kNewBool = at(0x00293a6cu), kStdString = at(0x00381eb8u),
-                        kNewString = at(0x002692d4u), kNewArray = at(0x00294a70u), kAssign = at(0x00257ad8u),
-                        kRelease = at(0x002579ecu), kAtomicAdd = at(0x0035c804u), kFreeString = at(0x0038142cu);
-constexpr std::uint32_t kEmptyString = at(0x00570fd0u);  // the static block of every empty std::string
-constexpr std::size_t kArraySetSlot = 0x88;  // array vtable entry: set(array, index, holder)
+constexpr std::uint32_t kDefine = at(kDefineStatic);
 constexpr std::uint32_t kMaxKey = 32;
 
 struct Key {
@@ -95,19 +99,7 @@ std::string_view button_of(const Action& action) {
 
 constexpr std::string_view kTracePrefix = "gtts:";
 constexpr std::string_view kStoppedMod = "gtts?stopped";
-std::vector<std::string> g_stopped;  // names of mods that stopped and the player was not told of
 constexpr std::uint32_t kMaxTrace = 512;
-
-std::optional<std::string> string_arg(Engine& e, std::uint32_t obj, std::uint32_t max = kMaxKey) {
-  if (!obj || e.load32(obj) != kStringVtbl) return std::nullopt;
-  const std::uint32_t data = e.load32(obj + 0x14);
-  if (!data) return std::nullopt;
-  const std::uint32_t length = e.load32(data - 12);  // std::string's header
-  if (length > max) return std::nullopt;
-  std::string s(length, '\0');
-  e.read(data, s.data(), length);
-  return s;
-}
 
 const Key* find_key(std::string_view name) {
   const auto* key = std::find_if(std::begin(kKeys), std::end(kKeys), [&](const Key& k) { return k.name == name; });
@@ -115,28 +107,8 @@ const Key* find_key(std::string_view name) {
 }
 
 const Key* key_arg(Engine& e, std::uint32_t obj) {
-  const auto name = string_arg(e, obj);
+  const auto name = string_arg(e, obj, kMaxKey);
   return name ? find_key(*name) : nullptr;
-}
-
-// A holder in scratch memory, filled by one of the game's constructors.
-std::uint32_t holder(Engine& e) {
-  const std::uint32_t slot = e.scratch(4);
-  const std::uint32_t none = 0;
-  e.write(slot, &none, 4);
-  return slot;
-}
-
-// Puts the object of `slot` into the result and drops the slot's reference.
-void give(Engine& e, std::uint32_t out, std::uint32_t slot) {
-  e.call(kAssign, out, e.load32(slot));
-  e.call(kRelease, slot);
-}
-
-void give_bool(Engine& e, std::uint32_t out, bool value) {
-  const std::uint32_t slot = holder(e);
-  e.call(kNewBool, slot, value);
-  give(e, out, slot);
 }
 
 std::uint32_t cstring(Engine& e, std::string_view s) {
@@ -147,7 +119,7 @@ std::uint32_t cstring(Engine& e, std::string_view s) {
 }
 
 bool set_value(Engine& e, Host& host, std::uint32_t key_obj, std::uint32_t value_obj) {
-  const auto name = string_arg(e, key_obj);
+  const auto name = string_arg(e, key_obj, kMaxKey);
   if (!name || !value_obj || e.load32(value_obj) != kIntVtbl) return false;
   const auto value = static_cast<std::int32_t>(e.load32(value_obj + 0x14));
   for (Mapped& m : g_key_map) {
@@ -168,49 +140,11 @@ bool set_value(Engine& e, Host& host, std::uint32_t key_obj, std::uint32_t value
 }
 
 const Action* action_arg(Engine& e, std::uint32_t argc, std::uint32_t argv) {
-  const auto name = argc == 1 ? string_arg(e, e.load32(argv)) : std::nullopt;
+  const auto name = argc == 1 ? string_arg(e, e.load32(argv), kMaxKey) : std::nullopt;
   if (name)
     for (const Action& action : kActions)
       if (action.name == *name) return &action;
   return nullptr;
-}
-
-void give_int(Engine& e, std::uint32_t out, std::int32_t value) {
-  const std::uint32_t slot = holder(e);
-  e.call(kNewInt, slot, static_cast<std::uint32_t>(value));
-  give(e, out, slot);
-}
-
-// A new string object holding `text`, in a holder.
-std::uint32_t string_holder(Engine& e, std::string_view value) {
-  const std::uint32_t text = e.scratch(4), tmp = e.scratch(16);
-  e.call(kStdString, text, cstring(e, value), tmp);
-  const std::uint32_t item = holder(e);
-  e.call(kNewString, item, text);
-  // Drop the temporary std::string as the game does (ELF 0x223860): the count sits before the
-  // text, and the last owner frees the block.
-  const std::uint32_t data = e.load32(text);
-  if (data - 12 != kEmptyString && static_cast<std::int32_t>(e.call(kAtomicAdd, data - 4, 0xffffffffu)) <= 0)
-    e.call(kFreeString, data - 12, tmp);
-  return item;
-}
-
-void give_list(Engine& e, std::uint32_t out, const std::vector<std::string>& names) {
-  const std::uint32_t array_slot = holder(e);
-  e.call(kNewArray, array_slot);
-  const std::uint32_t array = e.load32(array_slot);
-  if (!array) return;
-  const std::uint32_t set = e.load32(e.load32(array) + kArraySetSlot);
-  for (std::uint32_t i = 0; i < names.size(); ++i) {
-    const std::uint32_t item = string_holder(e, names[i]);
-    e.call(set, array, i, item);
-    e.call(kRelease, item);
-  }
-  // set() grows the array to a power of two: cut the empty places after the last entry.
-  const std::uint32_t end = e.load32(array + 0x14) + 4 * static_cast<std::uint32_t>(names.size());
-  for (std::uint32_t p = end; p < e.load32(array + 0x18); p += 4) e.call(kRelease, p);
-  e.write(array + 0x18, &end, 4);
-  give(e, out, array_slot);
 }
 
 }  // namespace
@@ -221,17 +155,17 @@ void invoke(Engine& e, Host& host, Native which, std::uint32_t out, std::uint32_
     case Native::Get: {
       const Key* key = argc == 1 ? key_arg(e, arg(0)) : nullptr;
       const auto value = key ? host.get(key->name) : std::nullopt;
-      if (value) give_int(e, out, *value);  // else the result stays nil
+      if (value) give_value(e, out, *value);  // else the result stays nil
       return;
     }
     case Native::Capture: {
       const Action* action = action_arg(e, argc, argv);
       const std::string_view button = action ? button_of(*action) : std::string_view();
-      give_bool(e, out, !button.empty() && host.capture(button));
+      give_value(e, out, !button.empty() && host.capture(button));
       return;
     }
     case Native::CaptureState:
-      give_int(e, out, host.capture_state());
+      give_value(e, out, host.capture_state());
       return;
     case Native::Text: {
       // The gtts prelude reports what mods did through this native: "gtts:<line>" goes to the log.
@@ -240,44 +174,56 @@ void invoke(Engine& e, Host& host, Native which, std::uint32_t out, std::uint32_
           host.trace(std::string_view(*line).substr(kTracePrefix.size()));
           return;
         } else if (line == kStoppedMod) {
-          if (g_stopped.empty()) return;  // nil
-          give(e, out, string_holder(e, g_stopped.front()));
-          g_stopped.erase(g_stopped.begin());
+          std::vector<std::string>& stopped = gt::mod::untold_stops();
+          if (stopped.empty()) return;  // nil
+          give_value(e, out, stopped.front());
+          stopped.erase(stopped.begin());
           return;
         }
       }
       if (const Action* action = action_arg(e, argc, argv)) {
         const std::string text = host.text(button_of(*action), action->name);
-        give(e, out, string_holder(e, text.empty() ? "—" : text));
+        give_value(e, out, text.empty() ? "—" : text);
       }
       return;
     }
     case Native::Set:
-      give_bool(e, out, argc == 2 && set_value(e, host, arg(0), arg(1)));
+      give_value(e, out, argc == 2 && set_value(e, host, arg(0), arg(1)));
       return;
     case Native::List: {
       const Key* key = argc == 1 ? key_arg(e, arg(0)) : nullptr;
-      if (key && key->listed) give_list(e, out, host.list(key->name));
+      if (key && key->listed) {
+        const std::vector<std::string> names = host.list(key->name);
+        give_value(e, out, gt::mod::Value::List(names.begin(), names.end()));
+      }
       return;
     }
+    case Native::Host:
+      gt::mod::host_invoke(e, out, argc, argv);
+      return;
   }
 }
 
 void script_fault(std::string_view source, std::uint32_t line, std::string words, std::string_view name) {
-  // script_mods.cpp: byte 1, the mod's digit, its name, byte 2, "<id>: <file>".
+  // script_mods.cpp: byte 1, the mod's character, its name, byte 2, "<id>: <file>".
   const std::size_t split = source.find('\2');
-  if (split == source.npos) return;
   if (const std::size_t at = words.find("%s"); at != words.npos) words.replace(at, 2, name);
-  g_stopped.emplace_back(source.substr(2, split - 2));
+  if (split == source.npos || split < 2) {  // not a mod's: the game goes on, as it does on the PSP
+    static int told = 0;
+    if (++told <= 20)
+      std::fprintf(stderr, "[script] %.*s line %u: %s\n", static_cast<int>(source.size()), source.data(), line, words.c_str());
+    return;
+  }
   const std::string_view file = source.substr(split + 1);
   std::fprintf(stderr, "[mods] %.*s line %u: %s. The mod is off until the next start.\n", static_cast<int>(file.size()),
                file.data(), line, words.c_str());
+  gt::mod::mod_failed(source[1] - gt::mod::kFirstMark);
 }
 
 void add_natives(Engine& e, std::uint32_t module, const std::uint32_t (&fns)[kNatives]) {
   if (!module) return;
-  const char* const names[kNatives] = {"pcGet", "pcSet", "pcList", "pcCapture", "pcCaptureState", "pcText"};
-  for (int i = 0; i < kNatives; ++i) e.call(at(kDefineStatic), module, cstring(e, names[i]), fns[i]);
+  const char* const names[kNatives] = {"pcGet", "pcSet", "pcList", "pcCapture", "pcCaptureState", "pcText", "pcHost"};
+  for (int i = 0; i < kNatives; ++i) e.call(kDefine, module, cstring(e, names[i]), fns[i]);
 }
 
 }  // namespace gt::pc

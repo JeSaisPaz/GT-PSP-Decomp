@@ -40,7 +40,7 @@ static std::string read_vfs(gt::vfs::Vfs& vfs, const std::string& path) {
 }
 
 static std::string profile_json(const std::string& mods_json) {
-  return "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.0.0\",\"mods\":[" + mods_json + "]}";
+  return "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.1.0\",\"mods\":[" + mods_json + "]}";
 }
 static std::string mod_json(const std::string& id, const fs::path& path, const fs::path& data_dir, int order,
                             bool unsafe, const std::string& permissions_json) {
@@ -74,7 +74,7 @@ int main() {
     gt::mod::Profile p;
     std::string err;
     CHECK(gt::mod::Profile::load_json(json, &p, &err));
-    CHECK(p.version == 1 && p.game == "UCES01245@2.00" && p.api_version == "1.0.0");
+    CHECK(p.version == 1 && p.game == "UCES01245@2.00" && p.api_version == "1.1.0");
     CHECK(p.mods.size() == 2);
     CHECK(p.mods[0].id == "a" && p.mods[1].id == "b");  // sorted by order
     CHECK(p.mods[0].permissions.size() == 1 && p.mods[0].permissions[0] == "fs");
@@ -92,10 +92,10 @@ int main() {
     gt::mod::Profile bad;
     CHECK(!gt::mod::Profile::load_json("{", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(
-        "{\"version\":1,\"game\":\"OTHER\",\"api_version\":\"1.0.0\",\"mods\":[]}", &bad, &err) &&
+        "{\"version\":1,\"game\":\"OTHER\",\"api_version\":\"1.1.0\",\"mods\":[]}", &bad, &err) &&
         err.find("game") != std::string::npos);
     CHECK(!gt::mod::Profile::load_json(
-        "{\"version\":99,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.0.0\",\"mods\":[]}", &bad, &err));
+        "{\"version\":99,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.1.0\",\"mods\":[]}", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(
         "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"9.9.9\",\"mods\":[]}", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(profile_json(mod_json("a", mod_a, data_a, 0, false, "\"fs\"")) , &bad, &err) == false);

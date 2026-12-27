@@ -571,6 +571,7 @@ int main(int argc, char **argv) {
             throw;
         }
         rt.report_hle_histogram(40);
+        if (g_mod_data_flush) g_mod_data_flush();
         log_line("[boot] stopped: " + rt.stop_reason());
         std::cout << "stop_reason: " << rt.stop_reason() << "\n";
         return g_first_ge_seen ? 0 : 2;

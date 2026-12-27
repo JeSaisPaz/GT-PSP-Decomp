@@ -23,7 +23,8 @@
     "permissions": true,
     "sandbox": true,
     "patches": false,
-    "pictures": true
+    "pictures": true,
+    "texts": true
   },
   "patches": {
     "count": 2,

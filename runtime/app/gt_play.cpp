@@ -150,6 +150,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (!gt::input_load_controls(launch.controls.string())) gt::input_use_default_controls();
+    gt::core::g_key_hook = gt::input_free_key;
+    gt::core::g_rumble_hook = gt::input_rumble;
     pc_host.input = gt::platform::input_hooks();
     gt::platform::use_input_settings(pc_host.settings());
     std::string stop_reason;
@@ -430,6 +432,7 @@ int main(int argc, char **argv) {
             throw;
         }
         rt.report_hle_histogram(40);
+        if (g_mod_data_flush) g_mod_data_flush();
         stop_reason = rt.stop_reason();
         log_line("[boot] stopped: " + rt.stop_reason());
         std::cout << "stop_reason: " << rt.stop_reason() << "\n";

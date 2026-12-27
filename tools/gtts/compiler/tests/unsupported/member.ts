@@ -1,4 +1,5 @@
-// The game's mods have no methods of texts: the loader would skip the mod, so it does not build.
+// A member the game's object need not have: the loader would skip the mod, so it does not build.
 export function main(): void {
-  const word: string = "hello".substring(1, 3);
+  const word: any = "hello";
+  word.normalize();
 }

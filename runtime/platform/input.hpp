@@ -81,10 +81,17 @@ CaptureState input_capture_state();
 // What a newly pressed source does while waiting (poll() calls it): Escape cancels.
 bool input_capture_press(const std::string& source);
 
+// The keyboard writes a text now: poll() reports nothing pressed until everything is released.
+void input_mute();
+
 // Left stick: dead zone (percent of travel) and sensitivity (percent, 200 is full
 // at half travel).
 void input_set_stick(uint8_t deadzone_pct, uint16_t sensitivity_pct);
 uint8_t stick_to_u8(int raw, uint8_t deadzone_pct, uint16_t sensitivity_pct);
+// For mods: whether a key of the keyboard is down that no button and nothing of the window uses, and rumble of the
+// controller, `strength` 0 to 1 (false without one).
+bool input_free_key(const std::string& name);
+bool input_rumble(float strength, uint32_t ms);
 // Triggers as pedals: the percentage of their way that is already full, linear up to there.
 void input_set_pedals(uint8_t full_at_pct);
 uint8_t pedal_to_u8(int raw, uint8_t full_at_pct);

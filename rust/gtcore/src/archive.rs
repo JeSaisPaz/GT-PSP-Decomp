@@ -14,6 +14,10 @@ use crate::{
     E_PACKAGE_SIZE, E_PACKAGE_SYMLINK, E_PACKAGE_ZIP, Result,
 };
 
+/// The most a mod may have, unpacked and as a package: the owner's 250 MB. The Workshop's server and the
+/// launcher's download hold to it too.
+pub const MAX_MOD_BYTES: u64 = 256 * 1024 * 1024;
+
 /// Safety limits applied to every archive read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -32,7 +36,7 @@ impl Default for Limits {
         Self {
             max_entries: 4096,
             max_entry_size: 64 * 1024 * 1024,
-            max_total_size: 256 * 1024 * 1024,
+            max_total_size: MAX_MOD_BYTES,
             max_name_len: 512,
             max_ratio: 256,
             ratio_min_size: 4 * 1024 * 1024,

@@ -12,6 +12,8 @@ import { optimize, PASS_NAMES } from './opt/index.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..', '..');
 const defaultLib = resolve(repoRoot, 'tools', 'adhoc', 'lib', 'builtins.d.ts');
+// What a mod is written in, instead of TypeScript's libraries and the game's own declarations.
+const modLib = resolve(repoRoot, 'api', 'gtts-lib.d.ts');
 const gttsApiPath = resolve(repoRoot, 'api', 'gtts-manifest.json');
 
 function loadGttsApi() {
@@ -114,7 +116,10 @@ if (result.diagnostics.length > 0) {
   return;
 }
 for (const warning of result.warnings) {
-  if (!args.json) process.stderr.write(`warning: ${warning.message}\n`);
+  if (!args.json) {
+    const at = warning.line ? `${warning.file}:${warning.line}:${warning.col}: ` : '';
+    process.stderr.write(`${at}warning: ${warning.message}\n`);
+  }
 }
 succeed(result.bytes, output, args.json, result.warnings);
 }
@@ -127,12 +132,17 @@ if (sourceName.startsWith('..')) sourceName = basename(input);
 let diagnostics = [];
 const warnings = [];
 try {
-  const fe = createFrontEnd(input, sourceText, args.libs, args.input);
-  const annotation = extractAnnotation(sourceText);
   const mode = args.mode || (sourceText.includes('__exactLayout(') ? 'exact' : 'mod');
-  diagnostics = [...checkSubset(fe.sourceFile, args.input, { mode }), ...typescriptDiagnostics(fe)];
+  // A mod's language is gtts-lib.d.ts alone; the game's scripts and the library also have the game's names.
+  const mod = mode === 'mod' && !args.module && args.libs[0] === defaultLib;
+  const fe = createFrontEnd(input, sourceText, mod ? [modLib, ...args.libs.slice(1)] : args.libs, args.input, { noLib: mod });
+  const annotation = extractAnnotation(sourceText);
+  diagnostics = checkSubset(fe.sourceFile, args.input, { mode, module: args.module ?? undefined });
+  // TypeScript's own word on what the subset check has refused would only repeat it.
+  const refused = new Set(diagnostics.map((d) => `${d.line}:${d.col}`));
+  diagnostics.push(...typescriptDiagnostics(fe).filter((d) => !refused.has(`${d.line}:${d.col}`)));
   if (diagnostics.length === 0) {
-    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { mode, gtts: args.gtts, module: args.module ?? undefined, unsafe: args.unsafe, checker: fe.program.getTypeChecker() }), mode, args.opt);
+    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { warnings, mode, gtts: args.gtts, module: args.module ?? undefined, unsafe: args.unsafe, checker: fe.program.getTypeChecker() }), mode, args.opt);
     let ir = lower();
     const emitOptions = {};
     if (annotation && annotation.valid && annotation.hashMatches) {
@@ -145,6 +155,7 @@ try {
           code: 'ANNOTATION_MISMATCH',
           message: 'annotation layout does not match compiled body (' + applied.reason + '); emitting fresh layout',
         });
+        warnings.length = 1;
         ir = lower();
       }
     } else if (annotation) {

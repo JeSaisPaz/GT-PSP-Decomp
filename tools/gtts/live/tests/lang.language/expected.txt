@@ -8,6 +8,6 @@ notify test order 7 truetrue
 notify test text true false null null -3
 notify test copies 152129 wwx
 notify test lists 1233 21
-notify test texts true false 22
+notify test texts true false 21
 observed ...
 observed ...

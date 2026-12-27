@@ -1,0 +1,269 @@
+// What stands behind the pages of mods (gtts:ui): the model of a page, the texts of a mod, writing in a field and the
+// container of the page's pictures.
+#include "mod/mod_texts.hpp"
+#include "mod/page_files.hpp"
+#include "mod/page_model.hpp"
+#include "mod/text_entry.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+
+using namespace gt::mod;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* what) {
+  if (ok) return;
+  ++failures;
+  std::fprintf(stderr, "FAIL %s\n", what);
+}
+
+const Value kFunction = GameObject{4};
+using Map = Value::Map;
+using List = Value::List;
+
+Value page(List items, Map more = {}) {
+  Map out{{"title", "A page"}, {"items", std::move(items)}};
+  for (auto& field : more) out.push_back(std::move(field));
+  return out;
+}
+Value button(const char* id) { return Map{{"kind", "button"}, {"id", id}, {"text", id}, {"onPress", kFunction}}; }
+Value slider(float min, float max, float step, float value) {
+  return Map{{"kind", "slider"}, {"id", "s"}, {"min", min}, {"max", max}, {"step", step}, {"value", value}, {"onChange", kFunction}};
+}
+
+PageModel model() {
+  return PageModel([](int mod, std::string_view picture) { return mod == 0 && picture == "logo"; });
+}
+
+std::string refused(const Value& what) {
+  PageModel m = model();
+  std::string id;
+  const auto error = m.open(0, what, id);
+  if (error && !m.empty()) return "open all the same";
+  return error ? error->code + ": " + error->message : "";
+}
+
+void refusals() {
+  check(refused(page({})).empty(), "a page may be empty");
+  check(refused(5).starts_with("invalid_page"), "a number is no page");
+  check(refused(Map{{"title", "x"}}) == "invalid_page: page: items is missing", "a page needs items");
+  check(refused(page({Map{{"kind", "door"}}})).find("item \"item1\": kind") != std::string::npos, "an unknown kind is named with its item");
+  check(refused(page({button("a"), button("a")})) == "invalid_page: two items have the id a", "ids are unique");
+  check(refused(page({Map{{"kind", "button"}}})) == "invalid_page: item \"item1\": onPress must be a function", "a button needs its function");
+  check(refused(page({Map{{"kind", "picture"}, {"picture", "none"}}})).starts_with("unknown_picture"), "a picture must be the mod's");
+  check(refused(page({Map{{"kind", "picture"}, {"picture", "logo"}}})).empty(), "the mod's own picture");
+  check(refused(page({}, {{"background", "logo"}})).empty() && refused(page({}, {{"background", "sea"}})).starts_with("unknown_picture"), "backgrounds");
+  check(refused(page({}, {{"columns", 4}})).find("columns") != std::string::npos, "at most 3 columns");
+  check(refused(page({}, {{"focus", "a"}})).find("focus") != std::string::npos, "the focus must be an item");
+  check(refused(page({Map{{"kind", "label"}, {"text", std::string(1001, 'x')}}})).find("longer than 1000") != std::string::npos, "a label's length");
+  check(refused(page(List(301, Map{{"kind", "gap"}}))).find("at most 300") != std::string::npos, "at most 300 items");
+  // A slider that would divide by nothing or never end.
+  for (const Value& bad : {slider(0, 0, 1, 0), slider(0, 10, 0, 0), slider(0, 10, -1, 0), slider(0, 1, 2, 0), slider(0, 1e6f, 1, 0), slider(0, 10, 1, 11),
+                           slider(std::numeric_limits<float>::quiet_NaN(), 10, 1, 1)})
+    check(refused(page({bad})).starts_with("invalid_page"), "a slider that cannot be");
+  check(refused(page({Map{{"kind", "choice"}, {"options", List{"a"}}, {"index", 1}, {"onChange", kFunction}}})).starts_with("invalid_page"), "an index past the options");
+  check(refused(page({Map{{"kind", "table"}, {"rows", List{List{"a"}, List{}}}}})).starts_with("invalid_page"), "a row without a text");
+  check(refused(page({Map{{"kind", "canvas"}, {"width", 9}, {"height", 9}, {"draw", List{Map{{"shape", "rect"}, {"x", 0}, {"y", 0}, {"width", 5}, {"height", 5}, {"colour", "red"}}}}}}))
+            .find("shape 1: colour") != std::string::npos, "a colour is #rrggbb");
+}
+
+void owners() {
+  PageModel m = model();
+  std::string mine, theirs, closed;
+  check(!m.open(0, page({button("a")}), mine) && !m.open(1, page({}), theirs), "two mods open a page each");
+  check(m.top_mod() == 1, "the last one is on top");
+  check(m.update(0, theirs, Map{{"title", "x"}})->code == "unknown_page" && m.close(0, theirs, closed)->code == "unknown_page", "a mod reaches its own pages only");
+  check(!m.close(0, "", closed) && closed == mine && m.top_id() == theirs, "without an id the mod's last page goes, also from below");
+  for (int i = 0; i < PageLimits::kPages; ++i) check(!m.open(0, page({}), mine), "eight pages");
+  check(m.open(0, page({}), mine)->code == "too_many_pages", "and no more");
+  m.close_mod(0);
+  check(m.top_id() == theirs, "a mod's pages go with it");
+}
+
+void changes() {
+  PageModel m = model();
+  std::string id;
+  List items;
+  for (int i = 0; i < 30; ++i) items.push_back(button(("b" + std::to_string(i)).c_str()));
+  check(!m.open(0, page(items), id), "thirty buttons");
+  m.view();
+  for (int i = 0; i < 20; ++i) m.key("down");
+  const Value before = m.view();
+  check(before["lines"].list()->size() < 11, "only the lines in view");
+  check(!m.update(0, id, Map{{"subtitle", "s"}, {"items", List{Map{{"id", "b20"}, {"text", "New"}}, Map{{"id", "b3"}, {"hidden", true}}}}}), "a change");
+  const Value after = m.view();
+  check(after["focus"] == before["focus"], "the chosen line stays");
+  check(m.press(*after["focus"].integer())["id"] == Value("b20"), "and is the same item");
+  check(after["subtitle"] == Value("s") && after["title"] == Value("A page"), "what is not named stays");
+  // A change that is refused changes nothing.
+  check(m.update(0, id, Map{{"title", "Other"}, {"items", List{Map{{"id", "b1"}, {"text", 5}}}}}).has_value() && m.view()["title"] == Value("A page"), "all or nothing");
+  check(m.update(0, id, Map{{"items", List{Map{{"id", "b1"}, {"kind", "gap"}}}}}).has_value(), "a kind stays");
+  check(m.update(0, id, Map{{"items", List{Map{{"id", "new"}}}}}).has_value() && !m.update(0, id, Map{{"items", List{button("new")}}}), "a new item needs all of it");
+  // The chosen line is disabled: another one is chosen.
+  m.update(0, id, Map{{"items", List{Map{{"id", "b20"}, {"disabled", true}}}}});
+  check(m.press(*m.view()["focus"].integer())["id"] != Value("b20"), "a disabled line is not chosen");
+}
+
+void keys() {
+  PageModel m = model();
+  std::string id;
+  List rows;
+  for (int i = 0; i < 200; ++i) rows.push_back(List{std::to_string(i + 1), "x"});
+  m.open(0, page({button("top"), Map{{"kind", "table"}, {"id", "t"}, {"rows", rows}, {"onPress", kFunction}}, button("end")}), id);
+  m.view();
+  check(m.key("up") && m.view()["focus"] == Value(-1), "above the first line is the way back");
+  check(!m.key("up") && m.key("down") && m.press(*m.view()["focus"].integer())["id"] == Value("top"), "and down again");
+  int steps = 0;
+  while (m.key("down")) ++steps;
+  check(steps == 201 && m.press(*m.view()["focus"].integer())["id"] == Value("end"), "every row is reached, then the end");
+  while (m.key("pageup")) ++steps;
+  check(steps < 240 && m.press(*m.view()["focus"].integer())["id"] == Value("top"), "whole pages at a time, and not to the way back");
+
+  m.open(0, page({button("a"), button("b"), button("c"), button("d")}, {{"columns", 3}}), id);
+  m.view();
+  m.key("right");
+  check(m.press(*m.view()["focus"].integer())["id"] == Value("b"), "to the right");
+  m.key("down");
+  check(m.press(*m.view()["focus"].integer())["id"] == Value("d"), "down to the closest");
+  check(!m.key("right"), "nothing there");
+
+  // A text longer than the page, with nothing to choose, is still read to its end.
+  m.open(0, page({Map{{"kind", "label"}, {"text", std::string(500, '\n')}}}), id);
+  m.view();
+  check(m.key("down") && *m.view()["barTop"].number() > 0, "a page of text scrolls");
+}
+
+void values() {
+  PageModel m = model();
+  std::string id;
+  m.open(0, page({slider(0.5f, 5, 0.1f, 1.5f), Map{{"kind", "toggle"}, {"id", "on"}, {"on", false}, {"onChange", kFunction}},
+                  Map{{"kind", "choice"}, {"id", "c"}, {"options", List{"a", "b"}}, {"index", 0}, {"onChange", kFunction}}}), id);
+  const Value shown = m.view();
+  const auto line = [&](int i) { return *(*shown["lines"].list())[static_cast<std::size_t>(i)]["line"].integer(); };
+  check(m.slider_text(line(0), 10) == "1.5" && m.slider_text(line(0), 45) == "5.0", "as many digits as the step has");
+  check(m.set(line(0), 10).nil(), "the same value tells nothing");
+  check(std::abs(*m.set(line(0), 20)["payload"]["value"].number() - 2.5f) < 1e-4f, "another one does");
+  check(m.set(line(0), 46).nil() && m.set(line(2), 2).nil() && m.set(line(2), -1).nil(), "no value past the end");
+  check(m.press(line(1))["payload"]["on"] == Value(true) && m.press(line(1))["payload"]["on"] == Value(false), "a toggle");
+  check(m.set(line(2), 1)["payload"] == Value(Map{{"id", "c"}, {"index", 1}}), "a choice");
+  check(m.press(99 * 4096).nil() && m.press(-1).nil() && m.set(-1, 0).nil(), "a line that is not there");
+}
+
+void lines_of_text() {
+  check(wrapped("", 100) == std::vector<std::string>{""}, "an empty text is a line");
+  check(wrapped("one two\nthree", 400) == std::vector<std::string>({"one two", "three"}), "a line break");
+  const auto cut = wrapped("Donaudampfschifffahrtsgesellschaft and more", 60);
+  check(cut.size() == 3 && cut[0].size() == 34, "a word is never cut");
+}
+
+void texts_of_mods() {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::temp_directory_path() / "gt_pages_texts";
+  fs::remove_all(root);
+  fs::create_directories(root);
+  std::ofstream(root / "en.json") << R"({"hello": "Hello {1} and {2}, {3}{x}", "only": "English"})";
+  std::ofstream(root / "fr.json") << R"({"hello": "Bonjour {2} et {1}"})";
+  std::ofstream(root / "es.json") << R"({"hello": 5})";
+  std::ofstream(root / "de.json") << "{";
+  std::ofstream(root / "xx.json") << "{}";
+  std::string log;
+  clear_mod_texts();
+  load_mod_texts(0, root, [&](const std::string& line) { log += line + "\n"; });
+  check(mod_text(0, "fr", "hello", {"A", "B"}) == "Bonjour B et A", "the player's language");
+  check(mod_text(0, "fr", "only", {}) == "English" && mod_text(0, "es", "only", {}) == "English", "else English");
+  check(mod_text(0, "en", "hello", {"A", "B"}) == "Hello A and B, {3}{x}", "a place without a value stays");
+  check(mod_text(0, "en", "none", {}) == "none" && mod_text(1, "en", "hello", {}) == "hello", "else the key; other mods have their own");
+  check(log.find("texts/es.json \"hello\" must be a text") != std::string::npos && log.find("texts/de.json is no JSON") != std::string::npos &&
+            log.find("texts/xx.json is no language") != std::string::npos, "what is left out is told");
+  check(language_code("GB") == "en" && language_code("FR") == "fr" && language_code("??") == "en", "the game's languages");
+  fs::remove_all(root);
+}
+
+void writing() {
+  using gt::pc::TextEntry;
+  TextEntry entry;
+  entry.type("x");
+  check(entry.text().empty(), "nothing is written before it begins");
+  entry.begin("Ad", 5);
+  entry.type("é");
+  check(entry.text() == "Adé" && !entry.refused(), "a letter with an accent");
+  entry.type("中");
+  check(entry.text() == "Adé" && entry.refused(), "a letter the game does not have");
+  entry.type("xyz");
+  check(entry.text() == "Adéxy" && entry.refused(), "no more than fit");
+  entry.type("\xc3");
+  for (int i = 0; i < 3; ++i) entry.erase();
+  check(entry.text() == "Ad", "erasing takes whole letters");
+  entry.finish(true);
+  entry.type("z");
+  check(entry.end() == TextEntry::End::Kept && entry.text() == "Ad", "kept");
+}
+
+void put(std::vector<std::uint8_t>& b, std::size_t at, std::uint32_t v) {
+  for (int i = 0; i < 4; ++i) b[at + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (24 - 8 * i));
+}
+std::uint32_t get(const std::vector<std::uint8_t>& b, std::size_t at) {
+  return std::uint32_t{b[at]} << 24 | std::uint32_t{b[at + 1]} << 16 | std::uint32_t{b[at + 2]} << 8 | b[at + 3];
+}
+
+// The game's containers hold the pictures; ours has those of the page, sorted by name and on its own places.
+void containers() {
+  const std::vector<std::string> names = {"image/component/psp/btn.png", "image/component/psp/btn_f.png", "image/component/psp/btn_off.png",
+      "image/component/psp/cursor.png", "image/component/psp/dot.png", "image/component/psp/pulldown_base.png", "image/component/psp/pulldown_btn.png",
+      "image/component/psp/pulldown_btn_i.png", "image/component/psp/pulldown_btn_over.png", "image/component/psp/pulldown_flame.png",
+      "image/component/psp/pulldown_slider.png", "image/component/psp/pulldown_slider_i.png", "image/component/psp/pulldown_slider_over.png",
+      "image/gt5m/bg/top.png", "image/gt5m/button/close_S.png", "image/gt5m/option/dot.png", "image/gt5m/panel/arc_head.png", "image/gt5m/test/fr_focus.png", "other.png"};
+  std::vector<std::uint8_t> game(0x20 + 16 * names.size());
+  std::copy_n("3bpg", 4, game.begin());
+  put(game, 0x0c, static_cast<std::uint32_t>(names.size()));
+  put(game, 0x10, 0x20);
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    put(game, 0x20 + 16 * i, static_cast<std::uint32_t>(game.size()));
+    game.insert(game.end(), names[i].begin(), names[i].end());
+    game.push_back(0);
+    put(game, 0x24 + 16 * i, static_cast<std::uint32_t>(game.size()));
+    put(game, 0x28 + 16 * i, 3);
+    game.insert(game.end(), {static_cast<std::uint8_t>(i), 1, 2});
+  }
+  std::vector<gt::vfs::Vfs::ModOverride> files;
+  const auto read = [&](const std::string&, std::vector<std::uint8_t>* out) { return *out = game, true; };
+  check(add_page_files(read, files) && pages_ready(), "the page's files");
+  const auto it = std::find_if(files.begin(), files.end(), [](const auto& f) { return f.path == "projects/gt5m/gtmod/FR/PageRoot.gpb"; });
+  check(it != files.end(), "one container for each language");
+  if (it == files.end()) return;
+  const std::vector<std::uint8_t>& ours = it->bytes;
+  check(get(ours, 0x0c) == 14, "all but the background and those nobody asked for");
+  std::string last;
+  for (std::uint32_t i = 0; i < get(ours, 0x0c); ++i) {
+    const std::string name(reinterpret_cast<const char*>(&ours[get(ours, 0x20 + 16 * i)]));
+    const std::uint32_t data = get(ours, 0x24 + 16 * i);
+    const auto index = static_cast<std::size_t>(std::find(names.begin(), names.end(), name) - names.begin());
+    check(name > last && data % 0x80 == 0 && get(ours, 0x28 + 16 * i) == 3 && index < names.size() && ours[data] == index, "a picture is found again");
+    last = name;
+  }
+  put(game, 0x0c, 0xffffffff);
+  files.clear();
+  check(!add_page_files(read, files) && files.empty() && !pages_ready(), "a damaged container gives no page");
+}
+
+}  // namespace
+
+int main() {
+  refusals();
+  owners();
+  changes();
+  keys();
+  values();
+  lines_of_text();
+  texts_of_mods();
+  writing();
+  containers();
+  if (failures == 0) std::puts("pages: ok");
+  return failures == 0 ? 0 : 1;
+}

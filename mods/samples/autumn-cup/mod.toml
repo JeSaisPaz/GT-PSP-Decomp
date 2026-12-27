@@ -1,0 +1,18 @@
+id = "sample-autumn-cup"
+name = "Autumn Cup"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+A championship of three rounds with its own table, prize money and an Amuse S2000 GT1 for the winner.
+
+Press R on the main menu and choose the maple leaf. Cars of your garage with up to 280 PS may take part; the entry fee is 5,000 credits. The points of the three rounds are added up, and you can stop between two rounds and go on another day: the table is kept in your save. The cup can be driven as often as you like.
+
+Français : un championnat en trois manches avec son classement, ses primes et une Amuse S2000 GT1 pour le vainqueur. Appuyez sur R dans le menu principal et choisissez la feuille d'érable. Voitures de votre garage jusqu'à 280 ch, inscription 5 000 crédits. Le classement est gardé dans votre sauvegarde.
+
+Español: un campeonato de tres carreras con su clasificación, sus premios y un Amuse S2000 GT1 para el ganador. Pulsa R en el menú principal y elige la hoja de arce. Coches de tu garaje de hasta 280 CV, inscripción 5000 créditos. La clasificación se guarda en tu partida.
+
+中文：三站锦标赛，有积分榜、奖金，冠军可获得 Amuse S2000 GT1。在主菜单按 R，选择枫叶图标。车库中不超过 280 马力的赛车可以参赛，报名费 5,000 金币。积分保存在你的存档中。
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.1"

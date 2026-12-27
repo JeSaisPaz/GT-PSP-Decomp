@@ -539,11 +539,11 @@ int main() {
   CHECK(run(Native::Text, {g.string("screen_mode")}) == 0);
   CHECK(run(Native::Text, {}) == 0);
 
-  const std::uint32_t fns[gt::pc::kNatives] = {0x20, 0x24, 0x28, 0x2c, 0x30, 0x34};
+  const std::uint32_t fns[gt::pc::kNatives] = {0x20, 0x24, 0x28, 0x2c, 0x30, 0x34, 0x38};
   gt::pc::add_natives(g, 0x0900abc0u, fns);
   CHECK((g.natives == std::map<std::string, std::uint32_t>{{"pcGet", 0x20},     {"pcSet", 0x24},
                                                           {"pcList", 0x28},    {"pcCapture", 0x2c},
-                                                          {"pcCaptureState", 0x30}, {"pcText", 0x34}}));
+                                                          {"pcCaptureState", 0x30}, {"pcText", 0x34}, {"pcHost", 0x38}}));
 
   std::fprintf(stderr, "failures: %d\n", g_failures);
   return g_failures ? 1 : 0;

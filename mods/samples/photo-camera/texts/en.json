@@ -1,0 +1,7 @@
+{
+  "name": "Photo Camera", "tile": "Circle your car in another light", "subtitle": "For races and replays",
+  "keys": "In the race or replay: F7 camera on and off, J L turn, I K up and down, U O nearer and farther",
+  "light": "Light", "lightHelp": "From the next race on", "own": "As the course is", "evening": "Golden evening", "blue": "Blue hour", "fog": "Thick fog", "night": "Night",
+  "distance": "Distance", "height": "Height", "fov": "Angle of view", "fovHelp": "Small is a telephoto lens, large a wide-angle one",
+  "turn": "Turning by itself", "turnHelp": "0: it stays where you put it", "replay": "On from the start of a replay", "slow": "Slow motion in the replay"
+}

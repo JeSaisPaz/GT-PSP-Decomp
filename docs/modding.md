@@ -1,376 +1,1360 @@
 # Writing mods for GT Beyond
 
-This page lists what works. `api/gtts.d.ts` declares more than that: it is the planned API, and a
-script that imports anything not listed under [Scripts](#scripts) is skipped with a message.
+This book is for people who can program a little, and for AI assistants. It explains how mods work and shows one
+working example for every part of the library.
 
-A mod can do two things:
+- Every function, field, type and error code: [`api/gtts-docs.md`](../api/gtts-docs.md), generated.
+- The types, for your editor: [`api/gtts.d.ts`](../api/gtts.d.ts).
+- Every example below is a file that runs in the real game in this repository's live test.
 
-- **change game tables** (car prices, names, lists), from a data script that runs when you build it;
-- **run scripts in the game**: react to menus and races, add tiles to the main menu, show text and
-  pictures, launch races, change the career.
+**If you are an AI assistant:** use only what this book and the reference name. Do not guess functions, events,
+fields or ids. A mod is TypeScript, but it does not run on Node or in a browser: read
+[TypeScript in a mod](#typescript-in-a-mod) first, and check your work with `gtmod build`.
 
-Mods change nothing on your game disc.
+## Contents
 
-## Set up
+- [Your first mod in ten minutes](#your-first-mod-in-ten-minutes)
+- [How a mod runs](#how-a-mod-runs)
+- [TypeScript in a mod](#typescript-in-a-mod)
+- [Events](#events-gttsevents)
+- [Menus, pages and texts](#menus-pages-and-texts-gttsui)
+- [Career](#career-gttscareer), [cars](#cars-gttscars)
+- [Races, trials and challenges](#races-trials-and-challenges-gttsgameplay), [on the course](#on-the-course-gttsgameplay)
+- [Race display](#race-display-gttshud), [physics](#physics-gttsphysics), [camera](#camera-gttscamera), [scene](#scene-gttsscene)
+- [Time and chance](#time-and-chance-gttstime), [input](#input-gttsinput), [storage](#storage-gttssave-and-gttsjson), [sound](#sound-gttssound)
+- [Other mods](#other-mods-gttsmods), [log](#log-gttsdevtools), [game tables](#changing-the-games-tables-gttsdata)
+- [Finding faults](#finding-faults), [publishing](#publishing), [what a mod cannot do](#what-a-mod-cannot-do), [course ids](#course-ids)
 
-You need GT Beyond with your game built, Rust 1.99 and Node 22. From the root of the GT-PSP-Decomp repository:
+## Your first mod in ten minutes
+
+A mod can change the game's tables (car prices, names, new cars) when it is built, and run scripts in the game that
+react to menus and races. Your game disc is never changed.
+
+You need GT Beyond with your game built, Rust 1.99 and Node 22. From the root of this repository:
 
 ```sh
 npm ci --prefix tools/adhoc
 cargo build --manifest-path rust/Cargo.toml -p gtmod
 alias gtmod=$PWD/rust/target/debug/gtmod
+gtmod new my-first-mod --id my-first-mod --name "My First Mod"
 ```
 
-## Create and build
+A mod is a folder. `mod.toml` says who it is:
 
-```sh
-gtmod new my-mod --id my-mod --name "My Mod"
-gtmod build my-mod      # compiles the scripts, writes table patches
-gtmod check my-mod
-gtmod pack my-mod       # a .gtmod file to share
-```
-
-A mod is a folder with `mod.toml` and `scripts/`:
-
+<!-- file: tools/gtts/live/manual/first/mod.toml -->
 ```toml
-id = "my-mod"
-name = "My Mod"
+id = "my-first-mod"
+name = "My First Mod"
 version = "0.1.0"
 author = "you"
 game = "UCES01245@2.00"
-api = "^1"
-data_entry = "scripts/data.ts"   # only if the mod changes tables
+api = "^1.1"
 ```
 
-Pictures the scripts show go into `pictures/`, see [Pictures](#pictures). Every other script in `scripts/` runs in the game. Run `gtmod build` again after each change: the
-game loads what is in `build/`.
+`api = "^1.1"` means: version 1.1 of the mod library, or a later 1.x. An older GT Beyond refuses the mod and says
+which version it needs. Everything in this book needs 1.1.
 
-## Install
+Put this into `my-first-mod/scripts/main.ts`:
 
-`gtmod pack my-mod`, then in GT Beyond: Workshop, "Install a mod file". On the command line, with the
-`gtlauncher` program that comes with GT Beyond:
-
-```sh
-gtlauncher --install-mod my-mod
-gtlauncher --enable-mod my-mod
-gtlauncher --launch
-```
-
-`--launch` starts the game the launcher built from your disc. To start your own build of
-`gt_native` instead, add `--game-exe <path to gt_native>`.
-
-The game log says what happened to each mod, one line per script:
-
-```
-[mods] my-mod: scripts/main.ts loaded
-[mods] my-mod: scripts/main.ts skipped: it uses gtts:gameplay::telemetry, which this version of GT Beyond does not provide
-```
-
-While the game runs, lines starting with `[gtts]` say what happened: each menu and race event, each
-message shown and each change to the career.
-
-### Errors
-
-An error in a script ends the function the game was calling, and the game goes on. The mod is then off
-until the next start: none of its functions is called again. The log says what went wrong and where, and
-the main menu's news ticker tells the player, in the game's language:
-
-```
-[mods] my-mod: scripts/main.ts line 12: reads past the end of a list. The mod is off until the next start.
-```
-
-- What the script had already changed stays: credits added, cars given, its own variables. Change things
-  last, after everything that can fail.
-- Errors are: using a value that is `null`, a member or function a value does not have, an index outside a
-  list, a function of the game given a value it cannot use, and an error outside any function.
-- A call also ends when it runs without end (3 million steps of the script engine, about four seconds), calls
-  itself more than 1000 deep, makes a text of more than 262,144 characters, or takes more than a third of the
-  free memory (about 1.5 MB; an object of a class takes some 600 bytes).
-- `list[i] = x` may write up to 4096 places past the end. Grow a list with `push`.
-- `o.name` and `o["name"]` are the same on an object literal, except `o.size`: the number of its keys. A key it
-  does not have reads as `null`.
-- Dividing by zero is no error; the result is a meaningless number. A number called like a function answers
-  `null`.
-
-## Scripts
-
-Scripts are TypeScript. `main()` runs once when the game starts and subscribes to events.
-
+<!-- file: tools/gtts/live/manual/first/main.ts -->
 ```ts
 import { on } from "gtts:events";
-import type { EventPayload, EventsResult } from "gtts:events";
 import { addCredits } from "gtts:career";
 import { notify } from "gtts:ui";
 
-let bonus: int = 0;
+let thanked: boolean = false;
 
 export function main(): void {
-  on("race_end", (payload: EventPayload): EventsResult<nil> => {
-    if (payload.kind == "race_end") {
-      addCredits(1000);
-      bonus = bonus + 1000;
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot" && !thanked) {
+      thanked = true;
+      const paid = addCredits(1000);
+      if (paid.ok) {
+        notify(`A gift: 1000 credits. You have ${paid.value} now.`);
+      }
     }
-    return { ok: true, value: null };
-  });
-  on("menu_open", (payload: EventPayload): EventsResult<nil> => {
-    if (payload.kind == "menu_open" && payload.menuId == "GTTopRoot") {
-      notify("Race bonuses this session: " + bonus);
-    }
-    return { ok: true, value: null };
   });
 }
 ```
 
-### What of TypeScript works
+Build it, then install it into a preset and start the game:
 
-Scripts are checked as strict TypeScript, then compiled for the game's own script engine, which is not a
-JavaScript engine. `gtmod build` refuses what the engine cannot do and names it.
+```sh
+gtmod build my-first-mod          # compiles the scripts into build/
+gtlauncher --install-mod my-first-mod
+gtlauncher --enable-mod my-first-mod
+gtlauncher --launch
+```
 
-**Works as in TypeScript**
+`gtlauncher` comes with GT Beyond. `--launch` starts the game the launcher built from your disc; add
+`--game-exe <gt_native>` for a build of your own. The main menu's news line shows your message. Run `gtmod build`
+again after every change (and `--install-mod` again): the game loads what is in `build/`.
 
-| | |
+To share it: `gtmod pack my-first-mod` writes `my-first-mod.gtmod`, which the player installs in GT Beyond under
+Workshop, "Install a mod file".
+
+`gtmod new` also writes `tsconfig.json` and `types/`, so that an editor such as VS Code shows the errors that
+`gtmod build` shows.
+
+## How a mod runs
+
+The game loads every script of every mod once, when it starts, and calls its `main()`. After that your code runs only
+when the game calls it: an event, a timer, a button of your page. Nothing runs "in the background".
+
+`main()` and `game_start` come before the first menu: there is no career, no menu and no sound yet. Subscribe there,
+and do the work in `menu_open` or later.
+
+The career is there from `career_ready` on. The game's first menus open before the save is loaded, and until
+`career_ready` the functions that read or change the career (`gtts:career`, the garage, race launches) answer
+`unavailable`.
+
+| Where the game is | What works there |
 | --- | --- |
-| Values | `int`, `float`, `double`, texts, `boolean`, `null`, lists, object literals, `interface` and `type` |
-| Flow | `if`, `while`, `do`, `for (;;)`, `break`, `continue`, early `return`, `?:` |
-| Functions | arrows, closures that keep and change variables, default and optional parameters, recursion, use above the line that declares them |
-| Classes | fields, constructors, `constructor(private x: int)`, methods, `extends`, `super`, `abstract`, `implements` |
-| Operators | arithmetic, `**`, bit operators, `++`, `--`, comparisons of numbers and texts, `&&`, `\|\|`, `??`, `?.`, `??=`, `\|\|=`, `&&=` |
-| Texts | `+` and `+=`, also with numbers, truths and `null` |
-| Lists | `l[i]`, `push`, `pop`, `length` |
-| Block scope | `let` and `const` of a block end with it |
+| menus | `menu_open`, `tile_press`, `day_change`, `car_change`; pages, tiles, pictures, `launchRace` and the other launches |
+| a race or trial | `race_grid`, `race_go`, `lap` and the other race events; `car()`, `race()`, race display, physics, camera, scene. A question can be asked while it is paused |
+| a replay | the race events again, with `replay: true`; race display, camera, scene; of the physics only `gameSpeed` |
+| everywhere | `frame`, timers, input, storage, sound, messages between mods, the log |
 
-**Differs**
+A function called where it does not work changes nothing and answers `{ ok: false, code, message }`.
 
-| Code | In the game |
+**Frames.** `frame` comes once for every frame the game shows. Timers use the game's time: they stand still while a
+race is paused; `frame` and `pressed()` go on.
+
+**Time budget.** All functions of a mod together may take 2 ms of a frame. A mod that takes more on average over a
+second is switched off. A call into the library costs about 0.01 ms; ask once and keep the answer when you can.
+
+**Limits of one call.** A call also ends when it runs about 3 million steps (four seconds, so an endless loop ends),
+calls itself more than 1000 deep, builds a text of more than 262,144 characters, or takes more than a third of the
+free memory. At most 32 game scripts are loaded, over all mods.
+
+**Errors.** An error ends the function the game was calling; the game goes on. The mod is off until the next start:
+its handlers, timers, tiles, pictures and pages are gone, and what it changed for the race is put back. What it
+already changed in the career or in its storage stays, so do that last, after everything that can fail. The player
+sees one line in the news ticker, the log says where:
+
+<!-- file: tools/gtts/live/manual/error/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+
+const cups: string[] = ["Autumn", "Winter"];
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot") {
+      log("before");
+      log(cups[2].toUpperCase()); // there is no third cup: the mod ends here
+      log("never written");
+    }
+  });
+}
+```
+
+```text
+[mods] my-mod: scripts/main.ts line 10: reads past the end of a list. The mod is off until the next start.
+```
+
+Errors are: using a value that is `null`, reading past the end of a list, giving a function of the game a value it
+cannot use, and an error outside any function. A library function given a wrong argument does not end the mod: it
+answers `ok: false`.
+
+**Several mods.** Mods load in the order of the launcher's mods list; their handlers run in that order. When two
+change the same thing (a part of the race display, a physics factor, the laps of the next race, the music), the
+later one counts, the log says so, and when it gives it back, the earlier one has it again. Each mod has its own
+storage, timers, tiles and pictures and cannot reach another's.
+
+**Results.** Most library functions answer `{ ok: true, value }` or `{ ok: false, code, message }`. Test `ok` before
+you read `value`. The codes are in the reference.
+
+## TypeScript in a mod
+
+A mod is checked as strict TypeScript and compiled for the game's own script engine, which is not JavaScript.
+`gtmod build` refuses what the engine cannot do, and says what to write instead.
+
+Classes, `extends`, `abstract`, closures, default and optional parameters, generics, interfaces, `enum`, `switch`,
+`for..of`, `for..in`, template texts, destructuring, spread, `?.` and `??` work. So do the methods of lists and texts
+(`map`, `filter`, `sort`, `join`, `split`, `includes`, `toUpperCase` and the rest), `Map`, `Set`, `Math`,
+`Number`, `Object.keys`, `values`, `entries`, `assign`, `Array.isArray` and `Array.from`.
+
+<!-- file: tools/gtts/live/manual/language/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { once } from "gtts:events";
+
+enum Medal { Gold = 1, Silver, Bronze }
+
+interface Run {
+  driver: string;
+  timeMs: int;
+}
+
+class Board {
+  private runs: Run[] = [];
+
+  add(driver: string, timeMs: int): void {
+    this.runs.push({ driver, timeMs });
+  }
+
+  best(count: int = 3): Run[] {
+    return [...this.runs].sort((a, b) => a.timeMs - b.timeMs).slice(0, count);
+  }
+}
+
+function medal(place: int): string {
+  switch (place) {
+    case Medal.Gold:
+      return "gold";
+    case Medal.Silver:
+      return "silver";
+    case Medal.Bronze:
+      return "bronze";
+    default:
+      return "no medal";
+  }
+}
+
+export function main(): void {
+  once("game_start", () => {
+    const board = new Board();
+    board.add("Ada", 83456);
+    board.add("Bo", 81002);
+    board.add("Cy", 84000);
+    board.add("Dee", 99000);
+
+    for (const [i, { driver, timeMs }] of board.best().entries()) {
+      log(`${medal(i + 1)}: ${driver.toUpperCase()} ${(timeMs.toFloat() / 1000).toFixed(3)} s`);
+    }
+
+    const wins = new Map<string, int>();
+    for (const name of "Bo,Ada,Bo".split(",")) {
+      wins.set(name, (wins.get(name) ?? 0) + 1);
+    }
+    log(`wins: ${[...wins.keys()].join(", ")} / ${wins.get("Bo")}`);
+    log(`whole numbers: 7 / 2 = ${7 / 2}, with a fraction ${7 / 2.0}, rounded down ${Math.floor(7 / 2.0)}`);
+  });
+}
+```
+
+Where it differs from JavaScript:
+
+| Code | In a mod |
 | --- | --- |
-| `7 / 2` | `3`: between whole numbers the remainder is dropped, also for `number`. `7 / 2.0` is `3.5` |
-| `int` arithmetic | 32 bits: `2000000000 + 2000000000` is `-294967296` |
-| a `float` or `double` in a text | written with the game's digits: `0.5` may read `0.4999999999999999` |
-| `length` of a text, and limits on texts | bytes of UTF-8: `é` is 2 |
-| a missing key of an object | reads as `null`, and joins a text as `null` |
-| an index outside a list | an error that switches the mod off, not `undefined` |
-| `for` over a list | write `for (let i = 0; i < list.length; i++)` |
+| `7 / 2` | `3`: between whole numbers the rest is dropped. Write `a.toFloat() / b` or `7 / 2.0` for a fraction |
+| `int` | a whole number of 32 bits: `2000000000 + 2000000000` is `-294967296`. `float` and `double` are fractions |
+| a `float` from an `int` value | refused: write `count.toFloat()`. A literal such as `5` is fine |
+| `list[i]` past the end | an error that switches the mod off, not `undefined`. `list.at(i)` answers `undefined` |
+| `list[i] = x` past the end | may leave more empty places than you expect; grow a list with `push` |
+| the keys of a `Map`, `Set` or object | come sorted, not in the order they were set |
+| `o.size` of an object literal | the number of its keys |
+| a list or object in a text | refused: join its values yourself |
+| `length` of a text | counts characters; the limits of the library on texts count bytes of UTF-8 |
+| `sort()` without a function | sorts texts only |
 
-**Refused by `gtmod build`**
+Not available: `async`, `await`, `Promise`, `setTimeout` (use [time](#time-and-chance-gttstime)), `try` and `throw`,
+generators, regular expressions, `typeof`, `instanceof`, `void`, rest parameters (`...args`), labels, the comma
+operator, `get` and `set`, `static`, classes inside functions, methods written `{ f() {} }` (write
+`{ f: () => 1 }`), namespaces, `Date`, `JSON` (use [`gtts:json`](#storage-gttssave-and-gttsjson)), `console` (use
+`log`), and `flat`. A mod has no network and no files of the PC.
 
-`for..of`, `for..in`, `switch`, template literals with `${}`, spread, destructuring, rest parameters,
-labels, the comma operator, `try` and `throw`, `typeof`, `instanceof`, `in`, `delete`, `void`, `enum`,
-`async`, generators, regular expressions, `get` and `set`, `static`, classes inside functions, methods
-written as `{ f() {} }` (write `{ f: () => 1 }`), and `undefined` (write `null`).
+A script may import only `gtts:` modules and declare its own things. `require`, `eval` and the game's own classes
+are refused.
 
-There is no `Math`, `String`, `Number`, `Array`, `Object`, `Date`, `JSON`, `Map`, `Set` or `console`.
-A list has no `sort`, `map`, `filter`, `find`, `indexOf`, `join`, `slice` or `splice`, and a text no
-`substring`, `indexOf`, `split` or `toUpperCase`; numbers have no `toString`. A list or an object cannot
-be joined into a text. An optional field of an `interface` needs a literal or class in the file that has
-it (`label: null`).
+## Events (`gtts:events`)
 
-### Events (`gtts:events`)
+The game tells a mod when something happens.
 
-`on(event, handler)`, `once(event, handler)`, `off(id)`.
+| Function | Does |
+| --- | --- |
+| `on(event, handler)` | calls `handler` every time; answers an id |
+| `once(event, handler)` | calls it one time |
+| `off(id)` | ends a subscription of your own |
 
-| Event | When | Payload |
+| Event | When | What the handler gets |
 | --- | --- | --- |
 | `game_start` | once, after all mods are loaded | |
-| `menu_open` | a menu opens (stepping back does not always count) | `menuId`, the main menu is `GTTopRoot`; `language`, the game's own: `en`, `fr` or `es` |
-| `race_start` | the race screen opens, before the first race on it | |
-| `race_end` | a race was finished (at the first menu after its prize), or the race screen is left without a finished race | `finished`, `position`, `time`, `prize` |
-| `tile_press` | the player chose a tile of your mod on the main menu; no other mod hears of it | `tileId` |
+| `career_ready` | the save is loaded, or a new career begins; before the first menu, and again after the player loads a save | |
+| `menu_open`, `menu_close` | a menu opens or is left | `menuId`; `menu_open` also `language` (`en`, `fr`, `es`) |
+| `tile_press` | the player chose a tile of your mod | `tileId` |
+| `frame` | every frame | `deltaMs`, `place` (`menu`, `race`, `replay`) |
+| `race_start` | the race screen opens | `courseId` |
+| `race_grid` | the cars stand on the course | `cars`, `laps`, `replay` |
+| `race_go` | the lights are out | `replay` |
+| `lap`, `sector` | a car ends a lap or a sector | `car`, `lap`, `timeMs`, `replay`; `lap` also `best`, `valid`; `sector` also `sector` |
+| `overtake` | a car changes its place (one event for each of the two; none for the ghost of a time trial) | `car`, `from`, `to`, `replay` |
+| `penalty` | the game punishes a car or does not count its lap; rare, single races punish nothing | `car`, `reason` (`car`, `wall`, `shortcut`, `other`), `replay` |
+| `race_finish` | a car finishes | `car`, `position`, `timeMs`, `replay` |
+| `race_pause` | the pause menu opens or closes | `paused` |
+| `race_end` | a race was finished, after its prize; or the race screen is left without one | `finished`, `position`, `time`, `prize`, `courseId`, `owner` (your mod launched it) |
+| `day_change` | a new day in the career | `day` |
+| `car_change` | the player sits in another car | `carId` |
+| `before_save` | the game is about to write the career | |
+| `mod_message` | another mod sent something | `from`, `name`, `data` |
 
-`finished` says whether the race was run to its end; a player who quit gets `false`, `position` 0
-and an empty `time`. A race given up after a finished one, on the same race screen, is not reported. `position` is 1 for first place, `time` is the race time as the result board
-shows it, and `prize` is the credits the race paid. There is no per-frame event. `courseId` is always empty.
+`car` is 0 for the player, 1 to 3 for the others. `position` is 1 for first place; a race that was left has
+`finished: false` and `position` 0. The main menu's id is `GTTopRoot`, Single Player's `TopRoot`, the race page's
+`QuickArcadeRoot`; the log names every menu that opens.
 
-### Screen (`gtts:ui`)
-
-`notify(message)` puts a line in the main menu's news ticker. Call it from a `menu_open` handler
-of `GTTopRoot` or from `tile_press`. It answers `{ ok: false, code }` and shows nothing with `unavailable`
-anywhere else, `invalid_message` for what is not a text or is blank, and `text_too_long` above 256 bytes of
-UTF-8 (256 plain letters). There are no windows or text fields.
-
-#### Tiles of the main menu
-
-The tiles of mods are on pages of their own after the game's, eight to a page. The player opens them
-with R and L, the arrows beside the tiles or the mouse. Without such a tile the main menu is the
-game's own.
-
+<!-- file: tools/gtts/live/manual/events/main.ts -->
 ```ts
-import { on } from "gtts:events";
-import type { EventPayload, EventsResult } from "gtts:events";
-import { notify, registerMenuTile } from "gtts:ui";
+import { log } from "gtts:devtools";
+import { off, on, once } from "gtts:events";
+
+let visits: int = 0;
 
 export function main(): void {
-  registerMenuTile({ id: "diary", title: "Diary", subtitle: "Your last races", picture: "diary" });
-  on("tile_press", (payload: EventPayload): EventsResult<nil> => {
-    if (payload.kind == "tile_press" && payload.tileId == "diary") {
-      notify("Nothing written yet.");
+  once("game_start", () => log("the game has started"));
+
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot") {
+      visits = visits + 1;
+      log(`main menu, visit ${visits}`);
     }
-    return { ok: true, value: null };
+  });
+
+  // Only the first time a menu is left.
+  const first = on("menu_close", (event) => {
+    log(`left ${event.menuId}`);
+    if (first.ok) {
+      off(first.value);
+    }
   });
 }
 ```
 
-| Function | Does |
-| --- | --- |
-| `registerMenuTile(tile)` | adds a tile: `id`, `title` (at most 32 bytes, an accented letter takes two), `picture` and, if you like, `subtitle` (at most 40 bytes). The tooltip reads "title: subtitle" |
-| `removeMenuTile(id)` | takes it away; to change a tile, remove it and register it again |
-| `menuTiles()` | reads your mod's tiles, as copies |
+## Menus, pages and texts (`gtts:ui`)
 
-Call them at any time, best from `main()`. A mod may have 8 tiles and only reaches its own. Tiles stand
-in the order they were registered. A picture of 80 by 68, or of that shape, fills the tile. From
-`tile_press` you can show a picture, launch a race with `launchRace`, or use any other function.
-
-#### Pictures
-
-Put PNG files into the mod's folder `pictures/`: `pictures/diary.png` is the picture `diary`. An SVG
-there is drawn by `gtmod build`, which writes `pictures/diary.png` beside `pictures/diary.svg`; the
-game itself never reads an SVG. Text in an SVG has to be outlines, and images in it are left out.
-
-- A name has 1 to 32 characters of `a-z 0-9 _ . -` and begins with a letter or digit.
-- A PNG has at most 2 MiB and 2048 pixels a side and is not interlaced; a mod ships at most 32. What
-  breaks a rule is reported by `gtmod`, refused by the Workshop and skipped by the game with a log line.
-- Make them about four times the size they are shown at, as the build does: they stay sharp on a large
-  screen.
+### Messages, tiles and pictures
 
 | Function | Does |
 | --- | --- |
-| `drawPicture({ id, picture, x, y, width, height })` | shows a picture on the open menu, on the game's screen of 480 by 272; the same `id` again moves it or changes it |
+| `notify(message)` | a line in the main menu's news ticker, at most 256 bytes. Only while the main menu is open |
+| `registerMenuTile(tile)` | a tile on the main menu: `id`, `title` (at most 32 bytes), `picture`, optional `subtitle` (at most 40) |
+| `removeMenuTile(id)` | takes it away |
+| `menuTiles()` | your tiles |
+| `drawPicture({ id, picture, x, y, width, height })` | a picture over the open menu, on a screen of 480 x 272 |
 | `clearPicture(id)` | takes it away |
 
-Call `drawPicture` from a `menu_open` or `tile_press` handler. The picture goes when the menu closes, and
-one drawn on a page of tiles goes when that page is turned. It is stretched to `width` and `height` and
-must lie inside the screen. A mod may show 8 pictures at once, one of them larger than 240 by 136: they
-take of the little memory the game has left. In a race pictures cannot be drawn: `not_in_menu`.
+Mods' tiles are on pages after the game's own main menu, eight to a page; the player turns with L and R. A mod may
+have 8. Press one and your mod gets `tile_press`.
 
-Each of these functions returns `{ ok: true, value }`, or `{ ok: false, code, message }` and does nothing:
+Call `drawPicture` from a `menu_open` or `tile_press` handler. The picture goes when the menu closes. A mod may show
+8 at once, one of them larger than 240 x 136. In a race there are no pictures; use the [race display](#race-display-gttshud).
 
-| Code | When |
+Pictures are PNG files in the mod's `pictures/` folder: `pictures/flag.png` is the picture `flag`. You can also put
+an SVG there; `gtmod build` writes the PNG beside it (text must be outlines, images inside are left out). Names are 1
+to 32 characters of `a-z 0-9 _ . -`. At most 32 pictures, each at most 2 MiB and 2048 pixels a side, not
+interlaced. Make them about four times the size you show them at; a tile is 80 x 68.
+
+<!-- file: tools/gtts/live/manual/tile/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { clearPicture, drawPicture, menuTiles, notify, registerMenuTile, removeMenuTile } from "gtts:ui";
+
+let presses: int = 0;
+
+export function main(): void {
+  registerMenuTile({ id: "flag", title: "Flag", subtitle: "Show the flag", picture: "flag" });
+  registerMenuTile({ id: "spare", title: "Spare", picture: "flag" });
+  removeMenuTile("spare");
+  const tiles = menuTiles();
+  if (tiles.ok) {
+    log(`my tiles: ${tiles.value.map((tile) => tile.title).join(", ")}`);
+  }
+
+  on("tile_press", (event) => {
+    presses = presses + 1;
+    if (presses % 2 == 1) {
+      drawPicture({ id: "big", picture: "flag", x: 160, y: 60, width: 160, height: 136 });
+      notify("Press again to take the flag away.");
+    } else {
+      clearPicture("big");
+    }
+    log(`tile ${event.tileId}, press ${presses}`);
+  });
+}
+```
+
+### Pages, questions and texts
+
+A page is a screen of your own over the menu, built from the game's own widgets: it works with pad, keyboard and
+mouse, and Back closes it.
+
+| Function | Does |
 | --- | --- |
-| `invalid_id`, `invalid_message`, `text_too_long`, `invalid_tile`, `invalid_placement` | that value is missing, of the wrong type or out of range |
-| `unknown_picture` | the mod ships no picture of this name that the game can use |
-| `duplicate_tile`, `unknown_tile`, `tile_limit` | the mod has a tile of this id, has none, or has 8 already |
-| `not_in_menu`, `picture_limit`, `unknown_drawing` | no menu's handler runs, too many pictures, or none is drawn as this id |
+| `openPage(page)` | opens it from the next frame; its value is the page's id. Up to 8 pages may be stacked |
+| `updatePage(id, changes)` | changes what `changes` names; items are found by their `id`, a new `id` is added at the end |
+| `closePage(id?)` | closes it, without an id the last one you opened |
+| `ask({ title?, text, buttons?, onAnswer? })` | a question with 1 to 4 buttons; `onAnswer` gets `button` from 0. Back answers the last one |
+| `text(key, values?)` | your text of `texts/<language>.json`, else the English one, else the key. `{1}` to `{9}` are `values` |
+| `language()` | the player's language: `en`, `fr`, `es`, `de`, `it`, `nl`, `pt` or `ru` |
 
-### Career (`gtts:career`)
+A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bottom), `columns` (1 to 3), `focus`
+(an item's id), `background` (`"dark"`, `"menu"` or a picture), `onBack` (then you close the page yourself),
+`onClose` and `onFrame`. Every item has a `kind`, and optionally `id`, `text`, `help`, `disabled`, `hidden`:
+
+| `kind` | Is | Its fields |
+| --- | --- | --- |
+| `button` | a line to press | `onPress`, `value`, `picture` |
+| `toggle` | a switch | `on`, `onChange({ on })` |
+| `choice` | a pull-down list | `options`, `index`, `onChange({ index })` |
+| `slider` | a slider | `min`, `max`, `step`, `value`, `unit`, `onChange({ value })` when it is closed |
+| `input` | a text typed on the PC's keyboard | `value`, `maxLength` (at most 64), `onChange({ value })`; Enter keeps, Esc does not |
+| `label`, `heading`, `gap` | text, a title, room | |
+| `picture` | a picture of the mod | `picture`, `width`, `height` |
+| `progress` | a bar | `value`, `max` |
+| `table` | rows of texts | `rows`, `head`, `marked`, `onPress({ row })` |
+| `cars` | the game's car pictures | `cars` (ids), `onPress({ carId })` |
+| `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
+
+Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes; a text 256
+bytes, a title 64, a label 1000. Pages open over menus only and close when the game goes to another menu or a race.
+
+Write what the player reads into `texts/en.json`, and the same keys into `texts/fr.json`, `texts/es.json` and so on.
+The game has no Chinese (it runs in English then): Chinese letters cannot be shown. A file has at most 256 KiB and
+2000 texts of 1000 bytes.
+
+<!-- file: tools/gtts/live/manual/page/texts/en.json -->
+```json
+{
+  "title": "Pit wall",
+  "driver": "Driver",
+  "sure": "Call {1} in now?",
+  "called": "{1}, box this lap!"
+}
+```
+
+<!-- file: tools/gtts/live/manual/page/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { ask, closePage, language, notify, openPage, registerMenuTile, text, updatePage } from "gtts:ui";
+
+let driver: string = "Ada";
+let wing: float = 5.0;
+
+export function main(): void {
+  registerMenuTile({ id: "pit", title: "Pit wall", picture: "flag" });
+
+  on("tile_press", () => {
+    const opened = openPage({
+      title: text("title"),
+      help: `Language: ${language()}`,
+      items: [
+        {
+          kind: "button", id: "box", text: "Box, box", onPress: () => {
+            ask({
+              text: text("sure", [driver]),
+              buttons: ["Yes", "No"],
+              onAnswer: (answer) => {
+                if (answer.button == 0) {
+                  log(text("called", [driver]));
+                  updatePage(page, { items: [{ id: "box", disabled: true, value: "called" }] });
+                }
+              },
+            });
+          },
+        },
+        { kind: "toggle", id: "rain", text: "Rain tyres ready", on: false, onChange: (event) => log(`rain tyres ${event.on}`) },
+        { kind: "choice", id: "plan", text: "Plan", options: ["A", "B"], index: 0, onChange: (event) => log(`plan ${event.index}`) },
+        { kind: "slider", id: "wing", text: "Front wing", min: 0.0, max: 10.0, step: 1.0, value: wing, onChange: (event) => { wing = event.value; } },
+        { kind: "input", id: "driver", text: text("driver"), value: driver, maxLength: 12, onChange: (event) => { driver = event.value; } },
+        { kind: "gap" },
+        { kind: "table", head: ["Lap", "Time"], rows: [["1", "1'24.102"], ["2", "1'23.456"]], marked: 1 },
+        { kind: "button", text: "Done", onPress: () => closePage() },
+      ],
+      onClose: () => notify("The pit wall is closed."),
+    });
+    const page = opened.ok ? opened.value : "";
+  });
+}
+```
+
+## Career (`gtts:career`)
 
 | Function | Does |
 | --- | --- |
 | `credits()` | reads the credits |
-| `addCredits(delta)` | adds credits (negative takes them away) |
-| `day()` | reads the career day |
-| `addCar(carLabel)` | puts a car in the garage, such as `ac_427_sc_66`, in its first colour |
+| `addCredits(delta)` | adds (or, negative, takes) credits; answers the new balance. The game knows at most 99,000,000: adding stops there |
+| `setCredits(amount)` | sets them, 0 to 99,000,000 |
+| `day()` | the career's day, from 1 |
+| `today()` | the date behind the day: `year`, `month`, `day`, `weekday` (0 Sunday). A career begins on 1 October 2009 |
+| `advanceDay(days?)` | lets days pass as after a race, 1 to 366; in the menus, `race_end` and `onEnd`, not while cars are on the track |
+| `addCar(carId)` | puts a car in the garage, in its first colour, also a second one of the same kind |
+| `playerName()` | the player's name, `Player` when the PC gives none |
+| `history(count?)` | the player's diary, newest first, at most 100: `day`, `kind` (`race`, `garage`, `challenge`), `text`; in the menus |
+| `statistics()` | `kilometres`, `earned`, `wins` (single races), `cars` |
+| `challenge(id)` | a driving challenge, `A-1` to `Q-6`: `medal` (`none`, `bronze`, `silver`, `gold`), `bestTimeMs` |
+| `record(courseId)` | the player on a course: `rank` (`S` to `D`), `bestTimeMs`, `driftPoints`, `driftLapPoints`; 0 for none |
 
-Each returns `{ ok, value }`; test `ok` before reading `value`. These change the player's save the next
-time the game saves. A call that is refused changes nothing:
+What a mod changes is saved the next time the game saves (by itself at the next main menu, unless the player switched
+that off). Before a mod first changes the career in a session, the save is copied to `PSP/SAVEDATA/gt_backup/` (the
+last three copies are kept). Challenges, medals and records can only be read; keep your own results in `gtts:save`.
 
-| Code | When |
-| --- | --- |
-| `invalid_credits` | `addCredits`, for what is not a whole number, or a balance that would leave 0 to 999999999 |
-| `invalid_car_id` | `addCar`, for what is not a car id (see Cars) |
-| `unknown_car` | `addCar`, for a car the game does not have |
-| `unavailable` | the game has no career yet, at `game_start` |
-
-### Cars (`gtts:cars`)
-
-A car is named by its id, the spec database label: `ac_427_sc_66`.
-
-| Function | Does |
-| --- | --- |
-| `currentCar()` | reads the car the player drives: `carId` and `name`, both empty when there is none, as on the main menu after a start or after Single Player |
-| `selectCar(carId)` | makes a car of the garage the one driven in the next race of Single Player |
-| `addGarageCar(carId)` | puts a car in the garage, in its first colour; refused when the player owns one in some colour |
-| `removeGarageCar(carId)` | takes one such car out of the garage |
-| `carSpec(carId)` | reads the catalogue: price, year, maker, power, mass, sizes and more, see `api/gtts.d.ts` |
-| `carPrice(carId)` | reads the price in credits |
-
-Each returns `{ ok: true, value }`, or `{ ok: false, code, message }`:
-
-| Code | When |
-| --- | --- |
-| `invalid_car_id` | the id is empty, longer than 64 characters, holds a character other than `A-Z a-z 0-9 _ . -`, or is not a text at all |
-| `unknown_car` | the game has no such car |
-| `car_not_in_garage` | `selectCar` and `removeGarageCar`, for a car the player does not own |
-| `car_already_in_garage` | `addGarageCar`, for a car the player owns |
-| `unavailable` | the game has no career yet, at `game_start`; `carSpec` and `carPrice` work there |
-
-- `powerPs` is always in PS and `torque` always in kgfm, whatever units the player chose.
-- Of a car owned in several colours, `selectCar` keeps the current one and otherwise takes the first;
-  `removeGarageCar` takes the first.
-- After the current car is removed there is no current car until the player or a mod selects one.
-- Do not remove the player's last car: Single Player then stays closed, with the raw text
-  `YOU_DONOT_HAVE_CARS`, until the player has a car again.
-- The seven voucher cars (`..._sp_color`) can be added, but the game takes them back at its next start
-  from a player without the voucher.
-
-### Races (`gtts:gameplay`)
-
-`launchRace(race)` describes a whole race in one object and takes the player to its race screen:
-
+<!-- file: tools/gtts/live/manual/career/main.ts -->
 ```ts
-import { launchRace } from "gtts:gameplay";
+import { addCar, addCredits, credits, day, playerName, record, today as date } from "gtts:career";
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { getInt, setInt } from "gtts:save";
+import { formatCredits } from "gtts:time";
+import { notify } from "gtts:ui";
 
-const race = launchRace({
-  courseId: "r_autumn_ps2",
-  laps: 2,
-  opponents: [
-    { carId: "s2000_99", aiSkill: 40 },
-    { carId: "viper_gts_99", aiSkill: 80, startDelaySeconds: 5 },
-  ],
-  prizes: [30000, 10000],
-  playerCarId: "ac_427_sc_66",
-});
-if (!race.ok) {
-  notify(race.message);
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId != "GTTopRoot") {
+      return;
+    }
+    const money = credits();
+    const today = day();
+    if (money.ok && today.ok) {
+      notify(`Day ${today.value}: ${formatCredits(money.value)}`);
+    }
+    const name = playerName();
+    const when = date();
+    const suzuka = record("suzuka_east_ps2");
+    if (name.ok && when.ok && suzuka.ok) {
+      log(`${name.value}, ${when.value.day}.${when.value.month}.${when.value.year}: rank ${suzuka.value.rank} on Suzuka East`);
+    }
+    // A welcome car, once in this career.
+    const given = getInt("given");
+    if (!given.ok && given.code == "not_found") {
+      const car = addCar("s2000_99");
+      if (car.ok) {
+        setInt("given", 1);
+        log("an S2000 is in your garage");
+      }
+    }
+  });
+
+  on("race_end", (race) => {
+    if (race.finished && race.position == 1) {
+      addCredits(500);
+    }
+  });
 }
 ```
 
-| Field | Value |
-| --- | --- |
-| `courseId` | the course's spec database label; a reverse layout is `r_` and the label, for courses that have one. The labels are the `code`s of `textdata/gt5m/courselist.xml` in the game |
-| `laps` | 1 to 99 |
-| `opponents` | at most 3, from the front of the grid; the player starts last. Each has a `carId`, an `aiSkill` from 0 to 100 and, if you like, `startDelaySeconds` up to 120 |
-| `prizes` | optional: credits for places 1 to 4, each up to 99,000,000. The race pays these and nothing else; a place left out pays nothing |
-| `playerCarId` | optional: a car lent for this race. It never enters the garage or the save. Without it the player drives his own |
-| `startType` | optional: `grid` (standing) or `rolling` (flying, the clock starts at the line) |
-| `playerStartDelaySeconds` | optional: how long the player waits at the start, up to 120 |
-| `timeLimitSeconds` | optional: the race ends unfinished, without a prize, after this time, up to 3600. It runs from the moment the cars appear |
-| `assists` | optional: `tcs` 0 to 10, `asm` true or false, `steeringAssist` 0 to 2, for this race only. One left out stays as the player set it |
+### Championships
 
-Call it while a career menu is open, such as from a `menu_open` handler. The race starts after your
-handler returns. The player can restart it, watch the replay and leave as in any single race, and
-each finished run pays its prize; `race_start` and `race_end` come as usual. The race page shows
-the race but does not let him change it. His options, garage and class on the course stay as they
-were, and the career day goes on by one.
-
-These change the next single race the player starts himself on the single player page, for that one
-race. They can be called at any time, also from `main()`:
+Describe a championship once, in `main()`, and open its page. The library draws the page, takes the entry fee, starts
+the rounds, adds up the points, pays the prizes and keeps everything in the player's save.
 
 | Function | Does |
 | --- | --- |
-| `setLapLimit(laps)` | sets the laps; the game's prize money follows them |
+| `defineChampionship(spec)` | describes one; a mod may have 16 |
+| `openChampionship(id)` | opens its page, in the menus; after a round it opens by itself |
+| `standing(id)` | `round` (driven so far), `rounds`, `finished` and the `table` of `name`, `points`, `player` |
+| `resetChampionship(id)` | takes back what the player reached; prizes and fees stay paid |
+
+The `spec`: `id` and `name`; `rounds`, 1 to 30 races as for `launchRace` (the first opponent of each round is the same
+driver, and so on); `points` for places 1 to 4; `prizes` for places 1 to 4 of the final table, `credits`, a `carId` or
+both, may be `[]`. Optional: `drivers` (names of the opponents), `entryFee` (paid with the first round), `allowed`
+(`cars` and `maxPowerPs` for the player's own car; rounds that lend one with `playerCarId` do not ask), `repeat`
+(`once`, the default, or `always`), `onRound` and `onEnd` (called with the standing).
+
+<!-- file: tools/gtts/live/manual/championship/main.ts -->
+```ts
+import { defineChampionship, openChampionship, standing } from "gtts:career";
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { notify, registerMenuTile } from "gtts:ui";
+
+export function main(): void {
+  defineChampionship({
+    id: "short-cup",
+    name: "Short Cup",
+    rounds: [
+      { courseId: "suzuka_east_ps2", laps: 2, opponents: [{ carId: "s2000_99", aiSkill: 40 }] },
+      { courseId: "r_autumn_ps2", laps: 2, opponents: [{ carId: "s2000_99", aiSkill: 60 }] },
+    ],
+    points: [10, 6],
+    prizes: [{ credits: 50000, carId: "ac_427_sc_66" }, { credits: 10000 }],
+    drivers: ["A. Rossi"],
+    entryFee: 5000,
+    allowed: { maxPowerPs: 300 },
+    repeat: "always",
+    onEnd: (end) => log(`${end.table[0].name} wins the cup`),
+  });
+  registerMenuTile({ id: "cup", title: "Short Cup", subtitle: "Two rounds, one winner", picture: "flag" });
+
+  on("tile_press", () => {
+    const now = standing("short-cup");
+    if (now.ok) {
+      log(`rounds driven: ${now.value.round} of ${now.value.rounds}`);
+    }
+    const opened = openChampionship("short-cup");
+    if (!opened.ok) {
+      notify(opened.message);
+    }
+  });
+}
+```
+
+- A round counts once it is driven to its end. One that is left, from the pause menu or by closing the game, is driven
+  again, and nothing is lost.
+- With equal points more wins count, then more second places and so on, then the better place in the last round.
+- The table, fee and prizes are in the same save as credits and cars: a prize is paid once and a fee taken once. A prize
+  car the garage has no room for waits on the page.
+- A new version of your mod may have other rounds, points or prizes: what is driven stays. The page is in English,
+  French or Spanish; give `name` in the player's language with `text()`.
+
+## Cars (`gtts:cars`)
+
+A car is named by its id, such as `ac_427_sc_66`. To learn the id of a car, sit in it: `car_change` and
+`currentCar()` tell it.
+
+| Function | Does |
+| --- | --- |
+| `currentCar()` | the car the player drives: `carId`, `name`; empty outside Single Player |
+| `selectCar(carId)` | makes a car of the garage the one of the next Single Player race |
+| `addGarageCar(carId)` | puts a car in the garage, refused if the player already owns one |
+| `removeGarageCar(carId)` | takes one out. After the current car is removed there is none |
+| `carSpec(carId)` | `name`, `price`, `year`, `makerLabel`, `powerPs`, `massKg`, `drivetrain`, sizes and more |
+| `carPrice(carId)` | the price in credits |
+| `cars(filter?)` | the ids of all cars, or of those that match `maker`, `country`, `drivetrain`, `minPowerPs`, `maxPowerPs` |
+| `makers()` | the brands: `makerId`, `name`, `country` |
+| `colours(carId)` | the colours a car is sold in: `index` and `name` |
+| `giveCar(carId, colour?)` | puts a car in the garage, free |
+| `buyCar(carId, colour?, price?)` | buys as the dealer does, at the game's price unless you give one |
+| `sellCar(carId, colour, price?)` | sells one car of that colour, for a quarter of its price unless you give one; never the last car |
+| `dealers(day?)` | the brands at the dealers today, or on a day of the career |
+| `setup(carId, colour)` | the settings an owned car is driven with, in the units of the tuning page |
+| `setSetup(carId, colour, setup)` | changes the settings given, all or none; the car becomes a favourite |
+| `setupLimits(carId)` | `[smallest, largest, step]` of every setting |
+
+Power is always in PS and torque in kgfm, whatever the player chose. Do not remove the player's last car: Single
+Player stays closed until there is one again. Change the garage from `menu_open` of `GTTopRoot` or later.
+`carSpec`, `carPrice`, `cars`, `makers`, `colours` and `setupLimits` read the catalogue and work before
+`career_ready`. A setup has the fields listed under [races](#races-trials-and-challenges-gttsgameplay).
+
+<!-- file: tools/gtts/live/manual/cars/main.ts -->
+```ts
+import { addGarageCar, carPrice, cars, carSpec, colours, currentCar, removeGarageCar, selectCar } from "gtts:cars";
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { formatCredits } from "gtts:time";
+
+let lent: boolean = false;
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId == "TopRoot") { // Single Player: lend a car
+      const spec = carSpec("_500_f_65");
+      const price = carPrice("_500_f_65");
+      if (spec.ok && price.ok) {
+        const car = spec.value;
+        log(`${car.name}: ${car.powerPs} PS, ${car.massKg} kg, ${car.drivetrain}, maker ${car.makerLabel}, ${formatCredits(price.value)}`);
+      }
+      const fiats = cars({ maker: "fiat" });
+      const paints = colours("_500_f_65");
+      if (fiats.ok && paints.ok) {
+        log(`Fiat has ${fiats.value.length} cars; the 500 comes in ${paints.value.length} colours, first ${paints.value[0].name}`);
+      }
+      const added = addGarageCar("_500_f_65");
+      lent = added.ok; // only a car this mod gave is taken back
+      if (added.ok || added.code == "car_already_in_garage") {
+        selectCar("_500_f_65");
+        const mine = currentCar();
+        if (mine.ok) {
+          log(`you sit in the ${mine.value.name}`);
+        }
+      }
+    } else if (event.menuId == "GTTopRoot" && lent) { // and take it back
+      lent = false;
+      const taken = removeGarageCar("_500_f_65");
+      log(taken.ok ? "returned" : taken.code);
+    }
+  });
+  on("car_change", (event) => log(`now in ${event.carId}`));
+}
+```
+
+## Races, trials and challenges (`gtts:gameplay`)
+
+Describe a race in one object, and the player is taken to its race page. Call a launch while a career menu is open,
+for example from `tile_press` or `menu_open`; it starts after your handler returns.
+
+| Function | Does |
+| --- | --- |
+| `launchRace(spec)` | a race |
+| `launchTimeTrial(spec)` | a time trial: `courseId`, optional `carId`, `ghost: false` to drive without the best lap's ghost |
+| `launchDriftTrial(spec)` | a drift trial: `courseId`, optional `carId`, `fullLap: true` for the whole lap, not only the drift section |
+| `launchChallenge(spec)` | a challenge with a goal of your own |
+
+A race has `courseId`, `laps` (1 to 99) and `opponents` (at most 3, from the front of the grid; the player starts
+last), each with `carId`, `aiSkill` 0 to 100 and optionally `startDelaySeconds`, `colour` (0 the car's first),
+`braking` and `cornering` (0 to 100, in place of `aiSkill` for late braking and fast bends), `setup`. Optional: `prizes` (credits for places 1 to 4; the race pays exactly these), `playerCarId` (a car lent for
+this race, never added to the garage), `startType` (`grid`; `rolling`, a flying start; `delayed`, one after the other
+five seconds apart, the front car first), `playerStartDelaySeconds`,
+`timeLimitSeconds`, `rules` (`collisions: false` lets cars drive through each other; `boost` 0 to 5 speeds up the
+cars behind and slows those ahead), `assists` (`tcs` 0 to 10, `asm`, `steeringAssist` 0 to
+2), `playerSetup`, `physics` and `onEnd`. All four launches take `onEnd`, `assists`, `timeLimitSeconds`,
+`playerSetup` and `physics`.
+
+A course id is its label, such as `suzuka_east_ps2`; `r_autumn_ps2` is the reverse layout. `courses()` lists them;
+the [course ids](#course-ids) are also at the end of this book. Car ids are listed by `cars()` in the game.
+
+While the game shows a dialog of its own, as when it saves, a launched race and a page of yours wait until it has closed.
+If the player's car has left the garage by then, no race starts and `onEnd` gets `reason: "left"`.
+
+A launch from a page's button works like one from a tile. When the player leaves the race page, he is on Single Player,
+not on the main menu.
+A setup holds what the game's tuning page has: `tyresFront`, `tyresRear` (`N1` to `R3`), `powerPercent`,
+`weightPercent`, `downforceFront`/`Rear`, ride height, springs, dampers, camber, toe and `traction`, each in the
+range the game gives that car.
+
+A challenge has a `goal` (`kind` and `value`), optional `startAt`, `finishAt` (metres along the course),
+`startSpeedKmh` (the game drives until START), `laps`, `opponents`, `failOn` (`off_track`, `wall`, `car`, `spin`;
+a time limit fails it too) and a `text` shown to the player. Goals and failures count from START on. In a challenge
+the game counts no win and pays no prize.
+
+| Goal | `value` | Needs |
+| --- | --- | --- |
+| `time` | seconds, to `finishAt` or over the laps | |
+| `position` | the place at the end | `opponents` |
+| `overtakes` | places won | `opponents` |
+| `speed` | km/h, reached once | |
+| `stop_in_zone` | length of the zone in metres | `finishAt`, where it begins |
+| `drift_points` | the game's points | runs as a drift trial |
+
+`onEnd(result)` is called once for each run, after `race_end` and while the race screen is still open, so `notify`
+does not work there: keep what you want to say and say it at the next `menu_open` of `GTTopRoot`. It gets `finished`, `position`, `timeMs`, `bestLapMs`, `order`, `value`, and
+`reason` (empty, `left`, `time`, `missed`, `off_track`, `wall`, `car`, `spin`). Only the player's own car without
+setup or changed physics enters his records.
+
+<!-- file: tools/gtts/live/manual/race/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { launchRace } from "gtts:gameplay";
+import { notify, registerMenuTile } from "gtts:ui";
+
+export function main(): void {
+  registerMenuTile({ id: "duel", title: "Autumn duel", subtitle: "Two rivals, two laps", picture: "flag" });
+
+  on("tile_press", () => {
+    const race = launchRace({
+      courseId: "r_autumn_ps2",
+      laps: 2,
+      opponents: [
+        { carId: "s2000_99", aiSkill: 40 },
+        { carId: "viper_gts_99", aiSkill: 80, startDelaySeconds: 5 },
+      ],
+      prizes: [30000, 10000],
+      playerCarId: "ac_427_sc_66",
+      assists: { tcs: 3, asm: true },
+      onEnd: (result) => {
+        log(result.finished ? `finished, place ${result.position}` : `not finished: ${result.reason}`);
+      },
+    });
+    if (!race.ok) {
+      notify(race.message);
+    }
+  });
+}
+```
+
+A challenge:
+
+<!-- file: tools/gtts/live/manual/challenge/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { launchChallenge } from "gtts:gameplay";
+import { notify, registerMenuTile } from "gtts:ui";
+
+export function main(): void {
+  registerMenuTile({ id: "coast", title: "Coasting", subtitle: "40 metres in 5 seconds", picture: "flag" });
+
+  on("tile_press", () => {
+    const challenge = launchChallenge({
+      courseId: "suzuka_east_ps2",
+      carId: "s2000_99",
+      startAt: 300,
+      finishAt: 340,
+      startSpeedKmh: 100,
+      goal: { kind: "time", value: 5 },
+      failOn: ["spin", "off_track"],
+      text: "Reach the 340 m mark within 5 seconds",
+      onEnd: (result) => {
+        log(result.finished ? "done" : `failed: ${result.reason}`);
+      },
+    });
+    if (!challenge.ok) {
+      notify(challenge.message);
+    }
+  });
+}
+```
+
+These change the next single race the player starts himself on the Single Player page, for that one race. They work
+at any time, also from `main()`:
+
+| Function | Does |
+| --- | --- |
+| `setLapLimit(laps)` | the laps; the game's prize money follows them |
 | `setTimeLimit(seconds)` | ends the race unfinished after this time, 0 for no limit |
-| `setAssists(assists)` | sets assists, as above |
-| `setOpponents(opponents)` | puts 1 to 3 opponents in place of the game's, as above; one whose car cannot drive on the chosen course stays away |
-| `opponents()` | reads the opponents your mod has waiting, a copy |
+| `setAssists(assists)` | the driving assists |
+| `setOpponents(opponents)` | 1 to 3 opponents of yours instead of the game's |
+| `opponents()` | those waiting for the next race |
 | `clearOpponents()` | takes them back |
 
-Each mod has its own changes and sees only those. Where two mods set the same thing for one race,
-the mod later in the list has it.
+Many race cars and open cars cannot drive on dirt and snow: there a launch refuses them.
 
-Each function returns `{ ok: true, value }`, or `{ ok: false, code, message }` and does nothing. A
-missing or wrong value is refused, never passed on:
+## On the course (`gtts:gameplay`)
 
-| Code | When |
+| Function | Does |
 | --- | --- |
-| `invalid_race`, `invalid_course`, `invalid_laps`, `invalid_time_limit`, `invalid_start_type`, `invalid_assists`, `invalid_opponent`, `invalid_prize`, `invalid_car` | that part of the race is missing, of the wrong type or out of range; `invalid_car` also when no car is lent and the player has none chosen. Many race and open cars cannot drive on dirt and snow: there they answer `invalid_opponent` or `invalid_car` |
-| `race_in_progress` | a race is starting, or the race screen is open |
-| `wrong_menu` | the player is in the challenges, in an ad hoc session or outside the career menus |
-| `unavailable` | no menu is open yet, as in `main()` and at `game_start` |
+| `race()` | `courseId`, `laps`, `lap`, `cars`, `timeMs`, `phase` (`grid`, `countdown`, `racing`, `finished`), `replay`, `owner` |
+| `car(index)` | car 0 is the player: `name`, `position`, `lap`, `lapTimeMs`, `bestLapMs`, `gapAheadMs`, `speedKmh`, `rpm`, `gear`, `throttle`, `brake`, `steering`, `x`, `y`, `z`, `heading`, `distance`, `offTrack`, `slip` |
+| `courses()` | every course: `courseId`, `name`, `reverse`, `lengthMetres`, `surface` |
+| `endRace()` | leaves the race without a result |
+| `restartRace()` | like Restart in the pause menu |
+| `pauseRace(paused)` | stops the cars and the clock, or lets them go |
 
-## Tables
+They answer from the moment the cars stand on the grid, also in replays; in menus they answer `unavailable`.
+`distance` is in metres from the start line, on the grid behind it below 0. `gapAheadMs` is how long ago the car on the
+next place was where this one is. `lengthMetres` of a course is the figure of the game's course list; a
+real lap can be a few percent longer (Autumn Ring: 2950 there, about 3036 driven). `race_end` comes for trials and challenges too. A restart sends
+`race_grid` again, and leaving from the pause menu sends no `race_pause` with `paused: false`. `heading` is in radians: the car looks along `x = -sin(heading)`,
+`z = -cos(heading)`.
 
-A data script runs at build time and may only import `gtts:data`:
-
+<!-- file: tools/gtts/live/manual/events-race/main.ts -->
 ```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { car, courses, race } from "gtts:gameplay";
+
+let told: boolean = false;
+let places: int = 0;
+
+export function main(): void {
+  on("race_grid", (event) => {
+    log(`${event.cars} cars, laps: ${event.laps}${event.replay ? " (replay)" : ""}`);
+    told = false;
+    const all = courses();
+    const here = race();
+    if (all.ok && here.ok) {
+      const course = all.value.find((each) => each.courseId == here.value.courseId);
+      if (course) {
+        log(`${course.name}: ${course.lengthMetres} m, ${course.surface}`);
+      }
+    }
+  });
+
+  on("frame", (event) => {
+    if (event.place != "race" || told) {
+      return;
+    }
+    const state = race();
+    const me = car(0);
+    if (state.ok && me.ok && state.value.phase == "racing") {
+      told = true;
+      log(`you are place ${me.value.position} of ${state.value.cars} in a ${me.value.name}`);
+    }
+  });
+
+  on("overtake", (event) => {
+    if (event.car == 0 && places < 3) {
+      places = places + 1;
+      log(`place ${event.from} -> ${event.to}`);
+    }
+  });
+  on("lap", (event) => log(`car ${event.car}: lap ${event.lap} in ${event.timeMs} ms`));
+  on("race_pause", (event) => log(event.paused ? "paused" : "resumed"));
+  on("race_end", (event) => log(event.finished ? `finished, place ${event.position}` : "left the race"));
+}
+```
+
+## Race display (`gtts:hud`)
+
+Your own texts, rectangles and pictures over a race, and the game's meters hidden or moved. The screen is 480 x 272 at
+every resolution. Everything goes when the race is left; it is there in the replay too.
+
+| Function | Does |
+| --- | --- |
+| `show(id, shapes)` | shows texts, rectangles and pictures; the same id again replaces them. At most 32 shapes per mod |
+| `hide(id)` | takes them away |
+| `message(text, seconds?)` | a line where the game shows its own, 0.5 to 30 seconds, at most 200 bytes |
+| `setPart(part, { visible?, x?, y? })` | hides or moves `map`, `position`, `lap`, `times`, `speed`, `tachometer`, `gear` (sideways only), `pedals`; `all` can only be hidden |
+| `resetParts()` | the game's display as it was |
+
+`show` in every frame is fine: only what changed is drawn anew. Better keep the list of shapes and change its fields
+than make a new list each frame.
+
+The game's own meters: position and lap at the top left with the map under them (to about y 135), the lap times at the
+top right, and a bar from y 228 down with speed, gear and prize. The middle of the left and right edges is free. The
+pause menu lies above what you show.
+
+<!-- file: tools/gtts/live/manual/hud/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { car } from "gtts:gameplay";
+import { hide, message, resetParts, setPart, show } from "gtts:hud";
+
+let paused: boolean = false;
+
+export function main(): void {
+  on("race_grid", () => {
+    resetParts();
+    const moved = setPart("map", { visible: false });
+    log(moved.ok ? "map hidden" : moved.message);
+  });
+
+  on("race_go", () => {
+    const said = message("Push!", 3.0);
+    log(said.ok ? "push" : said.code);
+  });
+
+  on("race_pause", (event) => {
+    paused = event.paused;
+    if (paused) {
+      hide("speed");
+    }
+  });
+
+  on("frame", (event) => {
+    const me = car(0);
+    if (event.place == "menu" || paused || !me.ok) {
+      return;
+    }
+    show("speed", [
+      { shape: "rect", x: 8, y: 180, width: 92, height: 22, colour: "#000000a0" },
+      { shape: "text", x: 94, y: 182, text: `${Math.round(me.value.speedKmh)} km/h`, size: 16, colour: "#ffcc00", align: "right" },
+    ]);
+  });
+}
+```
+
+## Physics (`gtts:physics`)
+
+Changes how the cars drive in the race that is open, from `race_start` on. It ends when the race screen is left or
+your mod is switched off. It does nothing in licence tests and in races against other players. A race with changed
+physics, or with a car pushed or placed, keeps no record, no drift points, no ghost and no class on the course, and its
+replay can be watched but not saved, also after `resetPhysics()`. The prize money is paid. Records of your own go into
+`gtts:save`.
+
+| Function | Does |
+| --- | --- |
+| `setPhysics(spec)` | factors, 1 is normal, 0.1 to 10: `gravity` and `gameSpeed` for the race; `power`, `weight`, `grip`, `brakes`, `downforce` for each entry of `cars` (`car` 0 the player, -1 all) |
+| `resetPhysics()` | takes back what your mod changed |
+| `push(car, x, y, z)` | adds speed in metres per second, at most 50 each; `y` is up. Not before `race_go`; a car that starts later than the others gets the last push when it is let go |
+| `place(car, distance)` | puts a car on the middle of the track, standing, that many metres after the line. A car put across the line has not driven the lap |
+
+A factor of 2 does not make a car twice as fast: tyres limit engine and brakes. Try `grip` first. `downforce`
+does nothing for a car without wings, and little for the others below 200 km/h. A replay drives
+the race again from the player's inputs, so only `gameSpeed` can change there.
+
+<!-- file: tools/gtts/live/manual/physics/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { car } from "gtts:gameplay";
+import { place, push, resetPhysics, setPhysics } from "gtts:physics";
+
+let offMs: float = 0.0;
+
+export function main(): void {
+  // Low gravity, twice the power for you, less grip for all.
+  on("race_start", () => {
+    const set = setPhysics({ gravity: 0.3, cars: [{ car: 0, power: 2.0 }, { car: -1, grip: 0.8 }] });
+    log(set.ok ? "moon rules" : set.message);
+  });
+
+  // A hop at the start.
+  on("race_go", () => {
+    if (push(0, 0.0, 6.0, 0.0).ok) {
+      log("hop");
+    }
+  });
+
+  // Back onto the track after three seconds beside it.
+  on("frame", (event) => {
+    const me = car(0);
+    offMs = me.ok && me.value.offTrack ? offMs + event.deltaMs : 0.0;
+    if (me.ok && offMs > 3000.0) {
+      place(0, me.value.distance);
+      offMs = 0.0;
+    }
+  });
+
+  on("race_pause", (event) => {
+    if (event.paused) {
+      resetPhysics();
+      log("physics back to normal");
+    }
+  });
+}
+```
+
+## Camera (`gtts:camera`)
+
+Where a race, its replay or the car at a dealer is seen from. It ends when the race screen or page is left.
+
+| Function | Does |
+| --- | --- |
+| `setView(view, car?)` | the game's own cameras: `bumper`, `bonnet`, `roof`, `cockpit`, `chase`, `tv`, on you or on `car` |
+| `setCamera(shot)` | your own: at `x`, `y`, `z`, looking at `lookX`, `lookY`, `lookZ` (metres, `y` up), optional `fov` 5 to 120 and `roll`. Call it every frame to move |
+| `resetCamera()` | the player's view again |
+
+At a dealer the car stands at 0, 0, 0, and the game looks at it from -9, 1.3, 0 with `fov` 21.
+
+<!-- file: tools/gtts/live/manual/camera/main.ts -->
+```ts
+import { resetCamera, setCamera, setView } from "gtts:camera";
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { car } from "gtts:gameplay";
+
+export function main(): void {
+  // The race from the cockpit, its replay from a helicopter.
+  on("race_grid", (event) => {
+    if (!event.replay) {
+      const set = setView("cockpit");
+      log(set.ok ? "cockpit" : set.message);
+    } else {
+      resetCamera();
+      log("replay from above");
+    }
+  });
+
+  on("frame", (event) => {
+    const me = car(0);
+    if (event.place != "replay" || !me.ok) {
+      return;
+    }
+    const at = me.value;
+    setCamera({ x: at.x, y: at.y + 25.0, z: at.z + 20.0, lookX: at.x, lookY: at.y, lookZ: at.z, fov: 50.0 });
+  });
+}
+```
+
+## Scene (`gtts:scene`)
+
+The light on the cars and the fog of the course, until the race screen is left, in the replay too. The course carries
+its light in its pictures, so `sun` and `ambient` reach the cars only. Fog covers everything but the sky, which has
+its own colour: `sky` tints its picture (`"#ffffff"` leaves it, `"#404060"` makes it dark blue). The game has no rain
+and no time of day.
+
+| Function | Does |
+| --- | --- |
+| `setScene({ sun?, ambient?, fog?, fogStart?, fogEnd?, sky? })` | colours such as `"#ff8800"`; distances in metres, `fogEnd` 1 to 20000 |
+| `resetScene()` | the course's own light, fog and sky |
+
+A `fogStart` below 0 puts even near things into the fog: with black fog that looks like night.
+
+<!-- file: tools/gtts/live/manual/scene/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { resetScene, setScene } from "gtts:scene";
+
+export function main(): void {
+  // Night: black fog that begins behind the camera, and dim light on the cars.
+  on("race_start", () => {
+    const set = setScene({ sun: "#404468", ambient: "#20202c", fog: "#000010", fogStart: -60.0, fogEnd: 220.0, sky: "#202848" });
+    log(set.ok ? "night" : set.message);
+  });
+
+  on("race_pause", (event) => {
+    if (event.paused) {
+      resetScene();
+      log("day again");
+    }
+  });
+}
+```
+
+## Time and chance (`gtts:time`)
+
+| Function | Does |
+| --- | --- |
+| `after(ms, handler)` | calls once, later; answers the timer's id. At most 64 timers |
+| `every(ms, handler)` | calls again and again |
+| `cancel(id)` | ends a timer |
+| `clock()` | the PC's date and time |
+| `milliseconds()` | game time since the start |
+| `random(low, high)` | a whole number, both ends included; the game's own chance is not touched |
+| `randomSeed(seed)` | makes the numbers repeatable, on every PC |
+| `formatTime(ms)` | `1'23.456` |
+| `formatCredits(amount)` | `Cr. 1,250,000` |
+
+`random` and the two `format` functions answer the value itself, not a result.
+
+<!-- file: tools/gtts/live/manual/time/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { after, cancel, clock, every, formatCredits, formatTime, milliseconds, random, randomSeed } from "gtts:time";
+
+let started: boolean = false;
+let count: int = 0;
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId != "GTTopRoot" || started) {
+      return;
+    }
+    started = true;
+    const before = milliseconds();
+
+    randomSeed(7); // the same numbers on every PC
+    log(`dice: ${random(1, 6)} ${random(1, 6)} ${random(1, 6)}`);
+    log(`${formatTime(83456)} and ${formatCredits(1250000)}`);
+
+    const now = clock();
+    if (now.ok) {
+      log(`the PC says it is ${now.value.year}`);
+    }
+
+    every(500, (timer) => {
+      count = count + 1;
+      log(`tick ${count}`);
+      if (count == 3) {
+        cancel(timer.timerId);
+      }
+    });
+    after(2000, () => log(`two seconds are over: ${milliseconds() - before >= 2000}`));
+  });
+}
+```
+
+## Input (`gtts:input`)
+
+The player's keyboard, mouse and controllers, with his own settings.
+
+| Function | Does |
+| --- | --- |
+| `pressed(button)` | true for the one frame a button goes down: `up`, `down`, `left`, `right`, `accept`, `back`, `triangle`, `square`, `l`, `r`, `start`, `select` |
+| `held(button)` | true while it is down |
+| `axis(name)` | `steering` -1 to 1, `throttle` and `brake` 0 to 1 |
+| `key(name)` | a key of the keyboard the game leaves free, such as `"f5"` or `"k"` |
+| `vibrate(strength, ms)` | strength 0 to 1, at most 5000 ms |
+
+These answer the value itself, except `vibrate`. In a menu the game reacts to the same press, so use a button the
+menu leaves alone.
+
+<!-- file: tools/gtts/live/manual/input/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { axis, held, key, pressed, vibrate } from "gtts:input";
+
+export function main(): void {
+  on("frame", (event) => {
+    if (event.place == "menu" && pressed("square")) {
+      const shook = vibrate(0.5, 200);
+      log(`square, ${held("square") ? "held" : "let go"}, vibration ${shook.ok}`);
+      log(`F5 down: ${key("f5")}, throttle ${axis("throttle")}`);
+    }
+  });
+}
+```
+
+## Storage (`gtts:save` and `gtts:json`)
+
+What a mod remembers, under its own keys, apart for every mod and every preset. Variables are lost when the game
+closes; storage is not.
+
+| Function | Does |
+| --- | --- |
+| `get(key)`, `set(key, value)` | a text |
+| `getInt(key)`, `setInt(key, value)` | a whole number |
+| `getObject(key)`, `setObject(key, value)` | maps and lists of texts, numbers, true, false and null |
+| `remove(key)` | forgets one |
+| `keys()` | your keys, sorted |
+| `stringify(value)`, `parse(text)` | (`gtts:json`) a JSON text of such values, and back. Give the result of `parse` its type with `as` |
+
+A key is 1 to 128 characters. All mods of a preset share 4 MiB; over that, `set` answers `full`. A missing key answers
+`not_found`. It is written when the game saves and when it closes, in one step, to `PSP/SAVEDATA/gtts_save.dat` of the
+preset. It stays while the mod is removed. A preset whose career was deleted starts with empty storage. It is written
+at closing even when the player did not save the career: do not take it as proof that a car you gave is still there.
+To know whether he owns a car, `setup(carId, colour)` answers `car_not_in_garage` for a colour he does not own.
+
+<!-- file: tools/gtts/live/manual/save/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { parse, stringify } from "gtts:json";
+import type { JsonValue } from "gtts:json";
+import { get, getInt, getObject, keys, remove, set, setInt, setObject } from "gtts:save";
+
+interface Best {
+  readonly course: string;
+  readonly timeMs: int;
+}
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId != "GTTopRoot") {
+      return;
+    }
+    const before = getInt("visits");
+    const visits = before.ok ? before.value + 1 : 1;
+    setInt("visits", visits);
+    log(`visit ${visits}`);
+
+    if (visits == 1) {
+      set("driver", "Ada");
+      setObject("best", { course: "suzuka_east_ps2", timeMs: 83456 });
+      return;
+    }
+    const driver = get("driver");
+    const best = getObject("best");
+    if (driver.ok && best.ok) {
+      const written = stringify(best.value as unknown as JsonValue);
+      if (written.ok) {
+        const read = parse(written.value);
+        if (read.ok) {
+          const lap = read.value as unknown as Best;
+          log(`${driver.value}: ${lap.timeMs} on ${lap.course}`);
+        }
+      }
+    }
+    remove("driver");
+    const left = keys();
+    if (left.ok) {
+      log(`kept: ${left.value.join(", ")}`);
+    }
+  });
+}
+```
+
+## Sound (`gtts:sound`)
+
+The game's effects and music, and your own files.
+
+| Function | Does |
+| --- | --- |
+| `playSound(name, volume?)` | an effect of the game (`ok`, `cancel`, `cursor`, `start`, `return`, `coin`, `count_s`, `count_d`) or `"sounds/<file>"`; answers an id |
+| `stopSound(id)` | stops your file; game effects cannot be stopped |
+| `playMusic(track, { loop?, fadeMs?, volume? })` | a track of `tracks()` or your file, in place of the game's; it repeats unless `loop` is false |
+| `stopMusic(fadeMs?)` | the game's music comes back |
+| `tracks()` | the game's music: `track`, `title`, `artist` |
+
+Your files are `sounds/<name>.wav` (PCM) or `.ogg` (Vorbis), mono or stereo, 8000 to 96000 Hz, at most 16 MiB each and
+64 in all; an effect may be 60 seconds long. 16 sounds play at once, then the oldest gives way. The player's volume
+settings apply. There is no sound before the first menu.
+
+<!-- file: tools/gtts/live/manual/sound/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { playMusic, playSound, stopMusic, stopSound, tracks } from "gtts:sound";
+import { after } from "gtts:time";
+
+let done: boolean = false;
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId != "GTTopRoot" || done) {
+      return;
+    }
+    done = true;
+    playSound("coin"); // one of the game's effects
+    const beep = playSound("sounds/beep.wav", 0.5); // a file of the mod
+    if (beep.ok) {
+      after(100, () => log(`beep stopped: ${stopSound(beep.value).ok}`));
+    }
+
+    const music = tracks();
+    if (music.ok && music.value.length > 0) {
+      const song = music.value[0];
+      const playing = playMusic(song.track, { loop: false, fadeMs: 300 });
+      log(`playing ${song.title} by ${song.artist}: ${playing.ok}`);
+      after(2000, () => {
+        stopMusic(500);
+        log("the game's music is back");
+      });
+    }
+  });
+}
+```
+
+## Other mods (`gtts:mods`)
+
+| Function | Does |
+| --- | --- |
+| `info()` | your mod's `id`, `name`, `version`, the library's `apiVersion` and the game's `gameVersion` |
+| `mods()` | the mods that run, in load order |
+| `send(modId, name, data)` | a text to another mod, or with `"*"` to all others; it arrives in the next frame as `mod_message` |
+
+`name` is at most 64 bytes, `data` 65536; use `gtts:json` for more than a text.
+
+<!-- file: tools/gtts/live/manual/mods/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { info, mods, send } from "gtts:mods";
+
+export function main(): void {
+  const me = info();
+  if (me.ok) {
+    log(`I am ${me.value.id} ${me.value.version}, library ${me.value.apiVersion}`);
+  }
+  const all = mods();
+  if (all.ok) {
+    log(`running: ${all.value.map((mod) => mod.id).join(", ")}`);
+  }
+  on("mod_message", (message) => log(`${message.from} says ${message.name}: ${message.data}`));
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot") {
+      // To every other mod; it arrives there in the next frame.
+      send("*", "hello", "from the main menu");
+    }
+  });
+}
+```
+
+## Log (`gtts:devtools`)
+
+| Function | Does |
+| --- | --- |
+| `log(value)` | writes `[mods] your-mod: ...` into the game's log; maps and lists as JSON, at most 2000 bytes |
+| `assert(condition, text)` | writes `assertion failed: text` when the condition is false; the mod goes on |
+
+<!-- file: tools/gtts/live/manual/devtools/main.ts -->
+```ts
+import { assert, log } from "gtts:devtools";
+import { on } from "gtts:events";
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot") {
+      log(`menu ${event.menuId}`);
+      assert(event.language == "en", "this mod has only English texts");
+      assert(1 + 1 == 3, "arithmetic is broken");
+    }
+  });
+}
+```
+
+## Changing the game's tables (`gtts:data`)
+
+A data script runs once, when `gtmod build` builds the mod, not in the game. It may import only `gtts:data`, and
+`mod.toml` names it: `data_entry = "scripts/data.ts"`. Its `main()` answers a result; `gtmod` shows a failure.
+
+| Function | Does |
+| --- | --- |
+| `specdbUpsert(table, rowId, fields)`, `specdbDelete(table, rowId)` | a row of the car database |
+| `xmlListUpsert(table, key, fields)`, `xmlListDelete(table, key)` | a record of an XML list |
+| `textKeySet(table, key, value)` | a text of the game |
+| `addCar(carId, like, { name, makerId?, price?, year?, tables? })` | a new car: the models, sounds and colours of `like`, with your name, price and data |
+| `addMaker(makerId, { name, country, logo })` | a new brand; `logo` is a PNG of the mod |
+| `addToDealer(makerId, { cars?, everyDays? })` | puts cars on sale at a brand's dealership |
+
+In the game the new car has the id you gave (`carSpec("s2000_club")`). `tables` sets fields of its rows in other
+tables, such as `{ CHASSIS: { mass: 1100 } }` (kg). A brand's id is its name in small letters, such as `honda`;
+`makers()` lists them.
+
+The table and field names are listed at the end of the [reference](../api/gtts-docs.md#tables-of-gttsdata). The mods
+`cheap-cobra` and `car-price-spec` in `mods/samples` show more.
+
+<!-- file: tools/gtts/live/manual/data/data.ts -->
+```ts
+// The AC 427 S/C costs 1,000 credits.
 import { specdbUpsert } from "gtts:data";
 import type { DataResult } from "gtts:data";
 
@@ -379,39 +1363,137 @@ export function main(): DataResult<nil> {
 }
 ```
 
-`specdbUpsert`, `specdbDelete`, `xmlListUpsert`, `xmlListDelete`, `textKeySet`. See
-`mods/samples/cheap-cobra` and `mods/samples/car-price-spec`.
+A new car is a car like any other: bought, driven and tuned. A player who removes the mod keeps his car, hidden,
+until the mod is back.
 
-## Limits
+<!-- file: tools/gtts/live/manual/new-car/data.ts -->
+```ts
+// A new car: the S2000 under its own name and price, sold by Honda's dealer.
+import { addCar, addToDealer } from "gtts:data";
+import type { DataResult } from "gtts:data";
 
-- An error in a file that replaces one of the game's own scripts can still end the game.
-- At most 8 game scripts are loaded, across all mods.
-- A script may use only the gtts functions above and what it declares itself. `require`, `eval`
-  and reaching into the game's own modules are refused.
-- A mod that replaces the game's own scripts (`.adc` files under `GT.VOL/`) is unsafe, whether it
-  says so or not.
-- A mod marked unsafe (the launcher asks you to agree) is not checked that way. Only install one
-  you trust.
-- Name and author have at most 100 characters, the description 4000, and none of them control
-  characters. `mod.toml` and each recipe have at most 64 KiB, each file in `patches/` 4 MiB, and one
-  mod changes at most 10,000 table rows. No file name holds `..`.
-- The Workshop takes at most 200 versions of a mod. An update that changes a script, a picture, a
-  table patch or a file under `GT.VOL/` waits until it is reviewed.
-- A script's variables are lost when the game closes. There is no storage for mods yet.
-- Not available yet: `garageCars` of `gtts:cars`, `racePhase`, `rules`, `telemetry`, `assists` and
-  `setAiDifficulty` of `gtts:gameplay`, `gtts:devtools`, `gtts:save` and the
-  `gtts:unsafe/*` modules.
+export function main(): DataResult<nil> {
+  const car = addCar("s2000_club", "s2000_99", { name: "S2000 Club Edition", price: 25000 });
+  if (!car.ok) {
+    return car;
+  }
+  return addToDealer("honda", { cars: ["s2000_club"] });
+}
+```
 
-## Samples
+## Finding faults
 
-| Folder in `mods/samples` | Shows |
+- **`gtmod build`** shows TypeScript errors and what the game cannot do, with file and line. `gtmod check` checks the
+  whole mod folder.
+- **The log.** Started by GT Beyond, the game writes to `logs/play.out.log` in GT Beyond's data folder
+  (`~/.local/share/GT Beyond`, on Windows `%LOCALAPPDATA%\GT Beyond\data`). Started from a terminal, it prints
+  there. Lines that begin with `[mods]` are from your mod or about it; lines with `[gtts]` say what happened: menus
+  and races, messages shown, changes to the career.
+- **The mod does not run.** The log says `loaded` or `skipped`, and why:
+
+```text
+[mods] my-mod: scripts/main.ts loaded
+[mods] my-mod: scripts/main.ts skipped: it uses gtts:hud::show, which this version of GT Beyond does not provide
+```
+
+- **It stops.** Look for `The mod is off until the next start` in the log: the line before it says the reason.
+- **`log()`** what you do not understand, and test `ok` of every result: the `message` says what was wrong.
+
+**A test in the real game.** This repository can drive the game without a window and compare what it logs. Put your
+`main.ts` and an `expected.txt` (the log lines you expect) into `tools/gtts/live/tests/<name>/`, then:
+
+```sh
+python3 tools/gtts/live/run.py --game <gt_native> --disc <your disc.iso> --save <folder with PSP/SAVEDATA> <name>
+```
+
+The head of `tools/gtts/live/run.py` explains the lines and how to drive a race.
+
+## Publishing
+
+1. Give `mod.toml` a `description`, and add `icon.png` and a licence file to the folder.
+2. Raise `version` for every new release, then `gtmod build` and `gtmod check`.
+3. In GT Beyond: Workshop, Publish, sign in with GitHub, choose the mod's folder, Send. Everything in the folder can
+   become public.
+4. Every new version waits for review before others see it.
+
+Players are told what your mod changes ("changes how cars drive", "changes your credits and career") on its card,
+before they install it, and when an update changes more than before; such an update waits for their yes. The list comes
+from what the built scripts call and what the mod brings; functions that only read do not count. `gtmod build` shows it
+under `areas`.
+
+A mod has at most 256 MiB unpacked, in at most 4096 files of at most 64 MiB each. Name and author have at most 100
+characters, the description 4000, without control characters. `mod.toml` has at most
+64 KiB, each file of `patches/` 4 MiB, and one mod changes at most 10,000 table rows. No file name may hold `..`. The
+Workshop keeps at most 200 versions of a mod.
+
+A mod that replaces the game's own scripts (`.adc` files under `GT.VOL/`) is unsafe: the launcher asks the player to
+agree, and such a mod can crash the game.
+
+## What a mod cannot do
+
+| Not possible | Why |
 | --- | --- |
-| `welcome-message` | a line on the main menu |
-| `championship` | a cup: a podium finish in a paying race wins credits and a car |
-| `prize-randomizer` | a random car for every paying race you win |
-| `microcar-race` | a race of its own, in a lent car |
-| `trophy-room` | a tile on the main menu that shows a picture, in the game's language |
-| `gameplay-tweak` | every race pays twice |
-| `dev-overlay` | day, credits and races this session |
-| `custom-menu-page` | a different driving tip per visit, in the game's language |
-| `cheap-cobra`, `car-price-spec` | table changes |
+| more than four cars in a race, damage, tyre wear, fuel, rain, time of day | the game has none of these |
+| penalties and drivers' names in a launched race | the game showed no effect of them |
+| new car models | a new car takes the models of one of the game |
+| writing records, licence medals or challenge results | they are fixed places in the save; a wrong one spoils it. Keep your own in `gtts:save` |
+| online races and ad hoc | the library reaches only single player |
+| reading memory, files or the network, changing the game's code | the library has no such functions; a mod cannot harm the PC |
+| Chinese letters | the game's fonts have Latin, Cyrillic and some Japanese ones |
+
+Samples of whole mods are in `mods/samples`: a message, a cup with prizes, a random prize car, a race in a lent car,
+a tile with a picture, a tip on a page of its own, a championship, a dealer, table changes, `race-engineer` (gaps, sector
+and lap times over the race, own sounds, and a page of switches it remembers), `drift-school` (lent cars with set-ups,
+changed physics, scores of its own) and `photo-camera` (a camera of its own, light and sky, a page with sliders).
+
+## Course ids
+
+The reverse layout of a course marked "yes" is `r_` and its id. Surface is tarmac unless said.
+
+| id | Course | Reverse | |
+| --- | --- | --- | --- |
+| `apricot_ps2` | Apricot Hill Raceway | yes |  |
+| `autumn_ps2` | Autumn Ring | yes |  |
+| `mini_ps2` | Autumn Ring Mini | yes |  |
+| `20r60r_ps2` | Beginner Course | yes |  |
+| `montecarlo_ps2` | Côte d'Azur |  |  |
+| `yosemite_dirt_ps2` | Cathedral Rocks trail Ⅰ | yes | dirt |
+| `yosemite_dirt_short_ps2` | Cathedral Rocks trail Ⅱ | yes | dirt |
+| `yosemite_dirt_mini_ps2` | Cathedral Rocks trail Ⅲ | yes | dirt |
+| `nursnow_ps2` | Chamonix | yes | snow |
+| `valencia_ps2` | Circuit de la Comunitat Valenciana Ricardo Tormo |  |  |
+| `sarthe_old_ps2` | Circuit de la Sarthe 2 |  |  |
+| `sarthe_ps2` | Circuit de la Sarthe 2005 |  |  |
+| `assisi_ps2` | Citta di Aria | yes |  |
+| `capri_ps2` | Costa di Amalfi | yes |  |
+| `deepforest_ps2` | Deep Forest Raceway | yes |  |
+| `yosemite_ps2` | El Capitan | yes |  |
+| `new_fisco_ps2` | Fuji Speedway |  |  |
+| `fisco_ps2` | Fuji Speedway 90's |  |  |
+| `grandcanyon_ps2` | Grand Canyon | yes | dirt |
+| `grandvalley_ps2` | Grand Valley | yes |  |
+| `grandvalley_east_ps2` | Grand Valley East Section | yes |  |
+| `highspeedring_ps2` | High Speed Ring | yes |  |
+| `icerace_ps2` | Ice Arena | yes | snow |
+| `infineon_ps2` | Infineon Raceway |  |  |
+| `laguna_ps2` | Laguna Seca Speedway |  |  |
+| `midfield_ps2` | Midfield Raceway | yes |  |
+| `kashiwa_ps2` | Motorland | yes |  |
+| `newyork_ps2` | New York | yes |  |
+| `nurburgring_ps2` | Nurburgring |  |  |
+| `paris_tarmac_ps2` | Opera Paris | yes |  |
+| `seattle_ps2` | Seattle Circuit | yes |  |
+| `seoul_ps2` | Seoul Central | yes |  |
+| `suzuka_ps2` | Suzuka Circuit |  |  |
+| `suzuka_east_ps2` | Suzuka Circuit East Course |  |  |
+| `suzuka_west_ps2` | Suzuka Circuit West Course |  |  |
+| `smtsouth_ps2` | Swiss Alps | yes | dirt |
+| `tahiti_maze_ps2` | Tahite Maze | yes | dirt |
+| `testcourse_ps2` | Test Course |  |  |
+| `akasaka_ps2` | Tokyo R246 | yes |  |
+| `trialmt_ps2` | Trial Mountain | yes |  |
+| `tsukuba_ps2` | Tsukuba Circuit |  |  |
+| `motegi_east_ps2` | Twin Ring Motegi East Short Course |  |  |
+| `motegi_ps2` | Twin Ring Motegi Road Course |  |  |
+| `oval_ps2` | Twin Ring Motegi Super Speedway |  |  |
+| `motegi_west_ps2` | Twin Ring Motegi West Short Course |  |  |

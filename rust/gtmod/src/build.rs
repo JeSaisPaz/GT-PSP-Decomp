@@ -89,7 +89,7 @@ pub fn run_build(args: &[String]) -> (String, i32) {
             1,
         )
     };
-    let mod_info = BuildMod { id: manifest.id.clone(), version: manifest.version.clone() };
+    let mut mod_info = BuildMod { id: manifest.id.clone(), version: manifest.version.clone(), areas: Vec::new() };
     let mut artifacts = Artifacts { scripts: Vec::new(), patches: None };
     let mut data = BuildData { entry: manifest.data_entry.clone(), patches: Vec::new(), patch_count: 0 };
     let api = match load_api_manifest() {
@@ -181,6 +181,8 @@ pub fn run_build(args: &[String]) -> (String, i32) {
     }
 
     diagnostics.extend(crate::pictures::build(&mod_root).into_iter().map(|d| d.with_mod(manifest.id.clone())));
+    diagnostics.extend(crate::texts::check(&mod_root).into_iter().map(|d| d.with_mod(manifest.id.clone())));
+    diagnostics.extend(crate::sounds::check(&mod_root).into_iter().map(|d| d.with_mod(manifest.id.clone())));
 
     if !diagnostics.is_empty() {
         return response_fail(Some(mod_info), artifacts, data, diagnostics);
@@ -250,6 +252,7 @@ pub fn run_build(args: &[String]) -> (String, i32) {
         data.patches = patches;
     }
 
+    mod_info.areas = gtcore::areas::of_dir(&mod_root);
     (
         to_json(&BuildResponse {
             ok: true,

@@ -136,6 +136,11 @@ impl Op {
                 },
                 self.fields == Some(Shape::Object { values: true }),
             ),
+            // A new car or brand, or what a dealer sells: its id and what the game reads of it.
+            "gt.content.v1" => (
+                matches!(&self.row, Some(Shape::Text(id)) if (1..=32).contains(&id.len())),
+                self.fields == Some(Shape::Object { values: true }),
+            ),
             "gt.strdb.v1" => (
                 self.key_is(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-')),
                 matches!(&self.value, Some(Shape::Text(text)) if text.len() <= 65533 && !text.contains('\0')),
@@ -169,7 +174,7 @@ pub struct Group {
 
 impl Group {
     pub fn is_known(&self) -> bool {
-        matches!(self.format.as_str(), "gt.specdb.row.v1" | "gt.xmllist.v1" | "gt.strdb.v1")
+        matches!(self.format.as_str(), "gt.specdb.row.v1" | "gt.xmllist.v1" | "gt.strdb.v1" | "gt.content.v1")
     }
 
     /// Why the game would refuse it.

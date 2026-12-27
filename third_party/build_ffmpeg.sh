@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build a minimal LGPL FFmpeg (libavcodec H.264 and ATRAC3plus decoders + libswscale)
-# as shared libraries into the gitignored work/ffmpeg-lgpl tree. Used dynamically by
-# runtime/hle/avc_decode.cpp and runtime/hle/atrac.cpp (EX-45), and by gt-at3wav
-# (tools/audio, the launcher's menu music), which is built into install/bin.
-# gt-at3wav reads the RIFF file itself, so no libavformat is built.
+# Build a minimal LGPL FFmpeg (libavcodec H.264, ATRAC3plus, Vorbis and PCM decoders, libavformat with the Ogg
+# and WAV demuxers, libswscale) as shared libraries into the gitignored work/ffmpeg-lgpl tree. Used dynamically
+# by runtime/hle/avc_decode.cpp and runtime/hle/atrac.cpp (EX-45), by runtime/mod/sound_mixer.cpp (mods' own
+# sounds) and by gt-at3wav (tools/audio, the launcher's menu music), which is built into install/bin.
+# gt-at3wav reads the RIFF file itself and does not link libavformat.
 #
 # No GPL components: --disable-gpl --disable-version3 and no external codecs.
 # FFmpeg 7.1.1 has a Makefile bug with only H264_SEI enabled (h2645_sei.o calls
@@ -43,11 +43,12 @@ cd "$build"
     ${CC:+--cc="$CC"} ${AR:+--ar="$AR"} ${RANLIB:+--ranlib="$RANLIB"} \
     --prefix="$prefix" \
     --disable-everything --disable-programs --disable-doc \
-    --disable-avformat --disable-avfilter --disable-avdevice \
+    --disable-avfilter --disable-avdevice \
     --disable-swresample --disable-postproc --disable-network \
     --disable-autodetect --disable-x86asm \
-    --enable-shared --enable-avcodec --enable-avutil --enable-swscale \
-    --enable-decoder=h264,atrac3p --enable-parser=h264 \
+    --enable-shared --enable-avcodec --enable-avformat --enable-avutil --enable-swscale \
+    --enable-decoder=h264,atrac3p,vorbis,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
+    --enable-demuxer=ogg,wav --enable-parser=h264 \
     --disable-gpl --disable-version3 --disable-nonfree \
     --extra-cflags='-O2 -fPIC'
 # Zig's old glibc targets link sysctl but carry no sys/sysctl.h, which configure does not check.
@@ -66,4 +67,4 @@ mkdir -p "$prefix/bin"
 # It looks for the libraries beside itself (packaged) and in ../lib (this tree).
 "${CC:-cc}" -O2 -std=c11 -Wall -Wextra -Werror -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" \
     -o "$prefix/bin/gt-at3wav" -L"$prefix/lib" -lavcodec -lavutil -lm -Wl,-rpath,'$ORIGIN:$ORIGIN/../lib'
-echo "FFmpeg $version (LGPL, H.264 + ATRAC3plus + swscale, shared) and gt-at3wav installed to $prefix"
+echo "FFmpeg $version (LGPL, H.264 + ATRAC3plus + Vorbis/PCM + Ogg/WAV + swscale, shared) and gt-at3wav installed to $prefix"

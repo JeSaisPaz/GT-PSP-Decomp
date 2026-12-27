@@ -51,6 +51,7 @@ void *gen_sg2_c4_0008ae48(GenObj_sg2_c4_arg0_862ffb *object, u32 value2, u32 val
   u32 word9;
   GenObj_sg2_c4_0008ae48_ptr5 *entry6;
   GenObj_sg2_c4_0008ae48_ptr6 *entry7;
+  u32 missing = 0;
   offset = gen_callee_e668a0_0008bc28(value2, value3);
   handle3 = 0;
   if (offset != 0)
@@ -264,7 +265,10 @@ void *gen_sg2_c4_0008ae48(GenObj_sg2_c4_arg0_862ffb *object, u32 value2, u32 val
         handle3 = gen_callee_0c0786_0035e344(8);
         gen_callee_a8e5dd_000a39ac(handle3, 0);
         GT_STORE_P(entry5->f_1a0_ptr1 , handle3);
-        gen_callee_42a49d_0008c2ec(frame.f_50, offset, handle3);
+        if (gen_callee_42a49d_0008c2ec(frame.f_50, offset, handle3) == 2)
+        {
+          missing = 1;
+        }
         if ((((s32) object->f_1d0) < 0) && ((offset2 = gen_callee_793a87_000a1928(GT_LOAD_P(s32, entry5->f_1a0)), offset2 != 0)))
         {
           object->f_1d0 = offset;
@@ -298,6 +302,12 @@ void *gen_sg2_c4_0008ae48(GenObj_sg2_c4_arg0_862ffb *object, u32 value2, u32 val
     object->f_1d4 = 1;
     gen_callee_ca45fa_0008b3e0(frame.f_50);
     handle3 = (void *) 1;
+    if (missing != 0)
+    {
+      /* No replay rather than one with a car the game does not have; the file stays as it is. */
+      gen_callee_dd00dc_0008aa68(object);
+      handle3 = 0;
+    }
   }
   return handle3;
 }

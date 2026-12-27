@@ -28,6 +28,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace gt::core {
+struct LwMutexState;
+}
+
 namespace gt::native {
 
 // Return address handed to the HLE for a native import call. A thread context whose pc is this
@@ -118,6 +122,7 @@ private:
     void perform_import(std::uint32_t slot, const std::uint32_t *regs, std::uint32_t nregs,
                         psprecomp::AllegrexContext &ctx);
     void boundary(psprecomp::AllegrexContext &ctx);
+    bool short_import(std::uint32_t slot, const std::uint32_t *regs, std::uint32_t &value);
     void loop_edge(psprecomp::AllegrexContext &ctx);
     void check_stop();
     HostFiber *new_fiber(std::int32_t uid);
@@ -126,9 +131,16 @@ private:
 
     psprecomp::Runtime &rt_;
     std::unordered_map<std::int32_t, HostFiber *> threads_;
+    std::uint64_t turn_{};  // counts how often a fiber was let on
+    // What short_import() knows in the turn short_turn_: until when nothing is due, and the last mutex.
+    std::uint64_t short_turn_{}, short_until_{};
+    std::uint32_t short_workarea_{};
+    core::LwMutexState *short_mutex_{};
     std::vector<HostFiber *> sync_idle_;
     std::vector<std::unique_ptr<HostFiber>> fibers_; // owns every live fiber
     std::vector<bool> slot_used_;
+    enum class Short : std::uint8_t { No, Lock, Unlock, Suspend, Resume };
+    std::vector<Short> short_; // by import slot
     std::uint64_t stop_at_us_{};
     std::uint32_t edges_since_import_{};
     std::uint32_t wait_edges_{4096u};

@@ -13,11 +13,14 @@ class Payload {
   position: int = 0;
   time: string = "";
   prize: int = 0;
+  // race_end: whether the mod that gets this launched the race.
+  owner: boolean = false;
   // tile_press: the tile, as its mod named it.
   tileId: string = "";
 }
 
-type Handler = (payload: Payload) => unknown;
+type Any = any;
+type Handler = (payload: Any) => unknown;
 
 // The game's page widget of a menu; only gtts:ui looks inside.
 type Page = object;
@@ -29,6 +32,23 @@ class Result {
   message: string = "";
 }
 
+// Whether the career in the game's memory is the one the player plays. The game makes a new one at the start and puts
+// the player's save in its place while its first page is open: what a mod did before that would be lost.
+let career: boolean = false;
+
+export function careerStands(): boolean {
+  return career;
+}
+
+// The game is about to put a loaded career in the place of the one there is (loader.ts).
+export function careerGoes(): void {
+  career = false;
+}
+
+class Ready {
+  kind: string = "career_ready";
+}
+
 class Subscription {
   id: int = 0;
   event: string = "";
@@ -38,7 +58,12 @@ class Subscription {
   mod: int = -1;
 }
 
+let names: string[] = ["game_start", "menu_open", "race_start", "race_end", "frame", "tile_press", "menu_close", "race_grid", "race_go",
+  "race_pause", "lap", "sector", "overtake", "penalty", "race_finish", "day_change", "car_change", "before_save",
+  "mod_message", "career_ready"];
 let subscriptions: Subscription[] = [];
+// Those to "frame", apart: they are gone through for every frame.
+let frames: Subscription[] = [];
 let count: int = 0;
 let page: Page | nil = null;
 // From the opening of the race screen until it is left: one or more races, and each one that is
@@ -50,24 +75,48 @@ let boards: int = 0;
 let place: int = 0;
 let raceTime: string = "";
 let before: int = 0;
+// The mod whose race is on the race screen, -1 for one of the player's own.
+let launcher: int = -1;
+// The page that is open, for its menu_close.
+let opened: string = "";
+// Subscriptions that are over and still in their lists.
+let dead: int = 0;
 
-// The mod whose main() or handler runs, by the first of its script slots (0..7); -1 for none.
+// The number of the mod whose main() or handler is running, -1 for none.
 let running: int = -1;
-// The first slot of the mod in each slot.
-let firstSlots: int[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+// A function of C++ by its name (runtime/mod/api/gtts_host.hpp); nil when there is none.
+export function host(name: string, args: Any): Any {
+  return __var("main::pdiext::MSystemPatch::pcHost")(name, args);
+}
+
+// The code of mod `mod` runs from here on, -1 for none. False when that mod is off: it must not be called.
+export function own(mod: int): boolean {
+  running = mod;
+  return host("core.own", [mod]);
+}
+
+// How many scripts the mods have.
+export function slots(): int {
+  return host("core.slots", []);
+}
+
+// The script `slot` is about to run, as its mod. False when an earlier one of that mod has ended it.
+export function enterSlot(slot: int): boolean {
+  return own(host("core.mod_of", [slot]));
+}
+
+// Calls a function a mod gave the library, as that mod. Every call into a mod goes this way.
+export function call(mod: int, handler: Handler, payload: Any): void {
+  const outer: int = running;
+  if (own(mod)) {
+    handler(payload);
+  }
+  own(outer);
+}
 
 export function racing(): boolean {
   return inRace;
-}
-
-// The script in slot `slot` belongs to the mod whose first script is in slot `first`.
-export function share(slot: int, first: int): void {
-  firstSlots[slot] = first;
-}
-
-// The script in slot `slot` runs from now on, -1 for none.
-export function own(slot: int): void {
-  running = slot < 0 ? -1 : firstSlots[slot];
 }
 
 export function owner(): int {
@@ -140,10 +189,47 @@ export function success(value: int): Result {
   return r;
 }
 
+// The Result of what a host function answered.
+export function answer(told: Any): Result {
+  const r: Result = new Result();
+  if (told == null) {
+    return failure("unavailable", "not available here");
+  }
+  r.ok = told["ok"];
+  r.value = told["value"];
+  if (!r.ok) {
+    r.code = told["code"];
+    r.message = told["message"];
+  }
+  return r;
+}
+
+// A comparison of two different kinds of value is nil in this VM, which ends the mod: so what a mod gives is looked
+// at first.
+export function isText(value: Any): boolean {
+  return value != null && value.isInstanceOf(__var("System::String"));
+}
+
+export function isInt(value: Any): boolean {
+  return value != null && value.isInstanceOf(__var("System::Int"));
+}
+
 function subscribe(event: string, handler: Handler, once: boolean): Result {
-  if (event != "game_start" && event != "menu_open" && event != "race_start" && event != "race_end" &&
-      event != "tile_press") {
+  if (!host("core.callable", [handler])) {
+    return failure("invalid_handler", "the handler is no function");
+  }
+  let i: int = 0;
+  while (isText(event) && i < names.length && names[i] != event) {
+    i = i + 1;
+  }
+  if (i == names.length || !isText(event)) {
     return failure("invalid_event", "no such event");
+  }
+  if (event == "day_change" || event == "car_change") {
+    if (lookers == 0 && career) {
+      look(true);
+    }
+    lookers = lookers + 1;
   }
   count = count + 1;
   const s: Subscription = new Subscription();
@@ -152,7 +238,11 @@ function subscribe(event: string, handler: Handler, once: boolean): Result {
   s.handler = handler;
   s.once = once;
   s.mod = running;
-  subscriptions.push(s);
+  if (event == "frame") {
+    frames.push(s);
+  } else {
+    subscriptions.push(s);
+  }
   return success(count);
 }
 
@@ -164,15 +254,23 @@ export function once(event: string, handler: Handler): Result {
   return subscribe(event, handler, true);
 }
 
-export function off(id: int): Result {
+function end(list: Subscription[], id: int): boolean {
   let i: int = 0;
-  while (i < subscriptions.length) {
-    const s: Subscription = subscriptions[i];
-    if (s.id == id && s.live) {
+  while (i < list.length) {
+    const s: Subscription = list[i];
+    if (s.id == id && s.live && (s.mod == running || running < 0)) {
       s.live = false;
-      return success(id);
+      dead = dead + 1;
+      return true;
     }
     i = i + 1;
+  }
+  return false;
+}
+
+export function off(id: int): Result {
+  if (isInt(id) && (end(subscriptions, id) || end(frames, id))) {
+    return success(id);
   }
   return failure("invalid_subscription", "no such subscription");
 }
@@ -182,8 +280,16 @@ export function current(): Page | nil {
   return page;
 }
 
-// `to`: the mod whose handlers run, -1 for all.
-function send(payload: Payload, to: int): void {
+// The main menu while it is open, nil elsewhere; its language is the game's own code.
+let mainMenu: Page | nil = null;
+let language: string = "";
+
+export function home(): Page | nil {
+  return opened == "GTTopRoot" ? mainMenu : null;
+}
+
+// Sends `payload`, an object with `kind`, to all who subscribed to that; `to`: to that mod only.
+function send(payload: Any, to: int): void {
   const size: int = subscriptions.length;
   const outer: int = running;
   let i: int = 0;
@@ -192,20 +298,360 @@ function send(payload: Payload, to: int): void {
     if (s.live && s.event == payload.kind && (to < 0 || s.mod == to)) {
       if (s.once) {
         s.live = false;
+        dead = dead + 1;
       }
       const handler: Handler | nil = s.handler;
-      if (handler != null) {
-        running = s.mod;
+      if (handler != null && own(s.mod)) {
+        if (payload.kind == "race_end") {
+          payload.owner = s.mod == launcher;
+        }
         handler(payload);
       }
     }
     i = i + 1;
   }
-  running = outer;
+  own(outer);
+}
+
+// An event of the library's other modules: `payload`, an object with `kind`, goes to all who subscribed to that.
+export function emit(payload: Any): void {
+  send(payload, -1);
+}
+
+export function emitTo(payload: Any, mod: int): void {
+  send(payload, mod);
+}
+
+class Frame {
+  kind: string = "frame";
+  // The length of the last frame in the game's time.
+  deltaMs: float = 0.0;
+  place: string = "menu";
+}
+
+// Where the race on the race screen is run; what the game has chosen there changes with the next race of an event.
+let courseId: string = "";
+
+function course(): string {
+  const label: Any = __var("main::gtengine::MSpecDB::getCourseLabel")(__var("main::GlobalStatus::game_context").course);
+  return label == null ? "" : label;
+}
+
+// The cars are on the course, as a race or as its replay.
+let driving: boolean = false;
+let replay: boolean = false;
+let pausing: boolean = false;
+// The arguments of a host function that takes none.
+let nothing: Any = [];
+let everyFrame: ((deltaMs: float) => void)[] = [];
+
+// The library's own work of each frame, before the mods' handlers.
+export function onFrame(work: (deltaMs: float) => void): void {
+  everyFrame.push(work);
+}
+
+// What the library's modules take away of a mod that was stopped: tiles, pages, changes.
+let everyStop: ((mod: int) => void)[] = [];
+
+export function onStop(work: (mod: int) => void): void {
+  everyStop.push(work);
+}
+
+function endAll(list: Subscription[], mod: int): void {
+  let i: int = 0;
+  while (i < list.length) {
+    if (list[i].mod == mod && list[i].live) {
+      list[i].live = false;
+      dead = dead + 1;
+    }
+    i = i + 1;
+  }
+}
+
+function ended(): void {
+  const mods: Any = host("core.ended", []);
+  let i: int = 0;
+  while (i < mods.size) {
+    endAll(subscriptions, mods[i]);
+    endAll(frames, mods[i]);
+    let k: int = 0;
+    while (k < everyStop.length) {
+      everyStop[k](mods[i]);
+      k = k + 1;
+    }
+    i = i + 1;
+  }
+  if (home() != null) {
+    __var("gtts:ui::stopped")(mainMenu, language);
+  }
+}
+
+class Grid {
+  kind: string = "race_grid";
+  cars: int = 0;
+  laps: int = 0;
+  replay: boolean = false;
+}
+
+class Go {
+  kind: string = "race_go";
+  replay: boolean = false;
+}
+
+class Pause {
+  kind: string = "race_pause";
+  paused: boolean = false;
+}
+
+export function where(): int {
+  return driving ? (replay ? 2 : 1) : 0;
+}
+
+// What race_watch.ts sees on the race page. The cars stand on the grid of a race or its replay.
+export function raceGrid(cars: int, laps: int, again: boolean): void {
+  driving = true;
+  courseId = course();
+  replay = again ? true : false;  // the game's `==` gives 1 or 0
+  pausing = false;
+  host("core.place", [where()]);
+  const g: Grid = new Grid();
+  g.cars = cars;
+  g.laps = laps;
+  g.replay = replay;
+  emit(g);
+}
+
+export function raceGo(): void {
+  const g: Go = new Go();
+  g.replay = replay;
+  emit(g);
+}
+
+export function racePaused(paused: boolean): void {
+  if (paused == pausing) {
+    return;
+  }
+  pausing = paused;
+  const p: Pause = new Pause();
+  p.paused = paused;
+  emit(p);
+}
+
+// The race page is gone: a menu, the prizes or the replay follow.
+export function raceOver(): void {
+  driving = false;
+  pausing = false;
+  host("core.place", [where()]);
+}
+
+// The race stands still in the game's pause menu.
+export function held(): boolean {
+  return pausing;
+}
+
+export function replaying(): boolean {
+  return replay;
+}
+
+
+// The race screen has closed, whichever way: what mods changed for the race is put back.
+export function raceLeft(): void {
+  raceOver();
+  host("core.race_left", []);
+}
+
+function living(list: Subscription[]): Subscription[] {
+  const left: Subscription[] = [];
+  let i: int = 0;
+  while (i < list.length) {
+    if (list[i].live) {
+      left.push(list[i]);
+    }
+    i = i + 1;
+  }
+  return left;
+}
+
+class DayChange {
+  kind: string = "day_change";
+  day: int = 0;
+}
+
+class CarChange {
+  kind: string = "car_change";
+  carId: string = "";
+}
+
+class BeforeSave {
+  kind: string = "before_save";
+}
+
+// The career's day and car as they were last seen; -1 while nobody waits for a change.
+let lastDay: int = -1;
+let lastCar: string = "";
+// Whether the career had no car then.
+let walking: boolean = false;
+let frameCount: int = 0;
+// How many subscriptions to day_change and car_change there have been.
+let lookers: int = 0;
+
+// Looks whether the day or the car is another one. `first`: only remembers them.
+function look(first: boolean): void {
+  if (!first && lastDay < 0) {
+    return;
+  }
+  const profile: Any = __var("gtts:career::profile")();
+  if (profile == null) {
+    return;
+  }
+  const day: int = profile.calendar.getGameDay() + 1;
+  const riding: Any = profile.garage.getRidingCar();
+  let label: string = riding == null ? "" : riding.getCarLabel();
+  // Between two menus the player may sit in none for a moment; that and the first one after the start are no change.
+  if (label == "no such car" || label == "") {
+    label = lastCar;
+  }
+  const newDay: boolean = day != lastDay;
+  const newCar: boolean = label != lastCar && (lastCar != "" || walking);
+  lastDay = day;
+  lastCar = label;
+  if (first) {
+    walking = profile.garage.getCarCount() == 0;
+    return;
+  }
+  if (newDay) {
+    const d: DayChange = new DayChange();
+    d.day = day;
+    emit(d);
+  }
+  if (newCar) {
+    const c: CarChange = new CarChange();
+    c.carId = label;
+    emit(c);
+  }
+}
+
+// ---- The game's own dialogs, the one while it saves among them. They run the menus' events themselves: a page that
+// goes or a race that starts in there takes away what the game's script goes on with.
+let dialogs: int = 0;
+let waiting: Any = [];
+
+class Waiting {
+  context: Any = null;
+  work: Any = null;
+}
+
+// Whether `work`, an event of the menu `context`, has to wait for a dialog of the game; it is called again after it.
+export function waits(context: Any, work: Any): boolean {
+  if (dialogs == 0) {
+    return false;
+  }
+  const w: Waiting = new Waiting();
+  w.context = context;
+  w.work = work;
+  waiting.push(w);
+  return true;
+}
+
+// A dialog of the game opens or has closed (loader.ts).
+export function dialogOpens(): void {
+  dialogs = dialogs + 1;
+}
+
+export function dialogClosed(): void {
+  dialogs = dialogs - 1;
+  if (dialogs > 0) {
+    return;
+  }
+  const ready: Any = waiting;
+  waiting = [];
+  let i: int = 0;
+  while (i < ready.size) {
+    const w: Waiting = ready[i];
+    w.context.pushEvent(__var("main::menu::MFunctionEvent")(w.work, w.context));
+    i = i + 1;
+  }
+}
+
+// The game is about to write the career (loader.ts).
+export function saving(): void {
+  emit(new BeforeSave());
+}
+
+// Once for every frame the game shows, after its own scripts (loader.ts).
+export function frame(): void {
+  let deltaMs: float = __var("main::pdiext::MSystemPatch::pcHost")("core.frame", nothing);
+  if (deltaMs < 0.0) {
+    deltaMs = -1.0 - deltaMs;
+    ended();
+  }
+  let i: int = 0;
+  while (i < everyFrame.length) {
+    everyFrame[i](deltaMs);
+    i = i + 1;
+  }
+  if (dead > 16) {
+    subscriptions = living(subscriptions);
+    frames = living(frames);
+    dead = 0;
+  }
+  frameCount = frameCount + 1;
+  if (lookers > 0 && !inRace && frameCount % 15 == 0) {
+    look(false);
+  }
+  if (frames.length == 0) {
+    return;
+  }
+  const f: Frame = new Frame();
+  f.deltaMs = deltaMs;
+  if (driving) {
+    f.place = replay ? "replay" : "race";
+  }
+  const size: int = frames.length;
+  i = 0;
+  while (i < size) {
+    const s: Subscription = frames[i];
+    // own() written out: this runs for every mod and frame.
+    running = s.mod;
+    if (s.live && __var("main::pdiext::MSystemPatch::pcHost")("core.own", [s.mod])) {
+      if (s.once) {
+        s.live = false;
+        dead = dead + 1;
+      }
+      const handler: Any = s.handler;
+      handler(f);
+    }
+    i = i + 1;
+  }
+  own(-1);
+}
+
+// The running mod starts the race that opens next.
+export function launched(): void {
+  launcher = running;
+}
+
+// The launched race does not come after all.
+export function launchOver(): void {
+  launcher = -1;
+}
+
+// The open page is left, for another one or the race (loader.ts).
+export function closing(): void {
+  if (opened == "") {
+    return;
+  }
+  const payload: Payload = new Payload();
+  payload.kind = "menu_close";
+  payload.menuId = opened;
+  send(payload, -1);
+  opened = "";
+  mainMenu = null;
 }
 
 // The race screen is opening and the player has `cash` credits.
 export function enter(cash: int): void {
+  closing();
   inRace = true;
   boards = 0;
   place = 0;
@@ -222,6 +668,7 @@ export function paid(delta: int): void {
 function raceEnd(position: int, time: string, cash: int): string {
   const payload: Payload = new Payload();
   payload.kind = "race_end";
+  payload.courseId = courseId;
   payload.finished = position > 0;
   payload.position = position;
   payload.time = time;
@@ -241,6 +688,7 @@ export function result(slot: int, order: int[], time: string): void {
       boards = boards + 1;
       place = i + 1;
       raceTime = time;
+      courseId = course();
     }
     i = i + 1;
   }
@@ -262,23 +710,35 @@ export function settle(menuId: string, cash: int): string {
 // race given up. Returns the line for the game log, "" when every race was already reported.
 export function leave(cash: int): string {
   inRace = false;
-  if (boards == 0) {
-    return raceEnd(0, "", cash);
-  }
-  return settle("", cash);
+  const line: string = boards == 0 ? raceEnd(0, "", cash) : settle("", cash);
+  launcher = -1;
+  return line;
 }
 
 // Handlers run in registration order; `detail` is the menu or course of the event, `menu` the page
 // a menu_open handler may draw on. A handler added while an event runs waits for the next.
 export function dispatch(kind: string, detail: string, menu: Page | nil, locale: string): void {
+  if (kind == "menu_open" && !career && detail != "BootRoot") {
+    career = true;
+    if (lookers > 0) {
+      look(true);
+    }
+    emit(new Ready());
+  }
   const payload: Payload = new Payload();
   payload.kind = kind;
   if (kind == "menu_open") {
     payload.menuId = detail;
     // The game's own code for its language: "GB", "FR", "ES" or another one.
     payload.language = locale == "FR" ? "fr" : locale == "ES" ? "es" : "en";
-  } else {
-    payload.courseId = detail;
+    opened = detail;
+    if (detail == "GTTopRoot") {
+      mainMenu = menu;
+      language = locale;
+    }
+  } else if (kind == "race_start") {
+    courseId = course();
+    payload.courseId = courseId;
   }
   page = menu;
   send(payload, -1);

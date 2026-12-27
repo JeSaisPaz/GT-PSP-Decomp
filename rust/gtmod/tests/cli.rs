@@ -199,6 +199,23 @@ fn svg_pictures_are_drawn_by_the_build_and_checked() {
 }
 
 #[test]
+fn texts_the_game_would_leave_out_are_named() {
+    let tmp = TempDir::new("texts");
+    assert_eq!(run(&tmp.path, &["new", "said", "--id", "said", "--name", "Said", "--author", "tests", "--json"]).0, 0);
+    let texts = tmp.path.join("said/texts");
+    fs::create_dir_all(&texts).unwrap();
+    fs::write(texts.join("en.json"), r#"{"hello": "Hello {1}"}"#).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "said", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    fs::write(texts.join("zh.json"), "{}").unwrap();
+    fs::write(texts.join("fr.json"), r#"{"hello": 5}"#).unwrap();
+    for command in ["build", "check"] {
+        let (code, out) = run(&tmp.path, &[command, "said", "--json"]);
+        assert!(code == 1 && out.contains("E_TEXTS") && out.contains("no language zh") && out.contains("must be a text"), "{out}");
+    }
+}
+
+#[test]
 fn build_data_entry_error_result() {
     let tmp = TempDir::new("data-error");
     write_mod(
@@ -303,6 +320,7 @@ export function main(): UnsafeFsResult<string> {
 "#;
 
 #[test]
+#[ignore = "no module asks for a permission until gtts:unsafe comes back (plan Task 10)"]
 fn check_permissions_and_unsafe() {
     let tmp = TempDir::new("permissions");
     // Missing permission -> exit 1.

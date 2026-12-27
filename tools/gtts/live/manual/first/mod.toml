@@ -1,0 +1,6 @@
+id = "my-first-mod"
+name = "My First Mod"
+version = "0.1.0"
+author = "you"
+game = "UCES01245@2.00"
+api = "^1.1"

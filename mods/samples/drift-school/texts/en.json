@@ -1,0 +1,19 @@
+{
+  "name": "Drift School",
+  "tile": "Four lessons, your own scores",
+  "subtitle": "The points of one whole lap count",
+  "help": "The car is lent and prepared. Your garage and the game's records stay as they are.",
+  "wet": "The wet yard",
+  "wetHelp": "Mazda RX-7, 60 % grip: a little throttle is enough. Stars at {1}, {2} and {3} points.",
+  "power": "Too much power",
+  "powerHelp": "AC 427, 90 % grip, 120 % power: be gentle with the pedal. Stars at {1}, {2} and {3} points.",
+  "slow": "In slow motion",
+  "slowHelp": "Honda S2000, 80 % grip, time runs at 80 %. Stars at {1}, {2} and {3} points.",
+  "road": "The ordinary road",
+  "roadHelp": "Mazda RX-7 and the game as it is. Stars at {1}, {2} and {3} points.",
+  "none": "not driven yet",
+  "score": "{1} points, {2} of 3 stars",
+  "nothing": "Drift School, {1}: no points. Brake late, turn in, keep it sliding.",
+  "record": "Drift School, {1}: {2} points, your best! {3} of 3 stars.",
+  "again": "Drift School, {1}: {2} points. Your best is {3}."
+}

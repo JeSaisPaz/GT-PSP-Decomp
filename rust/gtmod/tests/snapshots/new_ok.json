@@ -8,7 +8,10 @@
   },
   "files": [
     "mod.toml",
-    "scripts/main.ts"
+    "scripts/main.ts",
+    "tsconfig.json",
+    "types/gtts-lib.d.ts",
+    "types/gtts.d.ts"
   ],
   "diagnostics": []
 }

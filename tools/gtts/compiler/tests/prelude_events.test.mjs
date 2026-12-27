@@ -2,18 +2,9 @@
 // race_end per race, with that race's prize and not what mods added.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { load } from './game.mjs';
 
-const ts = createRequire(new URL('../../../adhoc/package.json', import.meta.url))('typescript');
-
-function events() {
-  const source = readFileSync(new URL('../../../../runtime/mod/gtts/events.ts', import.meta.url), 'utf8');
-  const options = { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } };
-  const module = { exports: {} };
-  new Function('exports', ts.transpileModule(source, options).outputText)(module.exports);
-  return module.exports;
-}
+const events = () => load('events.ts');
 
 const listen = (gtts, seen, addsOnEnd = 0) =>
   gtts.on('race_end', (p) => {
@@ -49,4 +40,45 @@ test('a visit without a finished race ends one given up; an unpaid board is repo
   gtts.result(0, [0], "1'00.000");
   gtts.leave(1000);
   assert.deepEqual(seen, [[false, 0, 0], [true, 1, 0]]);
+});
+
+test('courseId and owner of race_end; frames, once and off; a wrong event, handler or id is refused', () => {
+  const gtts = events();
+  const seen = [];
+  gtts.own(1);
+  gtts.launched();
+  for (const mod of [0, 1]) {
+    gtts.own(mod);
+    gtts.on('race_end', (p) => seen.push([mod, p.courseId, p.owner]));
+  }
+  const id = gtts.on('frame', (p) => seen.push([p.deltaMs, p.place])).value;
+  gtts.once('frame', () => seen.push('once'));
+  gtts.own(-1);
+  gtts.dispatch('race_start', '', null, '');
+  gtts.enter(0);
+  gtts.leave(0);
+  assert.deepEqual(seen.splice(0), [[0, 'course_7', false], [1, 'course_7', true]]);
+  gtts.raceGrid(4, 2, true);
+  gtts.frame();
+  gtts.raceOver();
+  gtts.frame();
+  assert.deepEqual(seen.splice(0), [[16, 'replay'], 'once', [16, 'menu']]);
+  assert.equal(gtts.off(id).ok, true);
+  gtts.frame();
+  assert.deepEqual(seen, []);
+  assert.deepEqual([gtts.off(id).code, gtts.off('x').code, gtts.on('nope', () => {}).code, gtts.on(5, () => {}).code, gtts.on('frame', 'x').code],
+    ['invalid_subscription', 'invalid_subscription', 'invalid_event', 'invalid_event', 'invalid_handler']);
+});
+
+test('career_ready comes before the first menu after the game has put the save in place, and again after another load', () => {
+  const gtts = events();
+  const seen = [];
+  gtts.on('career_ready', () => seen.push('ready ' + gtts.careerStands()));
+  gtts.on('menu_open', (p) => seen.push(p.menuId + ' ' + gtts.careerStands()));
+  gtts.dispatch('menu_open', 'BootRoot', null, 'GB');
+  gtts.careerGoes();
+  for (const menu of ['MovieRoot', 'GTTopRoot']) gtts.dispatch('menu_open', menu, null, 'GB');
+  gtts.careerGoes();
+  gtts.dispatch('menu_open', 'GTTopRoot', null, 'GB');
+  assert.deepEqual(seen, ['BootRoot false', 'ready true', 'MovieRoot true', 'GTTopRoot true', 'ready true', 'GTTopRoot true']);
 });

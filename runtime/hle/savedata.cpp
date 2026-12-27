@@ -33,10 +33,7 @@ bool read_file(const std::string &path, std::vector<std::uint8_t> &out) {
 }
 
 bool write_file(const std::string &path, std::span<const std::uint8_t> data) {
-    const int fd = g_vfs.open(path, gt::vfs::PSP_O_WRONLY | gt::vfs::PSP_O_CREAT | gt::vfs::PSP_O_TRUNC, 0777);
-    if (fd < 0) return false;
-    const std::int64_t put = g_vfs.write(fd, data.data(), static_cast<std::int64_t>(data.size()));
-    return g_vfs.close(fd) == 0 && put == static_cast<std::int64_t>(data.size());
+    return g_vfs.put_file(path, {reinterpret_cast<const char *>(data.data()), data.size()});
 }
 
 bool is_dir(const std::string &path) {
@@ -70,6 +67,7 @@ std::uint32_t load(Runtime &rt, std::uint32_t p, const std::string &dir, const s
     mem.store32(p + kBind, 1021u);
     log_line("[savedata] loaded \"" + dir + "/" + file + "\" " + std::to_string(size) + " B" +
              (crypted ? " (mode5 decrypted)" : ""));
+    if (file == "GAME.DAT" && g_career_loaded) g_career_loaded();
     return 0u;
 }
 
@@ -90,9 +88,17 @@ std::uint32_t save(Runtime &rt, std::uint32_t p, const std::string &game, const 
     info.parental_level = mem.load8(p + kSfo + 0x500u);
     info.directory = game + name;
     info.data_file = file;
-    if (!write_file(dir + "/" + file, bytes(buf, size)) ||
-        !write_file(dir + "/PARAM.SFO", savedata::build_sfo(info)))
+    // The game reads its career into 65,536 bytes: a larger one would never load again, so the old one stays.
+    if (file == "GAME.DAT" && size > 0x10000u) {
+        log_line("[savedata] \"" + dir + "/" + file + "\" not saved: " + std::to_string(size) + " B are more than the game can load");
         return kSaveAccess;
+    }
+    const bool career = file == "GAME.DAT" && g_career_saving;
+    const std::span<const std::uint8_t> data = bytes(buf, size);
+    if (career) g_career_saving({reinterpret_cast<const char *>(data.data()), data.size()});
+    const bool written = write_file(dir + "/" + file, data);
+    if (career) g_career_saved(written);
+    if (!written || !write_file(dir + "/PARAM.SFO", savedata::build_sfo(info))) return kSaveAccess;
     // icon0, icon1, pic1, snd0: {buf, buf_size, size, reserved}
     static constexpr const char *kExtra[] = {"ICON0.PNG", "ICON1.PMF", "PIC1.PNG", "SND0.AT3"};
     for (std::uint32_t i = 0; i < 4u; ++i) {
@@ -100,6 +106,7 @@ std::uint32_t save(Runtime &rt, std::uint32_t p, const std::string &game, const 
         if (n != 0u && mem.contains(at, n) && !write_file(dir + "/" + kExtra[i], bytes(at, n))) return kSaveAccess;
     }
     log_line("[savedata] saved \"" + dir + "/" + file + "\" " + std::to_string(size) + " B");
+    if (g_mod_data_flush) g_mod_data_flush();
     return 0u;
 }
 

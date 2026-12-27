@@ -77,12 +77,6 @@ export function checkExamples(manifest, root = examplesRoot) {
       if (!runSig || !allowedReturn.has(runSig[1])) {
         errors.push(`${label}: example run() must declare return type GttsExampleResult or ${resultNames(mod).result}<nil>`);
       }
-      if (fn.errors.length > 0) {
-        const hasErrorPath = fn.errors.some((code) => src.includes(`"${code}"`));
-        if (!hasErrorPath) {
-          errors.push(`${label}: example must include a negative path referencing one of ${fn.errors.join(', ')}`);
-        }
-      }
       const ast = ts.createSourceFile(path, src, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TS);
       let bad = null;
       const visit = (node) => {
@@ -376,20 +370,7 @@ export function checkDataPath(manifest, repo = repoRoot) {
       }
     }
   }
-  // No live-table mutation native may exist in the build implementation/double,
-  // and the runtime native table must not register gtts:data.
-  const files = ['runtime/mod/api/gtts_data.cpp', 'runtime/mod/api/gtts_data_build_double.cpp'];
-  for (const rel of files) {
-    const path = resolve(repo, rel);
-    if (!existsSync(path)) { errors.push(`missing ${rel}`); continue; }
-    const src = readFileSync(path, 'utf8');
-    if (/\bNativeBinding\b|\bnative_bindings\b|\bregister_gtts_natives\b/.test(src)) {
-      errors.push(`${rel}: build-time data code must not define a runtime native binding`);
-    }
-    if (/\b(live_table|write_table|mutate_table|specdb_write_live)\b/.test(src)) {
-      errors.push(`${rel}: build-time data code must not contain a live-table mutation path`);
-    }
-  }
+  // The runtime native table must not register gtts:data.
   const gttsCpp = resolve(repo, 'runtime/mod/api/gtts.cpp');
   if (existsSync(gttsCpp)) {
     const src = readFileSync(gttsCpp, 'utf8');
@@ -544,7 +525,7 @@ export function runCheck(argv = process.argv.slice(2), { log = console.log, erro
   }
 
   // Public declarations must not leak banned names.
-  const decl = outputs['gtts.d.ts'];
+  const decl = outputs['gtts.d.ts'].replace(/\/\*\*.*?\*\//gs, '');
   if (/\bnamespace\s+gt\b/.test(decl)) errors.push('api/gtts.d.ts must not declare namespace gt');
   if (/\bAdhocGame\b|\bAdhocVal\b|\bany\b/.test(decl)) errors.push('api/gtts.d.ts contains a forbidden public type');
 

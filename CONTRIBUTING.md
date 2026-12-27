@@ -36,11 +36,13 @@ test to run it alone, such as `career.addCar`. Logs and a picture of the main me
 
 ## What CI checks
 
-Without the disc: every file of `rewrite/` compiles, the Rust tools check, the compiler and every
-`gtts` example pass their tests, and the script bridge passes its own.
+Without the disc: every file of `rewrite/` compiles, the Rust tools check, the compiler
+passes its tests, the generated library files are current, and the script bridge passes its own tests.
 
 ```sh
 node tools/gtts/compiler/tests/run.mjs
-node tools/gtts/lib/tests/run.mjs
+node --test tools/gtts/compiler/tests/prelude_*.test.mjs
+node tools/gtts/prelude.mjs --check       # the library built into the game
+node tools/gtts/lib/gen.mjs --check       # its types and manual
 python3 tools/gtts/live/run.py --check    # every provided function has a live test
 ```

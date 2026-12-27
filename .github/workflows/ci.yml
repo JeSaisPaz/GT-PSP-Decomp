@@ -43,11 +43,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build glslang-tools libvulkan-dev zlib1g-dev
-      - name: Compiler, and every gtts example against the test doubles
+      - name: Compiler, generated library files, and a live test for every function
         run: |
           npm ci --prefix tools/adhoc
           node tools/gtts/compiler/tests/run.mjs
-          node tools/gtts/lib/tests/run.mjs
+          node --test tools/gtts/compiler/tests/prelude_*.test.mjs
+          node tools/gtts/prelude.mjs --check
+          node tools/gtts/lib/gen.mjs --check
           python3 tools/gtts/live/run.py --check
       - name: Script bridge, optimised build
         # The test links nothing of SDL3; CMake only asks that the folder of its headers exists.

@@ -21,6 +21,26 @@ u32 volume_find(GtVol *vol, GtVolFileInfo *out, const char *path)
     u32 folder_depth;
     u32 index_depth;
 
+#if !GT_GUEST_LAYOUT
+    {
+        /* A file of ours that the volume's table does not name (runtime/vfs/vol.hpp VolOverride::aside). */
+        u32 gt_native_volume_file(const char *name, u32 *file);
+        u32 file[4]; /* offset in 0x40 units, stored size, packed, size */
+
+        if (gt_native_volume_file(path, file) != 0) {
+            out->stat.kind = GT_FS_OK;
+            out->stat.type = file[2] != 0 ? GT_VOL_FILE_PACKED : GT_VOL_FILE;
+            if (file[2] != 0)
+                out->stat.packed = 1;
+            out->stat.size_lo = file[3];
+            out->stat.size_hi = 0;
+            out->offset_units = file[0];
+            out->stat.stored_lo = file[1];
+            out->stat.stored_hi = 0;
+            return 1;
+        }
+    }
+#endif
     folder_depth = 0;
     gt_mutex_lock(&vol->read_lock);
     page = volume_get_page(vol, 0, 0);

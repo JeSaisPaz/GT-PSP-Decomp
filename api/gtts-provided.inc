@@ -110,5 +110,8 @@
 "gtts:sound::playSound",
 "gtts:sound::stopSound",
 "gtts:sound::playMusic",
+"gtts:sound::pauseMusic",
+"gtts:sound::musicStatus",
+"gtts:sound::seekMusic",
 "gtts:sound::stopMusic",
 "gtts:sound::tracks",

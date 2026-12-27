@@ -53,6 +53,18 @@ struct OwnPicture {
 // Draws an SVG and its mip levels, down to 1x1, one after the other: gt_hdart_draw() of rust/hdart.
 using DrawSvg = bool (*)(const uint8_t* svg, size_t svg_len, uint32_t width, uint32_t height, uint8_t* out, size_t out_len);
 
+// The files of hdart.zip by name, "letters/ltn0/U+0041.svg": an outline in 1/64 pixels from the pen's place.
+class Drawings {
+public:
+    explicit Drawings(const std::filesystem::path& zip);  // without the file it is empty
+    ~Drawings();
+    std::string read(const std::string& name) const;  // "" when it is not there
+
+private:
+    struct Files;
+    std::unique_ptr<Files> d_;
+};
+
 // The render thread calls everything here; pictures are read, decoded and drawn on threads of its own.
 class HdTextures {
 public:

@@ -1,4 +1,5 @@
 #include "hle/hle.hpp"
+#include "mod/menu_mouse.hpp"
 namespace gt::hle {
 void register_ctrl(psprecomp::Runtime &rt) {
     using namespace gt::core;
@@ -23,6 +24,9 @@ void register_ctrl(psprecomp::Runtime &rt) {
                 g_pad_accel = g_ctrl_accel;
                 g_pad_brake = g_ctrl_brake;
                 apply_scripted_input(now, buttons, lx, ly, g_pad_accel, g_pad_brake);
+                static std::uint32_t before = 0u;
+                gt::pc::g_ctrl_pressed |= buttons & ~before;
+                before = buttons;
                 for (std::uint32_t i = 0; i < count; ++i) {
                     // SceCtrlData: TimeStamp(0), Buttons(4), Lx(8), Ly(9), ...
                     rt.memory().store32(pad + i * 16u + 0u, static_cast<std::uint32_t>(now));

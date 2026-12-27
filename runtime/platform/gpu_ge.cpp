@@ -23,6 +23,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -51,13 +52,14 @@ constexpr VkDeviceSize kKeptDrawing = 512u << 10;  // with its levels: a letter 
     X(CmdSetStencilReference) X(CmdSetStencilWriteMask) X(CmdSetViewport) X(CreateBuffer) X(CreateCommandPool) \
     X(CreateDescriptorPool) X(CreateDescriptorSetLayout) X(CreateFence) X(CreateFramebuffer) X(CreateGraphicsPipelines) \
     X(CreateImage) X(CreateImageView) X(CreatePipelineLayout) X(CreateRenderPass) X(CreateSampler) X(CreateSemaphore) \
-    X(CreateShaderModule) X(CreateSwapchainKHR) X(DestroyDevice) X(DestroyImage) X(DestroyImageView) X(FreeMemory) \
-    X(DestroySemaphore) X(DestroySwapchainKHR) X(DeviceWaitIdle) X(EndCommandBuffer) \
+    X(CreateShaderModule) X(CreateSwapchainKHR) X(DestroyBuffer) X(DestroyDevice) X(DestroyFramebuffer) X(DestroyImage) X(DestroyImageView) X(FreeMemory) \
+    X(CmdResetQueryPool) X(CmdWriteTimestamp) X(CreateQueryPool) X(GetQueryPoolResults) \
+    X(DestroySemaphore) X(DestroySwapchainKHR) X(DeviceWaitIdle) X(EndCommandBuffer) X(FreeDescriptorSets) \
     X(GetBufferMemoryRequirements) X(GetDeviceQueue) X(GetImageMemoryRequirements) X(GetSwapchainImagesKHR) X(MapMemory) \
     X(QueuePresentKHR) X(QueueSubmit) X(ResetFences) X(UpdateDescriptorSets) X(WaitForFences)
 #define GT_VK_INSTANCE_FUNCTIONS(X) \
     X(CreateDevice) X(DestroyInstance) X(DestroySurfaceKHR) X(EnumeratePhysicalDevices) X(GetDeviceProcAddr) \
-    X(GetPhysicalDeviceFeatures) X(GetPhysicalDeviceMemoryProperties) X(GetPhysicalDeviceProperties) \
+    X(GetPhysicalDeviceFeatures) X(GetPhysicalDeviceMemoryProperties) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceProperties2) \
     X(GetPhysicalDeviceQueueFamilyProperties) X(GetPhysicalDeviceSurfaceCapabilitiesKHR) \
     X(GetPhysicalDeviceSurfaceFormatsKHR) X(GetPhysicalDeviceSurfacePresentModesKHR) X(GetPhysicalDeviceSurfaceSupportKHR)
 
@@ -100,6 +102,7 @@ struct GuestTexture {
 struct Surface {
     Texture colour, depth;
     VkFramebuffer framebuffer = VK_NULL_HANDLE, colour_only = VK_NULL_HANDLE;  // the second for post.frag
+    VkImageView depth_only = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
 };
 
@@ -204,7 +207,7 @@ struct GpuGe::Impl {
 #undef X
     const GuestView& guest;
     Window* window;
-    const uint32_t scale, anisotropy, upscale;
+    uint32_t scale, anisotropy, upscale;  // photo() draws with others
     VkInstance instance = VK_NULL_HANDLE;
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     VkPhysicalDevice physical = VK_NULL_HANDLE;
@@ -241,6 +244,42 @@ struct GpuGe::Impl {
     uint32_t current = 0;
     bool recording = false;
 
+    // The benchmark's clock (GpuGe::start_timing): two time stamps per frame slot.
+    VkQueryPool queries = VK_NULL_HANDLE;
+    bool timing = false;
+    uint32_t stamp_bits = 0;
+    std::array<uint64_t, kFrames> stamped{};  // 1 + the presented frame a slot's stamps belong to; 0: none
+    uint64_t presented = 0;
+    std::vector<float> card_ms;
+    double waited_ms = 0;
+
+    struct Waiting {  // adds its own life to waited_ms
+        Impl& impl;
+        std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
+        ~Waiting() {
+            if (impl.most_per_second == 0)
+                impl.waited_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+        }
+    };
+    void stamp_first() {
+        if (!timing || queries == VK_NULL_HANDLE) return;
+        const VkCommandBuffer c = frames[current].upload_cmd;
+        CmdResetQueryPool(c, queries, current * 2, 2);
+        CmdWriteTimestamp(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, current * 2);
+        stamped[current] = presented + 1;
+    }
+    void read_stamps(uint32_t slot) {
+        if (stamped[slot] == 0) return;
+        uint64_t t[2] = {};
+        check(GetQueryPoolResults(device, queries, slot * 2, 2, sizeof t, t, sizeof *t, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
+              "vkGetQueryPoolResults");
+        const size_t frame = stamped[slot] - 1;
+        if (frame >= card_ms.size()) card_ms.resize(frame + 1, 0.0f);
+        const uint64_t mask = stamp_bits >= 64 ? ~0ull : (1ull << stamp_bits) - 1;
+        card_ms[frame] += static_cast<float>(static_cast<double>((t[1] - t[0]) & mask) * properties.limits.timestampPeriod / 1e6);
+        stamped[slot] = 0;
+    }
+
     // One command of a game frame.
     struct Step {
         VkPipeline pipeline = VK_NULL_HANDLE;  // none: a clear
@@ -249,6 +288,7 @@ struct GpuGe::Impl {
         uint32_t draw = 0, first_index = 0, count = 0;  // for a clear, count is that of `clear`
         float blend[4] = {};
         uint32_t stencil[3] = {};  // reference, compare and write mask
+        bool host = false;         // of draw_layers()
         VkClearAttachment clear[2] = {};
     };
     // A game frame, to be drawn again with other matrices.
@@ -257,6 +297,7 @@ struct GpuGe::Impl {
         std::vector<Step> steps;
         size_t scene_end = 0;    // of the steps, those before this one make the 3D scene; 0: there is none
         uint32_t effects = 0;    // of post.frag, applied at scene_end
+        bool flat_first = false;
         uint32_t slot = ~0u;     // whose vertices, indices and descriptor sets it uses
         uint32_t target = ~0u;
         bool whole = true;       // it can be drawn again: one framebuffer, nothing from the CPU, all in one submit
@@ -366,6 +407,13 @@ struct GpuGe::Impl {
     // Effects on the scene. The images are shared by all frames: the GPU makes one picture after the other.
     enum PostPass { kEdges, kWeights, kBright, kBlur, kFinal, kPostPasses };
     Effects effects;
+    bool scene_only = false, host_draws = false;
+    struct HostPicture {
+        uint64_t version = 0;
+        ge::TextureHandle texture = ge::kNoTexture;
+    };
+    std::vector<HostPicture> host_pictures;  // of draw_layers(), by place in the list
+    uint32_t photo_taps = 0;  // samples of the blur in a photo; 0: none is being drawn
     std::string wanted_card;  // Options::device
     bool require_hardware;    // Options::require_hardware
     VkRenderPass post_pass = VK_NULL_HANDLE, edge_pass = VK_NULL_HANDLE;
@@ -379,6 +427,12 @@ struct GpuGe::Impl {
         VkFramebuffer framebuffer = VK_NULL_HANDLE;
     };
     PostImage scene_copy, edges, weights, glow[2];
+    struct PostPush {  // of post.frag
+        uint32_t size[2], what, second_blur;
+        float exposure, colour, warmth, vignette, grain, blur, focus;
+        float depth[2];  // of what is w away: depth[0] + depth[1] / w
+        uint32_t taps;
+    };
 
     std::vector<ge::GeVertex> decoded;
     GpuGeStats counted;
@@ -496,6 +550,11 @@ struct GpuGe::Impl {
         GT_VK_FUNCTIONS(X)
 #undef X
         GetDeviceQueue(device, family, 0, &queue);
+        uint32_t families = 0;
+        GetPhysicalDeviceQueueFamilyProperties(physical, &families, nullptr);
+        std::vector<VkQueueFamilyProperties> of(families);
+        GetPhysicalDeviceQueueFamilyProperties(physical, &families, of.data());
+        stamp_bits = properties.limits.timestampPeriod > 0 ? of[family].timestampValidBits : 0;
     }
 
     VkDescriptorSetLayout set_layout(std::initializer_list<VkDescriptorType> types, VkShaderStageFlags stages) {
@@ -590,7 +649,8 @@ struct GpuGe::Impl {
         throw std::runtime_error("Vulkan: no suitable memory type");
     }
     // `extra`: HOST_CACHED for a buffer the CPU reads. The others are slow to read, by a factor of 50 and more.
-    Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags extra = 0) {
+    // `own`: gets the memory, to be given back.
+    Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags extra = 0, VkDeviceMemory* own = nullptr) {
         VkBufferCreateInfo i{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         i.size = size;
         i.usage = usage;
@@ -603,7 +663,10 @@ struct GpuGe::Impl {
         a.memoryTypeIndex =
             memory_type(need.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | extra);
         VkDeviceMemory m;
-        check(AllocateMemory(device, &a, nullptr, &m), "vkAllocateMemory");
+        const VkResult r = AllocateMemory(device, &a, nullptr, &m);
+        if (r != VK_SUCCESS) DestroyBuffer(device, b.handle, nullptr);
+        check(r, "vkAllocateMemory");
+        if (own != nullptr) *own = m;
         check(BindBufferMemory(device, b.handle, m, 0), "vkBindBufferMemory");
         void* p;
         check(MapMemory(device, m, 0, VK_WHOLE_SIZE, 0, &p), "vkMapMemory");
@@ -697,7 +760,9 @@ struct GpuGe::Impl {
             VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
             a.allocationSize = block.size = own ? need.size : std::max<VkDeviceSize>(need.size, 32u << 20);
             a.memoryTypeIndex = type;
-            check(AllocateMemory(device, &a, nullptr, &block.memory), "vkAllocateMemory");
+            const VkResult r = AllocateMemory(device, &a, nullptr, &block.memory);
+            if (r != VK_SUCCESS) DestroyImage(device, t.image, nullptr), block = {};
+            check(r, "vkAllocateMemory");
             at = 0;
         }
         block.used = at + need.size;
@@ -859,22 +924,26 @@ struct GpuGe::Impl {
         UpdateDescriptorSets(device, 1, &w, 0, nullptr);
     }
 
+    static constexpr VkImageUsageFlags kColourUse = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                                                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    static constexpr VkImageUsageFlags kDepthUse =
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     Texture make_colour(VkCommandBuffer c) {
-        const Texture t = make_image(kWidth * scale, kHeight * scale, 1, kColour,
-                                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                                         VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        const Texture t = make_image(kWidth * scale, kHeight * scale, 1, kColour, kColourUse);
         barrier(c, t.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         return t;
     }
     Texture make_depth(VkCommandBuffer c) {
-        const Texture t = make_image(kWidth * scale, kHeight * scale, 1, kDepth,
-                                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        barrier(c, t.image, aspect(kDepth), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        const Texture t = make_image(kWidth * scale, kHeight * scale, 1, kDepth, kDepthUse);
+        clear_depth(c, t.image);
+        return t;
+    }
+    void clear_depth(VkCommandBuffer c, VkImage image) {
+        barrier(c, image, aspect(kDepth), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         const VkClearDepthStencilValue zero{};
         const VkImageSubresourceRange all{aspect(kDepth), 0, 1, 0, 1};
-        CmdClearDepthStencilImage(c, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &all);
-        barrier(c, t.image, aspect(kDepth), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-        return t;
+        CmdClearDepthStencilImage(c, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &all);
+        barrier(c, image, aspect(kDepth), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     }
     VkFramebuffer make_framebuffer(VkRenderPass rp, std::initializer_list<VkImageView> views, uint32_t width, uint32_t height) {
         VkFramebufferCreateInfo i{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
@@ -1018,7 +1087,11 @@ struct GpuGe::Impl {
         for (const Out& o : outs)  // pictures of older game frames, which may use what is reused now
             if (o.slot != ~0u && o.slot != newer.slot) check(WaitForFences(device, 1, &o.fence, VK_TRUE, UINT64_MAX), "vkWaitForFences");
         Frame& f = frames[current];
-        check(WaitForFences(device, 1, &f.fence, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        {
+            const Waiting waiting{*this};
+            check(WaitForFences(device, 1, &f.fence, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+        }
+        read_stamps(current);
         if (most_per_second == 0 || f.freed_after != kept_frames) {
             for (const GuestTexture& t : f.free_textures) {
                 if (t.chain.memory == VK_NULL_HANDLE) {
@@ -1037,6 +1110,7 @@ struct GpuGe::Impl {
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         check(BeginCommandBuffer(f.upload_cmd, &bi), "vkBeginCommandBuffer");
         check(BeginCommandBuffer(f.cmd, &bi), "vkBeginCommandBuffer");
+        stamp_first();
         CmdBindIndexBuffer(f.cmd, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
         const VkDeviceSize zero = 0;
         CmdBindVertexBuffers(f.cmd, 0, 1, &f.vertices.handle, &zero);
@@ -1063,13 +1137,18 @@ struct GpuGe::Impl {
             prepare_post(*bound_surface);
             prepare_post(out);
         }
+        if (scene_only && now.scene_end != 0) {
+            const auto first = now.steps.begin() + static_cast<std::ptrdiff_t>(std::max(now.scene_end, pass_begin));
+            now.steps.erase(std::remove_if(first, now.steps.end(), [](const Step& s) { return !s.host; }), now.steps.end());
+        }
         const Frame& f = frames[current];
         record(f.cmd, f.set, *bound_surface, std::span(now.steps).subspan(pass_begin), now.scene_end - std::min(now.scene_end, pass_begin),
-               effects_now ? now.effects : 0, false);
+               effects_now ? now.effects : 0, false, now.batches.draws);
         pass_begin = now.steps.size();
     }
     // Draws the steps; `what` of post.frag comes after the first `scene` of them.
-    void record(VkCommandBuffer c, VkDescriptorSet set, const Surface& s, std::span<const Step> steps, size_t scene, uint32_t what, bool again) {
+    void record(VkCommandBuffer c, VkDescriptorSet set, const Surface& s, std::span<const Step> steps, size_t scene, uint32_t what, bool again,
+                std::span<const GeDraw> draws) {
         const auto draw_steps = [&](std::span<const Step> part) {
             if (part.empty()) return;
             CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
@@ -1080,21 +1159,32 @@ struct GpuGe::Impl {
         };
         if (what == 0) return draw_steps(steps);
         draw_steps(steps.first(scene));
-        draw_effects(c, s, what);
+        draw_effects(c, s, what, draws);
         draw_steps(steps.subspan(scene));
     }
 
     // ---- effects ------------------------------------------------------------------------------------------
-    enum : uint32_t { kFxaa = 1, kSmaa = 2, kGrade = 4, kBloom = 8, kVignette = 16 };  // post.frag
-    uint32_t wanted_effects() const {
+    enum : uint32_t { kFxaa = 1, kSmaa = 2, kGrade = 4, kBloom = 8, kVignette = 16, kLook = 32 };  // post.frag
+    uint32_t wanted_effects() const { return wanted_effects_of(flat_first); }
+    uint32_t wanted_effects_of(bool behind) const {
         const uint32_t smooth_edges = effects.antialiasing == Antialiasing::Fxaa ? kFxaa : effects.antialiasing == Antialiasing::Smaa ? kSmaa : 0u;
         // A car in front of a menu's picture is not to change that picture.
-        return flat_first ? smooth_edges : smooth_edges | (effects.colour_grade ? kGrade : 0u) | (effects.bloom ? kBloom : 0u) | (effects.vignette ? kVignette : 0u);
+        return behind ? smooth_edges : smooth_edges | (effects.colour_grade ? kGrade : 0u) | (effects.bloom ? kBloom : 0u) | (effects.vignette ? kVignette : 0u) |
+                                           (effects.look != Look{} ? kLook : 0u);
     }
-    PostImage post_image(VkFormat format, uint32_t width, uint32_t height, VkImageUsageFlags usage = 0) {
+    PostImage post_image(VkFormat format, uint32_t width, uint32_t height, VkImageUsageFlags usage = 0, bool own = false) {
         PostImage p;
-        p.image = make_image(width, height, 1, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | usage);
+        p.image = make_image(width, height, 1, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | usage, own);
         return p;
+    }
+    // Those as large as the picture. `own`: with memory that can be given back.
+    void make_post_images(bool own) {
+        const uint32_t w = kWidth * scale, h = kHeight * scale;
+        scene_copy = post_image(kColour, w, h, VK_IMAGE_USAGE_TRANSFER_DST_BIT, own);
+        edges = post_image(VK_FORMAT_R8G8_UNORM, w, h, 0, own);
+        edges.framebuffer = make_framebuffer(edge_pass, {edges.image.view}, w, h);
+        weights = post_image(kColour, w, h, 0, own);
+        weights.framebuffer = make_framebuffer(post_pass, {weights.image.view}, w, h);
     }
     void make_post() {
         for (const VkFormat format : {VK_FORMAT_R8G8_UNORM, kColour}) {
@@ -1125,7 +1215,7 @@ struct GpuGe::Impl {
         const VkDescriptorType sampled = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         post_set_layout = set_layout({sampled, sampled, sampled, sampled, sampled, sampled}, VK_SHADER_STAGE_FRAGMENT_BIT);
         post_pool = descriptor_pool(sampled, 64, 6);
-        const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
+        const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PostPush)};
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         li.setLayoutCount = 1;
         li.pSetLayouts = &post_set_layout;
@@ -1137,12 +1227,7 @@ struct GpuGe::Impl {
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         check(CreateSampler(device, &si, nullptr, &smooth), "vkCreateSampler");
 
-        const uint32_t w = kWidth * scale, h = kHeight * scale;
-        scene_copy = post_image(kColour, w, h, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        edges = post_image(VK_FORMAT_R8G8_UNORM, w, h);
-        edges.framebuffer = make_framebuffer(edge_pass, {edges.image.view}, w, h);
-        weights = post_image(kColour, w, h);
-        weights.framebuffer = make_framebuffer(post_pass, {weights.image.view}, w, h);
+        make_post_images(false);
         for (PostImage& g : glow) {
             g = post_image(kColour, 480, 272);
             g.framebuffer = make_framebuffer(post_pass, {g.image.view}, 480, 272);
@@ -1205,15 +1290,14 @@ struct GpuGe::Impl {
         v.viewType = VK_IMAGE_VIEW_TYPE_2D;
         v.format = kDepth;
         v.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
-        VkImageView depth_only;
-        check(CreateImageView(device, &v, nullptr, &depth_only), "vkCreateImageView");
+        check(CreateImageView(device, &v, nullptr, &s.depth_only), "vkCreateImageView");
         VkDescriptorSetAllocateInfo si{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         si.descriptorPool = post_pool;
         si.descriptorSetCount = 1;
         si.pSetLayouts = &post_set_layout;
         check(AllocateDescriptorSets(device, &si, &s.set), "vkAllocateDescriptorSets");
         const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        const VkDescriptorImageInfo ii[6] = {{smooth, scene_copy.image.view, read}, {sampler, depth_only, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+        const VkDescriptorImageInfo ii[6] = {{smooth, scene_copy.image.view, read}, {sampler, s.depth_only, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
                                              {sampler, edges.image.view, read},     {sampler, weights.image.view, read},
                                              {smooth, glow[0].image.view, read},    {smooth, glow[1].image.view, read}};
         VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1223,7 +1307,19 @@ struct GpuGe::Impl {
         w.pImageInfo = ii;
         UpdateDescriptorSets(device, 1, &w, 0, nullptr);
     }
-    void draw_effects(VkCommandBuffer c, const Surface& s, uint32_t what) {
+    // How the scene's depth follows from the distance, from the last thing drawn over the whole picture in perspective.
+    static void depth_of(std::span<const GeDraw> draws, float out[2]) {
+        out[0] = 1.0f;
+        out[1] = 0.0f;
+        for (const GeDraw& d : std::views::reverse(draws)) {
+            if (d.proj[2][3] == 0.0f || d.vp_scale[0] < 239.0f) continue;
+            const float turn = d.proj[2][2] / d.proj[2][3];  // clip z = turn * w + proj[3][2]
+            out[0] = (d.vp_scale[2] * turn + d.vp_centre[2]) / 65535.0f;
+            out[1] = d.vp_scale[2] * d.proj[3][2] / 65535.0f;
+            return;
+        }
+    }
+    void draw_effects(VkCommandBuffer c, const Surface& s, uint32_t what, std::span<const GeDraw> draws) {
         const VkImageAspectFlags colour = VK_IMAGE_ASPECT_COLOR_BIT;
         const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, depth_read = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
         barrier(c, s.colour.image, colour, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -1244,11 +1340,20 @@ struct GpuGe::Impl {
             CmdBeginRenderPass(c, &ri, VK_SUBPASS_CONTENTS_INLINE);
             const VkViewport v{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f};
             CmdSetViewport(c, 0, 1, &v);
-            CmdSetScissor(c, 0, 1, &ri.renderArea);
             CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipelines[which]);
-            const uint32_t push[4] = {480 * scale, 272 * scale, what, second_blur};
-            CmdPushConstants(c, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
-            CmdDraw(c, 3, 1, 0, 0);
+            const Look& l = effects.look;
+            PostPush push{{480 * scale, 272 * scale}, what, second_blur, l.exposure, l.colour, l.warmth, l.vignette, l.grain, l.blur, l.focus, {},
+                          photo_taps != 0 ? photo_taps : 48};
+            if ((what & kLook) != 0) depth_of(draws, push.depth);
+            CmdPushConstants(c, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+            // A photo in pieces: Windows ends a program whose card is busy with one thing for two seconds.
+            const uint32_t piece = photo_taps != 0 ? 512 : std::max(width, height);
+            for (uint32_t y = 0; y < height; y += piece)
+                for (uint32_t x = 0; x < width; x += piece) {
+                    const VkRect2D part{{static_cast<int32_t>(x), static_cast<int32_t>(y)}, {std::min(piece, width - x), std::min(piece, height - y)}};
+                    CmdSetScissor(c, 0, 1, &part);
+                    CmdDraw(c, 3, 1, 0, 0);
+                }
             CmdEndRenderPass(c);
         };
         const uint32_t w = kWidth * scale, h = kHeight * scale;
@@ -1271,6 +1376,7 @@ struct GpuGe::Impl {
         end_pass();
         now.whole = false;  // unless keep_frame() has just taken it
         Frame& f = frames[current];
+        if (stamped[current] != 0) CmdWriteTimestamp(f.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, current * 2 + 1);
         check(EndCommandBuffer(f.upload_cmd), "vkEndCommandBuffer");
         check(EndCommandBuffer(f.cmd), "vkEndCommandBuffer");
         const VkCommandBuffer c[3] = {f.keep_cmd, f.upload_cmd, f.cmd};
@@ -1377,8 +1483,9 @@ struct GpuGe::Impl {
         if (s.tex_double_color) f |= 4u;
         if (s.fog_enable) f |= 8u;
         if (s.clear_mode) f |= 16u;
-        if (scale == 1 && !s.blend_enable && fb_format != ge::PixelFormat::Rgba8888) f |= 32u;
-        if (scale == 1 && s.dither_enable) f |= 64u;
+        if (!s.blend_enable && fb_format != ge::PixelFormat::Rgba8888) f |= 1u << 27;  // for photo()
+        if (s.dither_enable) f |= 1u << 28;
+        if (scale == 1) f |= f >> 22 & 96u;
         if (s.alpha_test_enable) f |= 128u;
         if (s.tex_wrap_u != 0) f |= 256u;
         if (s.tex_wrap_v != 0) f |= 512u;
@@ -1769,6 +1876,7 @@ struct GpuGe::Impl {
         end_pass(true);
         if (now.steps.empty()) return;  // the game has drawn nothing: the last one still stands
         now.slot = current;
+        now.flat_first = flat_first;
         motion_follows &= motion_known;
         motion_known = false;
         std::swap(older, newer);
@@ -1845,7 +1953,7 @@ struct GpuGe::Impl {
         const VkDeviceSize zero = 0;
         CmdBindIndexBuffer(c, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
         CmdBindVertexBuffers(c, 0, 1, &f.vertices.handle, &zero);
-        record(c, f.set, out, newer.steps, newer.scene_end, newer.effects, true);
+        record(c, f.set, out, newer.steps, newer.scene_end, newer.effects, true, newer.batches.draws);
         check(EndCommandBuffer(c), "vkEndCommandBuffer");
     }
 
@@ -1859,6 +1967,7 @@ struct GpuGe::Impl {
         Step step;
         step.pipeline = pipeline(key);
         step.texture = texture->chain.set;
+        step.host = host_draws;
         step.area = area;
         step.draw = static_cast<uint32_t>(f.draws.used / sizeof(GeDraw));
         step.first_index = first_index;
@@ -2029,6 +2138,7 @@ struct GpuGe::Impl {
         keep_frame();
         if (surface == VK_NULL_HANDLE) {
             submit();
+            ++presented;
             next_frame();
             return;
         }
@@ -2043,18 +2153,26 @@ struct GpuGe::Impl {
         if (overlay) shown = painted(address, format);
         if (most_per_second != 0) {
             submit();
+            ++presented;
             next_frame();
             if (!show_thread.joinable()) show_thread = std::jthread([this](const std::stop_token& stop) { show_pictures(stop); });
             return;
         }
         uint32_t index = 0;
-        if (acquire(frames[current].acquired, index)) {
+        bool shows = false;
+        {
+            const Waiting waiting{*this};
+            shows = acquire(frames[current].acquired, index);
+        }
+        if (shows) {
             blit_to_window(frames[current].cmd, shown, index);
             submit(frames[current].acquired, rendered[index]);
+            const Waiting waiting{*this};
             show(index);
         } else {
             submit();
         }
+        ++presented;
         next_frame();
     }
     // The next image of the window; false while there is none (minimised).
@@ -2245,6 +2363,135 @@ struct GpuGe::Impl {
         std::memcpy(px.data(), readback.data, px.size() * 4);
         return px;
     }
+    // ---- photo --------------------------------------------------------------------------------------------
+    void destroy(Texture& t) {
+        if (t.view != VK_NULL_HANDLE) DestroyImageView(device, t.view, nullptr);
+        if (t.image != VK_NULL_HANDLE) DestroyImage(device, t.image, nullptr);
+        if (t.memory != VK_NULL_HANDLE) FreeMemory(device, t.memory, nullptr);
+        t = {};
+    }
+    void destroy(PostImage& p) {
+        if (p.framebuffer != VK_NULL_HANDLE) DestroyFramebuffer(device, p.framebuffer, nullptr);
+        destroy(p.image);
+        p = {};
+    }
+    // The last game frame once more, on a surface of its own; nothing of it stays.
+    std::vector<uint32_t> photo(const Photo& p, PhotoFault& fault) {
+        const GameLock lock(*this);
+        const uint32_t size = p.original ? 1 : std::clamp(p.scale, 1u, 32u);
+        if (newer.slot == ~0u || newer.scene_end == 0 || !newer.whole) return fault = PhotoFault::NoPicture, std::vector<uint32_t>{};
+        if (size * kWidth > properties.limits.maxImageDimension2D) return fault = PhotoFault::TooLarge, std::vector<uint32_t>{};
+        // A card that runs dry in the middle of a picture is lost, and the game with it: the limit is well before that.
+        // Per pixel: colour 4 bytes, depth and stencil 8, with effects another 10.
+        const uint32_t wanted = p.original ? 0 : wanted_effects_of(newer.flat_first);
+        const VkDeviceSize needs = VkDeviceSize{kWidth} * kHeight * size * size * (wanted != 0 ? 22 : 12);
+        VkDeviceSize has = 0;
+        for (uint32_t i = 0; i < memory.memoryHeapCount; ++i)
+            if ((memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) has = std::max(has, memory.memoryHeaps[i].size);
+        if (needs > has / 2) return fault = PhotoFault::TooLarge, std::vector<uint32_t>{};
+        check(DeviceWaitIdle(device), "vkDeviceWaitIdle");
+        Frame& f = frames[newer.slot];
+        const uint32_t live = scale, live_anisotropy = anisotropy, live_upscale = upscale;
+        const Effects live_effects = effects;
+        std::vector<Step> steps(newer.steps.begin(), p.display ? newer.steps.end() : newer.steps.begin() + static_cast<std::ptrdiff_t>(newer.scene_end));
+        std::erase_if(steps, [](const Step& s) { return s.host; });
+        for (Step& s : steps) {
+            s.area.offset = {s.area.offset.x / static_cast<int32_t>(live) * static_cast<int32_t>(size), s.area.offset.y / static_cast<int32_t>(live) * static_cast<int32_t>(size)};
+            s.area.extent = {s.area.extent.width / live * size, s.area.extent.height / live * size};
+        }
+        // At the PSP's own size vertices snap to its pixels and colours are its framebuffer's.
+        const std::vector<uint8_t> draws(f.draws.data, f.draws.data + f.draws.used);
+        if ((live == 1) != (size == 1))
+            for (VkDeviceSize at = 0; at < f.draws.used; at += sizeof(GeDraw)) {
+                auto& d = *reinterpret_cast<GeDraw*>(f.draws.data + at);
+                d.vp_scale[3] = size == 1 ? 1.0f : 0.0f;
+                d.flags[0] = (d.flags[0] & ~96u) | (size == 1 ? d.flags[0] >> 22 & 96u : 0u);
+            }
+        PostImage live_post[3] = {scene_copy, edges, weights};
+        Surface s;
+        Buffer pixels;
+        VkDeviceMemory pixel_memory = VK_NULL_HANDLE;
+        const auto leave = [&] {
+            DeviceWaitIdle(device);
+            std::memcpy(f.draws.data, draws.data(), draws.size());
+            size_t k = 0;
+            for (PostImage* image : {&scene_copy, &edges, &weights}) {
+                PostImage& own = live_post[k++];
+                if (image->image.image != own.image.image) destroy(*image);
+                *image = own;
+            }
+            if (s.set != VK_NULL_HANDLE) FreeDescriptorSets(device, post_pool, 1, &s.set);
+            for (const VkFramebuffer fb : {s.framebuffer, s.colour_only})
+                if (fb != VK_NULL_HANDLE) DestroyFramebuffer(device, fb, nullptr);
+            if (s.depth_only != VK_NULL_HANDLE) DestroyImageView(device, s.depth_only, nullptr);
+            destroy(s.colour);
+            destroy(s.depth);
+            if (pixels.handle != VK_NULL_HANDLE) DestroyBuffer(device, pixels.handle, nullptr);
+            if (pixel_memory != VK_NULL_HANDLE) FreeMemory(device, pixel_memory, nullptr);
+            scale = live;
+            anisotropy = live_anisotropy;
+            upscale = live_upscale;
+            effects = live_effects;
+            photo_taps = 0;
+        };
+        std::vector<uint32_t> px;
+        try {
+            if (wanted != 0 && post_pass == VK_NULL_HANDLE) {
+                make_post();
+                live_post[0] = scene_copy;
+                live_post[1] = edges;
+                live_post[2] = weights;
+            }
+            scale = size;
+            if (p.original) anisotropy = 1, upscale = 0;
+            photo_taps = 256;
+            const uint32_t w = kWidth * scale, h = kHeight * scale;
+            s.colour = make_image(w, h, 1, kColour, kColourUse, true);
+            s.depth = make_image(w, h, 1, kDepth, kDepthUse, true);
+            s.framebuffer = make_framebuffer(pass, {s.colour.view, s.depth.view}, w, h);
+            if (wanted != 0) {
+                scene_copy = edges = weights = {};
+                make_post_images(true);
+                prepare_post(s);
+            }
+            pixels = make_buffer(VkDeviceSize{480 * 272 * 4} * scale * scale, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT, &pixel_memory);
+            Out& o = begin_out();
+            o.slot = ~0u;
+            const VkImageAspectFlags colour = VK_IMAGE_ASPECT_COLOR_BIT;
+            const VkImageSubresourceRange all{colour, 0, 1, 0, 1};
+            const VkClearColorValue black{};
+            barrier(o.cmd, s.colour.image, colour, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            CmdClearColorImage(o.cmd, s.colour.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+            barrier(o.cmd, s.colour.image, colour, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            clear_depth(o.cmd, s.depth.image);
+            const VkDeviceSize zero = 0;
+            CmdBindIndexBuffer(o.cmd, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
+            CmdBindVertexBuffers(o.cmd, 0, 1, &f.vertices.handle, &zero);
+            record(o.cmd, f.set, s, steps, newer.scene_end, wanted, false, newer.batches.draws);
+            barrier(o.cmd, s.colour.image, colour, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy r{};
+            r.imageSubresource = {colour, 0, 0, 1};
+            r.imageExtent = {480 * scale, 272 * scale, 1};
+            CmdCopyImageToBuffer(o.cmd, s.colour.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pixels.handle, 1, &r);
+            submit_out(o);
+            check(WaitForFences(device, 1, &o.fence, VK_TRUE, UINT64_MAX), "vkWaitForFences");
+            const auto* from = reinterpret_cast<const uint32_t*>(pixels.data);
+            if (!p.original) {
+                px.assign(from, from + size_t{480 * 272} * scale * scale);
+            } else {
+                const size_t k = std::clamp(p.scale, 1u, 32u);
+                px.resize(480 * 272 * k * k);
+                for (size_t y = 0; y < 272 * k; ++y)
+                    for (size_t x = 0; x < 480 * k; ++x) px[y * 480 * k + x] = from[y / k * 480 + x / k];
+            }
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "[gpu] photo: %s\n", e.what());
+            fault = PhotoFault::TooLarge;
+            px = {};
+        }
+        leave();
+        return px;
+    }
     void make_readback() {
         if (readback.handle == VK_NULL_HANDLE)
             readback = make_buffer(VkDeviceSize{480 * 272 * 4} * scale * scale,
@@ -2432,6 +2679,57 @@ void GpuGe::copy(const ge::CopyDesc& c) {
     d_->stale_state = true;
 }
 
+void GpuGe::set_scene_only(bool on) { d_->scene_only = on; }
+
+void GpuGe::draw_layers(std::span<const Layer> layers) {
+    auto& kept = d_->host_pictures;
+    for (size_t i = layers.size(); i < kept.size(); ++i)
+        if (kept[i].texture != ge::kNoTexture) release_texture(kept[i].texture);
+    kept.resize(layers.size());
+    d_->flush_batch();
+    if (layers.empty() || d_->now.scene_end == 0) return;
+    const ge::GeState saved = d_->state;
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const Layer& l = layers[i];
+        if (kept[i].version != l.version) {
+            if (kept[i].texture != ge::kNoTexture) release_texture(kept[i].texture);
+            const ge::TextureLevel level{reinterpret_cast<const uint8_t*>(l.rgba), l.across, l.down};
+            kept[i] = {l.version, upload_texture({.levels = &level, .level_count = 1})};
+        }
+        d_->state = {};
+        d_->state.fb_addr = saved.fb_addr;
+        d_->state.fb_format = saved.fb_format;
+        d_->state.depth_addr = saved.depth_addr;
+        d_->state.scissor_x1 = 480;
+        d_->state.scissor_y1 = static_cast<int32_t>(kHeight);
+        d_->state.texture_enable = true;
+        d_->state.texture = kept[i].texture;
+        d_->state.tex_use_alpha = true;
+        d_->state.tex_func = 0;
+        d_->state.tex_filter_word = 0x101;  // smooth
+        d_->state.tex_wrap_u = d_->state.tex_wrap_v = 1;
+        d_->state.alpha_test_mask = 0xFF;
+        d_->state.color_write_mask = 7;
+        d_->state.blend_enable = true;
+        d_->state.blend_src = 2;
+        d_->state.blend_dst = 3;
+        d_->stale_state = true;
+        ge::GeVertex corner[2]{};
+        for (int k = 0; k < 2; ++k) {
+            corner[k].through = true;
+            corner[k].x16 = static_cast<int32_t>((l.x + (k == 0 ? 0.0f : l.width)) * 16.0f);
+            corner[k].y16 = static_cast<int32_t>((l.y + (k == 0 ? 0.0f : l.height)) * 16.0f);
+            corner[k].s_raw = corner[k].t_raw = static_cast<float>(k);
+        }
+        d_->host_draws = true;
+        d_->draw_ready(ge::Primitive::Sprites, corner, 2);
+        d_->flush_batch();
+        d_->host_draws = false;
+    }
+    d_->state = saved;
+    d_->stale_state = true;
+}
+
 void GpuGe::present(uint32_t disp_addr, uint32_t, ge::PixelFormat format) { d_->present(disp_addr, format); }
 
 std::vector<uint32_t> GpuGe::read_framebuffer(uint32_t fb_addr, ge::PixelFormat format, uint32_t& width, uint32_t& height) {
@@ -2445,6 +2743,12 @@ std::vector<uint32_t> GpuGe::read_between(float t, Between& info) {
     const Motion& m = d_->motion;
     info = {d_->newer.whole, m.cut, static_cast<uint32_t>(m.from.size()), m.matched, m.angle, std::sqrt(m.move[0] * m.move[0] + m.move[1] * m.move[1] + m.move[2] * m.move[2])};
     return d_->read_between(t);
+}
+std::vector<uint32_t> GpuGe::photo(const Photo& photo, uint32_t& width, uint32_t& height, PhotoFault& fault) {
+    const uint32_t k = std::clamp(photo.scale, 1u, 32u);
+    width = 480 * k;
+    height = 272 * k;
+    return d_->photo(photo, fault);
 }
 uint32_t GpuGe::last_target() const { return d_->newer.target; }
 std::vector<std::string> graphics_cards() {
@@ -2476,6 +2780,40 @@ std::vector<std::string> graphics_cards() {
 }
 
 const char* GpuGe::device_name() const { return d_->properties.deviceName; }
+std::string GpuGe::driver_name() const {
+    VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &driver};
+    d_->GetPhysicalDeviceProperties2(d_->physical, &properties);
+    if (driver.driverName[0] == '\0') return "version " + std::to_string(d_->properties.driverVersion);
+    return std::string(driver.driverName) + " " + driver.driverInfo;
+}
+
+void GpuGe::start_timing() {
+    const Impl::GameLock lock(*d_);
+    if (d_->stamp_bits != 0 && d_->queries == VK_NULL_HANDLE) {
+        VkQueryPoolCreateInfo i{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        i.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        i.queryCount = kFrames * 2;
+        check(d_->CreateQueryPool(d_->device, &i, nullptr, &d_->queries), "vkCreateQueryPool");
+    }
+    d_->timing = true;
+    d_->stamped = {};
+    d_->presented = 0;
+    d_->card_ms.clear();
+    d_->waited_ms = 0;
+    d_->stamp_first();
+}
+
+double GpuGe::take_waited_ms() { return std::exchange(d_->waited_ms, 0.0); }
+
+std::vector<float> GpuGe::stop_timing() {
+    const Impl::GameLock lock(*d_);
+    d_->timing = false;
+    d_->stamped[d_->current] = 0;  // still recording
+    d_->DeviceWaitIdle(d_->device);
+    for (uint32_t slot = 0; slot < kFrames; ++slot) d_->read_stamps(slot);
+    return std::move(d_->card_ms);
+}
 GpuGeStats GpuGe::stats() const { return d_->counted; }
 std::pair<uint32_t, uint32_t> GpuGe::pictures() const {
     const std::scoped_lock lock(d_->gpu);

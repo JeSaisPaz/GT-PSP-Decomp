@@ -60,8 +60,8 @@ cd "$root/build-ffmpeg"
     --disable-avfilter --disable-avdevice --disable-swresample --disable-postproc --disable-network \
     --disable-autodetect --disable-x86asm --disable-debug \
     --enable-shared --disable-static --enable-avcodec --enable-avformat --enable-avutil --enable-swscale \
-    --enable-decoder=h264,atrac3p,vorbis,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
-    --enable-demuxer=ogg,wav --enable-parser=h264 \
+    --enable-decoder=h264,atrac3p,vorbis,flac,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
+    --enable-demuxer=ogg,wav,flac --enable-parser=h264,flac \
     --disable-gpl --disable-version3 --disable-nonfree \
     --extra-cflags='-O2 -fno-sanitize=undefined'
 # FFmpeg keeps its configure line in the DLLs: no folder of the building PC may travel in them.
@@ -69,6 +69,8 @@ sed -i "s#$root#.#g; s#$repo#.#g; s#$(dirname "$GT_ZIG")#zig#g" config.h
 make -j "$jobs"
 make install
 # The launcher's decoder of the menu music, beside the DLLs it loads.
-"$root/bin/gt-cc" -O2 -std=c11 -Wall -Wextra -Werror -s -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" \
+# It takes paths of any letters, as gt_native does (runtime/native/utf8.manifest).
+"$GT_ZIG" rc /fo "$root/utf8.res" "$repo/runtime/native/utf8.rc"
+"$root/bin/gt-cc" -O2 -std=c11 -Wall -Wextra -Werror -s -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" "$root/utf8.res" \
     -o "$prefix/bin/gt-at3wav.exe" -L"$prefix/bin" -lavcodec -lavutil
 echo "Windows libraries installed to $prefix"

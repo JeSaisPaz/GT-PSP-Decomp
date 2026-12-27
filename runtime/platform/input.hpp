@@ -37,6 +37,17 @@ struct CtrlState {
 // on the thread that owns SDL events; pumps SDL events and never blocks.
 CtrlState poll();
 
+// What the photo mode reads: everything, whatever the game's buttons are set to.
+struct HostInput {
+    float move[3] = {};  // right, up, forward: -1 to 1
+    float look[2] = {};  // right, up
+    bool fast = false, slow = false;
+    enum : uint32_t { Up = 1, Down = 2, Left = 4, Right = 8, Accept = 16, Leave = 32, Hide = 64, Reset = 128, Open = 256, NextTab = 512, LastTab = 1024 };
+    uint32_t held = 0;
+    bool pad = false;    // the pad was used last, not the keyboard
+};
+HostInput input_host();
+
 // Loads bindings from a controls.ini (see input_default_controls() for the
 // format). Returns false and keeps the current bindings on I/O or parse error.
 // The keys that drive the menus (Return, PadA on cross; Escape, PadB on circle;

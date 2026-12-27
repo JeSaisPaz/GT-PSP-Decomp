@@ -43,6 +43,8 @@ typedef struct GtGameHost {
     uint32_t (GT_GUEST_ABI *garage)(uint32_t op, const void *collection, const void *in, uint32_t in_size,
                                     const void *vacant, void *out);
     void (GT_GUEST_ABI *script_number)(char *text, uint32_t size, double value, uint32_t single);
+    uint32_t (GT_GUEST_ABI *volume_file)(const char *name, uint32_t *file);
+    void (GT_GUEST_ABI *menu_key)(void *widget, uint32_t context, uint32_t event);
 } GtGameHost;
 
 typedef struct GtGameImage {
@@ -56,7 +58,7 @@ typedef struct GtGameImage {
     /* GT_PC_NATIVES functions that call host->pc_native: the game keeps code pointers in 32 bits, so the
      * natives it calls have to be here. */
     void (*const *pc_natives)(uint32_t out, uint32_t argc, uint32_t argv);
-    uint32_t *mods_off; /* script_guard.inc: a bit for each mod that is switched off, for the host to set, too */
+    uint32_t *mods_off; /* script_guard.inc, two words: a bit for each mod that is switched off, for the host to set, too */
 } GtGameImage;
 
 #endif

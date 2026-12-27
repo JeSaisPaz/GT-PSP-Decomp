@@ -67,6 +67,14 @@ class Window {
 
     // Pumps SDL events, tracks quit and feeds gt::pc::g_menu_mouse. F11 toggles fullscreen on desktop.
     void pump_events();
+    // The mouse since the last call, on the 480x272 screen: for a screen of the host's own.
+    struct Mouse {
+        bool inside = false;                  // it is over the picture
+        float x = 0, y = 0, dx = 0, dy = 0;   // where it is and how far it moved
+        bool left = false, right = false;     // held
+        int left_pressed = 0, wheel = 0;      // presses, and steps up
+    };
+    Mouse take_mouse();
     bool quit_requested() const;
     void request_quit();
 
@@ -84,6 +92,7 @@ class Window {
     SDL_Window *window_ = nullptr;
     WindowOptions options_{};
     bool quit_ = false;
+    Mouse mouse_{};
 };
 
 // Fit (or integer-scale) source dimensions into destination; centred.

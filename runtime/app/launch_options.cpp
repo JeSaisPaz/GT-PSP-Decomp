@@ -2,10 +2,12 @@
 
 #include "app/car_portrait.hpp"
 #include "core/core.hpp"
+#include "mod/api/gtts_host.hpp"
 #include "mod/api/host_cars.hpp"
 #include "mod/save_store.hpp"
 #include "mod/script_mods.hpp"
 #include "mod/sound_packages.hpp"
+#include "mod/tables/content.hpp"
 #include "mod/tables/garage_park.hpp"
 #include "mod/tables/maker_names.hpp"
 #include "vfs/vol.hpp"
@@ -134,11 +136,17 @@ bool parse_launch_args(int argc, char **argv, LaunchOptions *out, std::vector<ch
         } else if (flag == "--settings") {
             if (!value(&v)) return false;
             out->settings = v;
+        } else if (flag == "--mods-list") {
+            if (!value(&v)) return false;
+            out->mods_list = v;
         } else if (flag == "--psp-language") {
             if (!number(1u, 8u, &out->psp_language)) return false;
         } else if (flag == "--builtin") {
             if (!value(&v)) return false;
             out->builtin_dir = v;
+        } else if (flag == "--music-dir") {
+            if (!value(&v)) return false;
+            out->music_dir = v;
         } else if (flag == "--car-portrait") {
             if (!value(&v)) return false;
             out->car_portrait = v;
@@ -176,13 +184,15 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
         !scope.ensure(error))
         return false;
     g_psp_language = options.psp_language;
+    gt::sound::music_dir() = options.music_dir;
     // Under every user mod, and never a "mod": the save folder does not move.
     g_vfs.set_builtin_dir(options.builtin_dir);
     g_vfs.mount("disc0:", options.game);
     g_vfs.mount("umd0:", options.game);
     g_vfs.mount("ms0:", scope.ms0_root());
-    if (mods_active) {
-        // What the mods keep, beside the preset's saves; written after the game's save and at the end.
+    gt::sound::disc() = disc_tables();  // the game's music, for gtts:sound
+    if (mods_active || options.parts) {
+        // What the mods and the game's own parts keep, beside the preset's saves; written after the game's save and at the end.
         auto &store = gt::save::mod_store();
         store.open(scope.save_dir());
         if (!store.note.empty()) log_line("[mods] " + store.note);
@@ -193,6 +203,7 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
             if (auto &s = gt::save::mod_store(); !s.flush()) log_line("[mods] " + s.note);
         };
     }
+    if (options.parts && !options.mods_list.empty()) gt::mod::read_mods_list(options.mods_list);
     if (mods_active && options.profile.resolved_profile.empty()) g_vfs.add_override_dir("mods");
     if (!options.profile.resolved_profile.empty()) {
         gt::mod::ModHostOptions host_options;
@@ -212,9 +223,8 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
             if (!mod.script_patches.empty() || !mod.raw_hooks.empty())
                 log_line("[mods] " + mod.id + ": script patches and raw hooks are not run by this host");
         }
-        host.apply_to_vfs(g_vfs, gt::mod::script_overrides(host.profile().mods,
-                                                           [](const std::string &line) { log_line(line); },
-                                                           host_options.read_base));
+        host.apply_to_vfs(g_vfs, gt::mod::script_overrides(host.profile().mods, [](const std::string &line) { log_line(line); },
+                                                           host_options.read_base, options.parts));
         for (const auto &warning : host.merge().content.warnings) log_line("[mods] " + warning);
         gt::mod::set_mod_cars(host.merge().content.cars);
         gt::mod::set_new_makers(host.merge().content.makers);
@@ -222,12 +232,28 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
         for (const auto &conflict : host.merge().conflicts)
             log_line("[mods] patch conflict " + conflict.code + " " + conflict.key + " mods=" + conflict.mod_id +
                      (conflict.other_mod ? "/" + *conflict.other_mod : ""));
+    } else if (options.parts) {
+        g_vfs.set_mods({}, gt::mod::script_overrides({}, [](const std::string &line) { log_line(line); }, disc_tables(), true));
     }
     g_vfs_ready = true;
     return true;
 }
 
+std::string course_name(const std::string &label) {
+    constexpr const char *kFolders[] = {"GB", "GB", "FR", "ES", "DE", "IT", "NL", "PT", "RU"};  // the PSP's languages
+    static const std::vector<std::uint8_t> texts = [&] {
+        std::vector<std::uint8_t> file;
+        const char *folder = gt::core::g_psp_language < std::size(kFolders) ? kFolders[gt::core::g_psp_language] : "GB";
+        if (!disc_tables()(std::string("projects/gt5m/arcade/") + folder + "/rtext.rt2", &file)) file.clear();
+        return file;
+    }();
+    std::string name;
+    // A course the other way round has the same name.
+    return gt::mod::tables::rt2_get(texts, "CourseName", label.starts_with("r_") ? label.substr(2) : label, &name) ? name : label;
+}
+
 int play_exit_status(const std::string &stop_reason) {
+    if (stop_reason == gt::mod::kStartAgain) return 5; // rust/launcher play.rs EXIT_AGAIN
     return stop_reason == "window closed" || stop_reason == "sceKernelExitGame requested" || stop_reason == kPortraitWritten ? 0 : 3;
 }
 

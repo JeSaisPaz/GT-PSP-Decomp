@@ -505,11 +505,14 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
     parent->children.emplace(key, std::move(node));
   }
 
+  auto beside = std::make_unique<TreeNode>();
+  beside->is_dir = true;
   for (const VolOverride& ov : overrides) {
     bool ok = false;
     auto parts = split_volume_path(ov.path, &ok);
     if (!ok || parts.empty()) throw std::runtime_error("VolView: bad override path");
-    TreeNode* parent = ensure_dirs(parts, parts.size() - 1);
+    if (ov.aside) parts = {lower_ascii(ov.path)};
+    TreeNode* parent = ov.aside ? beside.get() : ensure_dirs(parts, parts.size() - 1);
     const std::string key = lower_ascii(parts.back());
     TreeNode* file = nullptr;
     auto it = parent->children.find(key);
@@ -596,6 +599,9 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
     }
   };
   encode_overrides(root.get());
+  const uint64_t listed_end = append_cursor;
+  encode_overrides(beside.get());
+  for (const auto& [path, node] : beside->children) view->aside_.emplace(path, node->entry);
 
   std::vector<Page> pages;
   constexpr size_t kPageMax = 4096;
@@ -718,12 +724,12 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
     throw std::runtime_error("VolView: cannot read original header");
   }
   const uint64_t orig_size = original->size();
-  const uint64_t min_end = std::max(orig_size, append_cursor);
+  const uint64_t min_end = std::max(orig_size, listed_end);
   const uint64_t data_region = min_end > data_offset ? (min_end - data_offset) : 0;
   uint64_t chunks = (data_region + 0xFFFFu) / 0x10000u;
   if (chunks < vh.total_chunks) chunks = vh.total_chunks;
   if (chunks > 0xFFFFull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
-  const uint64_t virtual_size = data_offset + shift + chunks * 0x10000u;
+  const uint64_t virtual_size = std::max(data_offset + shift + chunks * 0x10000u, align_up(append_cursor, 0x40u) + shift);
   if (virtual_size >= 0x100000000ull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
   uint32_t fields[8] = {vh.deadbeef, vh.serial_date, vh.reserved, vh.toc_block,
                         vh.data_block + static_cast<uint32_t>(shift / kVolBlock),
@@ -781,6 +787,11 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
 }
 
 uint64_t VolView::size() const { return size_; }
+
+const VolEntry* VolView::aside(std::string_view path) const {
+  const auto it = aside_.find(lower_ascii(path));
+  return it != aside_.end() ? &it->second : nullptr;
+}
 
 bool VolView::read_from_original(uint64_t off, void* dst, uint64_t len) const {
   return original_->read(off, dst, len) == len;

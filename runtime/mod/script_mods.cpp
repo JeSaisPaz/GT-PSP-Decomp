@@ -1,5 +1,7 @@
 #include "mod/script_mods.hpp"
 
+#include "mod/menu_pages.hpp"
+
 #include "mod/api/gtts_host.hpp"
 #include "mod/mod_texts.hpp"
 #include "mod/pictures.hpp"
@@ -427,6 +429,39 @@ std::vector<std::uint8_t> embedded(std::span<const unsigned char> bytes) {
   return {bytes.begin(), bytes.end()};
 }
 
+// The game's own parts, as tools/gtts/prelude.mjs has them: loaded like unsafe mods, before every mod.
+void add_parts(std::vector<gt::vfs::Vfs::ModOverride>& out, const std::function<void(const std::string&)>& log) {
+  static_assert(std::size(kPartScripts) <= static_cast<std::size_t>(kParts));
+  for (const Part& part : kPartScripts) {
+    const std::size_t number = host_mods().size();
+    const std::string id = std::string("@") + part.name;
+    std::string error;
+    out.push_back({"scripts/gtmod/slot" + std::to_string(number) + ".adc",
+                   prepare_mod_script(part.script, number, true,
+                                      std::string("\1") + static_cast<char>(kFirstMark + number) + "GT Beyond\2" + id, error)});
+    HostMod known{.id = id, .name = "GT Beyond", .version = "", .is_unsafe = true, .pictures = {}, .part = true};
+    for (const PartFile& picture : part.pictures) {
+      if (add_picture(std::to_string(number) + "_" + picture.name, picture.bytes, out, error)) known.pictures.push_back(picture.name);
+    }
+    if (std::string_view(part.name) == "mods") {  // its page shows the mods with their icons
+      const std::vector<std::filesystem::path> folders = mods_list_folders();
+      for (std::size_t i = 0; i < folders.size(); ++i) {
+        const std::filesystem::path icon = folders[i] / "icon.png";
+        std::vector<std::uint8_t> bytes;
+        std::error_code size_error;
+        if (std::filesystem::file_size(icon, size_error) > kPictureBytes || size_error || !read_file(icon, bytes)) continue;
+        std::string bad;  // the launcher shows those it can, too
+        if (add_picture(std::to_string(number) + "_" + mod_icon(i), bytes, out, bad)) known.pictures.push_back(mod_icon(i));
+      }
+    }
+    for (const PartFile& texts : part.texts)
+      add_mod_texts(static_cast<int>(number), texts.name, {reinterpret_cast<const char*>(texts.bytes.data()), texts.bytes.size()});
+    if (!error.empty()) log("[mods] " + id + ": " + error);
+    host_mods().push_back(std::move(known));
+    script_slots().push_back(static_cast<int>(number));
+  }
+}
+
 // The PNG files in pictures/ of `mod`, the `number`th with a script: their files go to `out` and their names to `known`.
 void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs::Vfs::ModOverride>& out,
                   std::vector<std::string>& known, const std::function<void(const std::string&)>& log) {
@@ -457,6 +492,12 @@ void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs
 
 }  // namespace
 
+std::vector<std::uint8_t> texture_of(const std::string& name, const std::vector<gt::vfs::Vfs::ModOverride>& files) {
+  for (const auto& file : files)
+    if (file.path == "piece_gt5m/gtmod/" + name + ".img") return file.bytes;
+  return {};
+}
+
 const char* library_script(std::size_t i) {
   return i < std::size(kLibrary) && kLibrary[i].at_start ? kLibrary[i].name : nullptr;
 }
@@ -477,13 +518,15 @@ std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, 
 
 std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<ProfileMod>& mods,
                                                         const std::function<void(const std::string&)>& log,
-                                                        const ReadVolume& read) {
+                                                        const ReadVolume& read, bool parts) {
   std::vector<gt::vfs::Vfs::ModOverride> out;
   std::vector<HostMod>& loaded = host_mods();
   std::vector<int>& slots = script_slots();
   loaded.clear();
   clear_mod_texts();
   slots.clear();
+  if (parts) add_parts(out, log);
+  const std::size_t most = slots.size() + kScriptSlots;
   for (const ProfileMod& mod : mods) {
     const std::size_t before = slots.size();
     const char mark = static_cast<char>(kFirstMark + loaded.size());  // the mod, for the VM
@@ -498,7 +541,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
       std::string error;
       if (!read_file(std::filesystem::path(mod.path) / relative, bytes)) {
         error = "has no " + relative.string() + "; run `gtmod build`";
-      } else if (slots.size() == kScriptSlots) {
+      } else if (slots.size() == most) {
         error = "is one script more than the " + std::to_string(kScriptSlots) + " this version loads";
       } else {
         bytes = prepare_mod_script(bytes, slots.size(), mod.is_unsafe, source, error);
@@ -513,7 +556,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
       slots.push_back(static_cast<int>(loaded.size()));
     }
     if (slots.size() == before) continue;
-    HostMod known{mod.id, mod.name, mod.version, mod.is_unsafe, {}};
+    HostMod known{mod.id, mod.name, mod.version, mod.is_unsafe, {}, false};
     add_pictures(mod, loaded.size(), out, known.pictures, log);
     load_mod_texts(static_cast<int>(loaded.size()), std::filesystem::path(mod.path) / "texts",
                    [&](const std::string& line) { log("[mods] " + mod.id + ": " + line); });
@@ -525,14 +568,21 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
   add_picture("gtts_prev_lit", kPrevLit, out, error);
   add_picture("gtts_next", kNext, out, error);
   add_picture("gtts_next_lit", kNextLit, out, error);
+  add_picture("gtts_dot", kDot, out, error);
+  add_picture("gtts_dot_lit", kDotLit, out, error);
   // Byte 2 marks run.ts: a call that may end early like a mod's, but is none.
   for (const LibraryScript& script : kLibrary)
     out.push_back({std::string("scripts/gtmod/") + script.name + ".adc",
                    with_symbols(embedded(script.script), {{"runtime/mod/gtts/run.ts", "\2"}})});
-  out.push_back({"projects/gt5m/config/gt5m.adc", embedded(k_loader)});
+  // Without mods nothing of ours is in the game until the player turns the page (wake.ts, menu_pages.hpp).
+  const bool asleep = parts && !scripts_awake();
+  if (asleep) menu_pages().set_picture(texture_of("gtts_next_c", out));
+  out.push_back({asleep ? "scripts/gtmod/loader.adc" : "projects/gt5m/config/gt5m.adc", embedded(k_loader)});
   out.push_back({"projects/gt5m/gtmod/gtmod.adc", embedded(k_page)});
   out.push_back({"projects/gt5m/gtmod/gtmod.mproject", std::vector<std::uint8_t>(std::begin(kPageProject), std::end(kPageProject))});
   if (!add_page_files(read, out)) log("[mods] the game's pictures for the pages of mods are missing; none opens");
+  // The native game finds these beside the volume's own table, which stays as it is: a longer one costs its lookups time.
+  for (auto& file : out) file.aside = parts;
   return out;
 }
 

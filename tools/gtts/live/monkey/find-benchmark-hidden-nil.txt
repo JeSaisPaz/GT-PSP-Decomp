@@ -1,0 +1,17 @@
+# monkey find
+# config: none
+# fault: error
+# expect: takes nil for true or false
+25504030 pad start
+47609441 pad r
+78640433 pad
+79040833 pad r
+79124250 pad
+81226349 pad r
+81309766 pad
+85730848 mouse 292 90 left
+85814265 mouse 292 90
+87716164 mouse 99 157 left
+87799581 mouse 99 157
+88733847 pad cross
+89517964 mouse 256 210 wheel=2

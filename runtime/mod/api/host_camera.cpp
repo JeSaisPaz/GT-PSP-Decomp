@@ -111,6 +111,12 @@ Value menu(HostContext&, std::span<const Value> args) {
   return Value::List{lines[0], lines[1], lines[2], lines[3]};
 }
 
+// photo.open(): the photo mode opens as soon as the race that is about to start has started.
+Value open_photo(HostContext&, std::span<const Value>) {
+  race::ask_photo(true);
+  return success();
+}
+
 }  // namespace
 
 void register_camera_host() {
@@ -118,6 +124,7 @@ void register_camera_host() {
   host_register("camera.shot", &shot);
   host_register("camera.reset", &reset);
   host_register("camera.menu", &menu);
+  host_register("photo.open", &open_photo);
   host_on_stop(&reset_menu);
 }
 

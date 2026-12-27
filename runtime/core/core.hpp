@@ -139,6 +139,8 @@ inline bool g_interrupts_suspended = false;
 // Guest time in nanoseconds: PSP system/RTC clocks tick at 1 MHz (1 us) and the
 // measured vblank period is 16683.329 us (note 12).
 inline std::uint64_t g_virtual_time_ns = 0;
+// What the game does costs none of it: while the host loads our scripts into it (pc_natives_native.cpp menu_key).
+inline bool g_clock_stands = false;
 inline constexpr std::uint64_t kDisplayVblankPeriodNs = 16683329ull;
 // PPSSPP reference trace vblank phase: boundaries at 11904 us + k*16683.329 us.
 inline std::uint64_t g_next_vblank_ns = 11904000ull;
@@ -279,10 +281,15 @@ inline std::function<void(std::chrono::nanoseconds)> g_pacer_sleep_hook;
 inline std::function<void(bool skip)> g_pacer_skip_hook;
 inline std::function<void()> g_pacer_present_hook;
 inline std::function<void(std::uint32_t top)> g_display_target_hook;
+inline std::string g_stop_request;  // why the runtime is to stop at the next picture
+// The game is done with the picture at `top`, which it shows next.
+inline std::function<void(std::uint32_t top, std::uint32_t stride)> g_frame_done_hook;
 // Host playback of what the game outputs: interleaved S16 stereo at 44.1 kHz, already at the call's volume.
 inline std::function<void(const std::int16_t *samples, std::uint32_t frames)> g_audio_output_hook;
 // Mods' own sounds are added to the game's before it is played (runtime/mod/api/host_sound.cpp).
 inline std::function<void(std::int16_t *samples, std::uint32_t frames)> g_audio_mix_hook;
+// Opens a folder of the player's in the system's file manager; set where there is a window.
+inline bool (*g_open_url)(const char *url) = nullptr;
 // Writes what mods keep (runtime/mod/save_store.hpp): after the game has saved, and at the program's end.
 inline std::function<void()> g_mod_data_flush;
 // The game writes its career (GAME.DAT): called with its bytes before, and after with whether it is on the disk.

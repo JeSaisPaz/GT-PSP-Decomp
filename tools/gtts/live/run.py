@@ -19,7 +19,7 @@ Where a lesson asks for a finished race, finisher/ drives the car to its end.
 
 The manual's examples in manual/<name>/ are tests too, named manual.<name>: a mod folder (main.ts, data.ts,
 mod.toml, pictures/, texts/, sounds/), expected.txt, and optionally `drive`, words that say what is done:
-race (open a race page and leave it), run (some seconds on the course), leave (then leave the race page),
+settings (press Settings of the test's mod on the page Mods), race (open a race page and leave it), run (some seconds on the course), leave (then leave the race page),
 track (a race and its replay), tile (press the first tile of the mods), taps=a,b (buttons on the main menu),
 tiletaps=a,b (after the tile),
 cup (the mod opened a championship's page: its next round, and back).
@@ -129,6 +129,53 @@ def manual_faults():
     return out
 
 
+PART_LANGUAGES = ('en', 'fr', 'es', 'de', 'it', 'nl', 'pt', 'ru')
+
+
+def part_text_faults():
+    """For every part, each language file has English's keys and its {1}... placeholders, and no others."""
+    out = []
+    parts = ROOT / 'runtime/mod/parts'
+    if not parts.is_dir():
+        return out
+    for part in sorted(p for p in parts.iterdir() if p.is_dir()):
+        folder = part / 'texts'
+        en_file = folder / 'en.json'
+        if not en_file.is_file():
+            out.append(f'{en_file.relative_to(ROOT)}: missing')
+            continue
+        try:
+            en = json.loads(en_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as error:
+            out.append(f'{en_file.relative_to(ROOT)}: cannot be read: {error}')
+            continue
+        if not isinstance(en, dict) or not all(isinstance(v, str) for v in en.values()):
+            out.append(f'{en_file.relative_to(ROOT)}: must map keys to texts')
+            continue
+        for language in PART_LANGUAGES:
+            path = folder / f'{language}.json'
+            if not path.is_file():
+                out.append(f'{path.relative_to(ROOT)}: missing')
+                continue
+            try:
+                texts = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError) as error:
+                out.append(f'{path.relative_to(ROOT)}: cannot be read: {error}')
+                continue
+            if not isinstance(texts, dict) or not all(isinstance(v, str) for v in texts.values()):
+                out.append(f'{path.relative_to(ROOT)}: must map keys to texts')
+                continue
+            for key in sorted(set(en) - set(texts)):
+                out.append(f'{path.relative_to(ROOT)}: lacks "{key}" of en.json')
+            for key in sorted(set(texts) - set(en)):
+                out.append(f'{path.relative_to(ROOT)}: has "{key}", which en.json has not')
+            for key in sorted(set(en) & set(texts)):
+                wanted = set(re.findall(r'\{\d+\}', en[key]))
+                for placeholder in sorted(wanted - set(re.findall(r'\{\d+\}', texts[key]))):
+                    out.append(f'{path.relative_to(ROOT)}: "{key}" loses {placeholder} of en.json')
+    return out
+
+
 def run(command, what):
     done = subprocess.run([str(c) for c in command], cwd=ROOT, capture_output=True, text=True)
     if done.returncode:
@@ -159,10 +206,17 @@ def package(folder, mod_id, source, unsafe):
         + ('data_entry = "scripts/data.ts"\n' if (source / 'data.ts').is_file() else ''))
 
 
+# The parts of the game written as mods are, each with one tile (tools/gtts/prelude.mjs).
+PART_NAMES = re.findall(r"'(\w+)'", re.search(r'const parts = \[(.*)\]', (ROOT / 'tools/gtts/prelude.mjs').read_text())[1])
+PARTS = len(PART_NAMES)
+
+
 def gtts_lines(log, mod_id=None):
     """What the library logged, and as `log ...` what the mod `mod_id` did with gtts:devtools log()."""
     out = []
     for line in log.read_text(errors='replace').splitlines():
+        if line.startswith('[gtts] tile register ') and line.split()[-1] in PART_NAMES:
+            continue  # the game's own
         if line.startswith('[gtts] '):
             out.append(line[len('[gtts] '):])
         elif mod_id and (match := re.match(rf'\[mods\] {re.escape(mod_id)}: (?!scripts/)(.*)', line)):
@@ -290,7 +344,7 @@ def exit_race_page(game, singles):
     game.ctl.run(3_000_000)
 
 
-def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False):
+def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False, settings=False):
     """Main menu, Single Player, its exit button, main menu again; with `races` a race page on the way,
     with `starts` the race itself and, without `leave` or `tiles`, no way back, with `tiles` the main menu's next
     page and a press of its first tile at the end, where `starts` runs the race the tile launched."""
@@ -344,9 +398,12 @@ def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), ti
         game.tap(button)
         game.ctl.run(3_000_000)
     game.wait(MENU, 2)
-    if tiles:
+    if tiles or settings:
         game.ctl.run(3_000_000)
-        for button in ('r', 'cross'):
+        # Four tiles in a row; those of the game's own parts come before the mods'.
+        at = PART_NAMES.index('mods') if settings else PARTS
+        # On the page Mods the test's mod is the second, after the observer; its switch comes before its settings.
+        for button in ('r', *['down'] * (at // 4), *['right'] * (at % 4), 'cross', *(['down', 'cross'] * 2 if settings else [])):
             game.tap(button)
             game.ctl.run(2_000_000)
         press(game, tile_taps)
@@ -400,7 +457,7 @@ def words_plan(words):
     lists = dict(word.split('=', 1) for word in words if '=' in word)
     starts = 'run' in words
     return dict(races=starts or 'race' in words, tiles='tile' in words, starts=starts,
-                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words,
+                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words, settings='settings' in words,
                 taps=lists.get('taps', '').split(',') if 'taps' in lists else (),
                 tile_taps=lists.get('tiletaps', '').split(',') if 'tiletaps' in lists else ())
 
@@ -453,6 +510,9 @@ def play(folder, source, how, mod_id, mods, options, tools):
 
     log = folder / 'game.log'
     command = [a for a in plan['argv'] if a != '--window'] + ['--no-pace']
+    if '--builtin' not in command:  # a game out of the build tree: as in a built one, with the game's own parts
+        (folder / 'builtin').mkdir()
+        command += ['--builtin', str(folder / 'builtin')]
     if options.code:
         command += ['--code', str(options.code)]
     env = dict(os.environ, **plan['env'], SDL_AUDIODRIVER='dummy')
@@ -562,11 +622,11 @@ def main():
     for line in missing:
         print('FAIL:', line)
     if options.check or options.sync:
-        faults = manual_faults()
+        faults = manual_faults() + part_text_faults()
         for line in faults:
             print('FAIL:', line)
         print(f'live tests: {len(provided()) - len(missing)} of {len(provided())} provided functions have one; '
-              f'manual: {len(faults)} faults')
+              f'manual and part texts: {len(faults)} faults')
         return bool(missing or faults)
     if not (options.game and options.disc and options.save):
         parser.error('--game, --disc and --save are needed (or --check)')

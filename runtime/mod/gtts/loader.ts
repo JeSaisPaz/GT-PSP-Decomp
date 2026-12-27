@@ -90,6 +90,7 @@ __rawFunctionDefine("gtts_page", (context: AdhocVal, page: AdhocVal) => {
 __pushStmt(null);
 __rawFunctionDefine("gtts_tick", (device: any) => {
   __var("gtts:events::frame", 0)();
+  __var("gtts:tiles::frame", 1)();
   return;
 });
 // Runs once the project that opens `page` is loaded, just before the page opens.

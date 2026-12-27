@@ -9,10 +9,16 @@ layout(set = 0, binding = 2) uniform sampler2D edges;    // r: to the left neigh
 layout(set = 0, binding = 3) uniform sampler2D weights;
 layout(set = 0, binding = 4) uniform sampler2D glow;     // 480x272
 layout(set = 0, binding = 5) uniform sampler2D half_glow;  // blurred one way
-layout(push_constant) uniform Push { ivec2 size; uint effects; uint blur; };  // size: of the visible picture
+layout(push_constant) uniform Push {
+    ivec2 size;  // of the visible picture
+    uint effects, blur;
+    float exposure, colour, warmth, dark_corners, grain, lens, focus;  // GpuGe::Look
+    float depth_far, depth_near;  // depth = far + near / distance
+    uint taps;
+};
 layout(location = 0) out vec4 o;
 
-const uint kFxaa = 1u, kSmaa = 2u, kGrade = 4u, kBloom = 8u, kVignette = 16u;
+const uint kFxaa = 1u, kSmaa = 2u, kGrade = 4u, kBloom = 8u, kVignette = 16u, kLook = 32u;
 const ivec2 kGlowSize = ivec2(480, 272);
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -147,6 +153,29 @@ vec3 fxaa(ivec2 p, vec3 c) {
     return between(centre + across * max(shift, spot * spot * 0.6));
 }
 
+// Out of focus a point becomes a disc. How large, in picture heights: as with a lens, by how far 1/distance is from that
+// of what is in focus, which is how far the depths are apart.
+float near_ness(vec2 at) { return (textureLod(depth, clamp(at, vec2(0.5), vec2(size) - 0.5) / vec2(textureSize(depth, 0)), 0.0).r - depth_far) / depth_near; }
+float disc(float nearness, float sharp) { return min(abs(nearness - sharp) * lens * 0.22, lens * 0.035); }
+vec3 out_of_focus(vec2 at, vec3 c) {
+    const float sharp = focus > 0.0 ? 1.0 / focus : near_ness(vec2(size) * 0.5);
+    const float own = near_ness(at), own_disc = disc(own, sharp) * float(size.y), most = lens * 0.035 * float(size.y);
+    vec3 sum = c;
+    float all = 1.0;
+    for (uint i = 1u; i <= taps; ++i) {
+        const float r = most * sqrt(float(i) / float(taps)), turn = float(i) * 2.39996323;
+        const vec2 q = at + r * vec2(cos(turn), sin(turn));
+        const float there = near_ness(q);
+        float reach = disc(there, sharp) * float(size.y);
+        if (there < own) reach = min(reach, own_disc);  // what lies behind does not spread over what is in front
+        const float share = smoothstep(r - 1.0 - most * 0.04, r + 1.0 + most * 0.04, reach);
+        sum += mix(sum / all, between(q), share);
+        all += 1.0;
+    }
+    return sum / all;
+}
+float noise(ivec2 p) { return fract(sin(dot(vec2(p), vec2(12.9898, 78.233))) * 43758.5453); }
+
 void main() {
     const ivec2 p = ivec2(gl_FragCoord.xy);
     o = texelFetch(scene, p, 0);
@@ -155,6 +184,7 @@ void main() {
     if ((effects & kSmaa) != 0u) c = smaa(p, c);
     else if ((effects & kFxaa) != 0u) c = fxaa(p, c);
     const vec2 at = gl_FragCoord.xy / vec2(size);
+    if ((effects & kLook) != 0u && lens > 0.0 && depth_near != 0.0) c = out_of_focus(gl_FragCoord.xy, c);
     if ((effects & kBloom) != 0u && texelFetch(depth, p, 0).r != 0.0) c += textureLod(glow, at, 0.0).rgb * 0.45 * (1.0 - c);
     if ((effects & kGrade) != 0u) {
         c = mix(c, c * c * (3.0 - 2.0 * c), 0.25);  // contrast
@@ -163,7 +193,15 @@ void main() {
         c += mix(vec3(-0.008, -0.002, 0.010), vec3(0.012, 0.004, -0.012), light);  // cool shadows, warm light
     }
     if ((effects & kVignette) != 0u) c *= 1.0 - 0.3 * smoothstep(0.5, 1.1, length((at - 0.5) * vec2(1.7, 1.2)));
-    if ((effects & (kBloom | kGrade | kVignette)) != 0u)  // no bands in smooth skies
+    if ((effects & kLook) != 0u) {
+        c = pow(min(pow(max(c, 0.0), vec3(2.2)) * exp2(exposure), vec3(1.0)), vec3(1.0 / 2.2));
+        c = max(mix(vec3(luma(c)), c, 1.0 + colour), 0.0);
+        c *= mix(vec3(1.0), warmth > 0.0 ? vec3(1.06, 0.99, 0.80) : vec3(0.84, 0.97, 1.08), abs(warmth));
+        c *= 1.0 - 0.75 * dark_corners * smoothstep(0.35, 1.1, length((at - 0.5) * vec2(1.7, 1.2)));
+        const ivec2 q = ivec2(gl_FragCoord.xy * 1080.0 / float(max(size.y, 1080)));  // as large in a large photo
+        c += (noise(q) + noise(q + 1013) - 1.0) * 0.16 * grain * (1.0 - 0.6 * luma(c));
+    }
+    if ((effects & (kBloom | kGrade | kVignette | kLook)) != 0u)  // no bands in smooth skies
         c += (fract(52.9829189 * fract(dot(vec2(p), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
     o.rgb = clamp(c, 0.0, 1.0);
 }

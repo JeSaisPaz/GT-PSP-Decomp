@@ -1,0 +1,14 @@
+{
+  "title": "Modalità Foto",
+  "about": "In qualsiasi gara: mettila in pausa, poi premi F8 o lo stick destro. In una replica lo stesso tasto la ferma.",
+  "from_replay": "Da una replica",
+  "replays": "Scegli una replica salvata",
+  "replays_help": "Le repliche salvate, come nel Teatro",
+  "from_car": "Una delle tue auto su un circuito",
+  "car": "Auto",
+  "course": "Circuito",
+  "go": "In pista",
+  "go_help": "L'auto aspetta alla linea di partenza e si apre la modalità foto",
+  "no_car": "Quell'auto non è nel tuo garage.",
+  "not_here": "Questa auto non guida su terra o neve. Scegli un'altra auto o un altro circuito."
+}

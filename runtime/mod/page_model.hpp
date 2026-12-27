@@ -46,6 +46,8 @@ class PageModel {
 
   // Of the page on top. A line is a number: 1000 * the item + the row or the car in it; -1 is the way back.
   Value view();
+  // Left or right on a chosen seek bar moves it: what is to be told, nil when the chosen item is none.
+  Value nudge(std::string_view name);
   // "up", "down", "left", "right", "pageup", "pagedown". False when there is nowhere to go.
   bool key(std::string_view name);
   void focus(int line);  // the mouse stands on it
@@ -59,15 +61,19 @@ class PageModel {
   Value typed(int line, std::string text);
 
  private:
-  enum class Kind { Button, Toggle, Choice, Slider, Input, Label, Heading, Gap, Picture, Progress, Table, Cars, Canvas };
+  enum class Kind { Button, Toggle, Choice, Slider, Input, Label, Heading, Gap, Picture, Progress, Table, Cars, Canvas, Seek, Icons };
   struct Item {
     std::string id;
     Kind kind = Kind::Label;
     std::string text, help, value, unit, picture;
-    bool disabled = false, hidden = false, on = false, pressable = false;
+    bool disabled = false, hidden = false, on = false, pressable = false, large = false;
     int index = 0, marked = -1, max_length = 32, width = 0, height = 0;
     float min = 0, max = 1, step = 1, number = 0;
     std::vector<std::string> options, head, cars;
+    struct Button {
+      std::string id, picture, help;
+    };
+    std::vector<Button> buttons;  // of a row of icons
     std::vector<std::vector<std::string>> rows;
     Value::List draw;
     int revision = 0;

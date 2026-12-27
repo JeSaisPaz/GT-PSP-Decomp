@@ -2,6 +2,7 @@
 // ge/softraster is the reference. MIT licensed; own code.
 #pragma once
 
+#include "platform/photo_fault.hpp"
 #include "core/guest.hpp"
 #include "ge/backend.hpp"
 #include "platform/window.hpp"
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,9 +25,19 @@ class GpuGe final : public ge::GeBackend {
 public:
     // Applied to the 3D scene, not to what is drawn flat on top of it (HUD, menus). None by default.
     enum class Antialiasing : uint8_t { Off, Fxaa, Smaa };
+    // How the photo mode develops the scene; everything at 0 leaves it as it is.
+    struct Look {
+        float exposure = 0;  // stops
+        float colour = 0;    // -1 black and white .. 1 twice as strong
+        float warmth = 0;    // -1 blue .. 1 amber
+        float vignette = 0, grain = 0, blur = 0;  // 0 .. 1; blur is what lies nearer or farther than what is in focus
+        float focus = 0;     // metres from the camera; 0: what is in the middle of the picture
+        bool operator==(const Look&) const = default;
+    };
     struct Effects {
         Antialiasing antialiasing = Antialiasing::Off;
         bool colour_grade = false, bloom = false, vignette = false;  // only where the scene fills the picture
+        Look look = {};                                              // likewise
         bool operator==(const Effects&) const = default;
     };
     struct Options {
@@ -78,8 +90,33 @@ public:
         float angle = 0.0f, distance = 0.0f;  // the camera's motion
     };
     std::vector<uint32_t> read_between(float t, Between& info);
+    // While on, what is drawn flat on top of the scene (gauges, menus) is left out of the picture.
+    void set_scene_only(bool on);
+    // Pictures of the host's own on top of the frame the game has just drawn, before present(); no photo() has them.
+    // Nothing when it has drawn no scene since the last one: the picture still has those.
+    struct Layer {
+        float x = 0, y = 0, width = 0, height = 0;  // on the 480x272 screen
+        uint32_t across = 0, down = 0;              // pixels
+        const uint32_t* rgba = nullptr;             // R in the low byte, not multiplied by alpha
+        uint64_t version = 0;                       // another one when the pixels are; not 0
+    };
+    void draw_layers(std::span<const Layer> layers);
+    // The last presented game frame drawn once more, 480x272 times `scale` (up to 32), with the effects that are set.
+    // Empty when it cannot be, and why.
+    struct Photo {
+        uint32_t scale = 1;
+        bool display = false;   // with what is drawn flat on top of the scene
+        bool original = false;  // as the PSP draws: its pixels made larger, no effects
+    };
+    std::vector<uint32_t> photo(const Photo& photo, uint32_t& width, uint32_t& height, PhotoFault& fault);
     uint32_t last_target() const;  // the framebuffer the last game frame was drawn into
     const char* device_name() const;
+    std::string driver_name() const;  // the driver's own name and version
+    // For the benchmark: from here on the time the host waits for the card is counted, and the driver is asked how
+    // long the card worked on each presented frame. Without pictures between game frames only.
+    void start_timing();
+    double take_waited_ms();                    // waited since the last call
+    std::vector<float> stop_timing();           // the card's ms per presented frame; empty when the driver gives none
     GpuGeStats stats() const;
     std::pair<uint32_t, uint32_t> pictures() const;  // shown in the window; of them, drawn between game frames
 

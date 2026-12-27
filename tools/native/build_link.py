@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -89,16 +90,41 @@ def object_path(out, src):
     return out / "obj" / rel.with_suffix(".o")
 
 
+def seed(out, base):
+    """Starts `out` from another finished build of any worktree of this repository: its objects as hard links, and
+    only the sources that differ from its commit are compiled. Every path in the commands goes through out/src."""
+    commit = base / "COMMIT"
+    if (out / ".ninja_log").exists() or not commit.exists():
+        return
+    git = ["git", "-C", str(ROOT)]
+    changed = subprocess.run([*git, "diff", "-z", "--name-only", commit.read_text().strip(), "--", "rewrite"],
+                             capture_output=True, text=True, check=True).stdout.split("\0")
+    tracked = subprocess.run([*git, "ls-files", "-z", "rewrite"], capture_output=True, text=True, check=True).stdout.split("\0")
+    subprocess.run(["cp", "-rl", str(base / "obj"), str(out)], check=True)
+    for name in (".ninja_log", ".ninja_deps"):
+        shutil.copy(base / name, out / name)
+    differs = set(changed)
+    for name in tracked:
+        if name and (ROOT / name).exists():
+            os.utime(ROOT / name, None if name in differs else (946684800, 946684800))
+    log(f"started from {base}: {len(differs) - 1} sources differ")
+
+
 def write_ninja(out, units, auto_var_init=None):
+    link = out / "src"
+    if not link.is_symlink() or link.resolve() != ROOT:
+        link.unlink(missing_ok=True)
+        link.symlink_to(ROOT)
     cflags = CFLAGS
     if auto_var_init:
         cflags += f" -ftrivial-auto-var-init={auto_var_init}"
     lines = [
         "ninja_required_version = 1.5",
-        f"cflags = {cflags} -I{ROOT / 'rewrite/include'}",
+        f"cflags = {cflags} -Isrc/rewrite/include",
         "rule cc",
-        # rm first: a file that stops compiling must not leave a stale object behind.
-        "  command = rm -f $out $out.aux.gz && gcc $cflags -MMD -MF $out.d -aux-info $out.aux -c $in -o $out"
+        # rm first: a file that stops compiling must not leave a stale object behind, and an object may be
+        # shared with the build it was seeded from.
+        "  command = rm -f $out $out.aux.gz $out.log && gcc $cflags -MMD -MF $out.d -aux-info $out.aux -c $in -o $out"
         " 2> $out.log; rc=$$?; gzip -1 -f $out.aux 2>/dev/null; exit $$rc",
         "  depfile = $out.d",
         "  deps = gcc",
@@ -106,7 +132,7 @@ def write_ninja(out, units, auto_var_init=None):
         "",
     ]
     for u in units:
-        lines.append(f"build {u['obj']}: cc {ROOT / u['src']}")
+        lines.append(f"build {u['obj'].relative_to(out)}: cc src/{u['src']}")
     lines.append("")
     (out / "build.ninja").write_text("\n".join(lines))
 
@@ -670,6 +696,7 @@ def main():
                     help="compile rewrite objects with -ftrivial-auto-var-init=zero|pattern")
     ap.add_argument("--compile-only", action="store_true")
     ap.add_argument("--no-link", action="store_true")
+    ap.add_argument("--seed", metavar="DIR", help="start an empty --out from this finished build (see seed())")
     ap.add_argument("--no-lto", action="store_true", help="skip the -flto type-mismatch link")
     ap.add_argument("--trap-unresolved", action="store_true",
                     help="link abort() stubs for unresolved call symbols (counts stay in the report)")
@@ -693,10 +720,17 @@ def main():
     log(f"manifest: {len(units)} addresses, {len(compile_units)} to compile, "
         f"{len(units) - len(compile_units)} import stubs (shims)")
 
+    if args.seed:
+        seed(out, Path(args.seed).resolve())
     write_ninja(out, compile_units, args.auto_var_init)
     if not args.skip_compile:
         run_ninja(out, args.jobs)
     failed, warned = collect_compile_status(compile_units)
+    commit = out / "COMMIT"
+    commit.unlink(missing_ok=True)
+    git = ["git", "-C", str(ROOT)]
+    if not failed and not subprocess.run([*git, "status", "--porcelain", "-uno", "rewrite"], capture_output=True).stdout:
+        commit.write_bytes(subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True).stdout)
     with open(out / "report/compile_failures.tsv", "w") as f:
         f.write("status\taddr\tfile\tfirst diagnostic\n")
         for u, msg in failed:

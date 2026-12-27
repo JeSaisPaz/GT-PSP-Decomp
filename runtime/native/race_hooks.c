@@ -15,10 +15,11 @@ uint32_t gt_race_clock_part;
 static uint32_t word(const void *p) { return (uint32_t)(uintptr_t)p; }
 
 /* 0x00062fbc, the race's fixed step: entries first, then the race itself. */
+static uint32_t only_camera; /* the only camera that may move in this frame, 0: all */
 void gen_sg2_c2_0005c890(void *organizer);
 void HOOK(gen_callee_972eb5_0005c890)(void *organizer)
 {
-    (void)gt_native_race_hook(GT_RACE_FRAME, word(organizer), 0u, 0u);
+    only_camera = gt_native_race_hook(GT_RACE_FRAME, word(organizer), 0u, 0u);
     gen_sg2_c2_0005c890(organizer);
 }
 
@@ -83,6 +84,7 @@ void HOOK(r6_scene_ext_002ee2a4)(void *object, void *view)
 void gen_b04_course_03_00122ae0(void *camera, uint32_t session, uint32_t step, uint32_t slot);
 void HOOK(FUN_00122ae0)(void *camera, uint32_t session, uint32_t step, uint32_t slot)
 {
-    gen_b04_course_03_00122ae0(camera, session, step, slot);
+    if (only_camera == 0u || only_camera == word(camera))
+        gen_b04_course_03_00122ae0(camera, session, step, slot);
     (void)gt_native_race_hook(GT_RACE_CAMERA, word(camera), session, slot);
 }

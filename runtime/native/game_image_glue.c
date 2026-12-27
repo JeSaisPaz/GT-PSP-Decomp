@@ -32,10 +32,10 @@ PC_NATIVE(6)
 static void (*const pc_natives[GT_PC_NATIVES])(uint32_t, uint32_t, uint32_t) = {pc_native_0, pc_native_1, pc_native_2,
                                                                                 pc_native_3, pc_native_4, pc_native_5,
                                                                                 pc_native_6};
-extern uint32_t gt_script_mods_off;
+extern uint32_t gt_script_mods_off[2];
 
 const GtGameImage gt_game_image = {GT_GAME_IMAGE_MAGIC, 0, gt_native_fn_table, &gt_native_fn_table_count, &g_host, _end,
-                                   (const void *)&recomp_entry, pc_natives, &gt_script_mods_off};
+                                   (const void *)&recomp_entry, pc_natives, gt_script_mods_off};
 
 /* 0x2230ac creates the script module the PC natives join: the link wraps it (--wrap; build_game.py). */
 int32_t *__real_fn_str_existpatch_002230ac(int32_t *object);
@@ -83,6 +83,14 @@ void gt_native_script_fault(const char *source, uint32_t line, const char *words
     g_host.script_fault(source, line, words, name);
 }
 uint32_t gt_native_race_hook(uint32_t point, uint32_t a, uint32_t b, uint32_t c) { return g_host.race_hook(point, a, b, c); }
+uint32_t gt_native_volume_file(const char *name, uint32_t *file)
+{
+    return g_host.volume_file(name, file);
+}
+void gt_native_menu_key(void *widget, uint32_t context, uint32_t event)
+{
+    g_host.menu_key(widget, context, event);
+}
 uint32_t gt_native_garage(uint32_t op, const void *collection, const void *in, uint32_t in_size, const void *vacant,
                           void *out)
 {

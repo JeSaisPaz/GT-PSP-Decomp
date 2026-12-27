@@ -21,11 +21,12 @@ std::map<std::string, HostFunction, std::less<>>& functions() {
 
 std::vector<std::pair<int, std::unique_ptr<RaceScope>>> g_scopes;
 std::vector<void (*)(int)> g_on_stop;
-std::uint32_t g_own_bits = 0;       // when no guard runs
-std::uint32_t* g_off = &g_own_bits;
+std::uint32_t g_own_bits[2] = {};  // when no guard runs
+std::uint32_t* g_off = g_own_bits;
 std::vector<int> g_just_stopped;
 
-constexpr std::uint32_t bit(int mod) { return 1u << ((kFirstMark + mod) & 31); }
+std::uint32_t& word(int mod) { return g_off[mod >> 5 & 1]; }
+constexpr std::uint32_t bit(int mod) { return 1u << (mod & 31); }
 
 }  // namespace
 
@@ -84,20 +85,26 @@ std::vector<std::string>& untold_stops() {
 }
 
 void host_off_bits(std::uint32_t* bits) { g_off = bits; }
-bool mod_stopped(int mod) { return mod >= 0 && (*g_off & bit(mod)) != 0; }
+bool mod_stopped(int mod) { return mod >= 0 && (word(mod) & bit(mod)) != 0; }
 
-void mod_failed(int mod) {
+const std::string& mod_fault(int mod) {
+  static const std::string none;
+  return mod >= 0 && static_cast<std::size_t>(mod) < host_mods().size() ? host_mods()[static_cast<std::size_t>(mod)].fault : none;
+}
+
+void mod_failed(int mod, std::string words) {
   if (mod < 0 || static_cast<std::size_t>(mod) >= host_mods().size()) return;
+  host_mods()[static_cast<std::size_t>(mod)].fault = std::move(words);
   untold_stops().push_back(host_mods()[static_cast<std::size_t>(mod)].name);
   g_just_stopped.push_back(mod);
 }
 
 void stop_mod(int mod, std::string_view words) {
   if (mod < 0 || static_cast<std::size_t>(mod) >= host_mods().size() || mod_stopped(mod)) return;
-  *g_off |= bit(mod);
+  word(mod) |= bit(mod);
   std::fprintf(stderr, "[mods] %s: %.*s. The mod is off until the next start.\n",
                host_mods()[static_cast<std::size_t>(mod)].id.c_str(), static_cast<int>(words.size()), words.data());
-  mod_failed(mod);
+  mod_failed(mod, std::string(words));
 }
 
 // What a stopped mod changed is put back once no script call is in the way (host_core.cpp, each frame).

@@ -33,10 +33,15 @@ struct LaunchOptions {
     std::uint32_t psp_language = 1; // PSP system language: 1 English, 2 French, 3 Spanish, 4 German, 5 Italian, 6 Dutch,
                                     // 7 Portuguese, 8 Russian; the launcher offers the first three
     std::filesystem::path builtin_dir;
+    std::filesystem::path music_dir;  // the player's own music
     std::filesystem::path car_portrait; // --car-portrait OUT.png: write a picture of `car` and end (car_portrait.hpp)
     std::string car = "r34_gtr_v_99.00";
     gt::mod::ProfileLaunchArgs profile;
     gt::save::SaveScopeFlags save;
+    // The game as the launcher starts it: the main menu's second page and what is on it (runtime/mod/parts). The
+    // recompiled game and the tools that compare with the disc's go without.
+    bool parts = false;
+    std::filesystem::path mods_list;  // --mods-list: what the launcher wrote for the Mods page
     // A profile with mods: their scripts and table patches load, and the natives they report
     // through are installed.
     bool mods_active() const { return save.mods_enabled || save.profile_id != "vanilla"; }
@@ -51,6 +56,9 @@ bool parse_launch_args(int argc, char **argv, LaunchOptions *out, std::vector<ch
 // mods and table patches on top, and sets the PSP language the HLE reports. A vanilla launch keeps
 // `memstick` as the stick; a modded one gets its own save directory (gt::save::SaveScope).
 bool mount_game(const LaunchOptions &options, const std::filesystem::path &memstick, std::string *error);
+
+// The course's name as the game's race page shows it, in the player's language; `label` itself when it has none.
+std::string course_name(const std::string &label);
 
 // Exit status of a windowed run: 0 when the window was closed or the game exited, else 3.
 int play_exit_status(const std::string &stop_reason);

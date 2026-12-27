@@ -33,6 +33,13 @@ struct Own {
 };
 std::optional<Own> g_own;
 View g_held;
+// The photo mode's camera: the game's own ones stand still for it and are put back as they were.
+constexpr std::uint32_t kControllerSize = 0x21a4;
+std::optional<Shot> g_photo_wanted, g_photo;
+PhotoNames g_photo_names;
+std::vector<std::uint8_t> g_before_photo;
+bool g_photo_asked = false;
+bool g_photo_leaves = false;  // one more picture is worked out with what was put back
 std::uint32_t g_shot_on = 0;  // the camera a shot is written over
 float g_own_fov = 0, g_shot_fov = 0;
 
@@ -93,11 +100,62 @@ void reset_camera(int mod) {
   std::erase_if(g_wishes, [mod](const Wish& w) { return w.mod == mod; });
 }
 // The game keeps its cameras from race to race: they get their own back when the next one begins.
-void leave_camera() { g_wishes.clear(); }
+void leave_camera() {
+  g_wishes.clear();
+  g_photo_wanted.reset();
+  g_photo_asked = false;
+  g_photo.reset();
+  g_photo_leaves = false;
+}
 
-void camera_frame(std::uint32_t organizer) {
-  g_controller = at<std::uint32_t>(organizer + kCameras);
-  if (g_controller == 0) return;
+bool photo_on() { return g_photo.has_value() || g_photo_leaves; }
+
+void photo_shown() { g_photo_leaves = false; }
+
+std::optional<Shot> photo_start() {
+  if (g_controller == 0) return std::nullopt;
+  const std::uint32_t camera = at<std::uint32_t>(g_controller + kNow);
+  const float *m = &at<float>(camera + kMatrix), *back = m + 8, *eye = m + 12;
+  const float fov = at<float>(camera + kFov);
+  if (camera == 0 || !std::isfinite(eye[0] + eye[1] + eye[2] + back[0] + back[1] + back[2] + fov)) return std::nullopt;
+  float car[3];
+  if (at<std::int32_t>(g_controller + kType) == kOnCar && car_place(car)) {
+    const float flat = std::max(std::hypot(back[0], back[2]), 0.01f), x = back[0] / flat, z = back[2] / flat;
+    return Shot{car[0] - 4.2f * x + 3.0f * z, car[1] + 1.3f, car[2] - 4.2f * z - 3.0f * x, car[0], car[1] + 0.5f, car[2], 45.0f, 0};
+  }
+  return Shot{eye[0], eye[1], eye[2], eye[0] - back[0], eye[1] - back[1], eye[2] - back[2], std::clamp(fov, 5.0f, 120.0f), 0};
+}
+
+void ask_photo(bool open) { g_photo_asked = open; }
+bool photo_asked() { return g_photo_asked; }
+
+bool set_photo(const Shot& shot) {
+  if (g_controller == 0) return false;
+  g_photo_wanted = shot;
+  return true;
+}
+void end_photo() { g_photo_wanted.reset(); }
+const PhotoNames& photo_names() { return g_photo_names; }
+
+// On the game's own thread: what it calls may wait for another one.
+void photo_frame() {
+  if (g_photo_wanted) {
+    if (!g_photo) {
+      const auto* own = &at<std::uint8_t>(g_controller);
+      g_before_photo.assign(own, own + kControllerSize);
+      // The camera behind the car: with the player's usual one his car is not drawn.
+      choose(kOnCar, kChase, at<std::int32_t>(g_controller + kTarget));
+      g_photo_names = {car_name(), course_label()};
+    }
+    g_photo = g_photo_wanted;
+  } else if (g_photo) {
+    g_photo.reset();
+    std::memcpy(&at<std::uint8_t>(g_controller), g_before_photo.data(), g_before_photo.size());
+    g_photo_leaves = stands_still();
+  }
+}
+
+void mods_camera() {
   // The race's flight over the grid and its other shows are left alone: a view waits for them.
   const int type = at<std::int32_t>(g_controller + kType);
   if (g_wishes.empty()) return release();
@@ -113,6 +171,17 @@ void camera_frame(std::uint32_t organizer) {
   std::fprintf(stderr, "[gtts] camera %s car %d\n", asked == nullptr ? "shot" : view.type == kTv ? "beside the track for" : "on", view.car);
 }
 
+std::uint32_t camera_frame(std::uint32_t organizer) {
+  g_controller = at<std::uint32_t>(organizer + kCameras);
+  if (g_controller == 0) return 0;
+  if (g_photo_wanted || g_photo) photo_frame();
+  if (g_photo_leaves) return 1;
+  // The one behind the car moves: it knows what is to be drawn of the car.
+  if (g_photo) return at<std::uint32_t>(g_controller + kNow);
+  mods_camera();
+  return 0;
+}
+
 void camera_grid() {
   if (g_controller != 0) release();
 }
@@ -124,7 +193,8 @@ void camera_moved(std::uint32_t camera) {
     g_shot_on = 0;
   };
   if (g_shot_on != camera) put_back();
-  const Shot* shot = g_wishes.empty() ? nullptr : std::get_if<Shot>(&g_wishes.back().what);
+  if (g_photo_leaves) return;
+  const Shot* shot = g_photo ? &*g_photo : g_wishes.empty() ? nullptr : std::get_if<Shot>(&g_wishes.back().what);
   if (shot == nullptr) return put_back();
   if (g_shot_on == 0) g_own_fov = at<float>(camera + kFov);
   g_shot_on = camera;

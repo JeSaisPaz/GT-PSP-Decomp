@@ -69,6 +69,15 @@ const slider = w('ScaleBar', 'Slider', { has_script: 1, at: [220, 3, 216, 18], c
 const car = w('Composite', 'Car', { has_script: 1, can_focus: 1, at: [0, 0, 86, 66], cursor_align_y: 0.75 }, [
   fill('bg', LIGHT), image('picture', [3, 1, 80, 61], ''),
   w('FrameImageFace', 'frame', { ...lit, at: [0, 0, 86, 66], tl_image_path: G + 'test/fr_focus.png', frame_width: 4, frame_height: 4 })]);
+// A seek bar: its times, the bar and the knob on it; over the bar lie the places the mouse can press.
+const seek = w('Composite', 'Seek', { at: [0, 0, 440, 24] }, [
+  text('left', [0, 2, 48, 20], { align: RIGHT }), text('right', [392, 2, 48, 20]),
+  w('ColorFace', 'track', { at: [52, 9, 336, 6], colour: DARK }), w('ColorFace', 'bar', { at: [52, 9, 8, 6], colour: BLUE }),
+  w('ColorFace', 'knob', { at: [52, 4, 4, 16], colour: [INK] })]);
+const segment = w('Composite', 'Segment', { has_script: 1, can_focus: 1, at: [0, 0, 9, 24], cursor_align_y: 0.75 }, []);
+// A button that is a picture, such as play.
+const icon = w('Composite', 'Icon', { has_script: 1, can_focus: 1, at: [0, 0, 64, 40], cursor_align_y: 0.75 }, [
+  fill('bg', LIGHT), fill('bgf', BLUE, lit), image('picture', [20, 8, 24, 24], '')]);
 const canvas = w('Composite', 'Canvas', { at: [0, 0, 440, 100], clip: 1 });
 const button = w('Composite', 'Button', { has_script: 1, can_focus: 1, at: [0, 0, 90, 22], cursor_align_y: 0.75 }, [
   fill('bg', LIGHT), fill('bgf', BLUE, lit), text('label', [4, 0, 82, 22], { align: CENTRE, visible_compare: 2 }), text('labelf', [4, 0, 82, 22], { ...lit, align: CENTRE, text_color: BLACK })]);
@@ -82,7 +91,7 @@ const page = w('RootWindow', 'PageRoot', { has_script: 1 }, [
   w('Composite', 'List', { at: [20, 44, 440, 200], clip: 1 }),
   w('Composite', 'Bar', { at: [465, 44, 4, 200], visible: 0 }, [fill('bg', DARK), fill('part', [INK], { at: [0, 0, 4, 40] })]),
   text('Help', [20, 247, 440, 20], { align: CENTRE }),
-  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas,
+  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas, seek, segment, icon,
     text('Text', [0, 0, 100, 20]), w('ColorFace', 'Rect', { colour: [INK] }), image('Image', [0, 0, 10, 10], ''),
     image('Dots', [0, 0, 440, 4], G + 'option/dot.png')])]);
 

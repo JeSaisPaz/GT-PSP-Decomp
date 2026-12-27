@@ -1,8 +1,8 @@
 // The pictures of mods on the game's menus, and the pages of the main menu that hold their tiles.
 //
 // The game's main menu is one page of eight tiles. A further page is those same eight widgets with other
-// pictures, names and press handlers, so size, focus, cursor, sounds and the flight between two pages are
-// the game's own. While nobody registered a tile, nothing on the menu is touched.
+// pictures, names and press handlers, so size, focus, cursor and sounds are the game's own. Between two pages both
+// move across the screen as the two maps of the licences do; what leaves is a copy of its pictures. While nobody registered a tile, nothing on the menu is touched.
 //
 // Written in the compiler's exact form because it drives the game's widgets. A raw define takes one nil
 // per parameter as its default. In a function, each name reached with __var has a slot of its own;
@@ -12,6 +12,12 @@ let context!: any;
 let root!: any;
 let sheet!: any;
 let turning!: any;
+let kept!: any;
+let fresh!: any;
+let leaving!: any;
+let stage!: any;
+let dots!: any;
+let lit!: any;
 let shownVersion!: any;
 let game!: any;
 let arrows!: any;
@@ -20,6 +26,7 @@ let packed!: any;
 let onPageIn!: any;
 let onPageOut!: any;
 let start!: any;
+let adopt!: any;
 let pageIn!: any;
 let pageOut!: any;
 let install!: any;
@@ -34,7 +41,14 @@ let showArrows!: any;
 let refresh!: any;
 let key!: any;
 let turn!: any;
+let copy!: any;
+let landing!: any;
+let frame!: any;
+let place!: any;
 let turned!: any;
+let marks!: any;
+let unmark!: any;
+let tell!: any;
 let press!: any;
 let tooltip!: any;
 let activate!: any;
@@ -48,9 +62,19 @@ __module(["gtts:tiles"]);
 // The menu page that is open and its context, and the page itself when it is the main menu.
 __static("context");
 __static("root");
-// 0 is the game's own page, 1 the first one of the mods. `turning` while the tiles fly out.
+// 0 is the game's own page, 1 the first one of ours. `turning` while two pages move: [the page left, the direction].
 __static("sheet");
 __static("turning");
+// [page, tile] to come back to, while the game runs.
+__static("kept");
+// The library has only just come (adopt).
+__static("fresh");
+// The copy of the page that leaves, and the page mark: a dot for each page and the lit one.
+__static("leaving");
+// Holds what leaves, between the tiles and the arrows.
+__static("stage");
+__static("dots");
+__static("lit");
 __static("shownVersion");
 // What the eight widgets hold on the game's page: [name, icon, height of the icon, board, lit board,
 // check function].
@@ -70,7 +94,13 @@ __rawFunctionDefine("start", () => {
   context = null;
   root = null;
   sheet = 0 as int;
-  turning = false;
+  turning = null;
+  kept = [0 as int, 0 as int];
+  fresh = false;
+  leaving = null;
+  stage = null;
+  dots = null;
+  lit = null;
   shownVersion = 0 as int;
   arrows = null;
   drawn = [];
@@ -79,6 +109,14 @@ __rawFunctionDefine("start", () => {
   onPageOut = __var("main::SequenceUtil::on_page_out_end_", 1);
   __storeVarPop("main::SequenceUtil::on_page_in_start_", 0, pageIn);
   __storeVarPop("main::SequenceUtil::on_page_out_end_", 1, pageOut);
+  return;
+});
+
+// The library comes on the open main menu `page` (wake.ts): the rest at the key that called it, which has the context.
+__pushStmt(null);
+__rawFunctionDefine("adopt", (page: any) => {
+  root = page;
+  install();
   return;
 });
 
@@ -91,9 +129,15 @@ __rawFunctionDefine("pageIn", (menu: any, transition: any) => {
   page = menu.getCurrentPage();
   if (page != null && page.name == "GTTopRoot") {
     root = page;
-    sheet = 0 as int;
-    turning = false;
+    turning = null;
+    sheet = kept[0 as int];
+    if (sheet > sheets()) {
+      sheet = 0 as int;
+    }
     refresh();
+    if (sheet > (0 as int)) {
+      root.IconBox.current_focus = kept[1 as int];
+    }
   }
   return onPageIn(menu, transition);
 });
@@ -127,7 +171,7 @@ __rawFunctionDefine("install", () => {
   __pushStmt(null);
   __pushStmt(null);
   __rawMethodDefine("onKeyPress", (menu: any, event: any) => {
-    if (__var("main::gtts:tiles::key", 0)(event)) {
+    if (__var("main::gtts:tiles::key", 0)(menu, event)) {
       return 2 as int;
     }
     return __varSyms(["gtts_key", "gtts_key"], 1)(menu, event);
@@ -177,6 +221,13 @@ __rawFunctionDefine("attach", () => {
     game.push([tile.name, body.icon.image_path, body.icon.h, body.board.image_path, body.board_i.image_path, tile.on_active_check_func]);
     tile = tile.next_widget;
   }
+  stage = __var("main::menu::MComposite", 0)();
+  stage.name = "gtts_stage";
+  stage.x = root.IconBox.x;
+  stage.y = root.IconBox.y;
+  stage.w = root.IconBox.w;
+  stage.h = root.IconBox.h;
+  root.appendChild(context, stage);
   arrows = [arrow("gtts_prev", 8.0 as float), arrow("gtts_next", 444.0 as float)];
   return;
 });
@@ -185,11 +236,23 @@ __rawFunctionDefine("detach", () => {
   if (arrows == null) {
     return;
   }
+  if (root.getFocusWidget() != null && root.getFocusWidget().defined("index")) {
+    kept = [sheet, root.getFocusWidget().index];
+  }
+  if (leaving != null) {
+    stage.removeChild(context, leaving);
+    leaving = null;
+    root.IconBox.translate_x = 0.0 as float;
+  }
   sheet = 0 as int;
-  turning = false;
+  turning = null;
+  tell();
+  unmark();
   dress();
   root.removeChild(context, arrows[0 as int]);
   root.removeChild(context, arrows[1 as int]);
+  root.removeChild(context, stage);
+  stage = null;
   arrows = null;
   return;
 });
@@ -281,15 +344,17 @@ __rawFunctionDefine("arrow", (name: any, x: any) => {
 __rawFunctionDefine("showArrows", () => {
   arrows[0 as int].visible = sheet > (0 as int);
   arrows[0 as int].can_focus = arrows[0 as int].visible;
-  arrows[1 as int].visible = sheet < sheets();
+  arrows[1 as int].visible = sheets() > (0 as int);
   arrows[1 as int].can_focus = arrows[1 as int].visible;
+  marks();
+  tell();
   return;
 });
 
 // Shows the list of tiles as it is now, after anything that may have changed it.
 __rawFunctionDefine("refresh", () => {
   let count!: any;
-  if (root == null || turning) {
+  if (root == null || turning != null) {
     return;
   }
   count = __var("gtts:ui_state::count", 0)();
@@ -318,7 +383,18 @@ __rawFunctionDefine("refresh", () => {
 
 // L and R. True when the key was ours.
 __pushStmt(null);
-__rawFunctionDefine("key", (event: any) => {
+__pushStmt(null);
+__rawFunctionDefine("key", (menu: any, event: any) => {
+  let update!: any;
+  if (context == null) {
+    context = menu;
+    refresh();
+    update = menu.getUpdateContext();
+    if (update.getCountOfTickCallback() == (0 as int)) {
+      update.addTickCallback(__var("main::SequenceUtil::gtts_tick", 0));
+    }
+    fresh = true;
+  }
   if (arrows == null) {
     return false;
   }
@@ -330,50 +406,228 @@ __rawFunctionDefine("key", (event: any) => {
   }
   return false;
 });
-// The tiles fly out and turned() brings those of the next page. Nothing answers in between, as while the
-// game opens its page.
+// `step` pages on or back, around the ends. The page leaves on one side and the next one comes from the other, both in one
+// movement. Nothing answers in between, as in the map of the licences; what is pressed is kept (frame()).
 __pushStmt(null);
 __rawFunctionDefine("turn", (step: any) => {
   let box!: any;
+  let total!: any;
+  let from!: any;
+  let widget!: any;
+  let back!: any;
   box = root.IconBox;
-  if (turning || (context.event_mask & (1 as int)) == (0 as int) || sheet + step < (0 as int) || sheet + step > sheets()) {
+  total = sheets() + (1 as int);
+  if (turning != null || (context.event_mask & (1 as int)) == (0 as int) || step == (0 as int) || total < (2 as int)) {
     return false;
   }
-  turning = true;
+  from = root.getFocusWidget();
   clearSheet(sheet);
-  sheet = sheet + step;
+  back = step < (0 as int);
+  turning = [sheet, back ? -480.0 as float : 480.0 as float];
+  leaving = copy();
+  sheet = (((sheet as number) + step + total * (8 as int)) as number) % total;
+  dress();
+  // The pad stays on an arrow, to press it again.
+  if (from == null || !from.name.beginsWith("gtts_next") && (!from.name.beginsWith("gtts_prev") || sheet == (0 as int))) {
+    widget = landing(from, back);
+    root.setFocus(widget);
+  }
   __var("main::sound", 0).play("cursor");
   root.BalloonTip.reset_value();
   (context.event_mask as number) &= (~(1 as int));
-  box.start_close_animation(context);
-  __attr(box.first, "Icon::Effect").on_effect_end = turned;
+  context.cursor_visible = false;
+  tell();
+  __var("main::pdiext::MSystemPatch::pcHost", 2)("ui.moved", [true]);
+  place(0.0 as float);
   __var("gtts:ui::trace", 1)(__str("tiles page ", sheet));
   return true;
 });
-__pushStmt(null);
-__rawFunctionDefine("turned", (menu: any) => {
-  let box!: any;
+// The pictures of the tiles as they are, in a widget of their own.
+__rawFunctionDefine("copy", () => {
+  let all!: any;
+  let part!: any;
+  let widget!: any;
+  let body!: any;
+  let face!: any;
+  let parts!: any;
+  let from!: any;
   let i!: int;
-  if (root == null) {
+  let left!: any;
+  let top!: any;
+  all = __var("main::menu::MComposite", 0)();
+  all.name = "gtts_leaving";
+  all.w = stage.w;
+  all.h = stage.h;
+  stage.appendChild(context, all);
+  from = root.getFocusWidget();
+  widget = root.IconBox.first;
+  while (widget != null) {
+    body = widget.Icon.Body;
+    if (body.visible) {
+      parts = [widget.Icon.Shadow.board_shadow, from == widget ? body.board_i : body.board, body.icon];
+      i = 0 as int;
+      while (i < (3 as int)) {
+        part = parts[i];
+        face = __var("main::menu::MImageFace", 1)();
+        left = widget.x + widget.Icon.x + part.x;
+        top = widget.y + widget.Icon.y + part.y;
+        face.name = __str("gtts_leaving_", widget.name, "_", i);
+        face.x = left;
+        face.y = top;
+        face.w = part.w;
+        face.h = part.h;
+        all.appendChild(context, face);
+        setPicture(face, part.image_path);
+        i = i + (1 as int);
+      }
+    }
+    widget = widget.next_widget;
+  }
+  return all;
+});
+// Where the focus goes: the side the new page came from, in the same row.
+__pushStmt(null);
+__pushStmt(null);
+__rawFunctionDefine("landing", (from: any, back: any) => {
+  let widget!: any;
+  let best!: any;
+  let row!: int;
+  let i!: int;
+  row = 0 as int;
+  if (from != null && from.defined("index") && from.index > (3 as int)) {
+    row = 1 as int;
+  }
+  best = root.IconBox.first;
+  widget = best;
+  i = 0 as int;
+  while (widget != null) {
+    if (widget.can_focus && (back && i <= row * (4 as int) + (3 as int) || !back && i == row * (4 as int))) {
+      best = widget;
+    }
+    widget = widget.next_widget;
+    i = i + (1 as int);
+  }
+  root.IconBox.current_focus = best.index;
+  return best;
+});
+// Every frame on the main menu.
+__rawFunctionDefine("frame", () => {
+  let steps!: any;
+  let way!: any;
+  if (root == null || arrows == null) {
     return;
   }
-  box = root.IconBox;
-  __attr(box.first, "Icon::Effect").on_effect_end = null as any;
-  turning = false;
+  if (turning != null) {
+    way = __var("main::pdiext::MSystemPatch::pcHost", 0)("ui.moved", []);
+    place(way);
+    if (way < (1.0 as float)) {
+      return;
+    }
+    turned();
+  }
+  steps = __var("main::pdiext::MSystemPatch::pcHost", 0)("ui.turns", []);
+  if (steps != (0 as int)) {
+    turn(steps);
+  }
+  return;
+});
+__pushStmt(null);
+__rawFunctionDefine("place", (way: any) => {
+  let to!: any;
+  to = turning[1 as int];
+  leaving.translate_x = -to * way;
+  root.IconBox.translate_x = to * ((1.0 as float) - way);
+  if (lit != null) {
+    lit.x = dots[turning[0 as int]].x + (dots[sheet].x - dots[turning[0 as int]].x) * way;
+  }
+  return;
+});
+__rawFunctionDefine("turned", () => {
+  let i!: int;
+  stage.removeChild(context, leaving);
+  leaving = null;
+  turning = null;
+  (context.event_mask as number) |= (1 as int);
+  context.cursor_visible = true;
+  if (fresh) {  // the mods are told of the page once it stands: that waits a second for a page to open
+    fresh = false;
+    context.pushEvent(__var("main::menu::MFunctionEvent", 1)(__var("main::SequenceUtil::gtts_page", 2), context, root));
+  }
   if (sheet > sheets()) {
     sheet = sheets();
+    dress();
   }
   shownVersion = __var("gtts:ui_state::version", 0)();
-  dress();
   showArrows();
   i = 0 as int;
   while (i < drawn.size) {
     drawn[i][2 as int].visible = drawn[i][3 as int] == sheet;
     i = i + (1 as int);
   }
-  box.current_focus = 0 as int;
-  root.setFocus(box.first);
-  box.start_open_animation(context);
+  if (root.getFocusWidget() != null && root.getFocusWidget().defined("index")) {
+    root.IconBox.set_balloon_tip(context, root.getFocusWidget());
+  }
+  return;
+});
+// What the mouse can turn, and that the pad's keys are kept while the pages move.
+__rawFunctionDefine("tell", () => {
+  __var("main::pdiext::MSystemPatch::pcHost", 0)("ui.pages", [arrows == null ? -1 as int : sheet, sheets() + (1 as int), turning != null]);
+  return;
+});
+// The page mark: a dot for each page when there are more than two (menu_mouse.hpp MenuTurns has their places, too).
+__rawFunctionDefine("marks", () => {
+  let total!: any;
+  let apart!: any;
+  let face!: any;
+  let i!: int;
+  total = sheets() + (1 as int);
+  if (dots != null && dots.size == total) {
+    lit.x = dots[sheet].x;
+    return;
+  }
+  unmark();
+  if (total < (3 as int)) {
+    return;
+  }
+  apart = (320 as int) / (total as number);
+  if (apart > (12 as int)) {
+    apart = 12 as int;
+  }
+  dots = [];
+  i = 0 as int;
+  while (i <= total) {
+    face = __var("main::menu::MImageFace", 0)();
+    face.name = __str("gtts_dot", i);
+    face.w = 8.0 as float;
+    face.h = 8.0 as float;
+    face.x = ((240 as int) + (((2 as int) * i - (total - (1 as int))) * apart) / (2 as int) - (4 as int)).toFloat();
+    face.y = 215.0 as float;
+    root.appendChild(context, face);
+    if (i == total) {
+      setPicture(face, "piece_gt5m/gtmod/gtts_dot_lit_d.img");
+      lit = face;
+      lit.x = dots[sheet].x;
+    } else {
+      setPicture(face, "piece_gt5m/gtmod/gtts_dot_d.img");
+      dots.push(face);
+    }
+    i = i + (1 as int);
+  }
+  return;
+});
+__rawFunctionDefine("unmark", () => {
+  let i!: int;
+  if (dots == null) {
+    return;
+  }
+  i = 0 as int;
+  while (i < dots.size) {
+    root.removeChild(context, dots[i]);
+    i = i + (1 as int);
+  }
+  root.removeChild(context, lit);
+  dots = null;
+  lit = null;
   return;
 });
 

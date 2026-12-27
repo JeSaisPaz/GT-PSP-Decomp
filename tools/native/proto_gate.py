@@ -144,7 +144,7 @@ def strip_name(spelling, name):
 
 
 def rel(path):
-    p = os.path.normpath(path)
+    p = os.path.normpath(path).removeprefix("src/")  # build_link.py compiles through out/src
     r = str(ROOT) + os.sep
     return p[len(r):] if p.startswith(r) else p
 

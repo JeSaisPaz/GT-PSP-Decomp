@@ -98,4 +98,16 @@ export function run(slot: int): void {
   if (slot == 31) {
     __var("gtmod31::main")();
   }
+  if (slot == 32) {
+    __var("gtmod32::main")();
+  }
+  if (slot == 33) {
+    __var("gtmod33::main")();
+  }
+  if (slot == 34) {
+    __var("gtmod34::main")();
+  }
+  if (slot == 35) {
+    __var("gtmod35::main")();
+  }
 }

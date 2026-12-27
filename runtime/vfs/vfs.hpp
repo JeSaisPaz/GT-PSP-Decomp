@@ -11,6 +11,8 @@
 
 namespace gt::vfs {
 
+struct VolEntry;
+
 // PSP sceIo open flags (pspiofilemgr_fcntl.h).
 constexpr int PSP_O_RDONLY = 0x0001;
 constexpr int PSP_O_WRONLY = 0x0002;
@@ -103,9 +105,13 @@ class Vfs {
   struct ModOverride {
     std::string path;
     std::vector<uint8_t> bytes;
+    bool aside = false;  // not in the volume's table: volume_aside() answers for it
   };
   void set_mods(const std::vector<std::filesystem::path>& ordered_mod_dirs,
                 const std::vector<ModOverride>& generated_overrides);
+
+  // Where the data of a file `aside` is in the volume, null when `path` is none.
+  const VolEntry* volume_aside(std::string_view path) const;
 
   int open(std::string_view path, int flags, int mode);
   int close(int fd);

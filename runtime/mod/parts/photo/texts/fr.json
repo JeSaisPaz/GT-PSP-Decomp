@@ -1,0 +1,14 @@
+{
+  "title": "Mode Photo",
+  "about": "En course : pause, puis F8 ou le stick droit enfoncé. Dans une rediffusion, la même touche l'arrête.",
+  "from_replay": "Depuis une rediffusion",
+  "replays": "Choisir une rediffusion",
+  "replays_help": "Les rediffusions sauvegardées, comme au Théâtre",
+  "from_car": "Une de vos voitures sur un circuit",
+  "car": "Voiture",
+  "course": "Circuit",
+  "go": "En piste",
+  "go_help": "La voiture attend sur la ligne de départ et le mode photo s'ouvre",
+  "no_car": "Cette voiture n'est pas dans votre garage.",
+  "not_here": "Cette voiture ne roule ni sur terre ni sur neige. Choisissez une autre voiture ou un autre circuit."
+}

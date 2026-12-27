@@ -20,6 +20,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <span>
@@ -78,7 +79,7 @@ const Value& arg(std::span<const Value> args, std::size_t i);
 enum class Place { Menu, Race, Replay };
 
 struct HostContext {
-  int mod = -1;             // whose code is running (its place in the load order, 0 to 31), -1 for none
+  int mod = -1;             // whose code is running (its place in the load order, the game's own parts first), -1 for none
   Place place = Place::Menu;
   std::uint32_t frame = 0;  // counts the frames the scripts have seen
   gt::pc::Engine* engine = nullptr;  // the game's memory and functions (pc_natives.hpp), during a call only
@@ -108,23 +109,40 @@ void leave_race();  // restores all, the last first
 // Called with the mod's number when it has been switched off: at the next frame, outside every script call.
 void host_on_stop(void (*stopped)(int mod));
 
-// The mods with a script, by their number.
+// The mods with a script, by their number. The first are the parts of the game written as mods are
+// (runtime/mod/parts): no list of mods names them.
 struct HostMod {
   std::string id, name, version;
   bool is_unsafe = false;
   std::vector<std::string> pictures;
+  bool part = false;
+  std::string fault{};  // what stopped it
 };
 std::vector<HostMod>& host_mods();
 std::vector<int>& script_slots();  // for each script that runs, in this order, its mod
-inline constexpr int kMaxMods = 32;
+// Whether the whole library is loaded as the game starts: with a mod, or for a part that asked for it. Else when the
+// player turns to the second page of the main menu.
+bool scripts_awake();
+// Set before the discs are mounted: the parts are loaded from the start (the benchmark's second game).
+extern bool g_wake_parts;
+inline constexpr int kParts = 4;
+inline constexpr int kMaxMods = 32 + kParts;
 inline constexpr char kFirstMark = '0';  // the first mod's character in its code's source name (script_mods.cpp)
 // Switches a mod off until the next start and tells the player; `words` say why, for the log.
 void stop_mod(int mod, std::string_view words);
 bool mod_stopped(int mod);
-void mod_failed(int mod);                  // the guard has switched it off and logged why
-void host_off_bits(std::uint32_t* bits);   // the guard's: a bit for each mod that is off
+const std::string& mod_fault(int mod);  // what stopped it, as the log has it, or ""
+void mod_failed(int mod, std::string words);  // the guard has switched it off and logged why
+void host_off_bits(std::uint32_t* bits);   // the guard's two words: a bit for each mod that is off
 // The names of stopped mods the player has not been told of.
 std::vector<std::string>& untold_stops();
+
+// The launcher's list for the Mods page (host_mods.cpp), read before the scripts are loaded; the folders of its mods and
+// the name of the i-th one's icon among the pictures of the part `mods`.
+void read_mods_list(const std::filesystem::path& file);
+std::vector<std::filesystem::path> mods_list_folders();
+std::string mod_icon(std::size_t i);
+inline constexpr const char* kStartAgain = "start again";  // why the runtime stops then (play_exit_status)
 
 // JSON text of a value and back. Numbers without a fraction are ints when they fit, else floats.
 std::optional<Value> json_parse(std::string_view text, std::string& error);

@@ -601,6 +601,56 @@ bool input_load_controls(const std::string &path) {
     return true;
 }
 
+HostInput input_host() {
+    ensure_initialized();
+    update_gamepad();
+    HostInput in;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const auto key = [&](SDL_Scancode c) { return keys != nullptr && keys[c]; };
+    const auto both = [&](SDL_Scancode less, SDL_Scancode more) { return static_cast<float>(key(more)) - static_cast<float>(key(less)); };
+    in.move[0] = both(SDL_SCANCODE_A, SDL_SCANCODE_D);
+    in.move[1] = both(SDL_SCANCODE_Q, SDL_SCANCODE_E);
+    in.move[2] = both(SDL_SCANCODE_S, SDL_SCANCODE_W);
+    in.look[0] = both(SDL_SCANCODE_J, SDL_SCANCODE_L);
+    in.look[1] = both(SDL_SCANCODE_K, SDL_SCANCODE_I);
+    in.fast = key(SDL_SCANCODE_LSHIFT) || key(SDL_SCANCODE_RSHIFT);
+    in.slow = key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL);
+    const std::pair<SDL_Scancode, uint32_t> on_keys[] = {
+        {SDL_SCANCODE_UP, HostInput::Up}, {SDL_SCANCODE_DOWN, HostInput::Down}, {SDL_SCANCODE_LEFT, HostInput::Left},
+        {SDL_SCANCODE_RIGHT, HostInput::Right}, {SDL_SCANCODE_RETURN, HostInput::Accept}, {SDL_SCANCODE_SPACE, HostInput::Accept},
+        {SDL_SCANCODE_ESCAPE, HostInput::Leave}, {SDL_SCANCODE_H, HostInput::Hide}, {SDL_SCANCODE_R, HostInput::Reset}, {SDL_SCANCODE_F8, HostInput::Open}, {SDL_SCANCODE_TAB, in.fast ? HostInput::LastTab : HostInput::NextTab}};
+    for (const auto& [code, bit] : on_keys)
+        if (key(code)) in.held |= bit;
+    static bool pad_last = false;
+    if (in.held != 0 || in.move[0] != 0 || in.move[1] != 0 || in.move[2] != 0 || in.look[0] != 0 || in.look[1] != 0) pad_last = false;
+    if (g_gamepad != nullptr) {
+        const auto stick = [](SDL_GamepadAxis axis) {
+            const float v = static_cast<float>(SDL_GetGamepadAxis(g_gamepad, axis)) / 32767.0f, dead = std::max(static_cast<float>(g_deadzone) / 100.0f, 0.08f);
+            return std::fabs(v) < dead ? 0.0f : std::copysign((std::min(std::fabs(v), 1.0f) - dead) / (1.0f - dead), v);
+        };
+        const float moved[3] = {stick(SDL_GAMEPAD_AXIS_LEFTX), stick(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - stick(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), -stick(SDL_GAMEPAD_AXIS_LEFTY)};
+        const float looked[2] = {stick(SDL_GAMEPAD_AXIS_RIGHTX), -stick(SDL_GAMEPAD_AXIS_RIGHTY)};
+        uint32_t held = 0;
+        const std::pair<SDL_GamepadButton, uint32_t> on_pad[] = {
+            {SDL_GAMEPAD_BUTTON_DPAD_UP, HostInput::Up}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, HostInput::Down}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, HostInput::Left},
+            {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, HostInput::Right}, {SDL_GAMEPAD_BUTTON_SOUTH, HostInput::Accept}, {SDL_GAMEPAD_BUTTON_EAST, HostInput::Leave},
+            {SDL_GAMEPAD_BUTTON_WEST, HostInput::Hide}, {SDL_GAMEPAD_BUTTON_NORTH, HostInput::Reset}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, HostInput::Open},
+            {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, HostInput::NextTab}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, HostInput::LastTab}};
+        for (const auto& [button, bit] : on_pad)
+            if (SDL_GetGamepadButton(g_gamepad, button)) held |= bit;
+        bool used = held != 0;
+        for (int i = 0; i < 3; ++i) used |= moved[i] != 0, in.move[i] += moved[i];
+        for (int i = 0; i < 2; ++i) used |= looked[i] != 0, in.look[i] += looked[i];
+        in.held |= held;
+        in.fast |= SDL_GetGamepadButton(g_gamepad, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        pad_last |= used;
+    } else {
+        pad_last = false;
+    }
+    in.pad = pad_last;
+    return in;
+}
+
 CtrlState poll() {
     ensure_initialized();
     SDL_PumpEvents();

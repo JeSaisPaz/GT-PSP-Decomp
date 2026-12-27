@@ -1,0 +1,14 @@
+{
+  "title": "Foto-Modus",
+  "about": "Im Rennen: Pause, dann F8 oder rechter Stick. In der Wiederholung stoppt dieselbe Taste.",
+  "from_replay": "Aus einer Wiederholung",
+  "replays": "Gespeicherte Wiederholung wählen",
+  "replays_help": "Ihre gespeicherten Wiederholungen, wie im Theater",
+  "from_car": "Eines Ihrer Autos auf einer Strecke",
+  "car": "Auto",
+  "course": "Strecke",
+  "go": "Auf die Strecke",
+  "go_help": "Das Auto wartet an der Startlinie und der Foto-Modus öffnet",
+  "no_car": "Dieses Auto ist nicht in Ihrer Garage.",
+  "not_here": "Dieses Auto fährt weder auf Erde noch auf Schnee. Bitte wählen Sie ein anderes Auto oder eine andere Strecke."
+}

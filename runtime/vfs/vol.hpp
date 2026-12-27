@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -74,6 +75,7 @@ struct VolOverride {
   // Optional in-memory bytes (generated merged table patches); takes precedence
   // over host_file when set.
   std::shared_ptr<const std::vector<uint8_t>> bytes;
+  bool aside = false;  // its data is in the volume, but the table does not name it: VolView::aside()
 };
 
 // Synthetic GT.VOL file: same format, overridden/added entries point at
@@ -90,6 +92,7 @@ class VolView : public ByteFile {
 
   bool is_passthrough() const { return passthrough_; }
   size_t override_count() const { return override_count_; }
+  const VolEntry* aside(std::string_view path) const;
 
   ~VolView() override = default;
 
@@ -108,6 +111,7 @@ class VolView : public ByteFile {
   std::vector<Segment> segments_;
   uint64_t size_ = 0;
   bool passthrough_ = false;
+  std::map<std::string, VolEntry, std::less<>> aside_;  // by the path in lower case
   size_t override_count_ = 0;
 };
 

@@ -152,6 +152,7 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/save_scope.cpp"
   "${GT_REPO_ROOT}/runtime/mod/save_store.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sound_mixer.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/sound_files.cpp"
   "${GT_REPO_ROOT}/runtime/hle/font/font.cpp"
   "${GT_REPO_ROOT}/runtime/core/core.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pc_natives.cpp"
@@ -159,6 +160,7 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/api/gtts_host.cpp"
   "${GT_REPO_ROOT}/runtime/mod/api/gtts_json.cpp"
   "${GT_REPO_ROOT}/runtime/mod/script_mods.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/menu_pages.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pictures.cpp"
   "${GT_REPO_ROOT}/runtime/mod/page_files.cpp"
   "${GT_REPO_ROOT}/runtime/mod/page_model.cpp"
@@ -199,6 +201,12 @@ target_include_directories(gt_native_host PUBLIC
 target_link_libraries(gt_native_host PUBLIC gt_native_core gt_native_hle)
 target_compile_options(gt_native_host PRIVATE -Wall -Wextra -fno-strict-aliasing)
 gt_native_target(gt_native_host)
+
+add_executable(native_photo_file_tests tests/photo_file_tests.cpp "${GT_REPO_ROOT}/runtime/app/photo_file.cpp")
+target_include_directories(native_photo_file_tests PRIVATE "${GT_REPO_ROOT}/runtime")
+target_link_libraries(native_photo_file_tests PRIVATE ZLIB::ZLIB)
+target_compile_features(native_photo_file_tests PRIVATE cxx_std_20)
+add_test(NAME native_photo_file_tests COMMAND native_photo_file_tests)
 
 add_executable(native_shim_tests tests/shim_tests.cpp tests/shim_caller.c)
 target_include_directories(native_shim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
@@ -251,11 +259,12 @@ endif()
 if(NOT TARGET ge)
   add_subdirectory("${GT_REPO_ROOT}/runtime/ge" "${CMAKE_CURRENT_BINARY_DIR}/ge")
 endif()
-add_executable(gt_native gt_native_main.cpp pc_natives_native.cpp "${GT_REPO_ROOT}/runtime/mod/api/race_physics.cpp"
+add_executable(gt_native gt_native_main.cpp bench.cpp pc_natives_native.cpp "${GT_REPO_ROOT}/runtime/mod/api/race_physics.cpp"
   "${GT_REPO_ROOT}/runtime/mod/api/race_camera.cpp" "${GT_REPO_ROOT}/runtime/mod/api/race_scene.cpp" $<IF:$<BOOL:${WIN32}>,crash_report_win32.cpp,crash_report.cpp>
   "${GT_REPO_ROOT}/tools/ge/softraster.cpp")
 target_link_libraries(gt_native PRIVATE gt_native_host ge ge_softraster)
 target_compile_options(gt_native PRIVATE -Wall -Wextra)
+target_compile_definitions(gt_native PRIVATE GT_BEYOND_VERSION="${_gt_version}")
 set(GT_NATIVE_LINK_RSP "" CACHE FILEPATH
   "Linker response file of the rewrite link (tools/native/build_link.py): rewrite objects, gt_native_fn_table, alias script")
 if(GT_NATIVE_REWRITE_LINK OR GT_NATIVE_RECOMP)
@@ -332,7 +341,8 @@ if(GT_SDL3_DIR AND EXISTS "${GT_SDL3_DIR}/lib/libSDL3.a")
   # After it, what Rust's standard library uses of the system (rustc --print native-static-libs).
   target_link_libraries(gt_native PRIVATE "${_gt_rust_out}/${_gt_rust_target}/release/${CMAKE_STATIC_LIBRARY_PREFIX}hdart.a"
     $<$<BOOL:${WIN32}>:ws2_32 userenv ntdll dbghelp api-ms-win-core-synch-l1-2-0 kernel32>)
-  target_sources(gt_native PRIVATE native_window.cpp "${GT_REPO_ROOT}/runtime/app/car_portrait.cpp")
+  target_sources(gt_native PRIVATE native_window.cpp "${GT_REPO_ROOT}/runtime/app/car_portrait.cpp"
+    "${GT_REPO_ROOT}/runtime/app/photo_mode.cpp" "${GT_REPO_ROOT}/runtime/app/photo_file.cpp")
   target_link_libraries(gt_native PRIVATE platform)
   target_compile_definitions(gt_native PRIVATE GT_NATIVE_WINDOW=1)
 else()
@@ -346,4 +356,17 @@ if(NOT GT_NATIVE_REWRITE_LINK)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/boot_smoke.py"
             --gt-native $<TARGET_FILE:gt_native> --repo "${GT_REPO_ROOT}")
   set_tests_properties(native_boot_smoke PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+# UTF-8 as the process's code page (Windows 10 1903 on): argv, fopen and std::filesystem then take every name
+# a folder or file can have, not only the letters of the system's code page. CMAKE_C_COMPILER is Zig there.
+if(WIN32)
+  set(_gt_utf8 "${CMAKE_CURRENT_BINARY_DIR}/utf8.res")
+  add_custom_command(OUTPUT "${_gt_utf8}"
+    COMMAND "${CMAKE_C_COMPILER}" rc /fo "${_gt_utf8}" "${CMAKE_CURRENT_SOURCE_DIR}/utf8.rc"
+    DEPENDS utf8.rc utf8.manifest VERBATIM)
+  add_custom_target(gt_utf8_res DEPENDS "${_gt_utf8}")
+  add_dependencies(gt_native gt_utf8_res)
+  target_link_options(gt_native PRIVATE "${_gt_utf8}")
+  set_property(TARGET gt_native APPEND PROPERTY LINK_DEPENDS "${_gt_utf8}")
 endif()

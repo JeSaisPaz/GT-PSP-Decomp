@@ -47,8 +47,8 @@ cd "$build"
     --disable-swresample --disable-postproc --disable-network \
     --disable-autodetect --disable-x86asm \
     --enable-shared --enable-avcodec --enable-avformat --enable-avutil --enable-swscale \
-    --enable-decoder=h264,atrac3p,vorbis,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
-    --enable-demuxer=ogg,wav --enable-parser=h264 \
+    --enable-decoder=h264,atrac3p,vorbis,flac,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
+    --enable-demuxer=ogg,wav,flac --enable-parser=h264,flac \
     --disable-gpl --disable-version3 --disable-nonfree \
     --extra-cflags='-O2 -fPIC'
 # Zig's old glibc targets link sysctl but carry no sys/sysctl.h, which configure does not check.

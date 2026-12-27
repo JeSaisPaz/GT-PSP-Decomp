@@ -53,6 +53,7 @@ constexpr std::uint32_t kCanaryWords = 16u;
 constexpr std::uint32_t kCanary = 0x6E615447u; // "GTan"
 
 NativeHost *g_host = nullptr;
+std::uint64_t call_cost() { return gt::core::g_clock_stands ? 0u : gt::core::kDispatchChargeNs + gt::core::kImportChargeNs; }
 HostFiber *g_running = nullptr; // fiber executing native guest code now; nullptr on the host
 
 // Generic call of a native guest function with the eight PSP argument registers, zero-extended:
@@ -326,7 +327,7 @@ void NativeHost::boundary(psprecomp::AllegrexContext &ctx)
     ++stats_.imports;
     if (rt_.stopped()) return;
     edges_since_import_ = 0u;
-    gt::core::charge_and_preempt(rt_, ctx, gt::core::kDispatchChargeNs + gt::core::kImportChargeNs);
+    gt::core::charge_and_preempt(rt_, ctx, call_cost());
     check_stop();
 }
 
@@ -400,7 +401,7 @@ bool NativeHost::short_import(std::uint32_t slot, const std::uint32_t *regs, std
         for (const Continuation &c : g_threads.continuations)
             if (thread_priority(c.uid) < own) short_until_ = 0u;
     }
-    const std::uint64_t now = g_virtual_time_ns + kDispatchChargeNs + kImportChargeNs;
+    const std::uint64_t now = g_virtual_time_ns + call_cost();
     if (now >= short_until_) return false;
     if (stop_at_us_ != 0u && now / 1000u >= stop_at_us_) return false;
     if (g_wall_limit > 0.0 && ((g_dispatch_count + 1u) & 0x3FFu) == 0u) return false;

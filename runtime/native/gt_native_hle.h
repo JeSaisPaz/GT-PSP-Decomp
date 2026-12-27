@@ -53,6 +53,13 @@ GT_GUEST_ABI void gt_native_script_fault(const char *source, uint32_t line, cons
 /* `value` as JavaScript writes it, into `text` (rewrite/adhoc/script_guard.inc): the game image has no C library. */
 GT_GUEST_ABI void gt_native_script_number(char *text, uint32_t size, double value, uint32_t single);
 
+/* A file the volume has beside its table: 1 with its offset in units of 0x40 bytes, stored size, whether it is packed
+ * and its size in `file` (rewrite/io/volume_find.c). */
+GT_GUEST_ABI uint32_t gt_native_volume_file(const char *name, uint32_t *file);
+
+/* A key goes to the onKeyPress of `widget`: its MRenderContext and event (rewrite/b05_ui_r2_00/fn_str_onkeypress_0016ad94.c). */
+GT_GUEST_ABI void gt_native_menu_key(void *widget, uint32_t context, uint32_t event);
+
 /* The cars of mods in a saved garage (rewrite/garage, mod/tables/garage_park.hpp garage_hook). */
 GT_GUEST_ABI uint32_t gt_native_garage(uint32_t op, const void *collection, const void *in, uint32_t in_size,
                                        const void *vacant, void *out);

@@ -284,7 +284,7 @@ void on_fatal(int sig, siginfo_t *si, void *ucv)
         count = c;
     }
     const char *how = "backtrace";
-    if (count == 0) {
+    if (count < 2) { // also after a jump to where no code is
         how = "stack scan (the unwinder cannot walk this stack: overwritten frame?)";
         pcs[0] = rip;
         count = 1 + scan_stack(static_cast<std::uintptr_t>(uc->uc_mcontext.gregs[REG_RSP]), pcs + 1, kMaxFrames - 1);

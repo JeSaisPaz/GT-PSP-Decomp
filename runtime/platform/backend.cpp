@@ -1477,8 +1477,12 @@ bool SdlGeBackend::Impl::createSwapchain() {
     std::vector<VkPresentModeKHR> modes(modeCount);
     GetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &modeCount, modes.data());
     VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
-    for (VkPresentModeKHR m : modes)
-        if (m == VK_PRESENT_MODE_FIFO_KHR) presentMode = m;
+    if (!options.vsync)
+        for (VkPresentModeKHR wanted : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
+            if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) {
+                presentMode = wanted;
+                break;
+            }
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == 0xFFFFFFFFu) {
         WindowSize ds = window->drawable_size();

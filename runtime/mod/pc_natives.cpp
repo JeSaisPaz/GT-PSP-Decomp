@@ -217,7 +217,7 @@ void script_fault(std::string_view source, std::uint32_t line, std::string words
   const std::string_view file = source.substr(split + 1);
   std::fprintf(stderr, "[mods] %.*s line %u: %s. The mod is off until the next start.\n", static_cast<int>(file.size()),
                file.data(), line, words.c_str());
-  gt::mod::mod_failed(source[1] - gt::mod::kFirstMark);
+  gt::mod::mod_failed(source[1] - gt::mod::kFirstMark, std::string(file) + " line " + std::to_string(line) + ": " + words);
 }
 
 void add_natives(Engine& e, std::uint32_t module, const std::uint32_t (&fns)[kNatives]) {

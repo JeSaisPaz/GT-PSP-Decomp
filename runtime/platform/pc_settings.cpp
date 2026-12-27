@@ -363,6 +363,31 @@ bool SettingsHost::set(std::string_view key, std::int32_t value) {
   return false;
 }
 
+bool SettingsHost::replace(const PcSettings& chosen) {
+  const auto change = [&](PcSettings& s) {
+    s.enhanced = chosen.enhanced;
+    s.resolution = chosen.resolution;
+    s.antialiasing = chosen.antialiasing;
+    s.anisotropy = chosen.anisotropy;
+    s.upscale_textures = chosen.upscale_textures;
+    s.hd_art = chosen.hd_art;
+    s.hd_textures = chosen.hd_textures;
+    s.colour_grade = chosen.colour_grade;
+    s.bloom = chosen.bloom;
+    s.vignette = chosen.vignette;
+  };
+  const PcSettings before = settings_;
+  change(settings_);
+  if (path_.empty()) return true;
+  std::string error;
+  auto stored = load_pc_settings(path_, &error);
+  if (!stored) stored = before;
+  change(*stored);
+  if (save_pc_settings(path_, *stored, &error)) return true;
+  std::fprintf(stderr, "[settings] %s\n", error.c_str());
+  return false;
+}
+
 std::vector<std::string> SettingsHost::list(std::string_view key) {
   std::vector<std::string> names;
   if (key == "monitor") {

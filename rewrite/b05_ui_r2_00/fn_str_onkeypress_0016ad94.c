@@ -9,6 +9,11 @@ u32 fn_str_onkeypress_0016ad94(Arg0Object_661edb *value, u32 value2, u32 value3)
   u32 *aux_ptr;
   u32 *temp_ptr;
   Vtable_0016ad94_tmp *object_ptr;
+#if !GT_GUEST_LAYOUT
+  void gt_native_menu_key(void *widget, u32 context, u32 event); /* runtime/native/gt_native_hle.h */
+
+  gt_native_menu_key(value, value2, value3);
+#endif
   if ((value->u32_60 & 4) == 0)
   {
     field_value = value->u32_e0;

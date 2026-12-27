@@ -897,6 +897,24 @@ void HdTextures::clear(GeBackend& backend) {
 
 HdTextures::Stats HdTextures::stats() const { return d_->stats; }
 
+struct Drawings::Files {
+    fs::path zip;
+    gt::ge::Files files;
+};
+Drawings::Drawings(const fs::path& zip) : d_(std::make_unique<Files>()) {
+    std::string why;
+    d_->zip = zip;
+    if (!list_zip(zip, d_->files, &why)) d_->files.clear();
+}
+Drawings::~Drawings() = default;
+std::string Drawings::read(const std::string& name) const {
+    const auto at = d_->files.find(name);
+    std::vector<uint8_t> bytes;
+    std::string why;
+    if (at == d_->files.end() || !read_picture(d_->zip, at->second, bytes, &why)) return {};
+    return {bytes.begin(), bytes.end()};
+}
+
 std::string hd_table() {
     if (const char* path = std::getenv("GT_HD_MAP")) {
         std::ifstream f(path, std::ios::binary);

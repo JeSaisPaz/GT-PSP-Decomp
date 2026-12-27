@@ -251,22 +251,42 @@ void Window::pump_events() {
         } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
             const WindowSize size = drawable_size();
             const float density = SDL_GetWindowPixelDensity(window_);
+            const Rect shown = present_rect(480 * options_.internal_scale, 272 * options_.internal_scale);
+            if (shown.w > 0 && shown.h > 0) {
+                const float per_x = 480.0f / static_cast<float>(shown.w), per_y = 272.0f / static_cast<float>(shown.h);
+                mouse_.x = (event.motion.x * density - static_cast<float>(shown.x)) * per_x;
+                mouse_.y = (event.motion.y * density - static_cast<float>(shown.y)) * per_y;
+                mouse_.dx += event.motion.xrel * density * per_x;
+                mouse_.dy += event.motion.yrel * density * per_y;
+                mouse_.inside = mouse_.x >= 0 && mouse_.y >= 0 && mouse_.x < 480 && mouse_.y < 272;
+            }
             mouse.move(window_to_game(static_cast<int>(event.motion.x * density), static_cast<int>(event.motion.y * density),
                                       static_cast<int>(size.width), static_cast<int>(size.height),
                                       options_.integer_scale, options_.internal_scale));
         } else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
             mouse.move(std::nullopt);
+            mouse_.inside = false;
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
             if (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT) {
                 mouse.click(event.button.button == SDL_BUTTON_RIGHT, event.button.down);
+                (event.button.button == SDL_BUTTON_RIGHT ? mouse_.right : mouse_.left) = event.button.down;
+                if (event.button.button == SDL_BUTTON_LEFT && event.button.down) ++mouse_.left_pressed;
             }
         } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
             mouse.wheel(event.wheel.integer_y);
+            mouse_.wheel += event.wheel.integer_y;
         }
     }
     if (!g_mouse_menu || gt::input_capture_state() == gt::CaptureState::Waiting) mouse.off();
     const bool system_pointer = !mouse.in_menu();
     if (SDL_CursorVisible() != system_pointer) system_pointer ? SDL_ShowCursor() : SDL_HideCursor();
+}
+
+Window::Mouse Window::take_mouse() {
+    const Mouse now = mouse_;
+    mouse_.dx = mouse_.dy = 0;
+    mouse_.left_pressed = mouse_.wheel = 0;
+    return now;
 }
 
 bool Window::quit_requested() const { return quit_; }

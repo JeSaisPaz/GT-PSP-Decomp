@@ -14,6 +14,7 @@ const repoRoot = resolve(here, '..', '..', '..');
 const defaultLib = resolve(repoRoot, 'tools', 'adhoc', 'lib', 'builtins.d.ts');
 // What a mod is written in, instead of TypeScript's libraries and the game's own declarations.
 const modLib = resolve(repoRoot, 'api', 'gtts-lib.d.ts');
+const partLib = resolve(repoRoot, 'runtime', 'mod', 'parts', 'part.d.ts');
 const gttsApiPath = resolve(repoRoot, 'api', 'gtts-manifest.json');
 
 function loadGttsApi() {
@@ -45,7 +46,7 @@ function parsePermissions(text) {
 }
 
 export function parseArgs(argv) {
-  const out = { input: null, output: null, lib: defaultLib, json: false, mode: null, permissions: [], opt: 'all', module: null, unsafe: false, gtts: loadGttsApi() };
+  const out = { input: null, output: null, lib: defaultLib, json: false, mode: null, permissions: [], opt: 'all', module: null, unsafe: false, part: false, gtts: loadGttsApi() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') out.json = true;
@@ -54,6 +55,8 @@ export function parseArgs(argv) {
     else if (arg === '--mode') out.mode = argv[++i];
     else if (arg === '--permissions') out.permissions = parsePermissions(argv[++i]);
     else if (arg === '--unsafe') out.unsafe = true;
+    // A part of the game (runtime/mod/parts): a mod that may read the game's and the library's names with __var().
+    else if (arg === '--part') out.part = out.unsafe = true;
     else if (arg === '--opt') out.opt = argv[++i];
     else if (arg === '--module') out.module = argv[++i];
     else if (arg === '-h' || arg === '--help') out.help = true;
@@ -135,14 +138,14 @@ try {
   const mode = args.mode || (sourceText.includes('__exactLayout(') ? 'exact' : 'mod');
   // A mod's language is gtts-lib.d.ts alone; the game's scripts and the library also have the game's names.
   const mod = mode === 'mod' && !args.module && args.libs[0] === defaultLib;
-  const fe = createFrontEnd(input, sourceText, mod ? [modLib, ...args.libs.slice(1)] : args.libs, args.input, { noLib: mod });
+  const fe = createFrontEnd(input, sourceText, mod ? [modLib, ...(args.part ? [partLib] : []), ...args.libs.slice(1)] : args.libs, args.input, { noLib: mod });
   const annotation = extractAnnotation(sourceText);
-  diagnostics = checkSubset(fe.sourceFile, args.input, { mode, module: args.module ?? undefined });
+  diagnostics = checkSubset(fe.sourceFile, args.input, { mode, part: args.part, module: args.module ?? undefined });
   // TypeScript's own word on what the subset check has refused would only repeat it.
   const refused = new Set(diagnostics.map((d) => `${d.line}:${d.col}`));
   diagnostics.push(...typescriptDiagnostics(fe).filter((d) => !refused.has(`${d.line}:${d.col}`)));
   if (diagnostics.length === 0) {
-    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { warnings, mode, gtts: args.gtts, module: args.module ?? undefined, unsafe: args.unsafe, checker: fe.program.getTypeChecker() }), mode, args.opt);
+    const lower = () => runPasses(lowerModule(fe.sourceFile, args.input, sourceName, { warnings, mode, gtts: args.gtts, module: args.module ?? undefined, unsafe: args.unsafe, part: args.part, checker: fe.program.getTypeChecker() }), mode, args.opt);
     let ir = lower();
     const emitOptions = {};
     if (annotation && annotation.valid && annotation.hashMatches) {

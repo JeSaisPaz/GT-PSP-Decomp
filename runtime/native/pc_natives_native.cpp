@@ -10,6 +10,8 @@
 #include "mod/tables/garage_park.hpp"
 #include "mod/tables/maker_names.hpp"
 #include "native_host.hpp"
+#include "mod/menu_pages.hpp"
+#include "vfs/vol.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -26,7 +28,7 @@ extern "C" void gt_pc_native_capture_state(std::uint32_t out, std::uint32_t argc
 extern "C" void gt_pc_native_text(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
 extern "C" void gt_pc_native_host(std::uint32_t out, std::uint32_t argc, std::uint32_t argv);
 #if GT_NATIVE_LINKED_GAME
-extern "C" std::uint32_t gt_script_mods_off; // rewrite/adhoc/script_guard.inc
+extern "C" std::uint32_t gt_script_mods_off[2]; // rewrite/adhoc/script_guard.inc
 #endif
 
 namespace gt::native {
@@ -172,7 +174,57 @@ void pc_race_pad(std::uint32_t state)
 void pc_menu_input(std::uint32_t device)
 {
     NativeEngine engine;
+    gt::mod::MenuPages &pages = gt::mod::menu_pages();
+    pages.tick(engine, device);
     pc::g_menu_mouse.tick(engine, device);
+    pc::g_menu_mouse.turns(&pages.turns);
+}
+
+std::uint32_t volume_file(const char *name, std::uint32_t *file)
+{
+    const gt::vfs::VolEntry *found = gt::core::g_vfs.volume_aside(name);
+    if (found == nullptr) return 0;
+    file[0] = static_cast<std::uint32_t>(found->offset / 0x40u);
+    file[1] = static_cast<std::uint32_t>(found->csize);
+    file[2] = found->compressed ? 1u : 0u;
+    file[3] = static_cast<std::uint32_t>(found->usize);
+    return 1;
+}
+
+namespace {
+
+// Runs a script file of the volume in the game's root module.
+void load_script(pc::Engine &e, std::string_view path)
+{
+    constexpr std::uint32_t kSystem = pc::kImageBase + 0x299d14u, kRootModule = pc::kImageBase + 0x297cb0u,
+                            kAppend = pc::kImageBase + 0x3ead1cu, kLoad = pc::kImageBase + 0x2780f8u,
+                            kRelease = pc::kImageBase + 0x2579ecu,
+                            kEmptyText = pc::kImageBase + 0x570fd0u + 12u; // the text behind its header
+    const std::uint32_t held = e.scratch(8), text = held + 4u, bytes = e.scratch(path.size());
+    e.write(bytes, path.data(), path.size());
+    e.write(text, &kEmptyText, 4);
+    e.call(kAppend, text, bytes, static_cast<std::uint32_t>(path.size()));
+    e.call(kSystem, held);
+    e.call(kLoad, e.load32(e.call(kRootModule, e.load32(held))), text);
+    e.call(kRelease, held);
+}
+
+} // namespace
+
+// L or R on the main menu while nothing of ours is in the game yet: it is now, and the key goes on to its handler.
+void menu_key(void *widget, std::uint32_t context, std::uint32_t event)
+{
+    gt::mod::MenuPages &pages = gt::mod::menu_pages();
+    if (!pages.asleep()) return;
+    NativeEngine engine;
+    const std::uint32_t key = engine.load32(event + 0x28u);
+    if ((key != 65500u && key != 65495u) ||
+        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(widget)) != gt::mod::MenuPages::main_menu(engine, context))
+        return;
+    pages.wake();
+    gt::core::g_clock_stands = true;  // the player sees no pause
+    load_script(engine, "/scripts/gtmod/wake");
+    gt::core::g_clock_stands = false;
 }
 
 void script_fault(const char *source, std::uint32_t line, const char *words, const char *name)
@@ -261,7 +313,7 @@ void install_pc_natives(pc::Host &host, RecompBridge *recomp, std::function<floa
     g_fog_scale = std::move(fog_scale);
     gt::mod::register_host_functions();
 #if GT_NATIVE_LINKED_GAME
-    gt::mod::host_off_bits(&gt_script_mods_off);
+    gt::mod::host_off_bits(gt_script_mods_off);
 #endif
     if (recomp == nullptr) return;
     g_fog_recompiled = recomp->runs_recompiled(pc::kImageBase + pc::kCourseFog);
@@ -301,6 +353,16 @@ extern "C" void gt_native_script_number(char *text, std::uint32_t size, double v
 extern "C" std::uint32_t gt_native_race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
 {
     return gt::native::race_hook(point, a, b, c);
+}
+
+extern "C" std::uint32_t gt_native_volume_file(const char *name, std::uint32_t *file)
+{
+    return gt::native::volume_file(name, file);
+}
+
+extern "C" void gt_native_menu_key(void *widget, std::uint32_t context, std::uint32_t event)
+{
+    gt::native::menu_key(widget, context, event);
 }
 
 extern "C" std::uint32_t gt_native_garage(std::uint32_t op, const void *collection, const void *in,

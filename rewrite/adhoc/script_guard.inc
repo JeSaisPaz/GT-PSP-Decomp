@@ -1,7 +1,7 @@
 /* Runs a mod's function so that an error in it ends that call only (native build; part of vm_call_code.c).
  *
  * The host's loader (runtime/mod/script_mods.cpp) marks the code of mods: its source name starts with byte 1
- * and a character, '0' for the first mod to 'O' for the 32nd, whose low five bits number the mods' bits here.
+ * and a character, '0' for the first mod, '1' for the second and on: the mods' bits here count from it.
  * Byte 2 marks the function that calls a mod's main(). adhoc_call_code hands every call of such code to
  * script_call, which runs it to its end in a loop of its own. An error jumps back to there; the script's frames
  * are taken down the way a return does it, and the call answers nil. The mod's code does not run again.
@@ -29,7 +29,9 @@ struct GtScriptGuard {
 
 struct GtScriptGuard *gt_script_guards;
 u32 gt_script_mods;
-u32 gt_script_mods_off; /* bit: mod; the host sets them, too */
+u32 gt_script_mods_off[2]; /* bit: mod; the host sets them, too */
+#define SCRIPT_BIT(source) ((u32)(u8)((source)[1] - '0') & 63u)
+#define SCRIPT_OFF(source) (gt_script_mods_off[SCRIPT_BIT(source) >> 5] >> (SCRIPT_BIT(source) & 31u) & 1u)
 
 void gt_native_script_fault(const char *source, u32 line, const char *words, const char *name);
 void gt_native_script_number(char *text, u32 size, double value, u32 single);
@@ -89,9 +91,9 @@ static void script_report(struct GtScriptGuard *g, const char *words, const char
         source = code_source(GT_LOAD_P(GtAdhocCode, call->code));
         line = call->line;
     }
-    if ((gt_script_mods_off >> (source[1] & 31) & 1u) == 0)
+    if (SCRIPT_OFF(source) == 0)
         gt_native_script_fault(source, line, words, name);
-    gt_script_mods_off |= 1u << (source[1] & 31);
+    gt_script_mods_off[SCRIPT_BIT(source) >> 5] |= 1u << (SCRIPT_BIT(source) & 31u);
 }
 
 /* What the instruction was about to do, for the log: %s is `name`. */
@@ -255,7 +257,7 @@ static u32 script_skips(GtAdhocThread *f, GtAdhocCode *code)
 {
     const char *source = code_source(code);
 
-    if (source[0] != 1 || (gt_script_mods_off >> (source[1] & 31) & 1u) == 0 || script_guard(f) != 0)
+    if (source[0] != 1 || SCRIPT_OFF(source) == 0 || script_guard(f) != 0)
         return 0;
     adhoc_stack_push(f, &gt_holder_null_004f2ed8);
     if (f->control_end != f->control_begin)

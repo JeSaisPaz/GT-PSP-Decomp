@@ -3,6 +3,7 @@
 #include "mod/api/gtts_host.hpp"
 #include "mod/pc_natives.hpp"
 #include "mod/profile.hpp"
+#include "mod/save_store.hpp"
 #include "mod/script_mods.hpp"
 #include "mod/script_values.hpp"
 
@@ -101,7 +102,7 @@ Value frame(HostContext& c, std::span<const Value>) {
   if (++g_frames >= kLeastFrames && now - g_window >= kSecond) {
     for (int i = 0; i < kMaxMods; ++i) {
       const std::int64_t used = std::exchange(g_over[i], 0) / g_frames;
-      if (used <= kBudget) continue;
+      if (used <= kBudget || (static_cast<std::size_t>(i) < host_mods().size() && host_mods()[static_cast<std::size_t>(i)].part)) continue;
       char words[96];
       std::snprintf(words, sizeof words, "its functions take %.1f ms of every frame, and may take 2",
                     static_cast<double>(used) / 1e6);
@@ -114,7 +115,13 @@ Value frame(HostContext& c, std::span<const Value>) {
   return g_ended.empty() ? ms : -1.0f - ms;
 }
 
+std::size_t parts() {
+  return static_cast<std::size_t>(std::count_if(host_mods().begin(), host_mods().end(), [](const HostMod& m) { return m.part; }));
+}
+
 Value slots(HostContext&, std::span<const Value>) { return static_cast<std::int32_t>(script_slots().size()); }
+
+constexpr const char* kWake = "wake";
 
 // [i]: the i-th script of the library, nil past the last.
 Value library(HostContext&, std::span<const Value> args) {
@@ -147,7 +154,26 @@ std::string id_of(int mod) {
   return mod >= 0 && static_cast<std::size_t>(mod) < host_mods().size() ? host_mods()[static_cast<std::size_t>(mod)].id : "";
 }
 
+// [on]: whether the running part of the game is to be there from the next start of the game on.
+Value wake(HostContext& c, std::span<const Value> args) {
+  const bool* on = arg(args, 0).boolean();
+  if (on == nullptr || id_of(c.mod).empty()) return false;
+  auto& store = gt::save::mod_store();
+  return *on ? store.set(id_of(c.mod), kWake, "true") : (store.erase(id_of(c.mod), kWake), true);
+}
+
 }  // namespace
+
+bool g_wake_parts = false;
+
+bool scripts_awake() {
+  static const bool early = [] {
+    if (g_wake_parts || script_slots().size() > parts()) return true;
+    return std::any_of(host_mods().begin(), host_mods().end(),
+                       [](const HostMod& m) { return gt::save::mod_store().get(m.id, kWake) != nullptr; });
+  }();
+  return early;
+}
 
 float since_frame() { return g_last == 0 ? 0.0f : static_cast<float>(gt::core::virtual_time_us() - g_last) / 1000.0f; }
 
@@ -179,7 +205,7 @@ Value about(const HostMod& mod) { return Value::Map{{"id", mod.id}, {"name", mod
 Value mods(HostContext&, std::span<const Value>) {
   Value::List list;
   for (std::size_t i = 0; i < host_mods().size(); ++i)
-    if (!mod_stopped(static_cast<int>(i))) list.push_back(about(host_mods()[i]));
+    if (!host_mods()[i].part && !mod_stopped(static_cast<int>(i))) list.push_back(about(host_mods()[i]));
   return success(std::move(list));
 }
 
@@ -203,7 +229,7 @@ Value send(HostContext& c, std::span<const Value> args) {
   Value::List receivers;
   for (std::size_t i = 0; i < host_mods().size(); ++i) {
     const int mod = static_cast<int>(i);
-    if (!mod_stopped(mod) && (*to == "*" ? mod != c.mod : host_mods()[i].id == *to)) receivers.push_back(mod);
+    if (!mod_stopped(mod) && !host_mods()[i].part && (*to == "*" ? mod != c.mod : host_mods()[i].id == *to)) receivers.push_back(mod);
   }
   if (receivers.empty() && *to != "*") return failure("unknown_mod", "no mod " + *to + " is running");
   return success(Value::Map{{"to", std::move(receivers)}, {"from", id_of(c.mod)}});
@@ -231,6 +257,7 @@ void register_core_host() {
   host_register("core.ended", &ended);
   host_register("core.frame", &frame);
   host_register("core.slots", &slots);
+  host_register("core.wake", &wake);
   host_register("core.library", &library);
   host_register("core.mod_of", &mod_of);
   host_register("core.picture", &picture);

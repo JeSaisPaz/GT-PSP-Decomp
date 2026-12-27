@@ -24,6 +24,7 @@ void register_display(psprecomp::Runtime &rt) {
             g_display_fb_top = top;
             g_display_fb_stride = width;
             g_display_fb_valid = top != 0u && width != 0u;
+            if (g_frame_done_hook && g_display_fb_valid) g_frame_done_hook(top, width);
             if (g_display_target_hook) g_display_target_hook(g_display_fb_valid ? top : 0u);
             ctx.set_gpr(2, 0u);
         });

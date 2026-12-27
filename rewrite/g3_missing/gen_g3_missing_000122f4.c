@@ -438,7 +438,7 @@ void gen_g3_missing_000122f4(Arg0Object_78ef53 *value, u32 value2)
 
     *((u32 *) (GT_LOAD_P(void, value->voidptr_74) + 0xe0)) = (*((u32 *) (GT_LOAD_P(void, value->voidptr_74) + 0xe0))) | 0x4000;
     *((u32 *) (GT_LOAD_P(void, value->voidptr_78) + 0xe0)) = (*((u32 *) (GT_LOAD_P(void, value->voidptr_78) + 0xe0))) | 0x4000;
-    *((u32 *) (GT_LOAD_P(LocalView_g3_missing_000122f4_tmp8, value->ptr_7c) + 0xe0)) = (*((u32 *) (GT_LOAD_P(LocalView_g3_missing_000122f4_tmp8, value->ptr_7c) + 0xe0))) & 0xffffbfff;
+    *((u32 *) (GT_LOAD_P(void, value->ptr_7c) + 0xe0)) = (*((u32 *) (GT_LOAD_P(void, value->ptr_7c) + 0xe0))) & 0xffffbfff;
     *((u32 *) (GT_LOAD_P(void, value->voidptr_80) + 0xe0)) = (*((u32 *) (GT_LOAD_P(void, value->voidptr_80) + 0xe0))) & 0xffffbfff;
     *((u32 *) (GT_LOAD_P(void, value->voidptr_84) + 0xe0)) = (*((u32 *) (GT_LOAD_P(void, value->voidptr_84) + 0xe0))) & 0xffffbfff;
     node_ptr = (void *) GT_LOAD_P(LocalView_g3_missing_000122f4_tmp3, value->ptr_16c);

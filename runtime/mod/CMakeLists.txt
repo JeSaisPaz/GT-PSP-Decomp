@@ -96,6 +96,15 @@ if(GT_AVFORMAT_LIBRARY)
   target_link_libraries(sound_mixer_tests PRIVATE ${GT_AVFORMAT_LIBRARY} "${GT_FFMPEG_ROOT}/lib/libavcodec.so"
     "${GT_FFMPEG_ROOT}/lib/libavutil.so")
   add_test(NAME sound_mixer COMMAND sound_mixer_tests)
+
+  add_executable(music_fuzz_tests tests/music_fuzz_tests.cpp sound_mixer.cpp sound_files.cpp)
+  target_compile_features(music_fuzz_tests PRIVATE cxx_std_20)
+  target_include_directories(music_fuzz_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. "${GT_FFMPEG_ROOT}/include")
+  target_compile_definitions(music_fuzz_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(music_fuzz_tests PRIVATE ${GT_AVFORMAT_LIBRARY} "${GT_FFMPEG_ROOT}/lib/libavcodec.so"
+    "${GT_FFMPEG_ROOT}/lib/libavutil.so")
+  add_test(NAME music_fuzz COMMAND music_fuzz_tests)
+  set_tests_properties(music_fuzz PROPERTIES TIMEOUT 20)
 endif()
 
 # B2: resolved profile loader + per-mod sandbox (runtime mod host tests).
@@ -107,6 +116,7 @@ add_library(gt_mod_host STATIC
   script_values.cpp
   api/gtts_host.cpp
   api/gtts_json.cpp
+  menu_pages.cpp
   pictures.cpp
   page_files.cpp
   page_model.cpp

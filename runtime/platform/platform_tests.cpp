@@ -413,6 +413,25 @@ void test_capture(const std::filesystem::path &path) {
     input_load_controls(path.string()); // missing: defaults, and captures are written there
     input_use_default_controls();
 
+    // The photo mode reads the pad whatever its buttons are set to.
+    const auto axis = [&](int a, float v) {
+        SDL_SetJoystickVirtualAxis(pad, a, static_cast<Sint16>(v * 32767));
+        SDL_UpdateJoysticks();
+    };
+    const HostInput rest = input_host();
+    check(rest.held == 0 && rest.move[0] == 0 && rest.move[1] == 0 && rest.move[2] == 0 && rest.look[0] == 0 && rest.look[1] == 0, "a pad at rest");
+    axis(SDL_GAMEPAD_AXIS_LEFTY, -1);
+    axis(SDL_GAMEPAD_AXIS_RIGHTX, 0.6f);
+    axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1);
+    press(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
+    const HostInput used = input_host();
+    check(used.move[2] > 0.99f && used.move[1] > 0.99f && used.look[0] > 0.3f && used.look[0] < 0.7f && used.held == HostInput::NextTab && used.pad,
+          "forward, up, look right and the next tab");
+    axis(SDL_GAMEPAD_AXIS_LEFTY, 0);
+    axis(SDL_GAMEPAD_AXIS_RIGHTX, 0);
+    axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -1);
+    press(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, false);
+
     check(press(SDL_GAMEPAD_BUTTON_SOUTH, true).buttons == kCtrlCross, "the pad works");
     input_begin_capture(kCtrlSquare); // the button that opened the row is still held
     check(input_capture_state() == CaptureState::Waiting && poll().buttons == 0, "the game is muted");

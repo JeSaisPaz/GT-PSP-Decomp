@@ -86,6 +86,9 @@ class SettingsHost final : public Host {
   // The stored resolution, or the chosen monitor's own.
   std::uint32_t picture_height() const { return settings_.resolution ? settings_.resolution : screen_height(); }
 
+  // "Find the best settings", taken: the picture's settings of `chosen` go into the file, the rest stays.
+  bool replace(const PcSettings& chosen);
+
   std::optional<std::int32_t> get(std::string_view key) override;
   bool set(std::string_view key, std::int32_t value) override;
   std::vector<std::string> list(std::string_view key) override;

@@ -444,6 +444,7 @@ struct Vfs::Impl {
         VolOverride vo;
         vo.path = path;
         vo.bytes = bytes;
+        vo.aside = ov.aside;
         vol_map[lower] = std::move(vo);
       }
     }
@@ -844,6 +845,13 @@ void Vfs::set_mods(const std::vector<std::filesystem::path>& ordered_mod_dirs,
 void Vfs::set_builtin_dir(std::filesystem::path dir) {
   std::lock_guard<std::mutex> lock(impl_->mu);
   impl_->set_builtin(std::move(dir));
+}
+
+const VolEntry* Vfs::volume_aside(std::string_view path) const {
+  const auto* disc = impl_->find_mount("disc0:");
+  if (disc == nullptr || disc->vol_view == nullptr) return nullptr;
+  while (path.starts_with('/')) path.remove_prefix(1);
+  return disc->vol_view->aside(path);
 }
 
 int Vfs::open(std::string_view path, int flags, int mode) {

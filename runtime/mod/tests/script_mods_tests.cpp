@@ -10,6 +10,14 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include "mod/api/gtts_host.hpp"
+
+// The host table is not linked in here: as with a game started without the launcher.
+namespace gt::mod {
+bool scripts_awake() { return false; }
+std::vector<std::filesystem::path> mods_list_folders() { return {}; }
+std::string mod_icon(std::size_t i) { return {}; }
+}  // namespace gt::mod
 
 namespace {
 

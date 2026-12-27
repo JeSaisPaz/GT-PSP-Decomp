@@ -218,6 +218,8 @@ fn golden_launch_plan_argv_env_and_resolved_profile() {
             "work/launcher-golden/state/settings.json",
             "--controls",
             "work/launcher-golden/game/controls.ini",
+            "--music-dir",
+            "work/launcher-golden/music",
             "--psp-language",
             "1",
             "--ms0",

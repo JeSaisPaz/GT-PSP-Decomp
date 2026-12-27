@@ -9,10 +9,44 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <utility>
 
 namespace gt::pc {
+
+inline std::uint32_t g_ctrl_pressed = 0u;  // buttons that went down since these were last taken (menu_pages.cpp)
+
+// What turns the pages of the main menu besides its keys (menu_pages.hpp).
+struct MenuTurns {
+  bool open = false;    // the main menu is there and has a further page
+  bool asleep = false;  // nothing of ours is in the game yet: the first turn has to be a press of R or L
+  int sheet = 0, total = 2;  // the page shown, 0 the game's own, and how many there are
+  int steps = 0;        // pages to go on, or back, for which the game had no key
+
+  static constexpr int kNext[4] = {444, 114, 28, 40}, kPrev[4] = {8, 114, 28, 40};  // tiles.ts attach()
+  static constexpr int kMarkY = 219;
+  // The dots of the page mark, around the middle of the screen (tiles.ts mark()).
+  int apart() const { return std::min(12, 320 / std::max(total, 1)); }
+  int mark_x(int page) const { return 240 + (2 * page - (total - 1)) * apart() / 2; }
+  // Whether (x, y) is on a dot of the page mark.
+  bool on_mark(int x, int y) const {
+    if (asleep || total <= 2 || std::abs(y - kMarkY) > 6) return false;
+    for (int page = 0; page < total; ++page)
+      if (2 * std::abs(x - mark_x(page)) <= apart()) return true;
+    return false;
+  }
+  // How far a click at (x, y) turns, 0 for not at all.
+  int at(int x, int y) const {
+    const auto on = [&](const int (&r)[4]) { return x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]; };
+    if (on(kNext)) return 1;
+    if (sheet > 0 && on(kPrev)) return -1;
+    if (!asleep && total > 2 && std::abs(y - kMarkY) <= 6)
+      for (int page = 0; page < total; ++page)
+        if (2 * std::abs(x - mark_x(page)) <= apart()) return page - sheet;
+    return 0;
+  }
+};
 
 class MenuMouse {
  public:
@@ -28,6 +62,7 @@ class MenuMouse {
   void movie(bool plays) { movie_ = plays; }
   // `device` is the argument of kMenuInput.
   void tick(Engine& e, std::uint32_t device);
+  void turns(MenuTurns* turns) { turns_ = turns; }
   // The game shows its own pointer now, so the system's would be a second one.
   bool in_menu() const { return position_.has_value() && idle_ < kIdle; }
 
@@ -41,6 +76,12 @@ class MenuMouse {
   };
   std::uint32_t button(Button& b, bool ready, std::uint32_t psp);
   void slide(Engine& e, std::uint32_t bar, std::uint32_t popup);
+  void turn(int step) {
+    if (turns_->asleep) (step > 0 ? next_ : back_).wanted = true;
+    else turns_->steps += step;
+  }
+  Button next_, back_;
+  MenuTurns* turns_ = nullptr;
   static bool inside(Engine& e, std::uint32_t widget, float x, float y);
   static std::uint32_t list_entry(Engine& e, std::uint32_t popup, float x, float y);
   static bool take_cell(Engine& e, std::uint32_t context, std::uint32_t box, bool grid, bool enters, float x, float y);
@@ -71,7 +112,12 @@ inline void MenuMouse::click(bool right, bool down) {
   const bool pressed = down && !b.down;
   b.down = down;
   if (!right && !down && !b.wanted) drags_ = false;
-  if (pressed && position_) {
+  const bool mark = pressed && !right && position_ && turns_ != nullptr && turns_->open &&
+                    turns_->on_mark(position_->first, position_->second);
+  const int step = pressed && !right && position_ && turns_ != nullptr && turns_->open ? turns_->at(position_->first, position_->second) : 0;
+  if (step != 0) {
+    turn(step);
+  } else if (pressed && position_ && !mark) {
     b.wanted = true;
     wheel_ = wheel_frame_ = 0;  // what is left of its steps would take the focus away again
     if (!right) active_ = true, still_ = 0;  // the focus goes to what is below the pointer now, first
@@ -79,13 +125,19 @@ inline void MenuMouse::click(bool right, bool down) {
 }
 
 inline void MenuMouse::wheel(int steps) {
-  if (position_) wheel_ += steps;
+  if (position_ && turns_ != nullptr && turns_->open && !slider_) {
+    turn(-steps);  // one page for each notch, as the keys pressed while they move
+  } else if (position_) {
+    wheel_ += steps;
+  }
 }
 
 inline void MenuMouse::off() {
   const bool movie = movie_;  // the page is still there when the mouse comes back
+  MenuTurns* const turns = turns_;
   *this = MenuMouse{};
   movie_ = movie;
+  turns_ = turns;
 }
 
 inline std::uint32_t MenuMouse::button(Button& b, bool ready, std::uint32_t psp) {
@@ -118,7 +170,8 @@ inline std::uint32_t MenuMouse::frame(bool other_input) {
     left_.wanted = false;
     right_.wanted |= dismiss_;
   }
-  std::uint32_t buttons = button(left_, active_ && still_ >= kSettled, 0x4000u) | button(right_, true, 0x2000u);
+  std::uint32_t buttons = button(left_, active_ && still_ >= kSettled, 0x4000u) | button(right_, true, 0x2000u) | button(next_, true, 0x200u) |
+                          button(back_, true, 0x100u);
   if (wheel_ != 0) {  // one step for each notch: a tap on right or left for an open slider, else on up or down
     if (!slider_) active_ = false;
     if (++wheel_frame_ <= kTap) buttons |= wheel_ > 0 ? (slider_ ? 0x20u : 0x10u) : (slider_ ? 0x80u : 0x40u);

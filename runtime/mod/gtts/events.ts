@@ -60,7 +60,7 @@ class Subscription {
 
 let names: string[] = ["game_start", "menu_open", "race_start", "race_end", "frame", "tile_press", "menu_close", "race_grid", "race_go",
   "race_pause", "lap", "sector", "overtake", "penalty", "race_finish", "day_change", "car_change", "before_save",
-  "mod_message", "career_ready"];
+  "mod_message", "career_ready", "settings_open"];
 let subscriptions: Subscription[] = [];
 // Those to "frame", apart: they are gone through for every frame.
 let frames: Subscription[] = [];
@@ -743,6 +743,26 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
   page = menu;
   send(payload, -1);
   page = null;
+}
+
+// Whether the mod has a page of settings: it waits for settings_open.
+export function hasSettings(mod: int): boolean {
+  let i: int = 0;
+  while (i < subscriptions.length) {
+    const s: Subscription = subscriptions[i];
+    if (s.live && s.mod == mod && s.event == "settings_open") {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+// The player asked for the settings of the mod `to` on the Mods page.
+export function openSettings(to: int): void {
+  const payload: Payload = new Payload();
+  payload.kind = "settings_open";
+  send(payload, to);
 }
 
 // The player pressed the tile `tileId` of the mod `to` on the main menu `menu`.

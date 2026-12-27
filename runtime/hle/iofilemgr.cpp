@@ -62,7 +62,7 @@ void register_iofilemgr(psprecomp::Runtime &rt) {
             // caller blocks until a deferred completion event and other ready
             // threads run meanwhile. Without this scheduling point the game's
             // I/O worker outruns the waiter and takes a different sync path.
-            if (size > 0u && !g_interrupts_suspended && !in_vblank_interrupt()) {
+            if (size > 0u && !g_clock_stands && !g_interrupts_suspended && !in_vblank_interrupt()) {
                 // Own delay model (PSP disc latency ~ floor + byte time);
                 // reference trace: 9982-byte read waits ~104 us (64 us + 4 ns/B).
                 const std::uint64_t delay_ns = 64000ull + static_cast<std::uint64_t>(size) * 4ull;

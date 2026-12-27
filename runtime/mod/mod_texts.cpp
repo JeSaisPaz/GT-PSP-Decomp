@@ -22,11 +22,7 @@ const std::string* find(int mod, std::string_view language, std::string_view key
   return text != file->second.end() ? &text->second : nullptr;
 }
 
-std::string read(const std::filesystem::path& path, Texts& out) {
-  std::error_code ec;
-  if (std::filesystem::file_size(path, ec) > kTextsBytes || ec) return "is larger than " + std::to_string(kTextsBytes >> 10) + " KiB";
-  std::ifstream in(path, std::ios::binary);
-  const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+std::string read(std::string_view bytes, Texts& out) {
   std::string error;
   const std::optional<Value> json = json_parse(bytes, error);
   if (!json) return "is no JSON: " + error;
@@ -41,6 +37,11 @@ std::string read(const std::filesystem::path& path, Texts& out) {
 }
 
 }  // namespace
+
+void add_mod_texts(int mod, const std::string& language, std::string_view json) {
+  Texts texts;
+  if (read(json, texts).empty()) g_texts[{mod, language}] = std::move(texts);
+}
 
 std::string_view language_code(std::string_view game) {
   for (const auto& [theirs, ours] : kLanguages)
@@ -58,8 +59,15 @@ void load_mod_texts(int mod, const std::filesystem::path& folder, const std::fun
       log("texts/" + it->path().filename().string() + " is no language of the game");
       continue;
     }
+    if (std::filesystem::file_size(it->path(), ec) > kTextsBytes || ec) {
+      log("texts/" + name + ".json is larger than " + std::to_string(kTextsBytes >> 10) + " KiB");
+      ec.clear();
+      continue;
+    }
+    std::ifstream in(it->path(), std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), {});
     Texts texts;
-    if (const std::string error = read(it->path(), texts); !error.empty()) log("texts/" + name + ".json " + error);
+    if (const std::string error = read(bytes, texts); !error.empty()) log("texts/" + name + ".json " + error);
     else g_texts[{mod, name}] = std::move(texts);
   }
 }

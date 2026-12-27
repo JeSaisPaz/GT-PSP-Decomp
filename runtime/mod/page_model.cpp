@@ -16,6 +16,8 @@ constexpr float kRow = 24, kGap = 2, kCell = 40;       // a line; one of several
 constexpr float kTableHead = 20, kTableRow = 22;
 constexpr float kCard = 88, kCardHeight = 68;          // a car
 constexpr float kColumnGap = 8;
+constexpr float kSeekTimes = 52, kIconGap = 8;           // the times beside a seek bar; between icons
+constexpr int kSegments = 40;                            // the places of a seek bar the mouse can press
 constexpr int kStride = 4096, kTextLine = 4095, kHeadLine = 4094;  // the lines of an item: its rows or cars, its text, a table's head
 
 PageError invalid(std::string message) { return {"invalid_page", std::move(message)}; }
@@ -175,7 +177,8 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
   static constexpr std::pair<const char*, Kind> kKinds[] = {
       {"button", Kind::Button}, {"toggle", Kind::Toggle},   {"choice", Kind::Choice},     {"slider", Kind::Slider}, {"input", Kind::Input},
       {"label", Kind::Label},   {"heading", Kind::Heading}, {"gap", Kind::Gap},           {"picture", Kind::Picture},
-      {"progress", Kind::Progress}, {"table", Kind::Table}, {"cars", Kind::Cars},         {"canvas", Kind::Canvas}};
+      {"progress", Kind::Progress}, {"table", Kind::Table}, {"cars", Kind::Cars},         {"canvas", Kind::Canvas},
+      {"seek", Kind::Seek},     {"icons", Kind::Icons}};
   Fields f{from, "item \"" + item.id + "\""};
   if (const Value* kind = f.get("kind")) {
     const auto known = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto& k) { return kind->text() != nullptr && *kind->text() == k.first; });
@@ -262,6 +265,43 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       f.number("max", item.max);
       if (!f.error && !(item.max > 0)) f.wrong("max", "must be above 0");
       break;
+    case Kind::Seek:
+      needs("value");
+      needs("max");
+      f.number("value", item.number);
+      f.number("max", item.max);
+      f.number("step", item.step);
+      f.text("left", item.text, 16);
+      f.text("right", item.value, 16);
+      if (!f.error && !(item.max > 0)) f.wrong("max", "must be above 0");
+      if (!f.error && !(item.step > 0)) f.wrong("step", "must be above 0");
+      handler("onChange", true);
+      break;
+    case Kind::Icons: {
+      needs("buttons");
+      f.flag("large", item.large);
+      if (const Value* buttons = f.get("buttons")) {
+        const Value::List* list = buttons->list();
+        if (list == nullptr || list->empty() || list->size() > 8) {
+          f.wrong("buttons", "must be a list of 1 to 8 buttons");
+        } else {
+          item.buttons.assign(list->size(), {});
+          for (std::size_t i = 0; i < list->size() && !f.error; ++i) {
+            Fields b{(*list)[i], f.where + ", button " + std::to_string(i + 1)};
+            auto& [id, name, help] = item.buttons[i];
+            b.text("id", id, Limits::kId);
+            b.text("picture", name);
+            b.text("help", help);
+            if (id.empty()) b.wrong("id", "is missing");
+            if (name.empty()) b.wrong("picture", "is missing");
+            if (!b.error) picture(b.get("picture"));
+            if (b.error && !f.error) f.error = b.error;
+          }
+        }
+      }
+      handler("onPress", true);
+      break;
+    }
     case Kind::Table: {
       needs("rows");
       f.texts("head", item.head, 1, Limits::kColumns);
@@ -385,7 +425,8 @@ Error PageModel::read_page(const Value& from, Page& page, bool change) {
   if (const Value* focus = f.get("focus"); focus != nullptr && !f.error) {
     const auto it = std::find_if(page.items.begin(), page.items.end(), [&](const Item& i) { return focus->text() != nullptr && i.id == *focus->text(); });
     if (it == page.items.end()) f.wrong("focus", "must be the id of an item");
-    else page.focus = static_cast<int>(it - page.items.begin()) * kStride;
+    else page.focus = static_cast<int>(it - page.items.begin()) * kStride +
+                      (it->kind == Kind::Icons && it->large ? static_cast<int>(it->buttons.size()) / 2 : 0);  // play, in a player
   }
   return f.error;
 }
@@ -468,6 +509,24 @@ std::vector<PageModel::Line> PageModel::lines(const Page& page) const {
       case Kind::Gap: whole(10, false); break;
       case Kind::Picture: whole(static_cast<float>(item.height), false); break;
       case Kind::Canvas: whole(static_cast<float>(item.height), false); break;
+      case Kind::Seek: {
+        end_row();
+        // The bar with its times, then over the bar the places that can be chosen.
+        out.push_back({number + kTextLine, 0, y, kPageWidth, kRow, false});
+        const float wide = (kPageWidth - 2 * kSeekTimes) / kSegments;
+        for (int k = 0; k < kSegments; ++k) out.push_back({number + k, kSeekTimes + wide * static_cast<float>(k), y, wide, kRow, live});
+        y += kRow + kGap;
+        break;
+      }
+      case Kind::Icons: {
+        end_row();
+        const float w = item.large ? 64.0f : 44.0f, h = item.large ? 40.0f : 28.0f, n = static_cast<float>(item.buttons.size());
+        float x = std::floor((kPageWidth - n * w - (n - 1) * kIconGap) / 2);
+        for (std::size_t b = 0; b < item.buttons.size(); ++b, x += w + kIconGap)
+          out.push_back({number + static_cast<int>(b), x, y, w, h, live});
+        y += h + 2 * kGap;
+        break;
+      }
       case Kind::Table:
         end_row();
         if (!item.text.empty()) out.push_back({number + kTextLine, 0, y, kPageWidth, kRow, false}), y += kRow;
@@ -594,8 +653,27 @@ Value PageModel::press(int line) {
       return told(item->id, "onChange", {{"on", item->on}});
     case Kind::Table: return item->pressable && sub < item->rows.size() ? told(item->id, "onPress", {{"row", static_cast<std::int32_t>(sub)}}) : Value();
     case Kind::Cars: return sub < item->cars.size() ? told(item->id, "onPress", {{"carId", item->cars[sub]}}) : Value();
+    case Kind::Icons: return sub < item->buttons.size() ? told(item->id, "onPress", {{"button", item->buttons[sub].id}}) : Value();
+    case Kind::Seek:
+      if (sub >= kSegments) return {};
+      item->number = item->max * (static_cast<float>(sub) + 0.5f) / kSegments;
+      item->revision = ++revision_;
+      return told(item->id, "onChange", {{"value", item->number}});
     default: return {};
   }
+}
+
+Value PageModel::nudge(std::string_view name) {
+  if (pages_.empty() || (name != "left" && name != "right")) return {};
+  Page& page = pages_.back();
+  Item* item = page.focus < 0 ? nullptr : item_of(page.focus);
+  if (item == nullptr || item->kind != Kind::Seek || item->disabled || item->hidden) return {};
+  item->number = std::clamp(item->number + (name == "right" ? item->step : -item->step), 0.0f, item->max);
+  item->revision = ++revision_;
+  // The pointer goes with it.
+  page.focus = page.focus / kStride * kStride +
+               std::min(static_cast<int>(item->number / item->max * kSegments), kSegments - 1);
+  return told(item->id, "onChange", {{"value", item->number}});
 }
 
 Value PageModel::set(int line, int index) {
@@ -694,6 +772,19 @@ Value PageModel::view() {
         kind = "progress";
         put("part", std::clamp(item.number / item.max, 0.0f, 1.0f));
         break;
+      case Kind::Seek:
+        if (sub != kTextLine) {
+          kind = "segment";
+          break;
+        }
+        kind = "seek";
+        put("part", std::clamp(item.number / item.max, 0.0f, 1.0f));
+        break;
+      case Kind::Icons:
+        kind = "icon";
+        put("picture", item.buttons[static_cast<std::size_t>(sub)].picture);
+        put("large", item.large);
+        break;
       case Kind::Table: {
         if (sub == kTextLine) {
           kind = "heading";
@@ -742,9 +833,15 @@ Value PageModel::view() {
     shown.emplace_back(std::move(out));
   }
   const Item* chosen = item_of(page.focus);
+  std::string help = chosen != nullptr && !chosen->help.empty() ? chosen->help : page.help;
+  // A button of a row of pictures says what it is.
+  if (chosen != nullptr && chosen->kind == Kind::Icons) {
+    const auto b = static_cast<std::size_t>(page.focus % kStride);
+    if (b < chosen->buttons.size() && !chosen->buttons[b].help.empty()) help = chosen->buttons[b].help;
+  }
   Value::Map out{{"id", page.id},       {"mod", page.mod},
                  {"title", page.title}, {"subtitle", page.subtitle},
-                 {"help", chosen != nullptr && !chosen->help.empty() ? chosen->help : page.help},
+                 {"help", help},
                  {"background", page.background}, {"focus", page.focus}, {"lines", std::move(shown)}};
   if (chosen != nullptr && chosen->kind == Kind::Cars && chosen->help.empty())
     out.emplace_back("car", chosen->cars[static_cast<std::size_t>(page.focus % kStride)]);

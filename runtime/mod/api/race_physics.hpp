@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace gt::mod::race {
 
@@ -28,6 +29,12 @@ void reset_physics(int mod);
 
 int cars();  // on the course now, 0 outside a race
 int place_of(int car);  // its place in the game's own lists
+// The race or its replay stops and goes on, as in the pause menu.
+bool stand_still(bool still);
+bool stands_still();
+bool car_place(float place[3]);  // of the player's car, metres, y is up; false without one
+std::string car_name();      // of the player's car, for a player to read; "" without a race
+std::string course_label();  // "suzuka_east"
 std::uint32_t world();  // their address in the game's memory, for tests
 // Adds to the speed of a car, in metres per second; y is up.
 bool held(int car);  // it still waits for its start: three frames longer than the race, or its own delay

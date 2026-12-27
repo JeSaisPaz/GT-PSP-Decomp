@@ -3,7 +3,7 @@
 // which runtime/mod/script_mods.cpp embeds, so no player needs Node.
 //   node tools/gtts/prelude.mjs [--check]
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +44,7 @@ const library = [
 ];
 // Those that are loaded when they are needed, by name; the loader itself takes the place of a script of the game, and
 // page is that of the menu project the pages of mods are drawn with (page_layout.mjs).
-const others = [['race_page', null], ['race_watch', null], ['time_page', null], ['drift_page', null], ['run_page', null], ['race_record', null], ['page', null], ['loader', null]];
+const others = [['race_page', null], ['race_watch', null], ['time_page', null], ['drift_page', null], ['run_page', null], ['race_record', null], ['page', null], ['loader', null], ['wake', null]];
 
 // Each name the loader reaches outside a function has a slot; two names that share one silently
 // give the second the first's value.
@@ -67,8 +67,12 @@ for (const [name, text] of texts) {
   }
 }
 
+// The parts of the game written as mods are, in the order of their tiles: runtime/mod/parts/<name>/main.ts, which may
+// reach the game like an unsafe mod, its pictures/*.png (what `gtmod build` makes of the .svg beside each) and texts/*.json.
+const parts = ['music', 'photo', 'benchmark', 'mods'];
+
 // The pictures of the arrows: what `gtmod build` makes of the .svg beside each, at 224x320.
-const pictures = [['kPrev', 'prev'], ['kPrevLit', 'prev_lit'], ['kNext', 'next'], ['kNextLit', 'next_lit']];
+const pictures = [['kPrev', 'prev'], ['kPrevLit', 'prev_lit'], ['kNext', 'next'], ['kNextLit', 'next_lit'], ['kDot', 'dot'], ['kDotLit', 'dot_lit']];
 const array = (name, bytes) => {
   let out = `inline constexpr unsigned char ${name}[] = {\n`;
   for (let i = 0; i < bytes.length; i += 16) out += '    ' + bytes.slice(i, i + 16).join(', ') + ',\n';
@@ -89,6 +93,24 @@ try {
     text += array('k_' + name, [...readFileSync(out)]);
     if (name !== 'loader' && name !== 'page') table += `    {"${name}", k_${name}, ${library.some((l) => l[0] === name)}},\n`;
   }
+  const symbol = (name) => name.replace(/[^a-z0-9]/g, '_');
+  let own = 'struct PartFile {\n  const char* name;\n  std::span<const unsigned char> bytes;\n};\nstruct Part {\n  const char* name;\n' +
+    '  std::span<const unsigned char> script;\n  std::span<const PartFile> pictures, texts;\n};\n', list = '';
+  for (const name of parts) {
+    const folder = join(root, 'runtime/mod/parts', name), out = join(temp, name + '.part.adc');
+    const built = spawnSync(process.execPath, ['tools/gtts/gtts.mjs', 'build', `runtime/mod/parts/${name}/main.ts`, '-o', out, '--part'],
+      { cwd: root, encoding: 'utf8' });
+    if (built.status !== 0) throw new Error(`parts/${name}:\n${built.stderr}`);
+    text += array(`kPart_${name}`, [...readFileSync(out)]);
+    for (const [kind, end] of [['pictures', '.png'], ['texts', '.json']]) {
+      const files = existsSync(join(folder, kind)) ? readdirSync(join(folder, kind)).filter((f) => f.endsWith(end)).sort() : [];
+      for (const f of files) text += array(`kPart_${name}_${symbol(f)}`, [...readFileSync(join(folder, kind, f))]);
+      own += `inline constexpr PartFile kPart_${name}_${kind}[] = {\n` +
+        files.map((f) => `    {"${f.slice(0, -end.length)}", kPart_${name}_${symbol(f)}},\n`).join('') + '};\n';
+    }
+    list += `    {"${name}", kPart_${name}, kPart_${name}_pictures, kPart_${name}_texts},\n`;
+  }
+  text += own + 'inline constexpr Part kPartScripts[] = {\n' + list + '};\n';
   text += table + '};\n' + array('kPageProject', [...Buffer.from(pageProject)]);
   // What a mod's compiled script may name of gtts:std: the calls the compiler makes of lists, texts and maps.
   const std = [...texts.get('std').matchAll(/^export function (\w+)/gm)].map((m) => `    "gtts:std::${m[1]}",\n`);

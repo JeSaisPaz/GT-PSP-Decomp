@@ -205,7 +205,7 @@ export function checkSubset(sourceFile, fileLabel, options = {}) {
         (parent.kind === ts.SyntaxKind.MethodDeclaration && parent.name === node)
       );
       const inType = parent && (ts.isTypeReferenceNode(parent) || ts.isQualifiedName(parent) || ts.isTypeNode(parent));
-      if (!exactMode && node.text.startsWith('__') && !isPropName && !inType && !(library && (node.text === '__var' || node.text === '__eval'))) {
+      if (!exactMode && node.text.startsWith('__') && !isPropName && !inType && !((library && node.text === '__eval') || ((library || options.part) && node.text === '__var'))) {
         add(node, 'UNSUPPORTED_INTRINSIC', "internal compiler intrinsic '" + node.text + "' is not available in mod mode");
       } else if (node.text === 'eval' && !isPropName && !inType) {
         add(node, 'UNSUPPORTED_EVAL', 'eval is not allowed');

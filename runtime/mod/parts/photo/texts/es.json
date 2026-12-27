@@ -1,0 +1,14 @@
+{
+  "title": "Modo Foto",
+  "about": "En una carrera: ponla en pausa y pulsa F8 o el stick derecho. En una repetición, el mismo botón la detiene.",
+  "from_replay": "Desde una repetición",
+  "replays": "Elegir una repetición",
+  "replays_help": "Las repeticiones guardadas, como en el Teatro",
+  "from_car": "Uno de tus coches en un circuito",
+  "car": "Coche",
+  "course": "Circuito",
+  "go": "A la pista",
+  "go_help": "El coche espera en la línea de salida y se abre el modo foto",
+  "no_car": "Ese coche no está en tu garaje.",
+  "not_here": "Este coche no corre sobre tierra ni nieve. Elige otro coche u otro circuito."
+}

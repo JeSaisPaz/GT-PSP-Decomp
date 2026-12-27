@@ -17,12 +17,14 @@ namespace {
 
 // The world of the cars (R3LeafArray4) and a car in it (R3RaceCarRecord).
 constexpr std::uint32_t kWorldCars = 0x04, kWorldCount = 0x08;
+constexpr std::uint32_t kCarShown = 0x1d60;  // where it is drawn, y is up
 constexpr std::uint32_t kCarSize = 0x2100, kCarOnCourse = 0x08, kCarSpec = 0x0c, kCarState = 0x14e0;
 // The car's state (R3CarPhysics).
 constexpr std::uint32_t kDriver = 0x03, kHeld = 0x0d, kPeriod = 0x4f4, kFrames = 0x4f8, kFuel = 0x5d4, kMass = 0x5d8, kBodyMass = 0x5dc,
                         kVelocity = 0x6cc;
 constexpr float kFuelWeight = 0.74f, kFall = 9.8f;
 // The session (RaceState).
+constexpr std::uint32_t kSessionView = 0x5c8, kSessionPaused = 0x5b6;  // what moves the cameras; the race stands still
 constexpr std::uint32_t kSessionStarted = 0x1c, kSessionFrames = 0x98, kSessionDrivers = 0x14c, kSessionCourse = 0x61c, kSessionOnline = 0x640;
 // Who drives: two for each place, and which of them does. A person's plays back what was recorded, or records.
 constexpr std::uint32_t kDriverList = 0x04, kDriverChosen = 0x24, kPersonPlaysBack = 0xa8;
@@ -336,6 +338,30 @@ void reset_physics(int mod) {
 }
 
 int cars() { return g_cars; }
+bool stand_still(bool still) {
+  if (g_session == 0 || g_online) return false;
+  return game_function<std::uint32_t(void*, std::uint32_t)>(0x000d3744)(&at<std::uint8_t>(g_session), still ? 1 : 0) != 0;
+}
+bool car_place(float place[3]) {
+  if (g_world == 0 || g_player >= g_cars) return false;
+  std::memcpy(place, &at<float>(car_at(g_world, g_player) + kCarShown), 12);
+  return true;
+}
+std::string car_name() {
+  if (g_session == 0) return {};
+  const std::uint32_t entry = game_function<std::uint32_t(void*, std::int32_t)>(0x000da700)(&at<std::uint8_t>(g_session), g_player);
+  if (entry == 0) return {};
+  const std::uint64_t code = game_function<std::uint64_t(void*)>(0x000a1ee0)(&at<std::uint8_t>(entry + 8));
+  char name[256] = {};
+  game_function<void(std::uint32_t, std::uint32_t, char*, std::uint32_t)>(0x0012d1ec)(static_cast<std::uint32_t>(code), static_cast<std::uint32_t>(code >> 32), name, sizeof name);
+  return name;
+}
+std::string course_label() {
+  if (g_session == 0) return {};
+  const char* label = game_function<const char*(void*)>(0x000d6458)(&at<std::uint8_t>(g_session));
+  return label == nullptr ? "" : label;
+}
+bool stands_still() { return g_session != 0 && at<std::uint8_t>(g_session + kSessionPaused) != 0; }
 int place_of(int car) { return slot_of(car); }
 std::uint32_t world() { return g_world; }
 
@@ -376,7 +402,7 @@ void leave() {
 
 std::uint32_t hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c) {
   switch (point) {
-    case GT_RACE_FRAME: g_organizer = a; camera_frame(a); break;
+    case GT_RACE_FRAME: g_organizer = a; return camera_frame(a);
     case GT_RACE_GRID:
       // Every start begins with place 0. After each lap of a time trial the ghost alone is put down again, on place 1.
       if (b != 0) break;
@@ -394,6 +420,10 @@ std::uint32_t hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::u
     case GT_RACE_STEP_DONE:
       step_done(a, b, c, g_frames_before);
       g_frames_before = at<std::uint32_t>(a + kSessionFrames);
+      // A race that stands still moves no camera: what is in the picture has to be worked out for ours.
+      if (photo_on() && at<std::uint8_t>(a + kSessionPaused) != 0 && at<std::uint32_t>(a + kSessionView) != 0)
+        game_function<void(void*, std::uint32_t, void*)>(0x00114370)(&at<std::uint8_t>(at<std::uint32_t>(a + kSessionView)), a, &at<std::uint8_t>(b));
+      photo_shown();
       break;
     case GT_RACE_WORLD: before_the_cars_move(a); break;
     case GT_RACE_WORLD_DONE: after_the_cars_moved(a); break;

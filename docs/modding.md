@@ -48,11 +48,12 @@ name = "My First Mod"
 version = "0.1.0"
 author = "you"
 game = "UCES01245@2.00"
-api = "^1.1"
+api = "^1.2"
 ```
 
-`api = "^1.1"` means: version 1.1 of the mod library, or a later 1.x. An older GT Beyond refuses the mod and says
-which version it needs. Everything in this book needs 1.1.
+`api = "^1.2"` means: version 1.2 of the mod library, or a later 1.x. An older GT Beyond refuses the mod and says
+which version it needs. New in 1.2 are the event `settings_open`, the page items `seek` and `icons`, `seekMusic`,
+`pauseMusic`, `musicStatus` and the player's own music in `tracks()`. A mod without them may say `^1.1`.
 
 Put this into `my-first-mod/scripts/main.ts`:
 
@@ -110,7 +111,7 @@ The career is there from `career_ready` on. The game's first menus open before t
 
 | Where the game is | What works there |
 | --- | --- |
-| menus | `menu_open`, `tile_press`, `day_change`, `car_change`; pages, tiles, pictures, `launchRace` and the other launches |
+| menus | `menu_open`, `tile_press`, `settings_open`, `day_change`, `car_change`; pages, tiles, pictures, `launchRace` and the other launches |
 | a race or trial | `race_grid`, `race_go`, `lap` and the other race events; `car()`, `race()`, race display, physics, camera, scene. A question can be asked while it is paused |
 | a replay | the race events again, with `replay: true`; race display, camera, scene; of the physics only `gameSpeed` |
 | everywhere | `frame`, timers, input, storage, sound, messages between mods, the log |
@@ -275,6 +276,7 @@ The game tells a mod when something happens.
 | `career_ready` | the save is loaded, or a new career begins; before the first menu, and again after the player loads a save | |
 | `menu_open`, `menu_close` | a menu opens or is left | `menuId`; `menu_open` also `language` (`en`, `fr`, `es`) |
 | `tile_press` | the player chose a tile of your mod | `tileId` |
+| `settings_open` | the player pressed Settings of your mod on the game's Mods page; the button is there when your mod waits for this event. Open a page with `openPage` | |
 | `frame` | every frame | `deltaMs`, `place` (`menu`, `race`, `replay`) |
 | `race_start` | the race screen opens | `courseId` |
 | `race_grid` | the cars stand on the course | `cars`, `laps`, `replay` |
@@ -405,6 +407,8 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `progress` | a bar | `value`, `max` |
 | `table` | rows of texts | `rows`, `head`, `marked`, `onPress({ row })` |
 | `cars` | the game's car pictures | `cars` (ids), `onPress({ carId })` |
+| `seek` | a bar over the whole width that left, right and the mouse move | `value`, `max`, `step`, `left`, `right`, `onChange({ value })` |
+| `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
 
 Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes; a text 256
@@ -1222,6 +1226,48 @@ export function main(): void {
 }
 ```
 
+## Settings of your mod
+
+The game has a page Mods, behind its tile on the second page of the main menu. The player sees his mods there and
+switches them on and off. A mod that waits for the event `settings_open` has a button Settings there; the event comes
+when it is pressed, and you open a page of your own. Keep what the player chose in `gtts:save`.
+
+<!-- file: tools/gtts/live/manual/settings/main.ts -->
+```ts
+import { day } from "gtts:career";
+import { on } from "gtts:events";
+import { getInt, setInt } from "gtts:save";
+import { notify, openPage } from "gtts:ui";
+
+let greets: boolean = true;
+
+export function main(): void {
+  on("career_ready", () => {
+    const kept = getInt("greets");
+    greets = !kept.ok || kept.value == 1;
+  });
+  on("menu_open", (event) => {
+    const today = day();
+    if (event.menuId == "GTTopRoot" && greets && today.ok) {
+      notify(`Good morning, it is day ${today.value}`);
+    }
+  });
+  // The player pressed Settings of this mod on the page Mods.
+  on("settings_open", () => {
+    openPage({
+      title: "Morning greeting",
+      items: [
+        { kind: "toggle", text: "Greet me in the main menu", on: greets, onChange: (event) => {
+          greets = event.on;
+          setInt("greets", greets ? 1 : 0);
+          notify(greets ? "I will greet you" : "I will be quiet");
+        } },
+      ],
+    });
+  });
+}
+```
+
 ## Sound (`gtts:sound`)
 
 The game's effects and music, and your own files.
@@ -1231,8 +1277,10 @@ The game's effects and music, and your own files.
 | `playSound(name, volume?)` | an effect of the game (`ok`, `cancel`, `cursor`, `start`, `return`, `coin`, `count_s`, `count_d`) or `"sounds/<file>"`; answers an id |
 | `stopSound(id)` | stops your file; game effects cannot be stopped |
 | `playMusic(track, { loop?, fadeMs?, volume? })` | a track of `tracks()` or your file, in place of the game's; it repeats unless `loop` is false |
+| `seekMusic(seconds)` | go to a place in your music |
 | `stopMusic(fadeMs?)` | the game's music comes back |
-| `tracks()` | the game's music: `track`, `title`, `artist` |
+| `pauseMusic(paused)`, `musicStatus()` | hold your music; where it stands: `track`, `paused`, `heard`, `position` and `duration` in seconds |
+| `tracks()` | the game's music, then the player's own OGG, WAV and FLAC files (folder `music` in his data folder): `track`, `title`, `artist`, `own` (true for a file of the player's) |
 
 Your files are `sounds/<name>.wav` (PCM) or `.ogg` (Vorbis), mono or stereo, 8000 to 96000 Hz, at most 16 MiB each and
 64 in all; an effect may be 60 seconds long. 16 sounds play at once, then the oldest gives way. The player's volume
@@ -1270,6 +1318,74 @@ export function main(): void {
       });
     }
   });
+}
+```
+
+A small player: `icons` and `seek` are made for it.
+
+<!-- file: tools/gtts/live/manual/player/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { musicStatus, pauseMusic, playMusic, seekMusic, stopMusic, tracks } from "gtts:sound";
+import { every } from "gtts:time";
+import { openPage, registerMenuTile, updatePage } from "gtts:ui";
+import type { IconEvent } from "gtts:ui";
+
+let page: string = "";
+
+function clock(seconds: float): string {
+  const whole = seconds as int;
+  const rest = whole % 60;
+  return `${whole / 60}:${rest < 10 ? "0" : ""}${rest}`;
+}
+
+function show(): void {
+  const now = musicStatus();
+  if (now.ok) {
+    updatePage(page, {
+      items: [{ id: "bar", value: now.value.position, max: now.value.duration, left: clock(now.value.position), right: clock(now.value.duration) }],
+    });
+  }
+}
+
+function pressed(event: IconEvent): void {
+  const now = musicStatus();
+  if (event.button == "stop") {
+    stopMusic();
+  } else if (now.ok) {
+    pauseMusic(!now.value.paused); // holds it, or lets it go on
+  }
+  log(event.button);
+}
+
+export function main(): void {
+  on("tile_press", () => {
+    const list = tracks();
+    if (!list.ok || !playMusic(list.value[0].track).ok) {
+      return;
+    }
+    const opened = openPage({
+      title: "Player",
+      subtitle: list.value[0].title,
+      items: [
+        { kind: "icons", id: "keys", large: true, buttons: [{ id: "play", picture: "play" }, { id: "stop", picture: "stop" }], onPress: pressed },
+        { kind: "seek", id: "bar", value: 0.0, max: 60.0, step: 10.0, left: "0:00", right: "0:00", onChange: (event) => {
+          if (seekMusic(event.value).ok) {
+            log(`from ${event.value as int} s on`);
+          }
+        } },
+      ],
+      onClose: () => {
+        stopMusic();
+      },
+    });
+    if (opened.ok) {
+      page = opened.value;
+      every(500.0, show); // twice a second is enough for a clock
+    }
+  });
+  registerMenuTile({ id: "player", title: "Player", picture: "play" });
 }
 ```
 

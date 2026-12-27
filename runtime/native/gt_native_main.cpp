@@ -6,6 +6,7 @@
 // root thread enters native module_start on its fiber. Until the rewrite link exists
 // (GT_NATIVE_REWRITE_LINK=OFF) module_start is a placeholder (module_start_placeholder.c), unless --code maps
 // the game's code as a file of its own (gt_game_image.h).
+#include "bench.hpp"
 #include "crash_report.hpp"
 #include "eboot_loader.hpp"
 #include "game_image.hpp"
@@ -29,12 +30,15 @@
 #include "core/core.hpp"
 #include "ge/ge.hpp"
 #include "ge/hdtex.hpp"
+#include "mod/api/gtts_host.hpp"
 #include "mod/pictures.hpp"
 #include "app/car_portrait.hpp"
 #include "app/save_list_view.hpp"
 #include "app/launch_options.hpp"
 #include "ge/softraster/softraster.hpp"
 #include "tools/ge/softraster.hpp"
+#include "ge/recording.hpp"
+#include "mod/menu_pages.hpp"
 #include "hle/hle.hpp"
 #include "hle/savedata_list.hpp"
 #if GT_NATIVE_WINDOW
@@ -52,7 +56,13 @@ extern "C" bool gt_hdart_draw(const std::uint8_t *svg, std::size_t svg_len, std:
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #if GT_NATIVE_PLACEHOLDER_MODULE_START
 extern "C" std::uint32_t gt_native_module_start(std::uint32_t arglen, std::uint32_t argp);
@@ -161,7 +171,7 @@ static int play(int argc, char **argv)
     std::filesystem::path code_path;
     std::string recomp_list;
     std::string recomp_reached;
-    bool windowed = false, save_list = false;
+    bool windowed = false, save_list = false, parts = true;
     std::string verify_report;
     std::string verify_only;
     bool verify_every = false;
@@ -169,6 +179,9 @@ static int play(int argc, char **argv)
     std::unique_ptr<gt::app::HeadlessControl> control;
 #endif
     g_stop_on_first_ge = false; // gt_headless's early exit; --stop-at-us and --max-seconds end this one
+    std::filesystem::path bench_job;
+    const int own_argc = argc;
+    char **const own_argv = argv;
     std::vector<std::pair<std::uint64_t, std::string>> dump_frames;
     gt::app::LaunchOptions launch;
     launch.log = "build/native-g2/logs/run.log";
@@ -205,6 +218,8 @@ static int play(int argc, char **argv)
         else if (arg == "--recomp-reached" && has_value) recomp_reached = argv[++i];
         else if (arg == "--window") windowed = true;
         else if (arg == "--save-list") save_list = true;
+        else if (arg == "--bench" && has_value) bench_job = argv[++i];
+        else if (arg == "--no-parts") parts = false; // the main menu without its second page
 #if GT_NATIVE_WINDOW
         else if (arg == "--list-gpus") {  // the launcher's list
             try {
@@ -237,6 +252,9 @@ static int play(int argc, char **argv)
     }
 
     try {
+        // Outlives the runtime's and the window's use of it: the host function "bench" points into it.
+        gt::native::Benchmark bench(own_argc, own_argv, bench_job);
+        if (bench.child()) no_pace = true;
         // The other fixed addresses, before windows, drivers and threads take memory.
 #if !GT_NATIVE_LINKED_GAME
         if (code_path.empty()) code_path = gt::native::game_image_beside_program();
@@ -248,8 +266,18 @@ static int play(int argc, char **argv)
         g_log.open(log_path, std::ios::out | std::ios::trunc);
         log_line("[native] arena " + hex32(GT_ARENA_BASE) + " size=" + std::to_string(gt_arena_size()) +
                  " image_end=" + hex32(static_cast<std::uint32_t>(gt_image_end())));
+#ifdef _WIN32
+        // utf8.manifest, which Windows reads from 10 1903 on; an older one keeps its code page.
+        if (const UINT page = GetACP(); page != CP_UTF8)
+            log_line("[native] this Windows does not take UTF-8 as the code page (" + std::to_string(page) +
+                     "): folders and files with letters outside that page are not found");
+#endif
+
+        // The benchmark's part drives the second game from its start, not only once the second page is shown.
+        gt::mod::g_wake_parts = bench.child();
 
         // 2. Disc, memory stick and mods.
+        launch.parts = parts && !launch.builtin_dir.empty();
         if (std::string mount_error; !gt::app::mount_game(launch, ms0_root, &mount_error)) {
             std::cerr << "gt_native: " << mount_error << "\n";
             return 2;
@@ -378,7 +406,26 @@ static int play(int argc, char **argv)
         view.vram = const_cast<std::uint8_t *>(rt->memory().vram_view().data());
         view.vram_size = rt->memory().vram_size();
         auto ge_engine = std::make_unique<gt::ge::GeEngine>(view);
-        auto soft = std::make_unique<gt::ge::SoftRaster>(view);
+        // Leaves out what is drawn flat on top of the scene, for the photo mode; else the exact renderer as it is.
+        struct SceneRaster final : gt::ge::SoftRaster {
+            using SoftRaster::SoftRaster;
+            bool scene_only = false, scene = false;
+            void begin_frame(std::uint32_t fb_addr, std::uint32_t fb_stride, gt::ge::PixelFormat format) override {
+                if (std::exchange(target, fb_addr) != fb_addr) scene = false;
+                SoftRaster::begin_frame(fb_addr, fb_stride, format);
+            }
+            void draw_ge_source(gt::ge::Primitive prim, const gt::ge::GeVertexSource *source, std::uint32_t count) override {
+                if (scene_only) {
+                    const gt::ge::GeRawVertices raw = source->raw();
+                    const bool flat = raw.layout->through || raw.transform->projection[11] == 0.0f;
+                    if (flat && scene) return;
+                    scene |= !flat;
+                }
+                SoftRaster::draw_ge_source(prim, source, count);
+            }
+            std::uint32_t target = ~0u;
+        };
+        auto soft = std::make_unique<SceneRaster>(view);
         // "none" draws nothing: a run that only looks for a crash or a trace difference takes a quarter of the time.
         struct NoDrawing final : gt::ge::GeBackend {
             void begin_frame(std::uint32_t, std::uint32_t, gt::ge::PixelFormat) override {}
@@ -413,7 +460,7 @@ static int play(int argc, char **argv)
             gpu_options.upscale_textures = launch.upscale_textures.value_or(pc ? pc->settings().upscale_textures : 0);
             gpu_options.device = launch.gpu.empty() && pc ? pc->settings().graphics_card : launch.gpu;
             window = std::make_unique<gt::native::NativeWindow>(
-                g_ge_backend_name == "gpu" ? &view : nullptr, gpu_options, launch.fullscreen, launch.controls, pc);
+                g_ge_backend_name == "gpu" ? &view : nullptr, gpu_options, launch.fullscreen, launch.controls, pc, !bench.child());
             // Original for this run when the GPU cannot draw; the stored setting stays.
             if (window->gpu_backend() == nullptr) pc_host.gpu = false;
             if (auto *gpu = window->gpu_backend()) {
@@ -455,6 +502,32 @@ static int play(int argc, char **argv)
                 }
             }
         }
+        if (window) {
+            auto *gpu = window->gpu_backend();
+            gt::app::PhotoMode::Host photo;
+            photo.effects = gpu != nullptr;
+            photo.scale = window->scale();
+            photo.language = g_psp_language;
+            photo.course = &gt::app::course_name;
+            photo.draw = gt_hdart_draw;
+            const char *art = std::getenv("GT_HDART");
+            photo.drawings = art && *art ? std::filesystem::path(art) : gt::hle::program_dir() / "hdart.zip";
+            photo.folder = gt::native::pictures_folder() / "GT Beyond";
+            photo.show_folder = &gt::native::show_folder;
+            photo.take = [gpu, raster = soft.get()](const gt::platform::GpuGe::Photo &p, std::uint32_t &w, std::uint32_t &h, gt::platform::PhotoFault &fault) {
+                if (gpu != nullptr) return gpu->photo(p, w, h, fault);
+                std::uint32_t across = 0, down = 0;
+                const std::uint32_t *px = raster->present_pixels(&across, &down);
+                std::vector<std::uint32_t> out;
+                if (px == nullptr) return fault = gt::platform::PhotoFault::NoPicture, out;
+                w = across * p.scale, h = down * p.scale;
+                out.resize(std::size_t{w} * h);
+                for (std::uint32_t y = 0; y < h; ++y)
+                    for (std::uint32_t x = 0; x < w; ++x) out[std::size_t{y} * w + x] = px[std::size_t{y / p.scale} * across + x / p.scale];
+                return out;
+            };
+            window->photo = std::make_unique<gt::app::PhotoMode>(std::move(photo));
+        }
 #else
         if (windowed || !launch.car_portrait.empty()) throw psprecomp::Error("this gt_native was built without SDL3 (GT_NATIVE_WINDOW)");
 #endif
@@ -469,26 +542,63 @@ static int play(int argc, char **argv)
             });
         }
 #endif
-        g_ge_ops.enqueue = [engine = ge_engine.get()](std::uint32_t list, std::uint32_t stall, int cbid,
-                                                      std::uint32_t arg, bool head) {
-            return engine->enqueue(list, stall, cbid, arg, head);
+#if GT_NATIVE_WINDOW
+        bench.attach(window.get(), pc_host, *rt, launch, ms0_root);
+#else
+        bench.attach(nullptr, pc_host, *rt, launch, ms0_root);
+#endif
+        std::unique_ptr<gt::ge::GeRecorder> recorder;  // control command gerec
+        using gt::ge::RecordOp;
+        const auto recorded = [&recorder](RecordOp op, std::initializer_list<std::uint32_t> args, auto &&call) -> int {
+            if (!recorder) return call();
+            recorder->before();
+            const int rc = call();
+            if (!recorder->after(op, args, rc)) recorder.reset();
+            return rc;
         };
-        g_ge_ops.list_sync = [engine = ge_engine.get()](int id, int mode) { return engine->list_sync(id, mode); };
-        g_ge_ops.draw_sync = [engine = ge_engine.get()](int mode) { return engine->draw_sync(mode); };
-        g_ge_ops.run = [engine = ge_engine.get()]() { engine->run(); };
+        const auto word = [](int v) { return static_cast<std::uint32_t>(v); };
+        g_ge_ops.enqueue = [&](std::uint32_t list, std::uint32_t stall, int cbid, std::uint32_t arg, bool head) {
+            return recorded(RecordOp::Enqueue, {list, stall, word(cbid), arg, head ? 1u : 0u},
+                            [&] { return ge_engine->enqueue(list, stall, cbid, arg, head); });
+        };
+        g_ge_ops.list_sync = [&](int id, int mode) {
+            return recorded(RecordOp::ListSync, {word(id), word(mode)}, [&] { return ge_engine->list_sync(id, mode); });
+        };
+        g_ge_ops.draw_sync = [&](int mode) {
+            return recorded(RecordOp::DrawSync, {word(mode)}, [&] { return ge_engine->draw_sync(mode); });
+        };
+        g_ge_ops.run = [&] {
+            recorded(RecordOp::Run, {}, [&] { ge_engine->run(); return 0; });
+        };
+        if (gt::mod::menu_pages().asleep()) {
+            const std::uint32_t top = 0x08000000u + mappings.ram_size, memory = top - gt::mod::MenuPages::kMemory;
+            if (mappings.ram_size > gt::native::kHleRamSmall)
+                g_frame_done_hook = [engine = ge_engine.get(), view, memory](std::uint32_t picture, std::uint32_t stride) {
+                    gt::mod::menu_pages().draw(*engine, view, memory, picture, stride);
+                };
+        }
         ge_engine->on_callback = [engine = ge_engine.get()](int cbid, int kind, std::uint32_t arg) {
             g_ge_pending_callbacks.push_back(PendingGeCallback{cbid, kind, arg, engine->callback_end_addr()});
         };
         g_pacer_present_hook = [&]() {
+            if (!g_stop_request.empty()) {
+                rt->stop(std::exchange(g_stop_request, {}));
+                return;
+            }
 #if GT_NATIVE_WINDOW
             if (window && !window->begin_frame()) {
                 rt->stop("window closed");
                 return;
             }
+            if (window && soft) soft->scene_only = window->photo->scene_only();
+            bench.input();
             if (hd_art_setting) hd->show_drawings = hd_art_setting->settings().hd_art;
 #endif
-            ge_engine->next_frame();
-            ge_engine->flush();
+            recorded(RecordOp::Vblank, {g_display_fb_top, g_display_fb_stride, ge_engine->context().cmd[0xD2] & 3u}, [&] {
+                ge_engine->next_frame();
+                ge_engine->flush();
+                return 0;
+            });
             if (!g_display_fb_valid) return;
 #if GT_NATIVE_WINDOW
             if (portrait) {
@@ -525,6 +635,7 @@ static int play(int argc, char **argv)
                 }
                 return gt::ge::write_png_rgb(path, px, w, h);
             };
+            bench.vblank(write_frame);
 #if GT_NATIVE_WINDOW
             if (window) {
                 const std::uint32_t *px = displayed();
@@ -538,6 +649,9 @@ static int play(int argc, char **argv)
                 control->key = [](const std::string &name) { return gt::input_capture_press(name); };
 #endif
                 control->render = [&](bool on) { ge_engine->set_drawing(on); };
+                control->record_ge = [&](const std::string &path, std::uint32_t frames) {
+                    recorder = std::make_unique<gt::ge::GeRecorder>(view, *ge_engine, path, frames);
+                };
 #if GT_NATIVE_WINDOW
                 if (hd) control->art = [&](bool on) { hd->show_drawings = on; hd_art_setting = nullptr; };
 #endif
@@ -573,7 +687,7 @@ static int play(int argc, char **argv)
         gt::native::register_import_stubs(*rt);
         gt::hle::register_all(*rt);
         // A player picks from the list; a scripted or headless run has nobody to answer it.
-        gt::hle::savedata::enable_save_list(save_list || (windowed && g_scripted_inputs.empty()));
+        gt::hle::savedata::enable_save_list(save_list || (windowed && g_scripted_inputs.empty() && !bench.child()));
         gt::native::register_native_functions(*rt);
 
         // 6. Kernel boot state of gt_headless, then module_start on the root thread's fiber.
@@ -583,11 +697,13 @@ static int play(int argc, char **argv)
         boot.image_lo = img.load_base;
         boot.image_hi = img.image_end;
         gt::native::boot_kernel(*rt, boot);
+        if (g_frame_done_hook) user_mem_reserve(0x08000000u + mappings.ram_size - gt::mod::MenuPages::kMemory, 0x08000000u + mappings.ram_size);
         g_wall_start = std::chrono::steady_clock::now();
         if (!no_pace && launch.car_portrait.empty()) enable_wall_clock_pacing();
         log_line("[boot] running from entry " + hex32(boot.entry));
         if (g_trace) g_trace->state("entry", boot.entry, virtual_time_us(), g_threads.current_uid, "module_start");
         host.run();
+        bench.ended();
         if (g_mod_data_flush) g_mod_data_flush();
 #ifndef _WIN32
         gt::native::finish_native_verify(rt->stop_reason());

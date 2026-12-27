@@ -40,6 +40,35 @@ const READS: [&str; 26] = [
     "sound::tracks",
 ];
 
+/// What the argument of a function reaches into another area, by the function's `gtts:` name and the field names
+/// of its argument. The call counts for its own module already; here only the other areas it names are added.
+const FIELDS: [(&str, &[(&str, &str)]); 6] = [
+    ("gameplay::launchRace", &[
+        ("physics", "physics"),
+        ("playerSetup", "cars"),
+        ("playerCarId", "cars"),
+        ("prizes", "career"),
+        ("setup", "cars"),
+    ]),
+    ("gameplay::launchTimeTrial", &[("physics", "physics"), ("playerSetup", "cars"), ("carId", "cars")]),
+    ("gameplay::launchDriftTrial", &[("physics", "physics"), ("playerSetup", "cars"), ("carId", "cars")]),
+    ("gameplay::launchChallenge", &[
+        ("physics", "physics"),
+        ("playerSetup", "cars"),
+        ("carId", "cars"),
+        ("setup", "cars"),
+    ]),
+    ("gameplay::setOpponents", &[("setup", "cars")]),
+    ("career::defineChampionship", &[
+        ("rounds", "races"),
+        ("physics", "physics"),
+        ("playerSetup", "cars"),
+        ("playerCarId", "cars"),
+        ("carId", "cars"),
+        ("setup", "cars"),
+    ]),
+];
+
 /// The area of a full name of the library, `gtts:<module>::<function>`.
 fn of_call(name: &[u8]) -> Option<&'static str> {
     let name = std::str::from_utf8(name).ok()?.strip_prefix("gtts:")?;
@@ -71,15 +100,29 @@ fn varint(bytes: &mut &[u8]) -> Option<u32> {
     (value & mask == 0).then_some(value)
 }
 
-/// What a compiled script calls: the library's names in its symbol table, which the game's loader goes by
+/// What a compiled script says: the library's names in its symbol table, which the game's loader goes by
 /// (`Script::read_symbols` and `variable` in `runtime/mod/script_mods.cpp`).
 fn calls(adc: &[u8], found: &mut BTreeSet<&'static str>) {
     let Some(mut rest) = adc.strip_prefix(b"ADCH012\0") else { return };
     let Some(count) = varint(&mut rest) else { return };
+    let mut names = Vec::with_capacity(count as usize);
     for _ in 0..count {
         let Some((name, after)) = varint(&mut rest).and_then(|n| rest.split_at_checked(n as usize)) else { return };
         rest = after;
+        names.push(name);
+    }
+    for name in &names {
         found.extend(of_call(name));
+    }
+    for (function, fields) in FIELDS {
+        if !names.iter().any(|n| n.strip_prefix(b"gtts:") == Some(function.as_bytes())) {
+            continue;
+        }
+        for (field, area) in fields {
+            if names.iter().any(|n| *n == field.as_bytes()) {
+                found.insert(area);
+            }
+        }
     }
 }
 
@@ -153,12 +196,64 @@ mod tests {
         listed(&found)
     }
 
+    fn of(name: &str, fields: &[&str]) -> Vec<String> {
+        let mut names = vec![name];
+        names.extend_from_slice(fields);
+        areas(&[("build/adc/scripts/main.adc", script(&names))])
+    }
+
     #[test]
     fn what_changes_something_counts_and_what_only_reads_does_not() {
         let reads = script(&["gtts:career", "gtts:career::credits", "gtts:ui::text", "gtts:gameplay::car", "gtts:events::on"]);
         assert_eq!(areas(&[("build/adc/scripts/main.adc", reads)]), [""; 0]);
         let changes = script(&["gtts:physics::setPhysics", "gtts:career::addCredits", "gtts:career::addCar", "gtts:scene::setScene"]);
         assert_eq!(areas(&[("build/adc/scripts/main.adc", changes)]), ["cars", "career", "physics", "camera"]);
+    }
+
+    #[test]
+    fn the_fields_a_call_is_given_count_for_the_areas_they_reach() {
+        for (name, field, area) in [
+            ("gtts:gameplay::launchRace", "physics", "physics"),
+            ("gtts:gameplay::launchRace", "playerSetup", "cars"),
+            ("gtts:gameplay::launchRace", "playerCarId", "cars"),
+            ("gtts:gameplay::launchRace", "prizes", "career"),
+            ("gtts:gameplay::launchRace", "setup", "cars"),
+            ("gtts:gameplay::launchTimeTrial", "physics", "physics"),
+            ("gtts:gameplay::launchTimeTrial", "playerSetup", "cars"),
+            ("gtts:gameplay::launchTimeTrial", "carId", "cars"),
+            ("gtts:gameplay::launchDriftTrial", "physics", "physics"),
+            ("gtts:gameplay::launchDriftTrial", "playerSetup", "cars"),
+            ("gtts:gameplay::launchDriftTrial", "carId", "cars"),
+            ("gtts:gameplay::launchChallenge", "physics", "physics"),
+            ("gtts:gameplay::launchChallenge", "playerSetup", "cars"),
+            ("gtts:gameplay::launchChallenge", "carId", "cars"),
+            ("gtts:gameplay::launchChallenge", "setup", "cars"),
+            ("gtts:gameplay::setOpponents", "setup", "cars"),
+            ("gtts:career::defineChampionship", "rounds", "races"),
+            ("gtts:career::defineChampionship", "physics", "physics"),
+            ("gtts:career::defineChampionship", "playerSetup", "cars"),
+            ("gtts:career::defineChampionship", "playerCarId", "cars"),
+            ("gtts:career::defineChampionship", "carId", "cars"),
+            ("gtts:career::defineChampionship", "setup", "cars"),
+        ] {
+            assert!(of(name, &[field]).contains(&area.to_string()), "{name} with {field} must count {area}");
+        }
+    }
+
+    #[test]
+    fn a_call_without_the_field_does_not_count_what_the_field_would() {
+        for (name, area) in [
+            ("gtts:gameplay::launchRace", "physics"),
+            ("gtts:gameplay::launchTimeTrial", "physics"),
+            ("gtts:gameplay::launchDriftTrial", "physics"),
+            ("gtts:gameplay::launchChallenge", "physics"),
+            ("gtts:career::defineChampionship", "races"),
+        ] {
+            assert!(!of(name, &[]).contains(&area.to_string()), "{name} without fields must not count {area}");
+        }
+        assert_eq!(of("gtts:gameplay::launchDriftTrial", &["physics"]), ["races", "physics"]);
+        assert_eq!(of("gtts:career::defineChampionship", &["rounds"]), ["races", "career"]);
+        assert_eq!(of("gtts:career::defineChampionship", &["carId"]), ["cars", "career"]);
     }
 
     #[test]

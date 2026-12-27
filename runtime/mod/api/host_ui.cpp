@@ -1,9 +1,12 @@
 // The pages of gtts:ui (page_model.hpp), their questions, the texts of the mods and the PC's keyboard in a field.
 #include "mod/api/gtts_host.hpp"
+#include "mod/menu_pages.hpp"
 #include "mod/mod_texts.hpp"
 #include "mod/page_files.hpp"
 #include "mod/page_model.hpp"
 #include "mod/text_entry.hpp"
+
+#include "core/core.hpp"
 
 #include <algorithm>
 
@@ -39,6 +42,22 @@ std::string bad_handlers(const Value& page) {
 
 Value answer(const std::optional<PageError>& error, Value value = {}) {
   return error ? failure(error->code, error->message) : success(std::move(value));
+}
+
+// The main menu's pages (gtts/tiles.ts). [page, how many, whether they move]: what is shown, for the mouse and the keys.
+Value pages(HostContext&, std::span<const Value> args) {
+  menu_pages().show(int_of(arg(args, 0)), int_of(arg(args, 1)), arg(args, 2).boolean() != nullptr && *arg(args, 2).boolean());
+  return {};
+}
+
+// []: how far to turn, for clicks, the wheel and what was pressed while the pages moved.
+Value turns(HostContext&, std::span<const Value>) { return menu_pages().take(); }
+
+// [begins]: how far the pages have moved since it began, 0 to 1.
+Value moved(HostContext&, std::span<const Value> args) {
+  static std::uint64_t since = 0;
+  if (arg(args, 0).boolean() != nullptr) since = gt::core::virtual_time_us();
+  return MenuPages::moved(gt::core::virtual_time_us() - since);
 }
 
 // Whether pages can be drawn.
@@ -79,6 +98,7 @@ Value close(HostContext& c, std::span<const Value> args) {
 
 Value view(HostContext&, std::span<const Value>) { return g_pages.view(); }
 Value key(HostContext&, std::span<const Value> args) { return g_pages.key(text_of(arg(args, 0))); }
+Value nudge(HostContext&, std::span<const Value> args) { return g_pages.nudge(text_of(arg(args, 0))); }
 Value focus(HostContext&, std::span<const Value> args) {
   g_pages.focus(int_of(arg(args, 0)));
   return {};
@@ -146,6 +166,9 @@ Value language(HostContext&, std::span<const Value> args) { return language_code
 }  // namespace
 
 void register_ui_host() {
+  host_register("ui.pages", &pages);
+  host_register("ui.turns", &turns);
+  host_register("ui.moved", &moved);
   host_register("ui.ready", &ready);
   host_register("ui.cars", &cars);
   host_register("ui.open", &open);
@@ -153,6 +176,7 @@ void register_ui_host() {
   host_register("ui.close", &close);
   host_register("ui.view", &view);
   host_register("ui.key", &key);
+  host_register("ui.nudge", &nudge);
   host_register("ui.focus", &focus);
   host_register("ui.press", &press);
   host_register("ui.set", &set);

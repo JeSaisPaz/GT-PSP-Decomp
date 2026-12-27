@@ -1122,7 +1122,8 @@ class Lowerer {
 
   compileIntrinsic(node, ctx, name, statementContext = false) {
     // The library's own mod-form modules may read a name of the game; its slot is numbered like the others.
-    if (!this.exact && !((name === '__var' || name === '__eval') && this.moduleName.startsWith('gtts:'))) {
+    if (!this.exact && !((name === '__var' || name === '__eval') && this.moduleName.startsWith('gtts:')) &&
+        !(name === '__var' && this.options.part)) {
       this.error(node, 'UNSUPPORTED_INTRINSIC', "internal compiler intrinsic '" + name + "' is not available in mod mode");
     }
     const args = node.arguments || [];

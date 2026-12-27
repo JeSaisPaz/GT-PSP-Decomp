@@ -95,6 +95,21 @@ function writingHelp(refused: boolean): string {
   if (language == "ES") {
     return refused ? "El juego no tiene esa letra." : "Escribe con el teclado. Intro: guardar. Esc: cancelar.";
   }
+  if (language == "DE") {
+    return refused ? "Das Spiel hat diesen Buchstaben nicht." : "Mit der Tastatur tippen. Eingabe: behalten. Esc: abbrechen.";
+  }
+  if (language == "IT") {
+    return refused ? "Il gioco non ha questa lettera." : "Scrivi con la tastiera. Invio: tieni. Esc: annulla.";
+  }
+  if (language == "NL") {
+    return refused ? "Het spel heeft deze letter niet." : "Typ op het toetsenbord. Enter: bewaren. Esc: annuleren.";
+  }
+  if (language == "PT") {
+    return refused ? "O jogo não tem esta letra." : "Escreva no teclado. Enter: guardar. Esc: cancelar.";
+  }
+  if (language == "RU") {
+    return refused ? "В игре нет этой буквы." : "Наберите на клавиатуре. Enter: сохранить. Esc: отменить.";
+  }
   return refused ? "The game does not have this letter." : "Type on the keyboard. Enter keeps it, Esc does not.";
 }
 
@@ -135,6 +150,21 @@ function switchWord(on: boolean): string {
   if (language == "ES") {
     return on ? "Sí" : "No";
   }
+  if (language == "DE") {
+    return on ? "An" : "Aus";
+  }
+  if (language == "IT") {
+    return on ? "Sì" : "No";
+  }
+  if (language == "NL") {
+    return on ? "Aan" : "Uit";
+  }
+  if (language == "PT") {
+    return on ? "Sim" : "Não";
+  }
+  if (language == "RU") {
+    return on ? "Вкл" : "Выкл";
+  }
   return on ? "On" : "Off";
 }
 
@@ -150,6 +180,15 @@ function template(kind: string): string {
   }
   if (kind == "car") {
     return "Car";
+  }
+  if (kind == "seek") {
+    return "Seek";
+  }
+  if (kind == "segment") {
+    return "Segment";
+  }
+  if (kind == "icon") {
+    return "Icon";
   }
   return "Canvas";
 }
@@ -349,6 +388,26 @@ function fill(s: Shown, l: Any): void {
     w.picture.opacity = l["dull"] ? 0.3 : 1.0;
   } else if (template(s.kind) == "Canvas") {
     shape(s, l);
+  } else if (s.kind == "seek") {
+    const part: float = l["part"];
+    setText(w.left, l["text"]);
+    setText(w.right, l["value"]);
+    w.bar.w = 336.0 * part;
+    w.bar.visible = part > 0.0;
+    w.knob.x = 50.0 + 336.0 * part;
+  } else if (s.kind == "icon") {
+    const wide: float = l["w"];
+    const tall: float = l["h"];
+    const size: float = l["large"] ? 28.0 : 20.0;
+    place(w.picture, (wide - size) * 0.5, (tall - size) * 0.5, size, size);
+    show(w.picture, pictureFile(l["mod"], l["picture"], size.toInt(), size.toInt()));
+    w.picture.opacity = l["dull"] ? 0.3 : 1.0;
+    w.bg.w = wide;
+    w.bg.h = tall;
+    w.bgf.w = wide;
+    w.bgf.h = tall;
+  } else if (s.kind == "segment") {
+    s.dull = l["dull"];
   } else {
     placeTexts(s, l);
     setText(w.label, l["text"]);
@@ -389,6 +448,8 @@ function ink_of(s: Shown, on: boolean): void {
       colour(w["c" + i], c);
       i = i + 1;
     }
+  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon") {
+    return;
   } else if (s.kind != "car" && template(s.kind) != "Canvas") {
     colour(w.label, c);
     if (s.field != null) {
@@ -405,10 +466,13 @@ function put(s: Shown, l: Any, anew: boolean): void {
   s.used = true;
   s.dull = l["dull"];
   place(w, l["x"], l["y"], s.kind == "car" ? 86.0 : l["w"], s.kind == "car" ? 66.0 : l["h"]);
+  if (s.kind == "seek") {
+    w.can_focus = false;
+  }
   w.visible = true;
   if (s.field != null) {
     s.field.place = s.line;
-  } else if (template(s.kind) != "Canvas" && s.kind != "progress") {
+  } else if (template(s.kind) != "Canvas" && s.kind != "progress" && s.kind != "seek") {
     w.place = s.line;
     w.can_focus = l["focus"];
   }
@@ -713,6 +777,14 @@ export function key(code: int): boolean {
   }
   if (way == "") {
     return false;
+  }
+  if (writing < 0) {
+    const moved: Any = host("ui.nudge", [way]);
+    if (moved != null) {
+      tell(moved);
+      refresh();
+      return true;
+    }
   }
   if (writing < 0 && host("ui.key", [way])) {
     sound("cursor");

@@ -1,0 +1,14 @@
+{
+  "title": "Photo Mode",
+  "about": "In any race: pause it, then press F8 or the right stick. In a replay the same button stops it.",
+  "from_replay": "From a replay",
+  "replays": "Choose a saved replay",
+  "replays_help": "The replays you saved, as in the Theatre",
+  "from_car": "One of your cars on a course",
+  "car": "Car",
+  "course": "Course",
+  "go": "To the track",
+  "go_help": "The car stands at the start line and the photo mode opens",
+  "no_car": "There is no such car in your garage.",
+  "not_here": "This car does not drive on dirt or snow. Please choose another car or course."
+}

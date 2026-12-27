@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.1.0",
+  "apiVersion": "1.2.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",
@@ -23,6 +23,7 @@
         "menu_open",
         "menu_close",
         "tile_press",
+        "settings_open",
         "frame",
         "race_start",
         "race_grid",
@@ -64,6 +65,7 @@
             "menu_open",
             "menu_close",
             "tile_press",
+            "settings_open",
             "frame",
             "race_start",
             "race_grid",
@@ -104,6 +106,19 @@
               "type": "\"career_ready\"",
               "readonly": true,
               "doc": "Always \"career_ready\"."
+            }
+          ]
+        },
+        {
+          "name": "SettingsOpenPayload",
+          "kind": "interface",
+          "doc": "settings_open: the player pressed Settings of your mod on the game's Mods page (the button is there when your mod waits for this event). Open a page with openPage.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"settings_open\"",
+              "readonly": true,
+              "doc": "Always \"settings_open\"."
             }
           ]
         },
@@ -445,6 +460,11 @@
               "doc": "What tile_press brings."
             },
             {
+              "name": "settings_open",
+              "type": "SettingsOpenPayload",
+              "doc": "What settings_open brings."
+            },
+            {
               "name": "frame",
               "type": "FramePayload",
               "doc": "What frame brings."
@@ -733,7 +753,7 @@
           "name": "EventPayload",
           "kind": "alias",
           "doc": "What any event brings; `kind` is its name.",
-          "type": "GameStartPayload | CareerReadyPayload | MenuOpenPayload | MenuClosePayload | TilePressPayload | FramePayload | RaceStartPayload | RaceGridPayload | RaceGoPayload | RacePausePayload | RaceEndPayload | DayChangePayload | CarChangePayload | BeforeSavePayload | ModMessagePayload | LapPayload | SectorPayload | OvertakePayload | PenaltyPayload | RaceFinishPayload"
+          "type": "GameStartPayload | CareerReadyPayload | SettingsOpenPayload | MenuOpenPayload | MenuClosePayload | TilePressPayload | FramePayload | RaceStartPayload | RaceGridPayload | RaceGoPayload | RacePausePayload | RaceEndPayload | DayChangePayload | CarChangePayload | BeforeSavePayload | ModMessagePayload | LapPayload | SectorPayload | OvertakePayload | PenaltyPayload | RaceFinishPayload"
         },
         {
           "name": "EventHandler",
@@ -2004,9 +2024,213 @@
           ]
         },
         {
+          "name": "SeekEvent",
+          "kind": "interface",
+          "doc": "A seek bar was moved.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The item's id."
+            },
+            {
+              "name": "value",
+              "type": "float",
+              "readonly": true,
+              "doc": "Where it stands now."
+            }
+          ]
+        },
+        {
+          "name": "IconEvent",
+          "kind": "interface",
+          "doc": "A button of a row of pictures was pressed.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The item's id."
+            },
+            {
+              "name": "button",
+              "type": "string",
+              "readonly": true,
+              "doc": "The button's id."
+            }
+          ]
+        },
+        {
+          "name": "SeekItem",
+          "kind": "interface",
+          "doc": "A bar over the whole width that left, right and the mouse move.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"seek\"",
+              "readonly": true,
+              "doc": "Which kind of item this is."
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is \"item\" and its number, from 1."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while the item is chosen."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Shown in grey, and cannot be chosen."
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Takes no place on the page."
+            },
+            {
+              "name": "value",
+              "type": "float",
+              "readonly": true,
+              "doc": "Where it stands, from 0 to max."
+            },
+            {
+              "name": "max",
+              "type": "float",
+              "readonly": true,
+              "doc": "The whole, above 0."
+            },
+            {
+              "name": "step",
+              "type": "float",
+              "readonly": true,
+              "optional": true,
+              "doc": "How far left and right move it; 1 without it."
+            },
+            {
+              "name": "left",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "At its left end, at most 16 bytes, such as the time passed."
+            },
+            {
+              "name": "right",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "At its right end, at most 16 bytes."
+            },
+            {
+              "name": "onChange",
+              "type": "(event: SeekEvent) => void",
+              "readonly": true,
+              "doc": "Called when it was moved."
+            }
+          ]
+        },
+        {
+          "name": "IconButton",
+          "kind": "interface",
+          "doc": "One button of a row of pictures.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The button's id."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "A picture of the mod."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while this button is chosen."
+            }
+          ]
+        },
+        {
+          "name": "IconsItem",
+          "kind": "interface",
+          "doc": "A row of buttons that are pictures, in the middle of the page.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"icons\"",
+              "readonly": true,
+              "doc": "Which kind of item this is."
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is \"item\" and its number, from 1."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while the item is chosen."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Shown in grey, and cannot be chosen."
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Takes no place on the page."
+            },
+            {
+              "name": "buttons",
+              "type": "IconButton[]",
+              "readonly": true,
+              "doc": "1 to 8 buttons."
+            },
+            {
+              "name": "large",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Large buttons, 64x40 instead of 44x28."
+            },
+            {
+              "name": "onPress",
+              "type": "(event: IconEvent) => void",
+              "readonly": true,
+              "doc": "Called when one is pressed."
+            }
+          ]
+        },
+        {
           "name": "PageItem",
           "kind": "alias",
-          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem",
+          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem",
           "doc": "One item of a page."
         },
         {
@@ -2251,14 +2475,35 @@
             },
             {
               "name": "onPress",
-              "type": "((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void)",
+              "type": "((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void) | ((event: IconEvent) => void)",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."
             },
             {
               "name": "onChange",
-              "type": "((event: ToggleEvent) => void) | ((event: ChoiceEvent) => void) | ((event: SliderEvent) => void) | ((event: InputEvent) => void)",
+              "type": "((event: ToggleEvent) => void) | ((event: ChoiceEvent) => void) | ((event: SliderEvent) => void) | ((event: InputEvent) => void) | ((event: SeekEvent) => void)",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "buttons",
+              "type": "IconButton[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "left",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "right",
+              "type": "string",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."
@@ -6869,7 +7114,7 @@
               "name": "apiVersion",
               "type": "string",
               "readonly": true,
-              "doc": "The version of this library, like \"1.1.0\"."
+              "doc": "The version of this library, like \"1.2.0\"."
             },
             {
               "name": "gameVersion",
@@ -8181,7 +8426,7 @@
       "id": "gtts:sound",
       "key": "sound",
       "title": "Sound",
-      "description": "The game's own sounds and music, and the mod's own: WAV (PCM) and Ogg Vorbis files in sounds/ of the package, mono or stereo, 8000 to 96000 Hz, up to 16 MiB each and 64 in all. They are mixed into the game's output and follow the player's volume settings for sounds and music. 16 sounds play at once; the oldest gives way. While a mod's music plays, the game's is silent; it comes back after stopMusic(), when the race is left, and when the mod is switched off. Of two mods' music the later one plays, and the earlier comes back when it stops.",
+      "description": "The game's own sounds and music, and the mod's own: WAV (PCM) and Ogg Vorbis files in sounds/ of the package, mono or stereo, 8000 to 96000 Hz, up to 16 MiB each and 64 in all. They are mixed into the game's output and follow the player's volume settings for sounds and music. 16 sounds play at once; the oldest gives way. tracks() also lists the player's own OGG, WAV and FLAC files (the folder music in the data folder). While a mod's music plays, the game's is silent; it comes back after stopMusic(), when the race is left, and when the mod is switched off. Of two mods' music the later one plays, and the earlier comes back when it stops.",
       "path": "live",
       "unsafe": false,
       "permissions": [],
@@ -8251,13 +8496,13 @@
         {
           "name": "Track",
           "kind": "interface",
-          "doc": "A piece of the game's music.",
+          "doc": "A piece of music: the game's or a file of the player's.",
           "fields": [
             {
               "name": "track",
               "type": "string",
               "readonly": true,
-              "doc": "What playMusic() takes."
+              "doc": "What playMusic() takes: \"group:number\" of the game or \"file:<name>\" of the player."
             },
             {
               "name": "title",
@@ -8270,6 +8515,49 @@
               "type": "string",
               "readonly": true,
               "doc": "Who plays it."
+            },
+            {
+              "name": "own",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "True for a file of the player's."
+            }
+          ]
+        },
+        {
+          "name": "MusicStatus",
+          "kind": "interface",
+          "doc": "The mod's music.",
+          "fields": [
+            {
+              "name": "track",
+              "type": "string",
+              "readonly": true,
+              "doc": "As playMusic() got it."
+            },
+            {
+              "name": "paused",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "pauseMusic() holds it."
+            },
+            {
+              "name": "heard",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "False while another mod's music is over it."
+            },
+            {
+              "name": "position",
+              "type": "float",
+              "readonly": true,
+              "doc": "Seconds played, from 0 again when it repeats; 0 while not heard."
+            },
+            {
+              "name": "duration",
+              "type": "float",
+              "readonly": true,
+              "doc": "Seconds long; 0 while not heard or not known."
             }
           ]
         }
@@ -8362,6 +8650,74 @@
           ],
           "native": "gtts_sound_playMusic",
           "example": "gtts/lib/examples/sound/playMusic.ts"
+        },
+        {
+          "name": "pauseMusic",
+          "summary": "Pause or resume the mod's music.",
+          "description": "Holds the music of playMusic() where it is; the game's music stays silent meanwhile.",
+          "path": "live",
+          "params": [
+            {
+              "name": "paused",
+              "type": "boolean",
+              "doc": "True to hold, false to go on."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil."
+          },
+          "resultType": "SoundResult<nil>",
+          "errors": [
+            "invalid_value",
+            "not_found",
+            "unavailable"
+          ],
+          "native": "gtts_sound_pauseMusic",
+          "example": "gtts/lib/examples/sound/pauseMusic.ts"
+        },
+        {
+          "name": "musicStatus",
+          "summary": "Where the mod's music stands.",
+          "description": "Answers not_found when the mod has no music: none asked for, stopped, or a track without a loop has ended.",
+          "path": "live",
+          "params": [],
+          "returns": {
+            "type": "MusicStatus",
+            "doc": "The music."
+          },
+          "resultType": "SoundResult<MusicStatus>",
+          "errors": [
+            "not_found",
+            "unavailable"
+          ],
+          "native": "gtts_sound_musicStatus",
+          "example": "gtts/lib/examples/sound/musicStatus.ts"
+        },
+        {
+          "name": "seekMusic",
+          "summary": "Jump to a place in the mod's music.",
+          "description": "Plays on from there; past the end it stops at the end. Answers unavailable while another mod's music is over it.",
+          "path": "live",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "float",
+              "doc": "From the start, 0 or more."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil."
+          },
+          "resultType": "SoundResult<nil>",
+          "errors": [
+            "invalid_value",
+            "not_found",
+            "unavailable"
+          ],
+          "native": "gtts_sound_seekMusic",
+          "example": "gtts/lib/examples/sound/seekMusic.ts"
         },
         {
           "name": "stopMusic",

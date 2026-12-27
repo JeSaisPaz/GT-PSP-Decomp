@@ -1,0 +1,14 @@
+{
+  "title": "Modo Foto",
+  "about": "Em qualquer corrida: coloque-a em pausa e prima F8 ou a alavanca direita. Numa repetição o mesmo botão para-a.",
+  "from_replay": "De uma repetição",
+  "replays": "Escolher uma repetição guardada",
+  "replays_help": "As repetições que guardou, como no Teatro",
+  "from_car": "Um dos seus carros num circuito",
+  "car": "Carro",
+  "course": "Circuito",
+  "go": "Para a pista",
+  "go_help": "O carro espera na linha de partida e o modo foto abre",
+  "no_car": "Esse carro não está na sua garagem.",
+  "not_here": "Este carro não corre em terra ou neve. Escolha outro carro ou circuito."
+}

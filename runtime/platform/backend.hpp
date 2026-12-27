@@ -17,6 +17,8 @@ struct BackendOptions {
     // Test/fallback switch: force the exact copy-to-texture framebuffer read
     // path even when the device supports rasterization-order attachment access.
     bool force_copy_fallback = false;
+    // False: the window shows a frame as soon as it is there (the benchmark); true: at the screen's own pace.
+    bool vsync = true;
 };
 
 class SdlGeBackend final : public ge::GeBackend {

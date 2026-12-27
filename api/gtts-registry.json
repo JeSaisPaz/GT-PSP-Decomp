@@ -1,6 +1,6 @@
 {
   "schema": "gtts.registry.v1",
-  "apiVersion": "1.1.0",
+  "apiVersion": "1.2.0",
   "nativeTable": "gtts",
   "modules": [
     {
@@ -15,6 +15,7 @@
         "menu_open",
         "menu_close",
         "tile_press",
+        "settings_open",
         "frame",
         "race_start",
         "race_grid",
@@ -1176,6 +1177,32 @@
             "invalid_value",
             "not_found",
             "bad_sound",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "pauseMusic",
+          "native": "gtts_sound_pauseMusic",
+          "errors": [
+            "invalid_value",
+            "not_found",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "musicStatus",
+          "native": "gtts_sound_musicStatus",
+          "errors": [
+            "not_found",
+            "unavailable"
+          ]
+        },
+        {
+          "name": "seekMusic",
+          "native": "gtts_sound_seekMusic",
+          "errors": [
+            "invalid_value",
+            "not_found",
             "unavailable"
           ]
         },

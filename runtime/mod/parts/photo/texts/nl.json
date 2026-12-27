@@ -1,0 +1,14 @@
+{
+  "title": "Fotomodus",
+  "about": "In elke race: pauzeer, druk dan op F8 of de rechterstick. In een herhaling stopt dezelfde knop hem.",
+  "from_replay": "Vanuit een herhaling",
+  "replays": "Kies een opgeslagen herhaling",
+  "replays_help": "De herhalingen die je hebt opgeslagen, zoals in het Theater",
+  "from_car": "Een van je auto's op een circuit",
+  "car": "Auto",
+  "course": "Circuit",
+  "go": "Naar de baan",
+  "go_help": "De auto staat op de startlijn en de fotomodus opent",
+  "no_car": "Die auto staat niet in je garage.",
+  "not_here": "Deze auto rijdt niet op zand of sneeuw. Kies een andere auto of een ander circuit."
+}

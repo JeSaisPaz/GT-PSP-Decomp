@@ -736,6 +736,7 @@ pub fn build_launch_plan(
         flag("--builtin", Some(&text(builtin)));
     }
     flag("--controls", Some(&text(&data_root.join("game").join(&effective.controls))));
+    flag("--music-dir", Some(&text(&data_root.join("music"))));
     flag("--psp-language", Some(language));
     // The game's vanilla stick, which a modded run must not touch; without it the game makes
     // one of its own in its folder and guards that.

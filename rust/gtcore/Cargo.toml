@@ -7,10 +7,14 @@ rust-version.workspace = true
 description = "GT Beyond mod platform core: manifest, resolver, resolved profile"
 
 [dependencies]
+aes = "=0.9.4"
+cbc = "=0.2.1"
+cmac = "=0.8.0"
 toml = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 semver = "1.0.28"
+sha1 = "=0.11.0"
 sha2 = "0.11.3"
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zstd = { version = "=0.14.5", default-features = false }

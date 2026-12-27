@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 
 use common::iso;
-use gtcore::disc::{DiscCheck, DiscFile, DiscInfo, check_disc};
+use gtcore::disc::{Content, DiscCheck, DiscFile, DiscInfo, check_disc};
 use gtcore::job::E_CANCELLED;
 use gtcore::sha256_hex;
 
@@ -44,7 +44,11 @@ fn expected() -> Vec<DiscFile> {
             .map(|(path, data)| (path.strip_prefix("PSP_GAME/").unwrap(), data.len() as u64, sha256_hex(data)))
             .collect()
     });
-    RIGHT.iter().map(|(path, size, sha256)| DiscFile { path, size: *size, sha256 }).collect()
+    RIGHT.iter().map(|(path, size, sha256)| DiscFile {
+        path,
+        size: *size,
+        content: if *path == "PARAM.SFO" { Content::Any } else { Content::Exact(sha256) },
+    }).collect()
 }
 
 struct Temp(PathBuf);
@@ -101,6 +105,19 @@ fn another_region_or_version_is_named() {
         let other = Disc::new(id, version);
         assert_eq!(check(name, &other.image(), &expected()), DiscCheck::WrongDisc(info(id, version)));
     }
+}
+
+/// The UMD's PARAM.SFO asks for firmware 5.55, the one of the PlayStation Store for 5.50.
+#[test]
+fn a_release_with_another_param_sfo_is_the_right_disc() {
+    let mut disc = Disc::new("UCES01245", "2.00");
+    disc.files[0].1 = iso::param_sfo(&[
+        ("DISC_ID", "UCES01245"),
+        ("DISC_VERSION", "2.00"),
+        ("PSP_SYSTEM_VER", "5.55"),
+        ("TITLE", "Gran Turismo"),
+    ]);
+    assert_eq!(check("umd", &disc.image(), &expected()), DiscCheck::Ok(info("UCES01245", "2.00")));
 }
 
 #[test]

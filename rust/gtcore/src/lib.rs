@@ -15,6 +15,7 @@ pub mod manifest;
 pub mod package;
 pub mod picture;
 pub mod profile;
+pub mod psp_module;
 pub mod recipe;
 pub mod resolver;
 pub mod saves;

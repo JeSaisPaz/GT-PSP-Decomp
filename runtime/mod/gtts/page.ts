@@ -146,6 +146,22 @@ __rawMethodDefine("onFocusEnter", (self: any, context: any, event: any) => {
 });
 __leave(3, 1);
 __state(0);
+__module(["hidden", "Flyer", "hidden::Flyer"]);
+__defineAttribute("place", null);
+__pushStmt(null);
+__pushStmt(null);
+__rawMethodDefine("onActivate", (self: any, context: any) => {
+  __var("main::gtts:pages::press", 0)(self.place);
+  return 2 as int;
+});
+__pushStmt(null);
+__pushStmt(null);
+__rawMethodDefine("onFocusEnter", (self: any, context: any, event: any) => {
+  __var("main::gtts:pages::chosen", 0)(self.place, true);
+  return;
+});
+__leave(3, 1);
+__state(0);
 __module(["hidden", "Choice", "hidden::Choice"]);
 __defineAttribute("place", null);
 __pushStmt(null);

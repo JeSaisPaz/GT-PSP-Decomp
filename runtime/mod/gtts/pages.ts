@@ -195,6 +195,9 @@ function template(kind: string): string {
   if (kind == "place") {
     return "Place";
   }
+  if (kind == "flyer") {
+    return "Flyer";
+  }
   return "Canvas";
 }
 
@@ -207,7 +210,8 @@ function copyOf(name: string, parent: Any): Any {
 function make(kind: string): Shown {
   const s: Shown = new Shown();
   s.kind = kind;
-  s.widget = copyOf(template(kind), kind == "place" ? root.Places : root.List);
+  // What fills the screen lies under the page's own frame; all else is a line of the list.
+  s.widget = copyOf(template(kind), kind == "place" || kind == "flyer" ? root.Stage : root.List);
   if (kind == "choice") {
     s.field = copyOf("Choice", s.widget);
   }
@@ -390,8 +394,9 @@ function fillPlace(s: Shown, l: Any): void {
   const label: string = l["label"];
   const named: float = l["labelWidth"];
   const plate: float = named * 0.7 + 8.0;
-  setText(w.label, label);
-  setText(w.shade, label);
+  // Written directly, as on a canvas: setText() resets a face's scale, and these are smaller than the menus' letters.
+  w.label.text = label;
+  w.shade.text = label;
   place(w.label, wide * 0.5 - 60.0, tall - 2.0, 120.0, 13.0);
   place(w.shade, wide * 0.5 - 59.0, tall - 1.0, 120.0, 13.0);
   place(w.plate, (wide - plate) * 0.5, tall - 2.0, plate, 12.0);
@@ -403,6 +408,60 @@ function fillPlace(s: Shown, l: Any): void {
     place(w.mark, 0.0, 0.0, wide, tall);
     show(w.mark, pictureFile(l["mod"], picture, wide.toInt(), tall.toInt()));
   }
+}
+
+// A picture the game drops again when its face shows another one.
+function showLoose(image: Any, file: string): void {
+  if (image.image_path != file) {
+    image.cache = false;
+    image.from_disk = true;
+    image.block = false;
+    image.image_path = file;
+    image.doInitialize(menu);
+  }
+  image.visible = true;
+}
+
+function fillFlyer(s: Shown, l: Any): void {
+  const w: Any = s.widget;
+  const wide: float = l["w"];
+  const tall: float = l["h"];
+  const middle: boolean = l["middle"];
+  const dull: boolean = l["dull"];
+  place(w.frame, -2.0, -2.0, wide + 4.0, tall + 4.0);
+  w.frame.visible = middle;
+  place(w.picture, 0.0, 0.0, wide, tall);
+  // The middle texture size is enough, as sharp art replaces it; a row may hold 200 cards and the game has little room.
+  showLoose(w.picture, pictureFile(l["mod"], l["picture"], 240, 136));
+  place(w.veil, 0.0, 0.0, wide, tall);
+  w.veil.visible = !middle || dull;
+  const badge: string = l["badge"];
+  if (badge == "") {
+    w.badge.visible = false;
+  } else {
+    const part: float = wide / 316.0;
+    place(w.badge, wide - 68.0 * part, 3.0 * part, 64.0 * part, 38.0 * part);
+    show(w.badge, pictureFile(l["mod"], badge, 64, 38));
+  }
+}
+
+// The name and place under a card row, and the marks that there are more cards on a side.
+function underRow(v: Any): void {
+  const row: boolean = v["caption"] != null;
+  root.Caption.visible = row;
+  root.Count.visible = row;
+  let before: boolean = false;
+  let after: boolean = false;
+  if (row) {
+    before = v["before"];
+    after = v["after"];
+    setText(root.Caption, v["caption"]);
+    root.Count.text = v["count"];  // scaled faces: see fillPlace()
+    root.Before.text = "<";
+    root.After.text = ">";
+  }
+  root.Before.visible = before;
+  root.After.visible = after;
 }
 
 function fill(s: Shown, l: Any): void {
@@ -438,6 +497,8 @@ function fill(s: Shown, l: Any): void {
     s.dull = l["dull"];
   } else if (s.kind == "place") {
     fillPlace(s, l);
+  } else if (s.kind == "flyer") {
+    fillFlyer(s, l);
   } else {
     placeTexts(s, l);
     setText(w.label, l["text"]);
@@ -478,7 +539,7 @@ function ink_of(s: Shown, on: boolean): void {
       colour(w["c" + i], c);
       i = i + 1;
     }
-  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon" || s.kind == "place") {
+  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon" || s.kind == "place" || s.kind == "flyer") {
     return;
   } else if (s.kind != "car" && template(s.kind) != "Canvas") {
     colour(w.label, c);
@@ -634,6 +695,7 @@ function draw(v: Any): void {
     }
     i = i + 1;
   }
+  underRow(v);
   setText(root.Help, writing >= 0 ? root.Help.text : helpOf(v));
   const bar: boolean = v["barPart"] != null;
   root.Bar.visible = bar;

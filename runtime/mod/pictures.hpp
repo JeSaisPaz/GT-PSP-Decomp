@@ -19,7 +19,9 @@ namespace gt::mod {
 // The limits of rust/gtcore/src/picture.rs, which gtmod and the Workshop's scan apply.
 inline constexpr std::size_t kPictureBytes = std::size_t{2} << 20;  // one file
 inline constexpr std::uint32_t kPictureSide = 2048;
-inline constexpr std::size_t kModPictures = 32;
+inline constexpr std::size_t kModPictures = 256;
+// All of one mod's together: each is held for the whole run, so their number alone is no bound.
+inline constexpr std::size_t kModPictureBytes = std::size_t{128} << 20;
 // 1 to 32 of [a-z0-9_.-], the first one a letter or a digit.
 bool picture_name(std::string_view name);
 

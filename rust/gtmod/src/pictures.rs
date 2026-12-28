@@ -62,12 +62,17 @@ pub fn check(mod_root: &Path) -> Vec<Diagnostic> {
     if pictures.len() > MAX_PICTURES {
         diagnostics.push(diagnostic(FOLDER, format!("it holds more than {MAX_PICTURES} pictures")));
     }
+    let mut all = 0;
     for name in &pictures {
         let file = format!("{FOLDER}{name}.png");
         let bytes = fs::read(mod_root.join(&file)).map_err(|e| e.to_string());
+        all += bytes.as_ref().map_or(0, Vec::len);
         if let Err(why) = bytes.and_then(|bytes| picture::check(name, &bytes)) {
             diagnostics.push(diagnostic(&file, why));
         }
+    }
+    if all > picture::MAX_TOTAL_BYTES {
+        diagnostics.push(diagnostic(FOLDER, format!("its pictures are larger than {} MiB together", picture::MAX_TOTAL_BYTES >> 20)));
     }
     for name in names(mod_root, ".svg").difference(&pictures) {
         diagnostics.push(diagnostic(&format!("{FOLDER}{name}.svg"), "it has no PNG yet: run `gtmod build`"));

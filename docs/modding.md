@@ -377,7 +377,7 @@ Call `drawPicture` from a `menu_open` or `tile_press` handler. The picture goes 
 
 Pictures are PNG files in the mod's `pictures/` folder: `pictures/flag.png` is the picture `flag`. You can also put
 an SVG there; `gtmod build` writes the PNG beside it (text must be outlines, images inside are left out). Names are 1
-to 32 characters of `a-z 0-9 _ . -`. At most 32 pictures, each at most 2 MiB and 2048 pixels a side, not
+to 32 characters of `a-z 0-9 _ . -`. At most 256 pictures and 128 MiB of them together, each at most 2 MiB and 2048 pixels a side, not
 interlaced. Make them about four times the size you show them at; a tile is 80 x 68.
 
 <!-- file: tools/gtts/live/manual/tile/main.ts -->
@@ -444,14 +444,22 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
 | `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `onPress({ place })` |
+| `cards` | a row of your cards, one in the middle | `cards`, `chosen`, `onPress({ card })` |
 
 A `map` is the only item of its page, such as a world map that leads to the events of a career. Each place is
 `{ id, x, y, width, height }` in dots of the 480 x 272 screen, with a `label` written under it, a `picture` drawn over
 the map while it is chosen, and a `help` for the bottom line. The arrows jump to the nearest place that way, the mouse
 chooses the one it stands on, and up from the topmost place goes to the way back. `chosen` names the place to start on,
-and `updatePage` with another `chosen` moves there. A mod that opens a map needs `api = "^1.3"`.
+and `updatePage` with another `chosen` moves there.
 
-Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32 places; a text 256
+A `cards` item is also the only item of its page: the events of a hall side by side. Each card is
+`{ id, picture }`, its picture 450 wide to 200 high, with a `title` written under the row, a `help` for the bottom
+line, a `badge` over its corner, such as the trophy of the best result, and `disabled` for one that cannot be opened
+yet. Left and right bring the next card to the middle, page up and page down the fifth, and only the middle one is
+pressed. A mod that opens a map or a card row needs `api = "^1.3"`.
+
+Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32 places,
+a card row 200 cards; a text 256
 bytes, a title 64, a label 1000. Pages open over menus only and close when the game goes to another menu or a race.
 
 Write what the player reads into `texts/en.json`, and the same keys into `texts/fr.json`, `texts/es.json` and so on.

@@ -1,6 +1,6 @@
 // The pages of gtts:ui for the tests of mods without the game: the checks and the limits of runtime/mod/page_model.cpp
 // and runtime/mod/api/host_ui.cpp. `drive` does what a player would.
-const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, places: 32, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
+const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, places: 32, flyers: 200, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
 
 const ok = (value) => ({ ok: true, value });
 const err = (code, message) => ({ ok: false, code, message });
@@ -123,6 +123,30 @@ function checkItem(item, known) {
       if (!Array.isArray(item.draw) || item.draw.length > LIMITS.shapes) f.wrong('draw', `must be a list of at most ${LIMITS.shapes} shapes`);
       item.draw.forEach((shape, i) => checkShape(shape, `item "${item.id}", shape ${i + 1}`, picture));
     },
+    cards() {
+      f.needs('cards');
+      if (!Array.isArray(item.cards) || item.cards.length < 1 || item.cards.length > LIMITS.flyers) f.wrong('cards', `must be a list of 1 to ${LIMITS.flyers} cards`);
+      const seen = new Set();
+      item.cards.forEach((card, i) => {
+        const where = `item "${item.id}", card ${i + 1}`;
+        if (!isObject(card)) throw new Refused(`${where}: id is missing`);
+        const c = reader(card, where);
+        c.text('id', LIMITS.id);
+        c.text('picture');
+        c.text('title', LIMITS.title);
+        c.text('help');
+        c.text('badge');
+        c.flag('disabled');
+        if (!card.id) c.wrong('id', 'is missing');
+        if (!card.picture) c.wrong('picture', 'is missing');
+        if (seen.has(card.id)) c.wrong('id', 'is used twice');
+        seen.add(card.id);
+        picture(c, card.picture);
+        if (card.badge) picture(c, card.badge);
+      });
+      if (item.chosen !== undefined && !item.cards.some((card) => card.id === item.chosen)) f.wrong('chosen', 'must be the id of a card');
+      f.handler('onPress', true);
+    },
     map() {
       f.needs('picture', 'places');
       picture(f, item.picture);
@@ -190,7 +214,7 @@ function applyPage(page, from, known, change) {
       for (const [name, value] of Object.entries(one)) if (value !== undefined && value !== null) item[name] = value;
       checkItem(item, known);
     });
-    if (next.items.length > 1 && next.items.some((item) => item.kind === 'map')) throw new Refused('page: a map must be the only item');
+    if (next.items.length > 1 && next.items.some((item) => item.kind === 'map' || item.kind === 'cards')) throw new Refused('page: a map or a card row must be the only item');
   }
   if (from.focus !== undefined) {
     if (!next.items.some((item) => item.id === from.focus)) f.wrong('focus', 'must be the id of an item');

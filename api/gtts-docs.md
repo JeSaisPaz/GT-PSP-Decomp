@@ -1318,7 +1318,38 @@ export function run(): GttsExampleResult {
 | `chosen?` | `string` | The id of the place that is chosen when the page opens or changes. |
 | `onPress` | `(event: MapEvent) => void` | Called when a place is pressed. |
 
-**`PageItem`** = `ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem` — One item of a page.
+**`RowCard`** — One card of a card row.
+
+| Field | Type |  |
+|---|---|---|
+| `id` | `string` | The card's id, 1 to 64 bytes; onPress gets it. |
+| `picture` | `string` | A picture of the mod, as wide as 450 is to 200, such as 1080x480 pixels. |
+| `title?` | `string` | Written under the row while the card is in the middle, at most 64 bytes. |
+| `help?` | `string` | What the bottom line says while the card is in the middle. |
+| `badge?` | `string` | A picture of the mod drawn over the card's top right corner, 34 to 20, such as the trophy of the best result. |
+| `disabled?` | `boolean` | Shown dimmed; it can be looked at but not opened. |
+
+**`RowCardEvent`** — The middle card of a row was pressed.
+
+| Field | Type |  |
+|---|---|---|
+| `id` | `string` | The item's id. |
+| `card` | `string` | The card's id. |
+
+**`CardRowItem`** — Cards side by side, one in the middle of the screen with its neighbours peeking in: left and right bring the next to the middle, page up and page down the fifth, and pressing a side card brings it there. A card row is the only item of its page. Since 1.3.0.
+
+| Field | Type |  |
+|---|---|---|
+| `kind` | `"cards"` | Which kind of item this is. |
+| `id?` | `string` | The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is "item" and its number, from 1. |
+| `help?` | `string` | What the bottom line says when the middle card has no help of its own. |
+| `disabled?` | `boolean` | No card can be chosen. |
+| `hidden?` | `boolean` | Takes no place on the page. |
+| `cards` | `RowCard[]` | 1 to 200 cards, the first at the left. |
+| `chosen?` | `string` | The id of the card that is in the middle when the page opens or changes. |
+| `onPress` | `(event: RowCardEvent) => void` | Called when the middle card is pressed. |
+
+**`PageItem`** = `ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem | CardRowItem` — One item of a page.
 
 **`PageSpec`** — A page of the mod over the game's menu.
 

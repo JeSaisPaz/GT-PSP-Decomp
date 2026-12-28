@@ -845,8 +845,52 @@ declare module "gtts:ui" {
     readonly onPress: (event: MapEvent) => void;
   }
 
+  /** One card of a card row. */
+  export interface RowCard {
+    /** The card's id, 1 to 64 bytes; onPress gets it. */
+    readonly id: string;
+    /** A picture of the mod, as wide as 450 is to 200, such as 1080x480 pixels. */
+    readonly picture: string;
+    /** Written under the row while the card is in the middle, at most 64 bytes. */
+    readonly title?: string;
+    /** What the bottom line says while the card is in the middle. */
+    readonly help?: string;
+    /** A picture of the mod drawn over the card's top right corner, 34 to 20, such as the trophy of the best result. */
+    readonly badge?: string;
+    /** Shown dimmed; it can be looked at but not opened. */
+    readonly disabled?: boolean;
+  }
+
+  /** The middle card of a row was pressed. */
+  export interface RowCardEvent {
+    /** The item's id. */
+    readonly id: string;
+    /** The card's id. */
+    readonly card: string;
+  }
+
+  /** Cards side by side, one in the middle of the screen with its neighbours peeking in: left and right bring the next to the middle, page up and page down the fifth, and pressing a side card brings it there. A card row is the only item of its page. Since 1.3.0. */
+  export interface CardRowItem {
+    /** Which kind of item this is. */
+    readonly kind: "cards";
+    /** The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is "item" and its number, from 1. */
+    readonly id?: string;
+    /** What the bottom line says when the middle card has no help of its own. */
+    readonly help?: string;
+    /** No card can be chosen. */
+    readonly disabled?: boolean;
+    /** Takes no place on the page. */
+    readonly hidden?: boolean;
+    /** 1 to 200 cards, the first at the left. */
+    readonly cards: RowCard[];
+    /** The id of the card that is in the middle when the page opens or changes. */
+    readonly chosen?: string;
+    /** Called when the middle card is pressed. */
+    readonly onPress: (event: RowCardEvent) => void;
+  }
+
   /** One item of a page. */
-  export type PageItem = ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem;
+  export type PageItem = ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem | CardRowItem;
 
   /** A page of the mod over the game's menu. */
   export interface PageSpec {

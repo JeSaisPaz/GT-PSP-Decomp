@@ -2365,9 +2365,135 @@
           ]
         },
         {
+          "name": "RowCard",
+          "kind": "interface",
+          "doc": "One card of a card row.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The card's id, 1 to 64 bytes; onPress gets it."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "A picture of the mod, as wide as 450 is to 200, such as 1080x480 pixels."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "Written under the row while the card is in the middle, at most 64 bytes."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while the card is in the middle."
+            },
+            {
+              "name": "badge",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "A picture of the mod drawn over the card's top right corner, 34 to 20, such as the trophy of the best result."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Shown dimmed; it can be looked at but not opened."
+            }
+          ]
+        },
+        {
+          "name": "RowCardEvent",
+          "kind": "interface",
+          "doc": "The middle card of a row was pressed.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The item's id."
+            },
+            {
+              "name": "card",
+              "type": "string",
+              "readonly": true,
+              "doc": "The card's id."
+            }
+          ]
+        },
+        {
+          "name": "CardRowItem",
+          "kind": "interface",
+          "doc": "Cards side by side, one in the middle of the screen with its neighbours peeking in: left and right bring the next to the middle, page up and page down the fifth, and pressing a side card brings it there. A card row is the only item of its page. Since 1.3.0.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"cards\"",
+              "readonly": true,
+              "doc": "Which kind of item this is."
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is \"item\" and its number, from 1."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says when the middle card has no help of its own."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "No card can be chosen."
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Takes no place on the page."
+            },
+            {
+              "name": "cards",
+              "type": "RowCard[]",
+              "readonly": true,
+              "doc": "1 to 200 cards, the first at the left."
+            },
+            {
+              "name": "chosen",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The id of the card that is in the middle when the page opens or changes."
+            },
+            {
+              "name": "onPress",
+              "type": "(event: RowCardEvent) => void",
+              "readonly": true,
+              "doc": "Called when the middle card is pressed."
+            }
+          ]
+        },
+        {
           "name": "PageItem",
           "kind": "alias",
-          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem",
+          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem | CardRowItem",
           "doc": "One item of a page."
         },
         {

@@ -8,7 +8,9 @@ pub const FOLDER: &str = "pictures/";
 /// The same numbers as in `runtime/mod/pictures.hpp`.
 pub const MAX_BYTES: usize = 2 << 20;
 pub const MAX_SIDE: u32 = 2048;
-pub const MAX_PICTURES: usize = 32;
+pub const MAX_PICTURES: usize = 256;
+/// All of one mod's together.
+pub const MAX_TOTAL_BYTES: usize = 128 << 20;
 /// The chunk that marks a PNG `gtmod build` made from the SVG beside it.
 const MADE_BY: (&str, &str) = ("Software", "gtmod build");
 

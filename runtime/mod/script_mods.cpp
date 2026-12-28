@@ -585,6 +585,7 @@ void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs
   for (std::filesystem::directory_iterator it(std::filesystem::path(mod.path) / "pictures", ec), end; !ec && it != end; it.increment(ec))
     if (it->path().extension() == ".png") files.push_back(it->path());
   std::sort(files.begin(), files.end());
+  std::size_t all = 0;  // bytes of those taken
   for (const std::filesystem::path& file : files) {
     const std::u8string stem = file.stem().u8string();
     const std::string name(stem.begin(), stem.end());
@@ -597,8 +598,11 @@ void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs
       error = "is one picture more than the " + std::to_string(kModPictures) + " a mod may have";
     } else if (std::filesystem::file_size(file, size_error) > kPictureBytes || size_error || !read_file(file, bytes)) {
       error = "cannot be read or is larger than " + std::to_string(kPictureBytes >> 20) + " MiB";
+    } else if (bytes.size() > kModPictureBytes - all) {
+      error = "makes the mod's pictures larger than " + std::to_string(kModPictureBytes >> 20) + " MiB together";
     } else if (add_picture(std::to_string(number) + "_" + name, bytes, out, error)) {
       known.push_back(name);
+      all += bytes.size();
       continue;
     }
     log("[mods] " + mod.id + ": pictures/" + name + ".png skipped: it " + error);

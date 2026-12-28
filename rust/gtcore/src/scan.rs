@@ -567,6 +567,7 @@ struct ScanContext {
     patch_rows: usize,
     patched: HashSet<(String, String, String)>,
     pictures: usize,
+    picture_bytes: usize,
     sounds: usize,
     areas: BTreeSet<&'static str>,
     /// Each `.ts` under `scripts/`, and whether the game starts it.
@@ -699,6 +700,12 @@ fn scan_bytes(
     // The game decodes these (`runtime/mod/script_mods.cpp`).
     if let Some(name) = picture::stem(&logical_lower) {
         ctx.pictures += 1;
+        let before = ctx.picture_bytes;
+        ctx.picture_bytes = before.saturating_add(bytes.len());
+        if before <= picture::MAX_TOTAL_BYTES && ctx.picture_bytes > picture::MAX_TOTAL_BYTES {
+            let most = picture::MAX_TOTAL_BYTES >> 20;
+            report.violation(logical, E_SCAN_LIMIT, format!("pictures larger than {most} MiB together"), None);
+        }
         if let Err(why) = picture::check(name, bytes) {
             report.violation(logical, E_SCAN_PICTURE, format!("picture rejected: {why}"), None);
         } else if ctx.pictures == picture::MAX_PICTURES + 1 {

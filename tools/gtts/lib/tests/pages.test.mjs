@@ -28,7 +28,19 @@ test('a map is alone on its page and its places stay on the screen', () => {
   assert.match(refused(map([at('a', 450)])), /on the screen/);
   assert.match(refused(map([at('a')], { chosen: 'z' })), /chosen/);
   assert.match(refused(map([{ ...at('a'), picture: 'none' }])), /^unknown_picture/);
-  assert.equal(refused({ title: 'x', items: [...map([at('a')]).items, { kind: 'gap' }] }), 'invalid_page: page: a map must be the only item');
+  assert.equal(refused({ title: 'x', items: [...map([at('a')]).items, { kind: 'gap' }] }), 'invalid_page: page: a map or a card row must be the only item');
+});
+
+test('a card row is alone on its page and its cards are the mod\'s pictures', () => {
+  const card = (id) => ({ id, picture: 'logo' });
+  const row = (cards, more = {}) => ({ title: 'x', items: [{ kind: 'cards', id: 'r', cards, onPress: f, ...more }] });
+  assert.equal(refused(row([card('a'), { ...card('b'), badge: 'logo', disabled: true }], { chosen: 'b' })), '');
+  assert.match(refused(row([])), /1 to 200 cards/);
+  assert.match(refused(row([card('a'), card('a')])), /used twice/);
+  assert.match(refused(row([{ id: 'a' }])), /picture is missing/);
+  assert.match(refused(row([{ ...card('a'), badge: 'none' }])), /^unknown_picture/);
+  assert.match(refused(row([card('a')], { chosen: 'z' })), /chosen/);
+  assert.match(refused({ title: 'x', items: [...row([card('a')]).items, { kind: 'gap' }] }), /must be the only item/);
 });
 
 test('a change sets what it names, or nothing at all', () => {

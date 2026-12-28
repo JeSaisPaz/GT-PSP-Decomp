@@ -1,4 +1,4 @@
-// career.addCredits: the game's own balance changes, up and down, and stays changed.
+// career.addCredits: the game's own balance changes, up and down and no further than its most, and stays changed.
 import { on } from "gtts:events";
 import type { EventPayload, EventsResult } from "gtts:events";
 import { addCredits } from "gtts:career";
@@ -12,17 +12,22 @@ export function main(): void {
       done = true;
       const up = addCredits(1234);
       const down = addCredits(-234);
-      // Out of the 0 to 999999999 the balance may hold, or not a whole number: nothing changes.
+      // The game's most is where adding stops; then back to what the player had.
+      const over = addCredits(999999999);
+      if (down.ok && over.ok) {
+        addCredits(down.value - over.value);
+        notify("test most " + over.value);
+      }
+      // More than the player has, or not a whole number: nothing changes.
       const missing: Record<string, int> = {};
       const under = addCredits(-999999999);
-      const over = addCredits(999999999);
       const none = addCredits(missing["delta"]);
       const text = addCredits("5" as unknown as int);
       if (up.ok && down.ok) {
         notify("test up=" + up.value + " down=" + down.value);
       }
-      if (!under.ok && !over.ok && !none.ok && !text.ok) {
-        notify("test refused " + under.code + " " + over.code + " " + none.code + " " + text.code);
+      if (!under.ok && !none.ok && !text.ok) {
+        notify("test refused " + under.code + " " + none.code + " " + text.code);
       }
     }
     return { ok: true, value: null };

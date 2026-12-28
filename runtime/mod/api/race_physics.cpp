@@ -322,12 +322,12 @@ std::uint32_t g_frames_before = 0;
 
 }  // namespace
 
-std::uint32_t change_physics(int mod, const Physics& change) {
-  std::uint32_t covered = 0;
+ModSet change_physics(int mod, const Physics& change) {
+  ModSet covered = 0;
   for (std::size_t i = 0; i < kFactors; ++i) {
     if (!change[i]) continue;
     std::erase_if(g_wanted[i], [mod](const auto& w) { return w.first == mod; });
-    if (!g_wanted[i].empty() && g_wanted[i].back().first >= 0) covered |= 1u << g_wanted[i].back().first;
+    if (!g_wanted[i].empty() && g_wanted[i].back().first >= 0) covered |= mod_bit(g_wanted[i].back().first);
     g_wanted[i].emplace_back(mod, *change[i]);
   }
   return covered;

@@ -2,7 +2,7 @@
 // for..in, switch, template literals, destructuring, spread, enums and objects used as records; and the
 // warning for a whole number divided by one where a fraction is meant. Methods of the Lowerer.
 import { ts } from './subset.mjs';
-import { callStd, kindOf } from './std.mjs';
+import { callStd, kindOf, kindOfType } from './std.mjs';
 
 // The names a variable's or parameter's declaration binds, each with the declaration that binds it.
 export function bindingNames(declaration) {
@@ -12,7 +12,7 @@ export function bindingNames(declaration) {
   return name.elements.filter((e) => !ts.isOmittedExpression(e)).flatMap(bindingNames);
 }
 
-const unwrapped = (node) => {
+export const unwrapped = (node) => {
   while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) ||
          ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) {
     node = node.expression;
@@ -20,9 +20,19 @@ const unwrapped = (node) => {
   return node;
 };
 
-const INTEGER_BRANDS = new Set(['int', 'long', 'ulong']);
+export const INTEGER_BRANDS = new Set(['int', 'long', 'ulong']);
 const ARITHMETIC = new Set([ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken,
   ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken]);
+
+// Whether a number is written with a point or an exponent, which the game takes for a double.
+export const isFractionLiteral = (node) => /[.eE]/.test(node.getText()) && !/^0[xXbBoO]/.test(node.getText());
+
+const BITS = new Set([ts.SyntaxKind.AmpersandToken, ts.SyntaxKind.BarToken, ts.SyntaxKind.CaretToken,
+  ts.SyntaxKind.LessThanLessThanToken, ts.SyntaxKind.GreaterThanGreaterThanToken]);
+
+// What every map of the game has of its own, before a key of that name.
+const MAPS_OWN = new Set(['each', 'clear', 'empty', 'erase', 'find', 'insert', 'size', 'iterator', 'self', 'dump', 'serialize',
+  'isInstanceOf', 'toString', 'toBool', 'toInt', 'toUInt', 'toLong', 'toULong', 'toFloat', 'toDouble']);
 
 export const languageMethods = {
   // A constant number, int when it is whole.
@@ -64,14 +74,14 @@ export const languageMethods = {
       this.emit(ctx, 'ASSIGN_POP', {}, declaration);
       return;
     }
-    const hoisted = fresh ? undefined : this.declared.get(declaration);
+    const isLet = declarationFlags(declaration) & (ts.NodeFlags.Let | ts.NodeFlags.Const);
+    const hoisted = fresh && isLet ? undefined : this.declared.get(declaration);
     if (hoisted?.boxed) {
       value();
       this.emitLValue(ctx, declaration.name, declaration);
       this.emit(ctx, 'ASSIGN_POP', {}, declaration);
       return;
     }
-    const isLet = declarationFlags(declaration) & (ts.NodeFlags.Let | ts.NodeFlags.Const);
     const binding = hoisted ?? this.declare(ctx, name, declaration);
     binding.isVar = !isLet;
     if (this.shared.has(declaration)) {
@@ -100,6 +110,9 @@ export const languageMethods = {
               this.emit(ctx, 'ARRAY_PUSH', {}, element);
             }
           }]);
+      } else if (array && element.initializer) {
+        // The list may be shorter.
+        value = () => callStd(this, ctx, element, 'list_at', [load, () => this.emitNumber(ctx, index, element)]);
       } else if (array) {
         value = () => {
           load();
@@ -135,24 +148,27 @@ export const languageMethods = {
   // The field `key` of the object `load` pushes, whose type is the one of `typed`.
   readField(ctx, typed, key, load, node) {
     const type = this.options.checker.getTypeAtLocation(typed);
-    const field = () => {
-      load();
-      if (this.isRecordKey(type, key)) {
-        this.emit(ctx, 'STRING_CONST', { str: key }, node);
-        this.emit(ctx, 'ELEMENT_EVAL', {}, node);
-      } else {
-        this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: [key] }, node);
-      }
-    };
+    const field = () => this.emitField(ctx, type, key, load, node);
     // What keeps a member's number or text gets its own.
     if (this.options.checker.getPropertyOfType(type, key) && this.primitive(node.name ?? node)) this.emitCopy(ctx, node, field);
     else field();
+  },
+
+  emitField(ctx, type, key, load, node) {
+    load();
+    if (this.isRecordKey(type, key)) {
+      this.emit(ctx, 'STRING_CONST', { str: key }, node);
+      this.emit(ctx, 'ELEMENT_EVAL', {}, node);
+    } else {
+      this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: [key] }, node);
+    }
   },
 
   // `({ a: x.y, b } = value)`.
   compileObjectAssignment(ctx, node, discard) {
     this.compileValue(node.right, ctx);
     const source = this.keep(ctx, node);
+    const type = this.options.checker.getTypeAtLocation(node.right);
     for (const property of node.left.properties) {
       let target;
       let key;
@@ -165,12 +181,7 @@ export const languageMethods = {
       } else {
         this.error(property, 'UNSUPPORTED_DESTRUCTURING', 'assign each field to a name: ({ a, b: c } = value)');
       }
-      source();
-      this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: [key] }, property);
-      const got = this.keep(ctx, property);
-      this.emitCopy(ctx, property, got);
-      this.emitLValue(ctx, target, property);
-      this.emit(ctx, 'ASSIGN_POP', {}, property);
+      this.assign(ctx, property, target, null, true, () => this.emitCopy(ctx, property, () => this.emitField(ctx, type, key, source, property)));
     }
     if (!discard) source();
   },
@@ -185,7 +196,7 @@ export const languageMethods = {
     const parts = type.isUnion() ? type.types : [type];
     const nothing = ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void;
     const some = parts.filter((t) => !(t.flags & nothing));
-    const optional = some.length < parts.length;
+    const optional = some.length < parts.length || this.mayBeMissing(node);
     const all = (test) => some.length > 0 && some.every(test);
     const number = (t) => Boolean(t.flags & ts.TypeFlags.NumberLike) || (t.isIntersection() && t.types.some(number));
     if (all((t) => t.flags & ts.TypeFlags.BooleanLike)) return optional ? 'maybeTruth' : 'vm';
@@ -195,6 +206,25 @@ export const languageMethods = {
       return 'object';
     }
     return 'any';
+  },
+
+  // Whether `node` reads a key that a record need not have, or a variable that got one: its type does not say so.
+  mayBeMissing(node) {
+    const { checker } = this.options;
+    node = unwrapped(node);
+    if (ts.isElementAccessExpression(node)) {
+      const key = unwrapped(node.argumentExpression);
+      return !['list', 'text'].includes(kindOf(checker, node.expression)) &&
+        !(ts.isStringLiteralLike(key) && checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), key.text));
+    }
+    if (ts.isPropertyAccessExpression(node)) return this.isIndexKey(checker.getTypeAtLocation(node.expression), node.name.text);
+    const declaration = ts.isIdentifier(node) && checker.getSymbolAtLocation(node)?.valueDeclaration;
+    if (!declaration) return false;
+    if (ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent)) {
+      return !declaration.initializer &&
+        this.isIndexKey(checker.getTypeAtLocation(declaration.parent), (declaration.propertyName ?? declaration.name).getText());
+    }
+    return ts.isVariableDeclaration(declaration) && Boolean(declaration.initializer) && this.mayBeMissing(declaration.initializer);
   },
 
   // Pushes a value the VM's jumps take as TypeScript takes `node`.
@@ -265,9 +295,18 @@ export const languageMethods = {
 
   // ---- records: an object whose keys are data ----
 
-  // Whether `.key` of a value of `type` is a key of a record (Record<string, T>, { [k: string]: T }),
-  // which the game keeps as items, not members.
+  // Whether `.key` of a value of `type` is an item of the game's map: a key of a record, or a field of an object literal
+  // whose name the map has for itself.
   isRecordKey(type, key) {
+    if (this.exact || this.library) return false;
+    if (this.isIndexKey(type, key)) return true;
+    const some = type.isUnion() ? type.types.find((t) => !(t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined))) : type;
+    return MAPS_OWN.has(key) && Boolean(some) && Boolean(some.flags & ts.TypeFlags.Object) && kindOfType(this.options.checker, some) === null &&
+      Boolean(this.options.checker.getPropertyOfType(some, key)) && !this.options.classMembers.has(key);
+  },
+
+  // Whether `.key` of a value of `type` is a key of a record (Record<string, T>, { [k: string]: T }).
+  isIndexKey(type, key) {
     if (this.exact || this.library) return false;
     const checker = this.options.checker;
     const some = type.isUnion() ? type.types.find((t) => !(t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined))) : type;
@@ -277,7 +316,7 @@ export const languageMethods = {
   },
 
   isRecordAccess(node) {
-    return !this.exact && !this.library && !node.questionDotToken && this.isRecordKey(this.options.checker.getTypeAtLocation(node.expression), node.name.text);
+    return !this.exact && !this.library && this.isRecordKey(this.options.checker.getTypeAtLocation(node.expression), node.name.text);
   },
 
   // Object.keys and the like, and spread, need the game's map: a class's object is none.
@@ -419,9 +458,7 @@ export const languageMethods = {
           this.bindPattern(ctx, declaration.name, this.keep(ctx, stmt), true);
         }
       } else {
-        item();
-        this.emitLValue(ctx, target, target);
-        this.emit(ctx, 'ASSIGN_POP', {}, target);
+        this.assign(ctx, target, target, null, true, item);
       }
       (ctx.loops ??= []).push(loop);
       this.compileStmt(stmt.statement, ctx);
@@ -440,19 +477,19 @@ export const languageMethods = {
     this.compileValue(stmt.expression, ctx);
     const subject = this.keep(ctx, stmt);
     const clauses = stmt.caseBlock.clauses;
-    // The tests, in order; each jumps to its body.
-    const jumps = clauses.map((clause) => {
-      if (ts.isDefaultClause(clause)) return null;
-      subject();
-      this.compileApart(clause.expression, ctx);
-      this.emit(ctx, 'BINARY_OPERATOR', { op: '__ne__' }, clause);
-      return this.emit(ctx, 'JUMP_IF_FALSE', { target: 0 }, clause);
-    });
-    const otherwise = this.emit(ctx, 'JUMP', { target: 0 }, stmt);
     // `continue` in a switch is the loop's around it.
     const loop = { breaks: [], continues: null };
     this.scoped(ctx, () => {
       this.hoist(ctx, clauses.flatMap((clause) => [...clause.statements]));
+      // The tests, in order; each jumps to its body.
+      const jumps = clauses.map((clause) => {
+        if (ts.isDefaultClause(clause)) return null;
+        subject();
+        this.compileApart(clause.expression, ctx);
+        this.emit(ctx, 'BINARY_OPERATOR', { op: '__ne__' }, clause);
+        return this.emit(ctx, 'JUMP_IF_FALSE', { target: 0 }, clause);
+      });
+      const otherwise = this.emit(ctx, 'JUMP', { target: 0 }, stmt);
       (ctx.loops ??= []).push(loop);
       let fallback = null;
       clauses.forEach((clause, i) => {
@@ -492,29 +529,38 @@ export const languageMethods = {
 
   // ---- `int / int` ----
 
-  // Whether the game holds `node` as a whole number, as far as the code tells.
-  wholeNumber(node, seen = new Set()) {
+  // Whether the game holds `node` as a whole number, as far as the code tells. `types`: also where only its type
+  // says so, which TypeScript does not hold a number to. `old`: as versions up to 0.3.0 saw it.
+  wholeNumber(node, { types = true, old = false } = {}, seen = new Set()) {
+    const whole = (n) => this.wholeNumber(n, { types, old }, seen);
     node = unwrapped(node);
-    if (ts.isNumericLiteral(node)) return !/[.eE]/.test(node.getText()) || /^0[xXbBoO]/.test(node.getText());
-    if (ts.isPrefixUnaryExpression(node)) {
-      return node.operator !== ts.SyntaxKind.ExclamationToken && this.wholeNumber(node.operand, seen);
-    }
+    if (ts.isNumericLiteral(node)) return !isFractionLiteral(node);
+    if (ts.isPrefixUnaryExpression(node)) return node.operator !== ts.SyntaxKind.ExclamationToken && whole(node.operand);
     if (ts.isBinaryExpression(node)) {
-      return ARITHMETIC.has(node.operatorToken.kind) && this.wholeNumber(node.left, seen) && this.wholeNumber(node.right, seen);
+      const op = node.operatorToken.kind;
+      return (!old && BITS.has(op)) || (ARITHMETIC.has(op) && whole(node.left) && whole(node.right));
     }
     if (ts.isPropertyAccessExpression(node) && (node.name.text === 'length' || node.name.text === 'size')) return true;
     const checker = this.options.checker;
     const type = checker.getTypeAtLocation(node);
-    if (brandOf(type, checker)) return INTEGER_BRANDS.has(brandOf(type, checker));
-    // `let n = 5` holds an int although TypeScript calls it a number.
-    if (ts.isIdentifier(node)) {
-      const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
-      if (declaration && ts.isVariableDeclaration(declaration) && !declaration.type && declaration.initializer &&
-          !seen.has(declaration)) {
-        return this.wholeNumber(declaration.initializer, seen.add(declaration));
-      }
-    }
-    return false;
+    if (types && brandOf(type, checker)) return INTEGER_BRANDS.has(brandOf(type, checker));
+    // `let n = 5` holds an int although TypeScript calls it a number, as long as nothing else is written to it.
+    if (!ts.isIdentifier(node)) return false;
+    const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
+    if (!declaration || !ts.isVariableDeclaration(declaration) || declaration.type || !declaration.initializer) return false;
+    if (seen.has(declaration)) return !old;
+    seen.add(declaration);
+    return whole(declaration.initializer) && (old || this.writesTo(node).every(({ op, value, item }) =>
+      item || op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken || Boolean(value && whole(value))));
+  },
+
+  // Pushes `node` as a side of `&`, `|`, `^`, `<<`, `>>` or `~`, which the VM has for whole numbers only.
+  compileBits(node, ctx, expectedKind) {
+    this.compileExpr(node, ctx, this.exact || INTEGER_BRANDS.has(expectedKind) ? expectedKind : null);
+    if (this.exact || this.library || kindOf(this.options.checker, node) !== 'number' || this.wholeNumber(node, { types: false })) return;
+    this.keep(ctx, node)();
+    this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: ['toInt'] }, node);
+    this.emit(ctx, 'CALL', { nargs: 0 }, node);
   },
 
   // Warns for `a / b` of two whole numbers whose result is used as a fraction: a variable, field or
@@ -524,7 +570,9 @@ export const languageMethods = {
     if (this.exact || this.library) return;
     node = unwrapped(node);
     if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.SlashToken) return;
-    if (!this.wholeNumber(node.left) || !this.wholeNumber(node.right)) return;
+    // What is written as int is meant to stay whole, in a text, too.
+    const rule = { types: !shown };
+    if (!this.wholeNumber(node.left, rule) || !this.wholeNumber(node.right, rule)) return;
     if (!shown && !this.fractionUse(node)) return;
     this.warn(node, 'WHOLE_DIVISION', `both sides of '${node.getText()}' are whole numbers, so the result is cut to a whole ` +
       'number (7 / 2 is 3): for a fraction write a.toFloat() / b, or Math.floor(a / b) if the whole number is meant');
@@ -549,7 +597,7 @@ export const languageMethods = {
       if (op === ts.SyntaxKind.AsteriskToken || op === ts.SyntaxKind.AsteriskEqualsToken) return true;
       if (op === ts.SyntaxKind.EqualsToken) return fraction(checker.getTypeAtLocation(parent.left)) && !this.wholeNumber(parent.left);
       if (ARITHMETIC.has(op)) {
-        return ts.isNumericLiteral(other) && /[.eE]/.test(other.getText()) || /^(float|double)$/.test(brandOf(checker.getTypeAtLocation(other), checker) ?? '');
+        return ts.isNumericLiteral(other) && isFractionLiteral(other) || /^(float|double)$/.test(brandOf(checker.getTypeAtLocation(other), checker) ?? '');
       }
       return false;
     }
@@ -575,14 +623,14 @@ export const ASYNC = 'async and await do not exist in the game: a mod runs when 
   'later or again and again use after() and every() of gtts:time';
 
 // The mark of an `int`, `float` and the like on a number type, or null.
-function brandOf(type, checker) {
+export function brandOf(type, checker) {
   if (type.isUnion()) return null;
   if (!type.isIntersection()) return null;
   for (const part of type.types) {
     for (const property of checker.getPropertiesOfType(part)) {
       const mark = checker.getTypeOfSymbol(property);
       const literal = (mark.isUnion() ? mark.types : [mark]).find((t) => t.isStringLiteral());
-      if (literal && property.getName().includes('adhocNumericBrand')) return literal.value;
+      if (literal && /adhocNumericBrand|__gttsNumber/.test(property.getName())) return literal.value;
     }
   }
   return null;

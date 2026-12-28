@@ -63,16 +63,17 @@ function good(value: Any): Any {
   return __var("gtts:events::success")(value);
 }
 
-function isMap(value: Any): boolean {
-  return value != null && value.isInstanceOf(__var("System::Map"));
+function isMap(value: Any): Any {
+  return __var("gtts:events::isMap")(value);
 }
 
 function isList(value: Any): boolean {
   return value != null && value.isInstanceOf(__var("System::Array"));
 }
 
-function isText(value: Any, most: int): boolean {
-  return value != null && value.isInstanceOf(__var("System::String")) && value.size > 0 && value.size <= most;
+// A text of 1 to `most` bytes.
+function isShort(value: Any, most: int): boolean {
+  return __var("gtts:events::isText")(value) && value.size > 0 && value.size <= most;
 }
 
 function whole(value: Any, low: int, high: int): Any {
@@ -819,7 +820,7 @@ function takeDrivers(cup: Cup, list: Any): string {
   cup.drivers = [] as Any;
   let i: int = 0;
   while (i < list.size) {
-    if (!isText(list[i], 31)) {
+    if (!isShort(list[i], 31)) {
       return "a driver's name must be a text of 1 to 31 bytes";
     }
     cup.drivers.push(list[i]);
@@ -833,7 +834,7 @@ function indexOf(id: Any): int {
   const mod: int = __var("gtts:events::owner")();
   let i: int = 0;
   while (i < cups.length) {
-    if (isText(id, 32) && cups[i].mod == mod && cups[i].id == id) {
+    if (isShort(id, 32) && cups[i].mod == mod && cups[i].id == id) {
       return i;
     }
     i = i + 1;
@@ -847,11 +848,11 @@ export function define(spec: Any): Any {
   }
   const cup: Cup = new Cup();
   cup.mod = __var("gtts:events::owner")();
-  if (!isText(spec["id"], 32) || !__var("gtts:ui_state::validId")(spec["id"])) {
+  if (!isShort(spec["id"], 32) || !__var("gtts:ui_state::validId")(spec["id"])) {
     return fail("invalid_id", "id must match [a-z0-9][a-z0-9_.-]{0,31}");
   }
   cup.id = spec["id"];
-  if (!isText(spec["name"], 64)) {
+  if (!isShort(spec["name"], 64)) {
     return bad("name must be a text of 1 to 64 bytes");
   }
   cup.name = spec["name"];
@@ -879,7 +880,7 @@ export function define(spec: Any): Any {
     cup.fee = fee;
   }
   const repeat: Any = spec["repeat"];
-  if (repeat != null && !(isText(repeat, 6) && (repeat == "once" || repeat == "always"))) {
+  if (repeat != null && !(isShort(repeat, 6) && (repeat == "once" || repeat == "always"))) {
     return bad("repeat must be once or always");
   }
   cup.once = repeat != "always" ? true : false;

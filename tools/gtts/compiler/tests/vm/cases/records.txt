@@ -1,0 +1,192 @@
+### names of the game's maps
+const o = { clear: 1, erase: 2, find: 3, each: 4, empty: 5, insert: 6, size: 7, toInt: 8, iterator: 9, self: 10, dump: 11 };
+o.clear += 1; o.size = 20; o.find = o.find * 2; const { each, insert: i, ...rest } = o; const q = o as typeof o | null;
+log([o.clear, o.erase, o.find, o.each, o.empty, o.insert, o.size, o.toInt, o.iterator, o.self, o.dump, each, i, rest.size, q?.size, q?.clear].join());
+### names of the game's maps called
+type Pad = { clear: () => string; size: () => number }; const p: Pad = { clear: () => "c", size: () => 3 }; const q: Pad | null = p;
+log(p.clear() + p.size() + q?.clear()); let size = 0; let find = 0; ({ size, find } = { size: 4, find: 5 }); log(size + " " + find);
+### names of the game's maps in a class
+class Pad { size = 1; list: number[] = []; clear(): void { this.size = 0; } find(n: number): number { return this.size + n; } }
+interface Has { size: number; clear(): void }
+---
+const p = new Pad(); p.size = 5; log(String(p.find(2))); const h: Has = p; h.clear(); log(String(h.size));
+### size of a map and set
+const m = new Map<string, number>([["a", 1]]); m.clear(); log(String(m.size)); const s = new Set([1, 2]); log(String(s.size));
+### missing keys
+const r: Record<string, number> = { a: 0, b: 2 }; const t: Record<string, string> = { a: "", b: "x" }; const f: Record<string, boolean> = { a: true };
+const o: Record<string, { n: number }> = { a: { n: 1 } }; const by: { [k: number]: number } = { 1: 5 };
+for (const k of ["a", "b", "c"]) { log([r[k] || 7, t[k] || "none", f[k] ? "y" : "n", !f[k] ? "y" : "n", o[k] ? "y" : "n", r[k] ? "y" : "n"].join()); const v = r[k]; if (v) log("v" + v); const n = v || 1; log(String(n)); r[k] = (r[k] || 0) + 1; }
+log(String(r.c || 9)); log(String(r.d || 9)); log(String(by[1] || 4) + String(by[2] || 4)); const { zz } = r; log(zz ? "y" : "n"); log(r.c && r.d ? "y" : "n"); let i = 0; while (r["w" + i]) i++; log(String(i));
+### logical assignment of a missing key
+const r: Record<string, number> = {}; r["a"] ||= 5; r.b ||= 6; r["c"] ??= 7; log(r.a + " " + r.b + " " + r.c);
+### record items are values
+warns 3: CHANGED_SHARED
+warns 3: CHANGED_SHARED
+warns 4: CHANGED_SHARED
+warns 4: CHANGED_SHARED
+warns 4: CHANGED_SHARED
+const r: Record<string, number> = { a: 1 }; const l = [r["a"]]; l[0] += 5; log(r["a"] + " " + l[0]); const v = r["a"]; r["a"] += 1; log(v + " " + r["a"]);
+let w = r["a"]; w += 10; log(w + " " + r["a"]); l.push(r["a"]); l[1] = 40; log(r["a"] + " " + l[1]); const f = (n: number): number => { n += 1; return n; }; f(r["a"]); log(String(r["a"]));
+### record items into a class
+class A { n: number; constructor(n: number) { this.n = n; } }
+---
+const r: Record<string, number> = { a: 1 }; const a = new A(r["a"]); a.n += 5; log(r["a"] + " " + a.n); a.n = r["a"]; r["a"] += 1; log(r["a"] + " " + a.n);
+### variables are values
+warns 4: CHANGED_FRACTION
+let a = 0.5; let b = 0; const l = [0]; class A { n: number; constructor() { this.n = 0; } }
+---
+b = a; a += 1; log(a + " " + b); l[0] = b; b++; log(l[0] + " " + b); const o = new A(); o.n = b; b += 1; log(o.n + " " + b); b = o.n; o.n += 1; log(o.n + " " + b); b = l[0]; l[0] += 1; log(l[0] + " " + b);
+let c = 0; const f = (): void => { c = b; }; f(); b += 1; log(c + " " + b); a = c; c += 1; log(a + " " + c);
+### defaults of patterns
+const [a, b = 5] = [1]; const [c = 1, d = 2] = [] as number[]; log(a + " " + b + " " + c + " " + d); const f = ([x = 3, y = 4]: number[]): number => x * 10 + y; log(String(f([7])) + f([])); for (const [k, v = 9] of [[1], [2, 3]]) log(k + " " + v);
+### defaults of parameters
+function f(a: number = 4, b: string = "x"): string { return a + b; }
+---
+const u: number | undefined = [1].find((n) => n > 5); log(f(u)); log(f(1, undefined)); log(f()); const g = (n: number = 2, m: number = n * 2): number => n + m; log(String(g(undefined)) + g(undefined, undefined) + g(1));
+### null for a parameter that takes it
+function f(a: number | null = 4): string { return a == null ? "null" : String(a); }
+---
+log(f(null)); log(f()); log(f(2));
+### object literals keep values
+warns 9: CHANGED_SHARED
+class A { n: number = 1; get1(): number { return this.n; } }
+const get = (r: Record<string, number>): number => r["a"];
+---
+const r: Record<string, number> = { a: 1 }; let v = 1; const a = new A(); a.n = 2; const q: Record<string, number> = { a: r["a"], v, w: v, n: a.n, m: r.a };
+q["a"] += 1; q["v"] += 1; q["w"] += 1; q["n"] += 1; q["m"] += 1; q.a++; log(r["a"] + " " + v + " " + a.n + " " + [q["a"], q["v"], q["w"], q["n"], q["m"]].join());
+a.n += 5; r["a"] += 5; v += 5; log(q["n"] + " " + q["a"] + " " + q["v"]); const x = a.get1(); a.n += 1; const y = get(r); r["a"] += 1; log(x + " " + y);
+const z = { ...r }; r["a"] += 1; log(z.a + " " + r.a); const c = true ? r["a"] : 0; r["a"] += 1; log(c + " " + r.a); const s = [r["a"], a.n].map((n) => n); r["a"] += 1; a.n += 1; log(s.join());
+for (const [k, n] of Object.entries(r)) { r[k] += n; log(k + n + r[k]); } const m = new Map<string, number>(); m.set("a", r["a"]); r["a"] += 1; log(m.get("a") + " " + r["a"]); const g = m.get("a")!; let h = g; h += 1; log(String(m.get("a")));
+### compound on fields of literals
+const o = { n: 1, t: "a" }; const n = o.n; o.n += 1; const p = { ...o }; p.n += 5; const l = [o.n]; o.n++; log([n, o.n, p.n, l[0]].join()); const f = (x: { n: number }): number => x.n; const k = f(o); o.n += 1; log(k + " " + o.n);
+### class field copy then change
+class A { n: number = 1; }
+---
+const a = new A(); const old = a.n; a.n = 5; log(String(old)); a.n += 1; log(String(old));
+### class field in list then change
+class A { n: number = 1; }
+---
+const a = new A(); const l = [a.n]; a.n = 5; log(l.join()); const o = { k: a.n }; a.n = 6; log(String(o.k));
+### class field returned
+class A { n: number = 1; get2(): number { return this.n; } }
+---
+const a = new A(); const x = a.get2(); a.n = 7; log(String(x));
+### class field passed and kept
+class A { n: number = 1; }
+const kept: number[] = [];
+---
+const a = new A(); kept.push(a.n); a.n = 7; log(kept.join());
+### class field to class field
+class A { n: number = 1; m: number = 2; }
+---
+const a = new A(); a.m = a.n; a.n = 7; log(String(a.m));
+### record to list aliasing
+warns 3: CHANGED_SHARED
+const rec: Record<string, number> = { a: 1 }; const l = [rec["a"]]; l[0] = 5; log(String(rec["a"]));
+### record member to list aliasing
+const rec = { a: 1 }; const l = [rec.a]; l[0] = 5; log(String(rec.a));
+### record to class aliasing
+warns 4: CHANGED_SHARED
+class A { n: number = 0; }
+---
+const rec: Record<string, number> = { a: 1 }; const a = new A(); a.n = rec["a"]; a.n = 5; log(String(rec["a"]));
+### list elem to record
+const l = [1, 2]; const o = { v: l[0] }; l[0] = 9; log(String(o.v));
+### map value to list
+const m = new Map<string, number>(); m.set("a", 1); const l = [m.get("a") ?? 0]; l[0] = 5; log(String(m.get("a")));
+### map set from class field
+class A { n: number = 1; }
+---
+const a = new A(); const m = new Map<string, number>(); m.set("k", a.n); a.n = 5; log(String(m.get("k")));
+### spread copies
+const a = [1, 2]; const b = [...a]; b[0] = 9; log(a.join() + "|" + b.join());
+### spread obj then change
+const a = { x: 1, y: 2 }; const b = { ...a, y: 3 }; b.x = 7; log(String(a.x) + String(b.x) + String(b.y));
+### slice copies
+const a = [1, 2]; const b = a.slice(); b[0] = 9; log(a.join());
+### list from class fields map
+class A { n: number = 1; }
+---
+const as = [new A(), new A()]; const l = as.map((a) => a.n); as[0].n = 9; log(l.join());
+### list from class fields map then write list
+class A { n: number = 1; }
+---
+const as = [new A(), new A()]; const l = as.map((a) => a.n); l[0] = 9; log(String(as[0].n));
+### list from record map then write
+const as = [{ n: 1 }, { n: 2 }]; const l = as.map((a) => a.n); l[0] = 9; log(String(as[0].n));
+### Object.values then write
+const o: Record<string, number> = { a: 1, b: 2 }; const l = Object.values(o); l[0] = 9; log(String(o["a"]));
+### Object.entries then write
+const o: Record<string, number> = { a: 1 }; for (const [k, v] of Object.entries(o)) { let w = v; w += 5; log(k + String(w)); } log(String(o["a"]));
+### destructure class
+class A { n: number = 1; }
+---
+const a = new A(); const { n } = a; a.n = 5; log(String(n));
+### destructure defaults
+const { a = 1, b = 2 } = { a: 5 } as { a?: number; b?: number }; log(String(a) + String(b));
+### destructure list default
+const [a, b = 2] = [1]; log(String(a) + String(b));
+### destructure list hole and rest
+const [, b, ...r] = [1, 2, 3, 4]; log(String(b) + r.join());
+### destructure nested
+const { p: { q: [x, y] } } = { p: { q: [1, 2] } }; log(String(x + y));
+### swap
+let a = 1, b = 2; [a, b] = [b, a]; log(String(a) + String(b));
+### swap elems
+const l = [1, 2, 3]; [l[0], l[2]] = [l[2], l[0]]; log(l.join());
+### destructure params
+const f = ({ a, b }: { a: number; b: number }): number => a - b; log(String(f({ a: 5, b: 3 })));
+### destructure size name
+const { size } = { size: 5 }; log(String(size));
+### destructure size assign
+let size = 0; ({ size } = { size: 5 }); log(String(size));
+### opt chain size
+const f = (r: { size: number } | null): string => String(r?.size); log(f({ size: 5 })); 
+### member named length/keys
+const r = { length: 7, keys: 3, name: 4 }; log(String(r.keys) + String(r.name));
+### record with key size
+const r: Record<string, number> = {}; r["size"] = 7; log(String(r["size"])); log(String(r.size));
+### rest object
+const { a, ...r } = { a: 1, b: 2, c: 3 }; log(Object.keys(r).join());
+### for-of destructure
+for (const { a, b = 3 } of [{ a: 1 }, { a: 2, b: 5 }] as { a: number; b?: number }[]) log(String(a) + String(b));
+### default uses earlier
+const f = (a: number, b: number = a * 2): number => a + b; log(String(f(2)));
+### default side effect once
+let n = 0; const d = (): number => ++n; const f = (a: number = d()): number => a; f(5); f(); log(String(n));
+### optional param
+const f = (a: number, b?: number): string => b == null ? "none" : String(a + b); log(f(1)); log(f(1, 2));
+### opt chain short circuit
+let n = 0; const e = (): string => { n++; return "a"; }; const r: Record<string, number> | null = null as Record<string, number> | null; const v = r?.[e()]; log(String(n)); log(v == null ? "nil" : "v");
+### opt chain deep
+const r = null as { a: { b: number } } | null; log(String(r?.a.b ?? "none"));
+### null ||
+const v = null as string | null; log(v || "d"); log(v ?? "d2"); if (!v) log("neg");
+### && null
+const v = null as { a: number } | null; if (v && v.a) log("in"); else log("out");
+### ??=
+let a: number | null = null; a ??= 5; a ??= 6; log(String(a)); const o: { x?: number } = {}; o.x ??= 3; o.x ??= 4; log(String(o.x));
+### ||= &&=
+let a = 0; a ||= 5; let b = 3; b &&= 7; log(String(a) + String(b));
+### logical returns bool of compare
+const a = 3; const r = a > 2 && a < 5; log(String(r)); log(String(a > 2)); log(String(!(a > 2)));
+### === null undefined
+const u = undefined as number | undefined; const n = null as number | null; log(String(u == null)); log(String(n === null)); log(String(u !== undefined)); log(String((0 as number) == null));
+### empty list truthy
+const l: number[] = []; if (l) log("t"); else log("f"); const o = {}; log(o ? "t" : "f");
+### not list
+const l: number[] = [1]; log(!l ? "neg" : "pos");
+### text truthy
+const s = "abc"; if (s) log("t"); else log("f"); log(!s ? "neg" : "pos"); while (s) { log("in"); break; }
+### ternary num
+const f = (n: number): string => n ? "t" : "f"; log(f(0)); log(f(0.5)); log(f(-1)); log(f(NaN));
+### rec assign plain
+const r: Record<string, number> = { a: 5 }; let a = 0; ({ a } = r); log(String(a));
+### rec assign colliding
+const r: Record<string, number> = { size: 5, clear: 6 }; let size = 0, clear = 0; ({ size, clear } = r); log(String(size)); log(String(clear + 1));
+### rec assign missing
+const r: Record<string, number> = { a: 5 }; let b: number | null = 1; ({ b } = r); log(String(b == null));
+### rec declare colliding
+const r: Record<string, number> = { size: 5, clear: 6 }; const { size, clear } = r; log(String(size)); log(String(clear + 1));
+### literal separators
+log(String(1_000.5)); log(String(1_000_000)); log(String(0xFF_FF)); log(String(1_0e2));

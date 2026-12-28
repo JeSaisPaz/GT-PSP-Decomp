@@ -9,11 +9,13 @@ const own = (type, name, value) => Object.defineProperty(type.prototype, name, {
 own(Object, 'isInstanceOf', { value(wanted) { return wanted === (Array.isArray(this) ? 'Array' : typeof this === 'function' ? 'Function' : 'Map'); } });
 own(Boolean, 'isInstanceOf', { value: (wanted) => wanted === 'Bool' });
 own(Array, 'size', { get() { return this.length; } });
-own(String, 'size', { get() { return this.length; } });
+own(String, 'size', { get() { return Buffer.byteLength(this.valueOf()); } });
 own(String, 'beginWith', { value(start) { return this.startsWith(start); } });
 for (const name of ['toFloat', 'toDouble']) own(Number, name, { value() { return +this; } });
 own(String, 'toInt', { value() { return parseInt(this, 10); } });
 own(Number, 'toInt', { value() { return Math.trunc(this); } });
+
+const events = load('events.ts');
 
 /** The library with a race of `cars` (0 the player, on the grid's last place) under it. */
 function world() {
@@ -30,7 +32,7 @@ function world() {
     onDisqualify: () => live.disqualified(),
   };
   const live = load('launch.ts', {
-    'System::Map': 'Map', 'System::Array': 'Array', 'System::Bool': 'Bool', 'System::Float': 'Float', 'System::Double': 'Double',
+    'System::Array': 'Array', 'System::Bool': 'Bool',
     'main::GlobalStatus::game_context': options,
     'main::RaceOperator': { getTargetSlot: () => w.cars.length - 1 },
     'main::ORG': { fetchRaceDisplay() {}, getCarOrderList: () => w.order, getRaceDisplayState: () => ({ drift_total_score: w.drift, drift_best_score: 0 }), pauseRace: false },
@@ -53,7 +55,9 @@ function world() {
     'gtts:cars::amount': Number,
     'gtts:setup::apply': (car, setup) => (setup.springFront > 10 ? failure('invalid_setup', '') : success(null)),
     'gtts:physics::checkPhysics': () => success(null),
+    'gtts:events::isInt': events.isInt, 'gtts:events::isNumber': events.isNumber,
     'gtts:events::failure': failure, 'gtts:events::success': success, 'gtts:events::owner': () => 0, 'gtts:events::launched': () => {},
+    'gtts:std::text_length': (s) => [...s].length,
     'gtts:events::racing': () => false, 'gtts:events::replaying': () => w.replay, 'gtts:events::onFrame': (work) => frames.push(work),
     'gtts:events::call': (mod, handler, payload) => handler(payload),
     'gtts:events::host': (name, args) => ({
@@ -115,13 +119,14 @@ test('what a mod may not ask for is refused by its code', () => {
     ['challenge', { ...trial, goal: { kind: 'position', value: 1 } }, 'invalid_goal'],
     ['challenge', { ...trial, goal: { kind: 'stop_in_zone', value: 20 } }, 'invalid_goal'],
     ['challenge', { ...trial, goal, startAt: 2001 }, 'invalid_place'], ['challenge', { ...trial, goal, finishAt: -1 }, 'invalid_place'],
-    ['challenge', { ...trial, goal, failOn: ['time'] }, 'invalid_fail_on'], ['challenge', { ...trial, goal, text: 'x'.repeat(61) }, 'invalid_race'],
+    ['challenge', { ...trial, goal, failOn: ['time'] }, 'invalid_fail_on'], ['challenge', { ...trial, goal, text: 'x'.repeat(201) }, 'invalid_race'],
   ]) {
     const got = live[call](spec);
     assert.equal(got.ok ? 'ok' : got.code, code, call + ' ' + JSON.stringify(spec));
   }
-  assert.equal(live.race(race).ok, true);
+  assert.equal(live.challenge({ ...trial, goal, text: '\u00e9'.repeat(200) }).ok, true);
   assert.equal(live.race(race).code, 'race_in_progress');
+  assert.equal(world().live.race(race).ok, true);
 });
 
 test('outside the career menus nothing starts', () => {
@@ -256,4 +261,34 @@ test('in a replay nothing is judged', () => {
   w.replay = true;
   w.frame();
   assert.equal(w.live.running().reached, null);
+});
+
+test('what each mod asks for the next single race counts, the last mod\'s and the changes of none among it', () => {
+  const made = [];
+  const live = load('gameplay.ts', {
+    'gtts:events::owner': events.owner, 'gtts:events::host': events.host,
+    'gtts:events::success': events.success, 'gtts:events::failure': events.failure,
+    'gtts:launch::fresh': () => ({ laps: null, limit: null, assists: null, opponents: null }),
+    'gtts:launch::amount': (value) => value,
+    'gtts:launch::running': () => null,
+    'gtts:launch::change': (race, next) => made.push([next.laps, next.limit]),
+  });
+  for (const mod of [32, 33, 35, -1]) {
+    events.own(mod);
+    assert.equal(live.setLapLimit(40 + mod).ok, true);
+    live.change({});
+    events.own(32);
+    live.setTimeLimit(7);  // the same mod as none, once
+    events.own(mod);
+    live.setLapLimit(40 + mod);
+    live.change({});
+  }
+  assert.deepEqual(made, [32, 33, 35, -1].flatMap((mod) => [[40 + mod, null], [40 + mod, 7]]));
+  events.own(-1);
+  live.setLapLimit(1);
+  events.own(32);
+  live.setLapLimit(2);
+  events.own(-1);
+  live.change({});
+  assert.deepEqual(made.at(-1), [1, null]);
 });

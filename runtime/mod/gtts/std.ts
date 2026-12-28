@@ -243,7 +243,9 @@ export function list_reverse(list: Any): Any {
   let j: int = list.size - 1;
   while (i < j) {
     const item: Any = list[i];
+    list[i] = null;
     list[i] = list[j];
+    list[j] = null;
     list[j] = item;
     i++;
     j--;
@@ -274,6 +276,8 @@ export function list_sort(list: Any, compare: Any): Any {
       let b: int = middle;
       let k: int = low;
       while (k < high) {
+        // An item takes a value of another kind only when it is nil: a whole number would cut a fraction.
+        to[k] = null;
         if (a < middle && (b >= high || compare(from[a], from[b]) <= 0)) {
           to[k] = from[a];
           a++;
@@ -292,6 +296,7 @@ export function list_sort(list: Any, compare: Any): Any {
   }
   let i: int = 0;
   while (i < n) {
+    list[i] = null;
     list[i] = from[i];
     i++;
   }
@@ -365,6 +370,7 @@ export function list_of(count: Any, f: Any): Any {
 export function list_fill(list: Any, item: Any): Any {
   let i: int = 0;
   while (i < list.size) {
+    list[i] = null;
     list[i] = item;
     i++;
   }

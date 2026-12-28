@@ -17,8 +17,8 @@ function good(value: Any): Any {
   return __var("gtts:events::success")(value);
 }
 
-function isInt(value: Any): boolean {
-  return value != null && (value.isInstanceOf(__var("System::Int")) || value.isInstanceOf(__var("System::Long")));
+function isInt(value: Any): Any {
+  return __var("gtts:events::isInt")(value);
 }
 
 // The player's profile, nil until his save, or a new career without one, stands (gtts:events careerStands).
@@ -80,15 +80,13 @@ export function addCredits(delta: Any): Any {
   if (!isInt(delta)) {
     return fail("invalid_credits", "addCredits takes a whole number");
   }
-  let cash: Any = player.cash + delta;
-  if (cash < 0 || cash > 999999999) {
-    return fail("invalid_credits", "the balance must stay within 0 to 999999999");
+  const cash: Any = player.cash;
+  if (delta < 0 && cash + delta < 0) {
+    return fail("invalid_credits", "the player does not have so many credits");
   }
+  // What is still room for is asked first: the sum may be more than a number holds.
   const most: Any = limit();
-  if (cash > most && delta > 0) {
-    cash = player.cash > most ? player.cash : most;
-  }
-  balance(player, cash);
+  balance(player, delta > 0 && delta > most - cash ? (cash > most ? cash : most) : cash + delta);
   __var("gtts:ui::trace")("credits add " + delta);
   return good(player.cash.toInt());
 }

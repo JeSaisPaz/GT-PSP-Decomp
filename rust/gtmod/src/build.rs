@@ -12,7 +12,7 @@ use crate::json::{
     to_json, Artifacts, BuildData, BuildMod, BuildResponse, Diagnostic, PatchFile, PatchGroup,
     E_BUILD_ONLY_MODULE, E_COMPILE, E_SANDBOX_IMPORT, E_UNSAFE_REQUIRED, E_USAGE,
 };
-use crate::paths::{compile_script, load_api_manifest, module_imports, normalize_rel};
+use crate::paths::{compile_with_parts, load_api_manifest, module_imports, normalize_rel};
 
 pub fn run_build(args: &[String]) -> (String, i32) {
     let mut positional = Vec::new();
@@ -117,14 +117,13 @@ pub fn run_build(args: &[String]) -> (String, i32) {
 
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut compiled: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut imported: Vec<String> = Vec::new();
     for script in &scripts {
-        let out_rel = format!(
-            "build/adc/{}.adc",
-            script.strip_suffix(".ts").unwrap_or(script.as_str())
-        );
+        let out_rel = gtcore::package::built_path(script);
         let out = mod_root.join(&out_rel);
-        match compile_script(&mod_root, &manifest.id, script, &out, &manifest.permissions, manifest.effective_unsafe(), Some(&api), None) {
-            Ok(bytes) => {
+        match compile_with_parts(&mod_root, &manifest.id, script, &out, &manifest.permissions, manifest.effective_unsafe(), Some(&api), None) {
+            Ok((bytes, parts)) => {
+                imported.extend(parts);
                 artifacts.scripts.push(out_rel);
                 compiled.insert(script.clone(), bytes);
             }
@@ -132,6 +131,13 @@ pub fn run_build(args: &[String]) -> (String, i32) {
         }
     }
     artifacts.scripts.sort();
+    if diagnostics.is_empty() {
+        for file in gtcore::manifest::script_parts(&mod_root, &manifest).unwrap_or_default() {
+            if !imported.contains(&file) {
+                eprintln!("{file}: warning: it has no main() and no script imports it, so the game does not run it");
+            }
+        }
+    }
 
     // Static import-path checks on compiled bytecode.
     let data_entry = manifest.data_entry.clone();
@@ -201,7 +207,7 @@ pub fn run_build(args: &[String]) -> (String, i32) {
                 .with_mod(manifest.id.clone())],
             );
         };
-        let patches: Vec<PatchGroup> = match run_data_entry(bytes) {
+        let patches: Vec<PatchGroup> = match run_data_entry(entry, bytes) {
             Ok(p) => p,
             Err(diags) => {
                 let diags = diags
@@ -252,6 +258,11 @@ pub fn run_build(args: &[String]) -> (String, i32) {
         data.patches = patches;
     }
 
+    // `pack` refuses what was changed after this.
+    if let Err(e) = gtcore::package::note_built_from(&mod_root, &manifest) {
+        let failed = Diagnostic::simple(&e.code, e.message).with_mod(manifest.id.clone());
+        return response_fail(Some(mod_info), artifacts, data, vec![failed]);
+    }
     mod_info.areas = gtcore::areas::of_dir(&mod_root);
     (
         to_json(&BuildResponse {

@@ -311,7 +311,11 @@ __rawFunctionDefine("dress", () => {
       widget.on_active_check_func = press;
       if (tile != null) {
         body.icon.h = 68.0 as float;
-        setPicture(body.icon, __var("gtts:ui::pictureFile", 0)(tile.owner, tile.tile.picture, 80 as int, 68 as int));
+        if (tile.tile.picture == "@default") {
+          setPicture(body.icon, "piece_gt5m/gtmod/gtts_tile_c.img");
+        } else {
+          setPicture(body.icon, __var("gtts:ui::pictureFile", 0)(tile.owner, tile.tile.picture, 80 as int, 68 as int));
+        }
       }
     }
     // The widget itself stays: the game's flight ends with the end of the longest one's.

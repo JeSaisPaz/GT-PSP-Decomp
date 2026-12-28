@@ -61,6 +61,9 @@ for (const line of readFileSync(join(root, sources, 'loader.ts'), 'utf8').split(
 // A name of the library that no script defines ends the game when it is reached.
 const texts = new Map([...library, ...others].map(([name]) => [name, readFileSync(join(root, sources, name + '.ts'), 'utf8')]));
 for (const [name, text] of texts) {
+  // At the top of a file the game ends on another script's function: only a call, inside a function, may name it.
+  const kept = text.match(/^(?:export )?(?:const|let) .*= __var\("gtts:\w+::\w+"\);$/m);
+  if (kept) throw new Error(`${name}.ts: ${kept[0]} keeps another script's function; write a function that calls it`);
   for (const [, module, member] of text.matchAll(/"(?:main::)?gtts:(\w+)::(\w+)"/g)) {
     const defined = new RegExp(`function ${member}\\(|(?:FunctionDefine|defineClass|__static)\\("${member}"`);
     if (!defined.test(texts.get(module) ?? '')) throw new Error(`${name}.ts: gtts:${module}::${member} does not exist`);
@@ -71,8 +74,9 @@ for (const [name, text] of texts) {
 // reach the game like an unsafe mod, its pictures/*.png (what `gtmod build` makes of the .svg beside each) and texts/*.json.
 const parts = ['music', 'photo', 'benchmark', 'mods'];
 
-// The pictures of the arrows: what `gtmod build` makes of the .svg beside each, at 224x320.
-const pictures = [['kPrev', 'prev'], ['kPrevLit', 'prev_lit'], ['kNext', 'next'], ['kNextLit', 'next_lit'], ['kDot', 'dot'], ['kDotLit', 'dot_lit']];
+// The pictures of the arrows and the page mark, which `gtmod build` makes of the .svg beside each, and the tile of a mod
+// that names no picture (rendered: .omp/skills/gt-psp-art).
+const pictures = [['kPrev', 'prev'], ['kPrevLit', 'prev_lit'], ['kNext', 'next'], ['kNextLit', 'next_lit'], ['kDot', 'dot'], ['kDotLit', 'dot_lit'], ['kTile', 'tile']];
 const array = (name, bytes) => {
   let out = `inline constexpr unsigned char ${name}[] = {\n`;
   for (let i = 0; i < bytes.length; i += 16) out += '    ' + bytes.slice(i, i + 16).join(', ') + ',\n';

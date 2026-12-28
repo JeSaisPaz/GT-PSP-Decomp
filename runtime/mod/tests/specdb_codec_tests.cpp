@@ -260,6 +260,71 @@ int main() {
     CHECK(!e.empty());
   }
 
+  // Damaged files: every size in them is checked before it is read or gets memory.
+  {
+    const auto rejected = [](const std::vector<uint8_t>& file) {
+      DbtTable t;
+      std::vector<TableError> e;
+      return !parse_dbt(file, &t, &e) && !e.empty();
+    };
+    const auto header = [](uint16_t flags, uint32_t rows, uint32_t row_size) {
+      std::vector<uint8_t> f;
+      put32(f, 0x42445447u);
+      put16(f, flags);
+      put16(f, 8);
+      put32(f, rows);
+      put32(f, row_size);
+      return f;
+    };
+    // A compressed table: the index, the symbol block (every byte a symbol of 8 bits), no templates, `rows`.
+    const auto packed = [&](uint32_t row_size, const std::vector<uint32_t>& offsets, const std::vector<uint8_t>& rows) {
+      std::vector<uint8_t> f = header(1, static_cast<uint32_t>(offsets.size()), row_size);
+      for (size_t i = 0; i < offsets.size(); ++i) put32(f, static_cast<uint32_t>(i + 1)), put32(f, offsets[i]);
+      put32(f, 0x208);
+      put32(f, 0);
+      for (int i = 0; i < 256; ++i) f.push_back(static_cast<uint8_t>(i)), f.push_back(8);
+      put32(f, 8);
+      put32(f, 0);
+      f.insert(f.end(), rows.begin(), rows.end());
+      return f;
+    };
+    // The count of codes times 8 wraps to nothing in 32 bits.
+    std::vector<uint8_t> codes = packed(8, {0}, {1, 0});
+    for (int i = 0; i < 4; ++i) codes[16 + 8 + 4 + i] = static_cast<uint8_t>(0x20000000u >> (8 * i));
+    CHECK(rejected(codes));
+    // A row size no table has: with no rows, the next new row would take that much memory.
+    CHECK(rejected(header(0, 0, 0xffffffffu)));
+    CHECK(rejected(packed(0xffffffffu, {0}, {1, 0x40})));
+    // A row that the index ends past the file.
+    DbtTable t;
+    std::vector<TableError> e;
+    CHECK(parse_dbt(packed(1, {0}, {2, 0x40, 0x07}), &t, &e) && t.rows.size() == 1 && t.rows[0].data[0] == 7);
+    std::vector<uint8_t> past = packed(1, {0, 0}, {200, 0x40, 0x07});
+    for (int i = 0; i < 4; ++i) past[16 + 8 + 4 + i] = static_cast<uint8_t>(past.size() >> (8 * i));
+    CHECK(rejected(past));
+    // Many rows on the same bytes would take far more memory than the file is long.
+    std::vector<uint8_t> same = header(0, 2000, 0x10000);
+    for (uint32_t i = 0; i < 2000; ++i) put32(same, i), put32(same, 0);
+    same.resize(same.size() + 0x10000);
+    CHECK(rejected(same));
+  }
+
+  // A deeply nested patch file is refused, not read with the stack.
+  {
+    const auto nested = [](size_t depth, const char* open, const char* close) {
+      std::string text;
+      for (size_t i = 0; i < depth; ++i) text += open;
+      text += "0";
+      for (size_t i = 0; i < depth; ++i) text += close;
+      return text;
+    };
+    Json j;
+    std::string why;
+    CHECK(parse_json(nested(64, "[", "]"), &j, &why));
+    CHECK(!parse_json(nested(65, "[", "]"), &j, &why) && why.find("deep") != std::string::npos);
+    CHECK(!parse_json(nested(1000000, "{\"a\":", "}"), &j, &why));
+  }
+
   if (g_failures) {
     std::fprintf(stderr, "%d failure(s)\n", g_failures);
     return 1;

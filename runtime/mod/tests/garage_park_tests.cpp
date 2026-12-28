@@ -142,6 +142,57 @@ int main() {
   CHECK(!garage_restore(with, copy, &restored));  // nothing was dropped
   CHECK(!garage_restore(dropped, "zz", &restored) && !garage_restore(dropped, "ffffffff", &restored));
 
+  // A damaged length of the appended part (12 bytes more wraps in 32 bits): what is whole is still read.
+  Blob long_tail = saved;
+  put32(long_tail.data() + size_of(kVanilla) + 8, 0xffffffffu);
+  load(long_tail, {}, &parked);
+  CHECK(parked.entries.size() == 5);
+
+  // The same through the game's own calls: saved with the mod's car, loaded without it, saved, loaded with it.
+  {
+    const int collection = 0;
+    const Blob vacant = parameter(kNone);
+    const auto hook = [&](std::uint32_t op, const Blob& in) {
+      const std::uint32_t size = garage_hook(op, &collection, in.data(), in.size(), vacant.data(), nullptr);
+      if (size == 0) return in;
+      Blob out(size);
+      CHECK(garage_hook(op, &collection, in.data(), in.size(), vacant.data(), out.data()) == size);
+      return out;
+    };
+    set_mod_cars(kCars);
+    const Blob stored = hook(1, live);
+    CHECK(stored == saved && hook(0, stored) == live);
+
+    set_mod_cars({});
+    const Blob without = hook(0, stored);
+    CHECK(without.size() == size_of(kVanilla));
+    CHECK(garage_hook(7, &collection, nullptr, 0, nullptr, nullptr) == 1);  // the car is aside of this collection
+    CHECK(hook(1, without) == stored);
+
+    // A car parameter outside the garage that names the missing car: read as no car, saved as it was.
+    Blob named = parameter(kModKey);
+    for (std::size_t block = 1; block < 3; ++block)  // the game's other two blocks, holding no car
+      std::memset(named.data() + 0x30 + block * 0x180, 0xff, 8);
+    Blob blank(kCarParameter);
+    CHECK(garage_hook(3, &collection, named.data(), named.size(), nullptr, blank.data()) == kCarParameter);
+    CHECK(get32(blank.data() + 0x30) == kNone && get32(blank.data() + 0x34) == kNone);
+    Blob written(kCarParameter);
+    CHECK(garage_hook(4, &collection, blank.data(), blank.size(), nullptr, written.data()) == kCarParameter);
+    CHECK(written == named);
+    CHECK(garage_hook(5, &collection, named.data(), named.size(), nullptr, nullptr) == 1);
+    char name[0x100] = {};
+    garage_hook(6, &collection, named.data() + 0x30, 8, nullptr, reinterpret_cast<std::uint8_t*>(name));
+    CHECK(std::strcmp(name, "a car of a missing mod") == 0);
+
+    set_mod_cars(kCars);
+    CHECK(hook(0, stored) == live);
+    CHECK(garage_hook(5, &collection, named.data(), named.size(), nullptr, nullptr) == 0);
+    CHECK(garage_hook(3, &collection, named.data(), named.size(), nullptr, blank.data()) == 0);
+    hook(2, live);  // a new collection: nothing of the old one is kept
+    set_mod_cars({});
+    CHECK(garage_hook(7, &collection, nullptr, 0, nullptr, nullptr) == 0);
+  }
+
   // No mod, no trailer: the blob is the game's own.
   Blob plain = empty(kVanilla), out;
   CHECK(!garage_load(plain, {}, &parked, &out));

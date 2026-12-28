@@ -83,6 +83,14 @@ if(NOT WIN32)
   add_executable(save_store_tests tests/save_store_tests.cpp)  # kills itself with fork()
   target_link_libraries(save_store_tests PRIVATE gt_save)
   add_test(NAME save_store COMMAND save_store_tests)
+
+  add_executable(host_identity_tests tests/host_identity_tests.cpp script_values.cpp api/gtts_host.cpp api/gtts_json.cpp
+    api/host_core.cpp api/host_save.cpp api/host_physics.cpp api/host_drive.cpp
+    api/race_scene.cpp)  # weak functions stand for the others
+  target_compile_features(host_identity_tests PRIVATE cxx_std_20)
+  target_include_directories(host_identity_tests BEFORE PRIVATE tests/stubs)
+  target_link_libraries(host_identity_tests PRIVATE gt_save)
+  add_test(NAME host_identity COMMAND host_identity_tests)
 endif()
 
 # Mods' own sounds, where the minimal FFmpeg is built (third_party/build_ffmpeg.sh).

@@ -557,19 +557,19 @@ export function createUiDouble({ pictures = ['trophy'] } = {}) {
 
   function registerMenuTile(spec) {
     const res = (() => {
-      if (!isMap(spec) || ![spec.id, spec.title, spec.picture].every((t) => typeof t === 'string')) {
-        return err('invalid_tile', 'id, title and picture must be texts');
+      if (!isMap(spec) || ![spec.id, spec.title].every((t) => typeof t === 'string')) {
+        return err('invalid_tile', 'id and title must be texts');
       }
-      const { id, title, picture } = spec;
-      const subtitle = spec.subtitle ?? '';
-      if (typeof subtitle !== 'string') return err('invalid_tile', 'subtitle must be a text');
+      const { id, title } = spec;
+      const subtitle = spec.subtitle ?? '', picture = spec.picture ?? '@default';
+      if (![subtitle, picture].every((t) => typeof t === 'string')) return err('invalid_tile', 'subtitle and picture must be texts');
       const badId = checkId('tile id', id);
       if (badId) return badId;
       if (title.trim() === '') return err('invalid_message', 'tile title must not be empty');
       if (Buffer.byteLength(title) > 32 || Buffer.byteLength(subtitle) > 40) {
         return err('text_too_long', "a tile's title has at most 32 bytes and its subtitle 40");
       }
-      const missing = checkId('picture', picture) || known(picture);
+      const missing = picture === '@default' ? null : checkId('picture', picture) || known(picture);
       if (missing) return missing;
       if (tiles.some((t) => t.id === id)) return err('duplicate_tile', 'tile already registered: ' + id);
       if (tiles.length >= 8) return err('tile_limit', 'at most 8 tiles per mod');

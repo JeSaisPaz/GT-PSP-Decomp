@@ -40,7 +40,7 @@ Value view(HostContext& c, std::span<const Value> args) {
   if (car != nullptr && no_such_car(*car)) return failure("not_found", "there is no such car in this race");
   watch_race();
   const int from = race::set_view(c.mod, {found->type, found->mount, car == nullptr ? 0 : *car});
-  if (from >= 0) took_over(c.mod, 1u << from, "the camera");
+  if (from >= 0) took_over(c.mod, mod_bit(from), "the camera");
   return success();
 }
 
@@ -75,7 +75,7 @@ Value shot(HostContext& c, std::span<const Value> args) {
   if (!on_race_screen(arg(args, 2))) return failure("wrong_place", "only in a race, its replay or where a dealer shows a car");
   watch_race();
   const int before = race::set_shot(c.mod, s);
-  if (before >= 0) took_over(c.mod, 1u << before, "the camera");
+  if (before >= 0) took_over(c.mod, mod_bit(before), "the camera");
   return success();
 }
 

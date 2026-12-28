@@ -26,12 +26,12 @@ void watch_race() {
   g_watched = true;
 }
 
-void took_over(int mod, std::uint32_t from, std::string_view what) {
+void took_over(int mod, ModSet from, std::string_view what) {
   const auto name = [](int m) {
     return m >= 0 && static_cast<std::size_t>(m) < host_mods().size() ? host_mods()[static_cast<std::size_t>(m)].id : "a race";
   };
   for (int m = 0; m < kMaxMods; ++m)
-    if ((from >> m & 1u) != 0)
+    if ((from & mod_bit(m)) != 0)
       std::fprintf(stderr, "[mods] %s: takes %.*s over from %s until it gives it back\n", name(mod).c_str(),
                    static_cast<int>(what.size()), what.data(), name(m).c_str());
 }

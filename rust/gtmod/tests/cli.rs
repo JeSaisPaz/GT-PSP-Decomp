@@ -244,6 +244,65 @@ export function main(): DataResult<nil> {
 }
 
 #[test]
+fn a_data_script_without_the_library_is_told_the_line() {
+    let tmp = TempDir::new("data-library");
+    let script = |body: &str| {
+        format!("import {{ specdbUpsert }} from \"gtts:data\";\nimport type {{ DataResult }} from \"gtts:data\";\nlet cars = 0;\nlet total = 0.5;\nexport function main(): DataResult<nil> {{\n{body}\n  return {{ ok: true, value: null }};\n}}\n")
+    };
+    let build = |id: &str, body: &str| {
+        write_mod(&tmp.path.join(id), id, "data_entry = \"scripts/data.ts\"\n", &[("scripts/data.ts", &script(body))]);
+        run(&tmp.path, &["build", id, "--json"])
+    };
+    // What it has.
+    let list = "  const prices: [string, number][] = [[\"a\", 7], [\"b\", 2.5]];\n  for (const [car, price] of prices) {\n    cars++;\n    total += price;\n    specdbUpsert(\"T\", `${car}_${cars}`, { \"price\": price, \"total\": total, \"flags\": (cars | 4) ^ 1 });\n  }";
+    let (code, out) = build("listed", list);
+    let patches = fs::read_to_string(tmp.path.join("listed/build/patches/patches.json")).unwrap_or(out);
+    assert!(code == 0 && patches.contains("a_1") && patches.contains("7.5") && patches.contains("10.0") && patches.contains("\"flags\": 7"), "{patches}");
+    // What it has not.
+    for (id, line) in [("entries", "  for (const [car, price] of Object.entries({ \"a\": 1 })) specdbUpsert(\"T\", car, { \"p\": price });"), ("floor", "  specdbUpsert(\"T\", \"a\", { \"p\": Math.floor(total) });")] {
+        let (code, out) = build(id, line);
+        assert!(code == 1 && out.contains("a data script runs when the mod is built") && out.contains("\"line\": 6"), "{out}");
+    }
+    // A fault while it runs.
+    let (code, out) = build("fault", "  const l: (() => number)[] = [];\n  specdbUpsert(\"T\", \"a\", { \"p\": l[3]() });");
+    assert!(code == 1 && out.contains("E_DATA_ENTRY_VM") && out.contains("\"line\": 7") && out.contains("scripts/data.ts"), "{out}");
+}
+
+#[test]
+fn a_script_is_built_with_the_files_it_imports() {
+    let tmp = TempDir::new("parts");
+    let root = tmp.path.join("parts");
+    let main = "import { log } from \"gtts:devtools\";\nimport { twice } from \"./lib/numbers\";\n\nexport function main(): void {\n  log(`${twice(4)}`);\n}\n";
+    let numbers = "import { log } from \"gtts:devtools\";\n\nexport function twice(n: number): number {\n  log(\"twice\");\n  return n * 2;\n}\n";
+    write_mod(&root, "parts", "", &[("scripts/main.ts", main), ("scripts/lib/numbers.ts", numbers), ("scripts/lib/left.ts", "export const left = 1;\n")]);
+    let out = Command::new(env!("CARGO_BIN_EXE_gtmod")).current_dir(&tmp.path).args(["build", "parts", "--json"]).output().unwrap();
+    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{stdout}{stderr}");
+    assert!(stderr.contains("scripts/lib/left.ts: warning") && !stderr.contains("numbers.ts"), "{stderr}");
+    let built = fs::read(root.join("build/adc/scripts/main.adc")).unwrap();
+    assert!(!root.join("build/adc/scripts/lib").exists());
+    assert!(String::from_utf8_lossy(&built).contains("twice"));
+
+    // What a server builds again from the package is the same, wherever it unpacks it.
+    let (code, out) = run(&tmp.path, &["pack", "parts", "-o", "parts.gtmod"]);
+    assert_eq!(code, 0, "{out}");
+    let other = tmp.path.join("elsewhere/deep");
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    gtcore::package::unpack_file(&tmp.path.join("parts.gtmod"), &other).unwrap();
+    let again = gtmod::paths::compile_script(&other, "parts", "scripts/main.ts", &other.join("again.adc"), &[], false, None, None).unwrap();
+    assert!(again == built);
+
+    // A mistake is told in the file that has it, and nothing outside scripts/ is read.
+    fs::write(root.join("scripts/lib/numbers.ts"), numbers.replace("n * 2", "\"n\"")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "parts", "--json"]);
+    assert!(code == 1 && out.contains("\"file\": \"scripts/lib/numbers.ts\"") && out.contains("\"line\": 5"), "{out}");
+    fs::write(root.join("notes.ts"), numbers).unwrap();
+    fs::write(root.join("scripts/main.ts"), main.replace("./lib/numbers", "../notes")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "parts", "--json"]);
+    assert!(code == 1 && out.contains("Cannot find module '../notes'") && out.contains("\"line\": 2"), "{out}");
+}
+
+#[test]
 fn build_data_entry_sandbox_denied() {
     let tmp = TempDir::new("data-sandbox");
     write_mod(
@@ -616,4 +675,24 @@ fn review_refuses_to_run_beside_the_owners_token() {
         .expect("run gtmod");
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stdout).contains("unset GT_OWNER_TOKEN"));
+}
+
+/// `check` says what the Workshop's server would, before the author sends anything.
+#[test]
+fn check_says_what_the_server_would_refuse() {
+    let tmp = TempDir::new("workshop");
+    let dir = tmp.path.join("m");
+    write_mod(&dir, "m", "", &[("scripts/main.ts", "export function main(): void {}\n")]);
+    let checked = || run(&tmp.path, &["check", "m", "--json"]);
+    assert_eq!(checked().0, 0);
+    fs::write(dir.join("setup.bat"), "@echo off").unwrap();
+    let (code, out) = checked();
+    assert!(code == 1 && out.contains("E_SCAN_EXECUTABLE") && out.contains("\"workshop\": false"), "{out}");
+    fs::remove_file(dir.join("setup.bat")).unwrap();
+    assert_eq!(run(&tmp.path, &["build", "m", "--json"]).0, 0);
+    assert_eq!(checked().0, 0);
+    // Changed after the build: the game would run the old one.
+    fs::write(dir.join("scripts/main.ts"), "export function main(): string { return \"new\"; }\n").unwrap();
+    let (code, out) = checked();
+    assert!(code == 1 && out.contains("gtmod build"), "{out}");
 }

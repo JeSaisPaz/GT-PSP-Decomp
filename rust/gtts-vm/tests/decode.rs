@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 
 use gtts_vm::decode_module;
@@ -8,10 +9,21 @@ fn repo_root() -> PathBuf {
     manifest.parent().unwrap().parent().unwrap().to_path_buf()
 }
 
+/// The list of the disc's modules (tools/adhoc/adc_dump.py); `None`, and a line saying so, without the disc.
+fn disc_audit(root: &std::path::Path) -> Option<String> {
+    let path = root.join("work/adhoc/adc_audit.tsv");
+    if !path.exists() {
+        // Not eprintln!: the test harness would swallow it, and a skip must be seen.
+        let _ = writeln!(std::io::stderr(), "SKIPPED: no {} (needs the disc)", path.display());
+        return None;
+    }
+    Some(fs::read_to_string(path).expect("audit tsv"))
+}
+
 #[test]
 fn all_71_shipped_modules_decode_with_zero_diffs() {
     let root = repo_root();
-    let audit = fs::read_to_string(root.join("work/adhoc/adc_audit.tsv")).expect("audit tsv");
+    let Some(audit) = disc_audit(&root) else { return };
     let mut rows = 0usize;
     for (line_no, line) in audit.lines().enumerate() {
         if line_no == 0 || line.trim().is_empty() {
@@ -58,7 +70,7 @@ fn shipped_opcode_usage_matches_note_16() {
         }
     }
     let root = repo_root();
-    let audit = fs::read_to_string(root.join("work/adhoc/adc_audit.tsv")).unwrap();
+    let Some(audit) = disc_audit(&root) else { return };
     let mut used = BTreeSet::new();
     for (i, line) in audit.lines().enumerate() {
         if i == 0 || line.trim().is_empty() {

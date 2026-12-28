@@ -110,6 +110,7 @@ public:
     };
     std::vector<uint32_t> photo(const Photo& photo, uint32_t& width, uint32_t& height, PhotoFault& fault);
     uint32_t last_target() const;  // the framebuffer the last game frame was drawn into
+    WindowSize swapchain_extent() const;  // of the pictures the window gets; 0x0 before the first
     const char* device_name() const;
     std::string driver_name() const;  // the driver's own name and version
     // For the benchmark: from here on the time the host waits for the card is counted, and the driver is asked how

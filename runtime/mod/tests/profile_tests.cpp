@@ -40,7 +40,7 @@ static std::string read_vfs(gt::vfs::Vfs& vfs, const std::string& path) {
 }
 
 static std::string profile_json(const std::string& mods_json) {
-  return "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.2.0\",\"mods\":[" + mods_json + "]}";
+  return "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"" + std::string(gt::mod::Profile::kApiVersion) + "\",\"mods\":[" + mods_json + "]}";
 }
 static std::string mod_json(const std::string& id, const fs::path& path, const fs::path& data_dir, int order,
                             bool unsafe, const std::string& permissions_json) {
@@ -74,7 +74,7 @@ int main() {
     gt::mod::Profile p;
     std::string err;
     CHECK(gt::mod::Profile::load_json(json, &p, &err));
-    CHECK(p.version == 1 && p.game == "UCES01245@2.00" && p.api_version == "1.2.0");
+    CHECK(p.version == 1 && p.game == "UCES01245@2.00" && p.api_version == gt::mod::Profile::kApiVersion);
     CHECK(p.mods.size() == 2);
     CHECK(p.mods[0].id == "a" && p.mods[1].id == "b");  // sorted by order
     CHECK(p.mods[0].permissions.size() == 1 && p.mods[0].permissions[0] == "fs");
@@ -92,10 +92,10 @@ int main() {
     gt::mod::Profile bad;
     CHECK(!gt::mod::Profile::load_json("{", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(
-        "{\"version\":1,\"game\":\"OTHER\",\"api_version\":\"1.2.0\",\"mods\":[]}", &bad, &err) &&
+        "{\"version\":1,\"game\":\"OTHER\",\"api_version\":\"" + std::string(gt::mod::Profile::kApiVersion) + "\",\"mods\":[]}", &bad, &err) &&
         err.find("game") != std::string::npos);
     CHECK(!gt::mod::Profile::load_json(
-        "{\"version\":99,\"game\":\"UCES01245@2.00\",\"api_version\":\"1.2.0\",\"mods\":[]}", &bad, &err));
+        "{\"version\":99,\"game\":\"UCES01245@2.00\",\"api_version\":\"" + std::string(gt::mod::Profile::kApiVersion) + "\",\"mods\":[]}", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(
         "{\"version\":1,\"game\":\"UCES01245@2.00\",\"api_version\":\"9.9.9\",\"mods\":[]}", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(profile_json(mod_json("a", mod_a, data_a, 0, false, "\"fs\"")) , &bad, &err) == false);
@@ -243,6 +243,26 @@ int main() {
       auto sr = sb.read_file("a", "link/secret.txt", &text);
       CHECK(!sr.ok && (sr.code == "path_denied" || sr.code == "invalid_path" || sr.code == "not_found"));
     }
+  }
+
+  // The path rule is the launcher's (gtcore archive::validate_entry_name): what passes there passes here.
+  {
+    const auto loads = [&](const std::string& script) {
+      std::string json = mod_json("p", base, base / "data", 0, false, "");
+      const std::string key = "\"scripts\":[";
+      std::string escaped;
+      for (char c : script) escaped += c == '\\' || c == '"' ? std::string("\\") + c : std::string(1, c);
+      json.insert(json.find(key) + key.size(), "\"" + escaped + "\"");
+      gt::mod::Profile p;
+      std::string err;
+      return gt::mod::Profile::load_json(profile_json(json), &p, &err);
+    };
+    for (const char* good : {"scripts/main.ts", "a b/c.d.ts", "console.ts", "com10/a.ts", "lpt0.ts", "\xC3\xA9.ts"}) CHECK(loads(good));
+    for (const char* bad : {"/a.ts", "a/", "a//b.ts", "./a.ts", "a/../b.ts", "a..b.ts", "a\\b.ts", "c:a.ts", "a<b.ts", "a>b.ts",
+                            "a\"b.ts", "a|b.ts", "a?b.ts", "a*b.ts", "a\x7f.ts", "dir./a.ts", "dir /a.ts", "a.ts ", "CON", "con.ts",
+                            "x/Aux .ts", "nul.tar.gz", "COM1.ts", "lpt9", "com\xC2\xB9.ts", "LPT\xC2\xB3"})
+      CHECK(!loads(bad));
+    CHECK(loads(std::string(512, 'a')) && !loads(std::string(513, 'a')));
   }
 
   fs::remove_all(base);

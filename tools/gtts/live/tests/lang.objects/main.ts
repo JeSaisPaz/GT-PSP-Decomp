@@ -21,7 +21,6 @@ export function main(): void {
       shape.count = shape.count + 1;
       shape.count += 10;
       shape.inner.name = "y";
-      // `size` of an object literal is the number of its keys.
       notify("test object " + shape.count + shape.inner.name + shape.size);
       const points: Point[] = [{ x: 5, y: 1 }, { x: 6, y: 2 }];
       points[1].x = 7;

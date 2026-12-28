@@ -183,7 +183,7 @@ fn a_source_with_a_layout_header_does_not_stand_for_its_module() {
         const [head, b64, ...tail] = embedAnnotation(body, parseModule(fs.readFileSync('{dir}/build/adc/scripts/main.adc'))).split('\n');
         const payload = JSON.parse(Buffer.from(b64, 'base64'));
         const jump = payload.root.children[0].jumps[0];
-        jump[1] += 1;
+        jump[1] -= 2;
         const forged = Buffer.from(JSON.stringify(payload)).toString('base64');
         fs.writeFileSync('{dir}/scripts/main.ts', [head, forged, ...tail].join('\n'));"#,
         repo = repo.display(),
@@ -281,4 +281,45 @@ fn a_decision_needs_no_pipe_and_output_cannot_steer_the_terminal() {
     assert_eq!(value["pending"][0]["untrusted_mod_data"]["name"], "a\u{9b}2J\u{202e}b\u{7f}é");
     let (ok, said) = admin(&["decide", "m", "1.0.0", "reject", "broken", "--server", &address]);
     assert!(ok, "{said}");
+}
+
+#[test]
+fn what_a_script_calls_in_the_game_itself_is_listed() {
+    let root = temp("game-names");
+    let dir = root.join("mod");
+    fs::create_dir_all(dir.join("scripts")).unwrap();
+    let toml = "id = \"m\"\nname = \"m\"\nversion = \"1.0.0\"\nauthor = \"a\"\ngame = \"UCES01245@2.00\"\napi = \"^1\"\nunsafe = true\n";
+    fs::write(dir.join("mod.toml"), toml).unwrap();
+    let source = "import { notify } from \"gtts:ui\";\nimport { setInt } from \"gtts:save\";\nfunction mine(): void {}\n\
+                  export function main(): void {\n  mine();\n  notify(\"\" + Math.sqrt(4));\n  setInt(\"money\", 1);\n}\n";
+    fs::write(dir.join("scripts/main.ts"), source).unwrap();
+    build_and_pack(&root, &dir);
+    // The compiler has no word for the game's own classes, but a module can hold their names.
+    let path = dir.join("build/adc/scripts/main.adc");
+    let mut module = fs::read(&path).unwrap();
+    let (ours, theirs) = (b"gtts:save::setInt", b"main::pdiext::MSy");
+    let at = module.windows(ours.len()).position(|w| w == ours).unwrap();
+    module[at..at + ours.len()].copy_from_slice(theirs);
+    fs::write(&path, module).unwrap();
+    let shown = show(pack(&root, &dir), None);
+    let files = shown["untrusted_mod_data"]["files"].as_array().unwrap();
+    let module = files.iter().find(|f| f["path"].as_str().unwrap().ends_with(".adc")).unwrap();
+    assert_eq!(module["reaches_into_the_game"], json!(["main::pdiext::MSy"]), "{module}");
+}
+
+/// The lists of the library and of a script's own names stand for what ordinary mods use.
+#[test]
+fn the_samples_reach_into_nothing() {
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/samples");
+    let mut seen = 0;
+    for sample in fs::read_dir(samples).unwrap() {
+        for script in fs::read_dir(sample.unwrap().path().join("build/adc/scripts")).into_iter().flatten() {
+            let path = script.unwrap().path();
+            if path.is_file() {
+                assert_eq!(gtmod::paths::game_names(&fs::read(&path).unwrap()).unwrap(), Vec::<String>::new(), "{path:?}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen >= 15);
 }

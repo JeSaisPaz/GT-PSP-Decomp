@@ -186,22 +186,30 @@ async fn the_backup_forgets_purged_packages() {
     std::fs::create_dir_all(&out).unwrap();
     let data = h.root.clone();
     let path = format!("{}:{}", shim.parent().unwrap().display(), std::env::var("PATH").unwrap());
-    let backup = || {
-        let status = std::process::Command::new("sh")
+    let run = || {
+        std::process::Command::new("sh")
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/deploy/backup.sh"))
             .env("PATH", &path)
             .env("GT_DATA", &data)
             .env("GT_BACKUP_DIR", &out)
-            .status()
-            .unwrap();
-        assert!(status.success());
+            .output()
+            .unwrap()
     };
+    let backup = || assert!(run().status.success());
     backup();
     let copy = |id: &str| out.join(format!("mods/{id}/1.0.0.gtmod"));
     assert!(copy("keep-mod").exists() && copy("gone-mod").exists());
+    // A copy that broke off is newer than its source, and shorter.
+    let whole = std::fs::read(copy("keep-mod")).unwrap();
+    std::fs::write(copy("keep-mod"), &whole[..100]).unwrap();
     assert_eq!(decide(&h, "gone-mod", "1.0.0", REVIEWER, "reject").await, 200);
     h.state.sweep(h.state.now() + h.state.config.rejected_keep_secs + 1);
     backup();
-    assert!(copy("keep-mod").exists());
+    assert!(std::fs::read(copy("keep-mod")).unwrap() == whole);
     assert!(!copy("gone-mod").exists());
+    // A copy that cannot be made is no backup.
+    std::fs::remove_file(copy("keep-mod")).unwrap();
+    let source = data.join("storage/mods/keep-mod/1.0.0.gtmod");
+    std::fs::set_permissions(source, std::fs::Permissions::from_mode(0)).unwrap();
+    assert!(!run().status.success());
 }

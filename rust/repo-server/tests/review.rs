@@ -79,12 +79,13 @@ async fn pending_is_invisible_until_approved_and_only_updates_without_new_permis
 
     // The owner reverses it; every decision is in the log.
     assert_eq!(decide(&h, "a-mod", "1.1.0", &admin, "approve").await.status, 200);
+    assert_eq!(decide(&h, "a-mod", "1.2.0", &admin, "approve").await.status, 200);
     let v4 = publish(&h, &alice, "/mods/a-mod/versions", make_package(&h.root, "a4", "a-mod", "1.3.0", "", &[])).await;
     assert_eq!(v4["review_state"], "approved");
     let log = get(&h, "/admin/audit?mod_id=a-mod", Some(&admin)).await.json();
     let actions: Vec<_> = log["audit"].as_array().unwrap().iter().rev().map(|r| r["action"].clone()).collect();
-    assert_eq!(actions, ["approve", "reject", "approve", "auto_approve"]);
-    assert_eq!(log["audit"][3]["admin_login"], "ai-reviewer");
+    assert_eq!(actions, ["approve", "reject", "approve", "approve", "auto_approve"]);
+    assert_eq!(log["audit"][4]["admin_login"], "ai-reviewer");
 }
 
 #[tokio::test]

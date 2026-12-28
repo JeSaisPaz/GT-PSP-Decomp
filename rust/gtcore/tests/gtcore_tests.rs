@@ -341,3 +341,22 @@ fn two_built_mods_that_change_the_same_row_clash() {
     assert_eq!(gtcore::resolver::find_clashes(&[built("a"), built("b")]).unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The game refuses to start over such a file, so the mod is refused where it is read.
+#[test]
+fn a_file_the_game_would_refuse_by_its_name_is_refused_when_the_mod_is_loaded() {
+    let root = std::env::temp_dir().join(format!("gtcore-names-{}", std::process::id()));
+    let toml = format!("id = \"names\"\nname = \"n\"\nversion = \"1.0.0\"\nauthor = \"a\"\ngame = \"{GAME_ID}\"\napi = \"^1\"\n");
+    for file in ["patches/a..b.json", "scripts/what?.ts", "patches/deep/nul.json"] {
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        fs::write(root.join("mod.toml"), &toml).unwrap();
+        fs::write(root.join(file), "{}").unwrap();
+        let error = Manifest::load(&root).unwrap_err();
+        assert!(error.code == gtcore::E_MANIFEST_FIELD && error.message.contains(file), "{file}: {error}");
+    }
+    for field in ["data_entry = \"scripts/a..b.ts\"", "data_entry = \"./scripts/data.ts\""] {
+        assert!(Manifest::parse_str(&format!("{toml}{field}\n")).is_err(), "{field}");
+    }
+    let _ = fs::remove_dir_all(root);
+}

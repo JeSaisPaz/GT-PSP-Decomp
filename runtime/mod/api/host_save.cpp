@@ -20,7 +20,7 @@ struct Records {
     if (c.mod < 0 || static_cast<std::size_t>(c.mod) >= host_mods().size()) refused = failure("unavailable", "only for a mod");
     else if (!store.usable()) refused = failure("unavailable", "the mods' data of this preset cannot be used; see the log");
     else if (wants_key && (key == nullptr || !SaveStore::valid_key(*key)))
-      refused = failure("invalid_value", "key: a text of 1 to 128 characters without control characters is needed");
+      refused = failure("invalid_value", "key: a text of 1 to 128 bytes without control characters is needed");
     else mod = host_mods()[static_cast<std::size_t>(c.mod)].id;
   }
 };
@@ -86,27 +86,28 @@ Value backup(HostContext&, std::span<const Value>) {
   return copied;
 }
 
-// How far the player is in a championship: [mod, id] and [mod, id, state] of gtts:championship. These records belong to
+// How far the player is in a championship: [mod, id] and [mod, id, state] of gtts:championship; the mod counts only where
+// the library works by itself. These records belong to
 // the career (save_store.hpp): the library changes them in the same call as the credits and the garage.
-std::string cup_key(std::span<const Value> args) {
-  const std::int32_t* mod = arg(args, 0).integer();
+std::string cup_key(const HostContext& c, std::span<const Value> args) {
+  const int mod = acting(c, arg(args, 0));
   const std::string* id = arg(args, 1).text();
-  if (mod == nullptr || id == nullptr || *mod < 0 || static_cast<std::size_t>(*mod) >= host_mods().size()) return "";
-  return host_mods()[static_cast<std::size_t>(*mod)].id + "/" + *id;
+  if (id == nullptr || mod < 0 || static_cast<std::size_t>(mod) >= host_mods().size()) return "";
+  return host_mods()[static_cast<std::size_t>(mod)].id + "/" + *id;
 }
 
 Value cup_ready(HostContext&, std::span<const Value>) { return gt::save::mod_store().usable(); }
 
-Value cup_load(HostContext&, std::span<const Value> args) {
-  const std::string* json = gt::save::mod_store().get(std::string(gt::save::kCareer), cup_key(args));
+Value cup_load(HostContext& c, std::span<const Value> args) {
+  const std::string* json = gt::save::mod_store().get(std::string(gt::save::kCareer), cup_key(c, args));
   std::string error;
   if (json == nullptr) return {};
   auto value = json_parse(*json, error);
   return value ? std::move(*value) : Value{};
 }
 
-Value cup_store(HostContext&, std::span<const Value> args) {
-  const std::string key = cup_key(args);
+Value cup_store(HostContext& c, std::span<const Value> args) {
+  const std::string key = cup_key(c, args);
   std::string error;
   auto json = json_write(arg(args, 2), error);
   return json && SaveStore::valid_key(key) && gt::save::mod_store().usable() &&

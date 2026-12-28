@@ -796,7 +796,7 @@ export function key(code: int): boolean {
 // The page `id` is gone: its functions with it, and its mod is told.
 function closed(id: string): void {
   const known: Any = handlers[id];
-  handlers[id] = null;
+  __var("gtts:std::map_delete")(handlers, id);
   stale = true;
   if (known != null && known["onClose"] != null) {
     __var("gtts:events::call")(known["mod"], known["onClose"], {} as Any);
@@ -857,8 +857,8 @@ function bring(context: Any): void {
   }
 }
 
-function failure(code: string, message: string): Any {
-  return __var("gtts:events::failure")(code, message);
+function failure(code: string, words: string): Any {
+  return __var("gtts:events::failure")(code, words);
 }
 
 function success(value: Any): Any {
@@ -946,6 +946,14 @@ function endQuestion(context: Any, answer: int): void {
 // A mod has been stopped: C++ has taken its pages, and nobody waits for the answer to its question.
 function stopped(mod: int): void {
   stale = true;
+  const ids: Any = __var("gtts:std::map_keys")(handlers);
+  let i: int = 0;
+  while (i < ids.size) {
+    if (handlers[ids[i]]["mod"] == mod) {
+      __var("gtts:std::map_delete")(handlers, ids[i]);
+    }
+    i = i + 1;
+  }
   if (question != null && question["mod"] == mod) {
     const context: Any = question["context"];
     context.pushEvent(__var("main::menu::MFunctionEvent")(endQuestion as Any, context, 0));

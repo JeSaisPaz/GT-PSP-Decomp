@@ -1,0 +1,52 @@
+### shadowing
+const x = 1; { const x = 2; log(String(x)); } log(String(x)); for (const x of [9]) log(String(x)); log(String(x));
+### shadow in closure
+const x = 1; const f = (): number => { const x = 5; return x; }; log(String(f() + x));
+### switch fallthrough
+for (let i = 0; i < 5; i++) { let s = ""; switch (i) { case 0: s += "a"; case 1: s += "b"; break; case 2: { s += "c"; break; } default: s += "d"; case 4: s += "e"; } log(s); }
+### switch default middle
+for (const i of [1, 2, 3]) { let s = ""; switch (i) { case 1: s += "1"; default: s += "d"; break; case 2: s += "2"; } log(s); }
+### switch continue in loop
+let s = ""; for (let i = 0; i < 4; i++) { switch (i) { case 1: continue; case 2: break; default: s += String(i); } s += ";"; } log(s);
+### switch strings expr
+const f = (k: string): number => { switch (k) { case "a": return 1; case "b": case "c": return 2; } return 0; }; log(String(f("a")) + String(f("b")) + String(f("c")) + String(f("z")));
+### switch case effects
+let n = 0; const e = (v: number): number => { n++; return v; }; switch (2) { case e(1): break; case e(2): break; case e(3): break; } log(String(n));
+### labeled break
+let c = 0; outer: for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { if (j == 1) continue outer; if (i == 2) break outer; c++; } log(String(c));
+===
+REFUSED 3: UNSUPPORTED_LABEL
+### nested break
+let c = 0; for (let i = 0; i < 3; i++) { for (const j of [1, 2, 3]) { if (j == 2) break; c += j; } let k = 0; while (true) { k++; if (k > 3) break; if (k == 2) continue; c += 10; } do { c += 100; if (c > 0) continue; } while (false); } log(String(c));
+### for-of break early
+let s = ""; for (const x of [1, 2, 3, 4]) { if (x == 3) break; s += String(x); } log(s);
+### do while continue
+let i = 0; let s = ""; do { i++; if (i == 2) continue; s += String(i); } while (i < 4); log(s);
+### for-of append
+const l = [1, 2]; let s = ""; for (const x of l) { if (l.length < 5) l.push(x + 10); s += String(x) + ","; } log(s);
+### for-of shift
+const l = [1, 2, 3, 4]; let s = ""; for (const x of l) { if (x == 1) l.shift(); s += String(x) + ","; } log(s);
+### for-of reassign
+let l = [1, 2, 3]; let s = ""; for (const x of l) { l = []; s += String(x); } log(s);
+### for-of modify current
+const l = [1, 2, 3]; for (let x of l) { x = x * 2; } log(l.join());
+### for-of clear
+const l = [1, 2, 3]; let s = ""; for (const x of l) { s += String(x); l.length = 0; } log(s);
+===
+REFUSED 3: UNSUPPORTED_MEMBER
+### for-in
+let s = ""; const o: Record<string, number> = { b: 1, a: 2 }; for (const k in o) s += k + String(o[k]); log(s);
+===
+a2b1
+### try catch
+try { log("x"); } catch (e) { log("e"); }
+===
+REFUSED 3: UNSUPPORTED_TRY
+### return in for-of
+function f(): number { for (const x of [1, 2]) for (const y of [3, 4]) if (y == 4) return x * y; return 0; }
+---
+log(String(f()));
+### comma for
+let s = ""; for (let i = 0, j = 5; i < j; i++, j--) s += String(i) + String(j) + ","; log(s);
+===
+REFUSED 3: UNSUPPORTED_BINARY

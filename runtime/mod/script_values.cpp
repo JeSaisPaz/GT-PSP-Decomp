@@ -15,6 +15,8 @@ constexpr std::uint32_t kNewInt = at(0x00281b1cu), kNewBool = at(0x00293a6cu), k
                         kNewString = at(0x002692d4u), kNewArray = at(0x00294a70u), kNewMap = at(0x0027d3f4u),
                         kAssign = at(0x00257ad8u), kRelease = at(0x002579ecu), kAtomicAdd = at(0x0035c804u),
                         kFreeString = at(0x0038142cu), kAlloc = at(0x00257c20u), kFree = at(0x00257c54u);
+constexpr std::uint32_t kRunningThread = at(0x00258b28u);  // answers where the script thread that runs is kept
+constexpr std::uint32_t kCallVtbl = at(0x004cf6c0u);       // of the calls on a script thread's control stack
 constexpr std::uint32_t kEmptyString = at(0x00570fd0u);  // the static block of every empty std::string
 constexpr std::size_t kArraySet = 0x88, kMapInsert = 0xa0;  // vtable entries: (array, index, holder), (map, key, value holders)
 
@@ -189,6 +191,34 @@ std::optional<std::string> string_arg(Engine& e, std::uint32_t object, std::uint
   std::string s(length, '\0');
   e.read(data, s.data(), length);
   return s;
+}
+
+int running_mod(Engine& e) {
+  const std::uint32_t kept = e.call(kRunningThread, 0);
+  // A thread that waits for this one started it (+0x1c).
+  for (std::uint32_t thread = kept != 0 ? e.load32(kept) : 0; thread != 0; thread = e.load32(thread + 0x1c)) {
+    const std::uint32_t first = e.load32(thread + 0x24);
+    std::uint32_t code = e.load32(thread + 0x34);  // of the function that runs; each call keeps its caller's
+    for (std::uint32_t entry = e.load32(thread + 0x28);;) {
+      const std::uint32_t inst = code != 0 ? e.load32(code + 0x30) : 0;
+      if (const std::uint32_t source = inst != 0 ? e.load32(inst + 0x28) : 0; source != 0) {
+        char mark[2] = {};
+        e.read(source, mark, 1);
+        if (mark[0] == 1) {
+          e.read(source + 1, mark + 1, 1);
+          const int mod = mark[1] - gt::mod::kFirstMark;
+          return mod >= 0 && mod < gt::mod::kMaxMods ? mod : -1;
+        }
+      }
+      for (code = 0; code == 0 && entry != first;) {
+        entry -= 4;
+        const std::uint32_t call = e.load32(entry);
+        if (e.load32(call) == kCallVtbl) code = e.load32(call + 8);
+      }
+      if (code == 0) break;
+    }
+  }
+  return -1;
 }
 
 Value::List read_args(Engine& e, std::uint32_t array) {

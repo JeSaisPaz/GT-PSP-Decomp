@@ -1,5 +1,6 @@
 #include "mod/mod_host.hpp"
 #include "ge/hdtex.hpp"
+#include "mod/tables/safe_path.hpp"
 
 #include <cctype>
 #include <cstring>
@@ -14,33 +15,23 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool read_bytes(const fs::path& path, std::vector<uint8_t>* out) {
+// What a mod's files may hold, as the launcher's package check has it (gtcore package.rs entry_limit).
+constexpr std::uintmax_t kPatchLimit = 4u << 20, kFileLimit = 64u << 20;
+
+bool larger_than(const fs::path& path, std::uintmax_t limit) {
+  std::error_code ec;
+  const std::uintmax_t size = fs::file_size(path, ec);
+  return !ec && size > limit;
+}
+
+// Into a string or a vector of bytes.
+template <class Out>
+bool read_file(const fs::path& path, Out* out) {
+  std::error_code ec;
+  if (!fs::is_regular_file(path, ec)) return false;  // reading a directory throws
   std::ifstream in(path, std::ios::binary);
   if (!in) return false;
   out->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  return true;
-}
-
-bool read_text(const fs::path& path, std::string* out) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
-  out->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  return true;
-}
-
-bool safe_relative(std::string_view p) {
-  if (p.empty() || p.front() == '/' || p.find('\\') != std::string_view::npos ||
-      p.find(':') != std::string_view::npos || p.find("..") != std::string_view::npos) {
-    return false;
-  }
-  size_t i = 0;
-  while (i < p.size()) {
-    size_t j = p.find('/', i);
-    if (j == std::string_view::npos) j = p.size();
-    std::string_view part = p.substr(i, j - i);
-    if (part.empty() || part == "." || part == "..") return false;
-    i = j + 1;
-  }
   return true;
 }
 
@@ -77,7 +68,7 @@ std::function<bool(const std::string&, std::vector<uint8_t>*)> make_volume_base_
   fs::path extracted = "extracted/vol";
   if (fs::is_directory(extracted)) roots.push_back(extracted);
   return [roots](const std::string& path, std::vector<uint8_t>* out) {
-    if (!safe_relative(path)) return false;
+    if (!safe_relative_path(path)) return false;
     for (const auto& root : roots) {
       std::error_code ec;
       fs::path candidate = fs::weakly_canonical(root / fs::path(path), ec);
@@ -95,7 +86,7 @@ std::function<bool(const std::string&, std::vector<uint8_t>*)> make_volume_base_
         ++ci;
       }
       if (!inside) continue;
-      if (fs::is_regular_file(candidate, ec) && !ec && read_bytes(candidate, out)) return true;
+      if (read_file(candidate, out)) return true;
     }
     return false;
   };
@@ -137,15 +128,16 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     tables::PatchModInput pmi;
     pmi.mod_id = mod.id;
     pmi.read_asset = [root = fs::path(mod.path)](const std::string& rel, std::vector<uint8_t>* out) {
-      return safe_relative(rel) && read_bytes(root / rel, out);
+      return safe_relative_path(rel) && !larger_than(root / rel, kFileLimit) && read_file(root / rel, out);
     };
     std::set<std::string> seen_patch_files;
     auto add_patch_file = [&](const std::string& rel, bool required) -> bool {
-      if (!safe_relative(rel)) return !required ? true : fail("unsafe patch path '" + rel + "' in mod " + mod.id);
+      if (!safe_relative_path(rel)) return !required ? true : fail("unsafe patch path '" + rel + "' in mod " + mod.id);
       if (!seen_patch_files.insert(rel).second) return true;
       std::string text;
       fs::path path = fs::path(mod.path) / rel;
-      if (!read_text(path, &text)) {
+      if (larger_than(path, kPatchLimit)) return fail("patch file '" + rel + "' in mod " + mod.id + " is larger than 4 MiB");
+      if (!read_file(path, &text)) {
         if (required) return fail("missing patch file '" + rel + "' in mod " + mod.id);
         return true;
       }
@@ -169,9 +161,10 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
         fs::path rel = fs::relative(it->path(), vol_dir, ec);
         if (ec) continue;
         std::string rel_s = rel.generic_string();
-        if (!safe_relative(rel_s)) continue;
+        if (!safe_relative_path(rel_s)) continue;
+        if (larger_than(it->path(), kFileLimit)) return fail("file 'GT.VOL/" + rel_s + "' in mod " + mod.id + " is larger than 64 MiB");
         std::vector<uint8_t> bytes;
-        if (read_bytes(it->path(), &bytes)) pmi.whole_file_overrides.emplace_back(rel_s, std::move(bytes));
+        if (read_file(it->path(), &bytes)) pmi.whole_file_overrides.emplace_back(rel_s, std::move(bytes));
       }
     }
     input.mods.push_back(std::move(pmi));

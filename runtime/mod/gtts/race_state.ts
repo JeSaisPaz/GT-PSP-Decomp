@@ -117,8 +117,9 @@ function replaying(): boolean {
   return (__var("gtts:events::replaying") as Any)();
 }
 
-function emit(event: Any): void {
-  (__var("gtts:events::emit") as Any)(event);
+// `make` makes the event anew for each handler (gtts:events send).
+function emit(kind: string, make: (mod: int) => Any): void {
+  (__var("gtts:events::emit") as Any)(kind, make);
 }
 
 function carOf(slot: int): int {
@@ -200,13 +201,16 @@ export function started(slot: int): void {
 }
 
 function sector(car: int, lap: int, number: int, timeMs: int): void {
-  const e: Sector = new Sector();
-  e.car = car;
-  e.lap = lap;
-  e.sector = number;
-  e.timeMs = timeMs;
-  e.replay = replaying();
-  emit(e);
+  const replay: boolean = replaying();
+  emit("sector", (mod: int): Any => {
+    const e: Sector = new Sector();
+    e.car = car;
+    e.lap = lap;
+    e.sector = number;
+    e.timeMs = timeMs;
+    e.replay = replay;
+    return e;
+  });
 }
 
 // Where the cars are, for the gaps, and the sectors that ended since the last call.
@@ -235,22 +239,26 @@ export function lap(slot: int, started: int, timeMs: int, penalty: boolean): voi
     return;
   }
   const told: Any = ask("race.lap", slot);
-  if (told["last"] > 0) {
-    timeMs = told["last"];
-  }
+  const taken: int = told["last"] > 0 ? told["last"] : timeMs;
+  const car: int = carOf(slot);
   if (told["single"]) {
-    sector(carOf(slot), started - 1, 1, timeMs);
+    sector(car, started - 1, 1, taken);
   } else {
     follow();
   }
-  const e: Lap = new Lap();
-  e.car = carOf(slot);
-  e.lap = started - 1;
-  e.timeMs = timeMs;
-  e.valid = !penalty && !told["invalid"];
-  e.best = timeMs <= told["best"];
-  e.replay = replaying();
-  emit(e);
+  const valid: boolean = !penalty && !told["invalid"];
+  const best: boolean = taken <= told["best"];
+  const replay: boolean = replaying();
+  emit("lap", (mod: int): Any => {
+    const e: Lap = new Lap();
+    e.car = car;
+    e.lap = started - 1;
+    e.timeMs = taken;
+    e.valid = valid;
+    e.best = best;
+    e.replay = replay;
+    return e;
+  });
 }
 
 export function overtake(slot: int, from: int, to: int): void {
@@ -258,28 +266,36 @@ export function overtake(slot: int, from: int, to: int): void {
   if ((__var("main::ORG") as Any).getCurrentRaceParameter().with_ghost == true) {
     return;
   }
-  const e: Overtake = new Overtake();
-  e.car = carOf(slot);
-  // The game counts places from 0.
-  e.from = from + 1;
-  e.to = to + 1;
-  e.replay = replaying();
-  emit(e);
+  const car: int = carOf(slot);
+  const replay: boolean = replaying();
+  emit("overtake", (mod: int): Any => {
+    const e: Overtake = new Overtake();
+    e.car = car;
+    // The game counts places from 0.
+    e.from = from + 1;
+    e.to = to + 1;
+    e.replay = replay;
+    return e;
+  });
 }
 
 // The game's numbers of what a penalty is for.
 export function penalty(slot: int, reason: int): void {
-  const e: Penalty = new Penalty();
-  e.car = carOf(slot);
-  if (reason == 1 || reason == 2) {
-    e.reason = "car";
-  } else if (reason == 3 || reason == 4) {
-    e.reason = "wall";
-  } else if (reason == 5) {
-    e.reason = "shortcut";
-  }
-  e.replay = replaying();
-  emit(e);
+  const car: int = carOf(slot);
+  const replay: boolean = replaying();
+  emit("penalty", (mod: int): Any => {
+    const e: Penalty = new Penalty();
+    e.car = car;
+    if (reason == 1 || reason == 2) {
+      e.reason = "car";
+    } else if (reason == 3 || reason == 4) {
+      e.reason = "wall";
+    } else if (reason == 5) {
+      e.reason = "shortcut";
+    }
+    e.replay = replay;
+    return e;
+  });
 }
 
 export function finished(slot: int, place: int, forced: boolean): void {
@@ -289,12 +305,17 @@ export function finished(slot: int, place: int, forced: boolean): void {
   if (forced) {
     return;
   }
-  const e: Finish = new Finish();
-  e.car = carOf(slot);
-  e.position = place + 1;
-  e.timeMs = ask("race.lap", slot)["total"];
-  e.replay = replaying();
-  emit(e);
+  const car: int = carOf(slot);
+  const timeMs: int = ask("race.lap", slot)["total"];
+  const replay: boolean = replaying();
+  emit("race_finish", (mod: int): Any => {
+    const e: Finish = new Finish();
+    e.car = car;
+    e.position = place + 1;
+    e.timeMs = timeMs;
+    e.replay = replay;
+    return e;
+  });
 }
 
 // Each frame, while cars are on a course.

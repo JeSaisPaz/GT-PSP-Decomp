@@ -84,6 +84,8 @@ pub struct ReviewItem {
     pub mod_id: String,
     pub version: String,
     pub owner_id: i64,
+    /// The GitHub name of that account.
+    pub publisher: String,
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
@@ -104,6 +106,7 @@ pub struct ReviewItem {
 impl ReviewItem {
     fn new(state: &AppState, row: VersionRow, with_scan: bool) -> Result<Self, ApiError> {
         let owner_id = state.db.find_mod(&row.mod_id)?.map(|m| m.owner_id).unwrap_or_default();
+        let publisher = state.db.find_user_by_id(owner_id)?.map(|user| user.login).unwrap_or_default();
         let is_unsafe = row.is_unsafe();
         let scan = row.scan();
         let text = |f: fn(gtcore::scan::ScanReport) -> Option<String>| scan.clone().and_then(f).unwrap_or_default();
@@ -111,6 +114,7 @@ impl ReviewItem {
         Ok(Self {
             model_seen,
             owner_id,
+            publisher,
             name: text(|s| s.name),
             author: text(|s| s.author),
             reviewer_may_approve: !is_unsafe && !row.pulled && row.review_state == "pending",
@@ -219,7 +223,7 @@ pub async fn review_package(
     Path((id, version)): Path<(String, String)>,
     _who: Moderator,
 ) -> Result<Response, ApiError> {
-    package_response(&state, &version_row(&state, &id, &version)?).await
+    package_response(&state, &version_row(&state, &id, &version)?, 0).await
 }
 
 #[derive(Debug, Deserialize)]

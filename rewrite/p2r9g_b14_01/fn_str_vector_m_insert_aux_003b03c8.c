@@ -368,7 +368,7 @@ void fn_str_vector_m_insert_aux_003b03c8(Arg0Object_028934 *object, Arg2Object_c
     slot_ptr = (void *) GT_LOAD_P(LocalView_p2r9g_b14_01_003b03c8_ptr8, object2->ptr_0);
   }
   GT_STORE_P(object2->ptr_0 , (void *) link_ptr);
-  if ((slot_ptr != 0) && ((object_ptr = (void *) GT_LOAD_P(LocalView_p2r9g_b14_01_003b03c8_tmp, slot_ptr->ptr_10), GT_STORE_P(slot_ptr->ptr_10 , (void *) (object_ptr + (-1))), ((__UINTPTR_TYPE__) (((void *) object_ptr) + (-1))) == 0)))
+  if ((slot_ptr != 0) && ((object_ptr = (void *) GT_LOAD_P(LocalView_p2r9g_b14_01_003b03c8_tmp, slot_ptr->ptr_10), GT_STORE_P(slot_ptr->ptr_10 , (void *) (((u8 *) object_ptr) + (-1))), ((__UINTPTR_TYPE__) (((void *) object_ptr) + (-1))) == 0)))
   {
     context_ptr = (void *) GT_LOAD_P(void, slot_ptr->voidptr_c);
     object_ptr = (void *) FUN_003adf48();
@@ -427,8 +427,8 @@ void fn_str_vector_m_insert_aux_003b03c8(Arg0Object_028934 *object, Arg2Object_c
     return;
   }
   object_ptr = (void *) GT_LOAD_P(LocalView_p2r9g_b14_01_003b03c8_tmp, link_ptr->ptr_10);
-  GT_STORE_P(link_ptr->ptr_10 , (void *) (object_ptr + (-1)));
-  if (((__UINTPTR_TYPE__) (object_ptr + (-1))) != 0)
+  GT_STORE_P(link_ptr->ptr_10 , (void *) (((u8 *) object_ptr) + (-1)));
+  if (((__UINTPTR_TYPE__) (((u8 *) object_ptr) + (-1))) != 0)
   {
     return;
   }

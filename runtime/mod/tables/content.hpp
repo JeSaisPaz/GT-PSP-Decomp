@@ -49,6 +49,8 @@ struct ContentFiles {
   // The current bytes of a game file (patched, or the disc's); null when there is none.
   std::function<const std::vector<std::uint8_t>*(const std::string&)> read;
   std::function<void(const std::string&, std::vector<std::uint8_t>)> write;
+  // How a warning names a game file: its path, and the mods it is from.
+  std::function<std::string(const std::string&)> name;
   // A PNG file as pixels; false when it is no PNG.
   std::function<bool(const std::vector<std::uint8_t>&, Image*)> decode_png;
 };

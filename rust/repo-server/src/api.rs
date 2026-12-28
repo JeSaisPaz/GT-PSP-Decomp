@@ -7,7 +7,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{authenticate, client_ip, is_admin, AuthUser, ClientIp};
@@ -20,6 +20,8 @@ pub struct ModSummary {
     pub id: String,
     pub name: String,
     pub author: String,
+    /// The GitHub name of the account it belongs to.
+    pub publisher: String,
     pub summary: String,
     pub latest_version: String,
     pub status: String,
@@ -41,6 +43,7 @@ impl From<&ModWithRating> for ModSummary {
             id: value.row.id.clone(),
             name: value.row.name.clone(),
             author: value.row.author.clone(),
+            publisher: value.publisher.clone(),
             summary: value.row.summary.clone(),
             latest_version: value.row.latest_version.clone(),
             status: value.row.status.clone(),
@@ -206,11 +209,12 @@ fn downloadable(state: &AppState, id: &str, version: &str) -> Result<VersionRow,
     Ok(row)
 }
 
-/// A stored file as a response body read from disk as the client takes it, and its length.
-async fn file_body(state: &AppState, relative: &str) -> Result<(Body, u64), ApiError> {
+/// A stored file from byte `from` on, as a response body read from disk as the client takes it, and its whole length.
+async fn file_body(state: &AppState, relative: &str, from: u64) -> Result<(Body, u64), ApiError> {
     let missing = || ApiError::not_found("package_missing", "package file is missing");
     let (path, len) = state.storage.stored_file(relative).map_err(|_| missing())?;
-    let file = tokio::fs::File::open(path).await.map_err(|_| missing())?;
+    let mut file = tokio::fs::File::open(path).await.map_err(|_| missing())?;
+    file.seek(std::io::SeekFrom::Start(from)).await.map_err(|_| missing())?;
     let chunks = futures_util::stream::try_unfold(file, |mut file| async move {
         let mut chunk = vec![0; 64 * 1024];
         let read = file.read(&mut chunk).await?;
@@ -220,14 +224,30 @@ async fn file_body(state: &AppState, relative: &str) -> Result<(Body, u64), ApiE
     Ok((Body::from_stream(chunks), len))
 }
 
-/// A version's package, whatever its state. The client checks it against the listed SHA-256.
-pub async fn package_response(state: &AppState, row: &VersionRow) -> Result<Response, ApiError> {
-    let (body, len) = file_body(state, &row.package_path).await?;
+/// Where a download goes on that broke off: `Range: bytes=<from>-`. Any other range counts as none, and the whole
+/// package is the answer.
+fn range_start(headers: &HeaderMap) -> u64 {
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    range.and_then(|v| v.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok()).unwrap_or(0)
+}
+
+/// A version's package from byte `from` on, whatever its state. The client checks it against the listed SHA-256.
+pub async fn package_response(state: &AppState, row: &VersionRow, from: u64) -> Result<Response, ApiError> {
+    let (body, len) = file_body(state, &row.package_path, from).await?;
     if len != row.size as u64 {
         return Err(ApiError::internal("stored package failed integrity check"));
     }
-    Response::builder()
-        .status(StatusCode::OK)
+    if from >= len {
+        let range = [(header::CONTENT_RANGE, format!("bytes */{len}"))];
+        return Ok((StatusCode::RANGE_NOT_SATISFIABLE, range).into_response());
+    }
+    let answer = match from {
+        0 => Response::builder().status(StatusCode::OK),
+        _ => Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {from}-{}/{len}", len - 1)),
+    };
+    answer
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(
             header::CONTENT_DISPOSITION,
@@ -236,7 +256,8 @@ pub async fn package_response(state: &AppState, row: &VersionRow) -> Result<Resp
         .header("x-content-sha256", &row.sha256)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
-        .header(header::CONTENT_LENGTH, len.to_string())
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_LENGTH, (len - from).to_string())
         .body(body)
         .map_err(|_| ApiError::internal("could not build download response"))
 }
@@ -275,7 +296,7 @@ pub async fn icon(
     }
     let row = downloadable(&state, &id, &version)?;
     let relative = format!("{}.png", row.package_path.strip_suffix(".gtmod").unwrap_or(&row.package_path));
-    let (body, len) = file_body(&state, &relative)
+    let (body, len) = file_body(&state, &relative, 0)
         .await
         .map_err(|_| ApiError::not_found("icon_not_found", "the mod has no picture"))?;
     Response::builder()
@@ -292,6 +313,7 @@ pub async fn download(
     State(state): State<Arc<AppState>>,
     Path((id, version)): Path<(String, String)>,
     connect: ClientIp,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let now = state.now();
     let ip = client_ip(&connect);
@@ -303,7 +325,7 @@ pub async fn download(
     ) {
         return Err(ApiError::rate_limited("download rate limit exceeded"));
     }
-    package_response(&state, &downloadable(&state, &id, &version)?).await
+    package_response(&state, &downloadable(&state, &id, &version)?, range_start(&headers)).await
 }
 
 pub async fn health() -> Json<serde_json::Value> {

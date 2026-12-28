@@ -76,7 +76,7 @@ std::vector<Parsed> parse_trailer(std::span<const std::uint8_t> tail) {
   std::vector<Parsed> out;
   if (tail.size() < 12 || std::memcmp(tail.data(), kMagic, 4) != 0 || get32(tail.data() + 4) != 1) return out;
   std::size_t at = 12;
-  const std::size_t end = std::min<std::size_t>(tail.size(), 12 + get32(tail.data() + 8));
+  const std::size_t end = std::min<std::size_t>(tail.size(), std::size_t{12} + get32(tail.data() + 8));
   while (at + 5 <= end) {
     Parsed e;
     e.kind = tail[at];

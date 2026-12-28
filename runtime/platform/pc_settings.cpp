@@ -1,6 +1,7 @@
 #include "platform/pc_settings.hpp"
 
 #include "mod/tables/json.hpp"
+#include "vfs/whole_file.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -241,15 +242,7 @@ bool save_pc_settings(const std::filesystem::path& path, const PcSettings& s, st
   text.push_back('\n');
 
   if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
-  std::filesystem::path tmp = path;
-  tmp += ".new";
-  std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
-  file << text;
-  file.close();
-  if (!file) return fail(error, tmp.string() + ": cannot be written");
-  std::filesystem::rename(tmp, path, ec);
-  if (ec) return fail(error, path.string() + ": " + ec.message());
-  return true;
+  return gt::vfs::write_whole(path, text) || fail(error, path.string() + ": cannot be written");
 }
 
 SettingsHost::SettingsHost(std::filesystem::path path, std::vector<Display> displays)

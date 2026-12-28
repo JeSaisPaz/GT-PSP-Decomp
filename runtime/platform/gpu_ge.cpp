@@ -3,7 +3,9 @@
 #include "platform/gpu_ge.hpp"
 
 #include "ge/vertex.hpp"
+#include "platform/backend_swapchain.hpp"
 #include "platform/gpu_ge_motion.hpp"
+#include "platform/gpu_ge_parts.hpp"
 #include "platform_shaders.hpp"
 
 #include <SDL3/SDL.h>
@@ -79,6 +81,9 @@ struct ReadyVertex {
     uint32_t level;  // as level_bits()
     float part[4];   // of the texture a 2D picture shows
 };
+// The vertices of a draw in one part, at most: with four ReadyVertex each they still fit an empty buffer.
+constexpr uint32_t kPart = 32766;
+static_assert(VkDeviceSize{kPart} * 4 * sizeof(ReadyVertex) + 64 <= kVertexBytes && VkDeviceSize{kPart} * 24 <= kIndexBytes);
 
 struct Texture {
     VkImage image = VK_NULL_HANDLE;
@@ -383,6 +388,7 @@ struct GpuGe::Impl {
     std::vector<VkImage> swap_images;
     std::vector<VkSemaphore> rendered;  // one per swapchain image
     VkExtent2D extent{};
+    WindowSize made_for{};  // the window's size then, where the surface has none of its own (Wayland); else 0x0
 
     // The batch being collected, and what is drawn into.
     ge::GeState state{};
@@ -1433,8 +1439,9 @@ struct GpuGe::Impl {
     // of a batch, when that is not possible: its room is always kept.
     bool reserve(VkDeviceSize vertices, VkDeviceSize indices, VkDeviceSize draws, VkDeviceSize uploads) {
         const Frame& f = frames[current];
+        // Room for two GeDraw: the batch being collected and the one this begins.
         if (f.vertices.used + vertices <= kVertexBytes && f.indices.used + indices <= kIndexBytes &&
-            f.draws.used + draws + sizeof(GeDraw) <= kDrawBytes && f.uploads.used + uploads + kPictureBytes <= kUploadBytes &&
+            f.draws.used + draws + 2 * sizeof(GeDraw) <= kDrawBytes && f.uploads.used + uploads + kPictureBytes <= kUploadBytes &&
             f.free_textures.size() < 1024)
             return false;
         submit_part();
@@ -1727,6 +1734,8 @@ struct GpuGe::Impl {
     // halves of a rectangle show the same part.
     void draw_flat_triangles(ge::Primitive prim, const ge::GeVertex* v, uint32_t count) {
         if (count < 3) return;
+        if (count > kPart)
+            return draw_in_parts(prim, v, count, kPart, [&](const ge::GeVertex* p, uint32_t m) { draw_flat_triangles(prim, p, m); });
         const uint32_t n = prim == ge::Primitive::Triangles ? count / 3 : count - 2;
         reserve(VkDeviceSize{n} * 3 * sizeof(ReadyVertex) + 64, VkDeviceSize{n} * 12, 0, 0);
         use_state(true, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
@@ -1751,6 +1760,8 @@ struct GpuGe::Impl {
         ++counted.draws;
     }
     void draw_ready(ge::Primitive prim, const ge::GeVertex* v, uint32_t count) {
+        if (count > kPart)
+            return draw_in_parts(prim, v, count, kPart, [&](const ge::GeVertex* p, uint32_t m) { draw_ready(prim, p, m); });
         reserve(VkDeviceSize{count} * 4 * sizeof(ReadyVertex) + 64, VkDeviceSize{count} * 24, 0, 0);
         const bool lines = prim == ge::Primitive::Lines || prim == ge::Primitive::LineStrip;
         const bool wide = lines && scale > 1;  // as rectangles: GPU lines are one pixel wide at any resolution
@@ -2087,6 +2098,9 @@ struct GpuGe::Impl {
     void make_swapchain() {
         VkSurfaceCapabilitiesKHR caps;
         check(GetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps), "surface capabilities");
+        const auto sized = [](VkExtent2D e) { return WindowSize{e.width, e.height}; };
+        const WindowSize size = swapchain_size(sized(caps.currentExtent), sized(caps.minImageExtent), sized(caps.maxImageExtent), window_size);
+        if (size.width == 0) return;  // minimised: the swapchain stays as it is until there is a window again
         uint32_t n = 0;
         GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, nullptr);
         std::vector<VkSurfaceFormatKHR> formats(n);
@@ -2101,10 +2115,8 @@ struct GpuGe::Impl {
         for (VkPresentModeKHR wanted : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
             if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) mode = wanted;
         if (const char* sync = std::getenv("GT_VSYNC"); sync != nullptr && *sync == '1') mode = VK_PRESENT_MODE_FIFO_KHR;
-        extent = caps.currentExtent;
-        if (extent.width == UINT32_MAX) {
-            extent = {window_size.width, window_size.height};
-        }
+        extent = {size.width, size.height};
+        made_for = caps.currentExtent.width == UINT32_MAX ? window_size : WindowSize{};
         VkSwapchainCreateInfoKHR i{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         i.surface = surface;
         i.minImageCount = std::max(caps.minImageCount, 3u);
@@ -2185,7 +2197,6 @@ struct GpuGe::Impl {
                 return true;
             }
             const std::scoped_lock lock(gpu);
-            if (window_size.width == 0 || window_size.height == 0) return false;
             make_swapchain();
         }
         return false;
@@ -2245,8 +2256,10 @@ struct GpuGe::Impl {
             check(DeviceWaitIdle(device), "vkDeviceWaitIdle");
             std::fwrite(logged_pixels.data, 1, kLogBytes, picture_file);
         }
-        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) make_swapchain();
-        else check(r, "vkQueuePresentKHR");
+        if (r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_SUBOPTIMAL_KHR) check(r, "vkQueuePresentKHR");
+        // A surface without a size of its own never says that the window has another one.
+        const bool resized = made_for.width != 0 && (made_for.width != window_size.width || made_for.height != window_size.height);
+        if (r != VK_SUCCESS || resized) make_swapchain();
     }
 
     void set_rate(uint32_t rate) {
@@ -2273,8 +2286,10 @@ struct GpuGe::Impl {
             for (const Out& out : outs) check(WaitForFences(device, 1, &out.fence, VK_TRUE, UINT64_MAX), "vkWaitForFences");
             Out* const o = &begin_out();
             uint32_t index = 0;
-            if (!acquire(o->acquired, index)) {
+            if (!acquire(o->acquired, index)) {  // nothing to show into: look again in a while, not at once
                 check(EndCommandBuffer(o->cmd), "vkEndCommandBuffer");
+                follow_frames = false;
+                next = Clock::now() + std::chrono::milliseconds(16);
                 continue;
             }
             while (game_waits != 0) std::this_thread::yield();
@@ -2558,6 +2573,10 @@ void GpuGe::set_texture_level(const ge::GeState& state) {
 
 ge::TextureHandle GpuGe::upload_texture(const ge::TextureUpload& tex) {
     if (tex.levels == nullptr || tex.level_count == 0 || tex.levels[0].width == 0 || tex.levels[0].height == 0) return ge::kNoTexture;
+    VkDeviceSize bytes = 0;  // to be copied now; a picture handed over in rows has none
+    for (uint32_t i = 0; i < tex.level_count; ++i)
+        if (tex.levels[i].rgba8 != nullptr) bytes += VkDeviceSize{tex.levels[i].width} * tex.levels[i].height * 4;
+    if (bytes > kUploadBytes - kPictureBytes - (64u << 10)) return ge::kNoTexture;  // more than a frame's buffer holds
     const ge::TextureHandle handle = d_->next_texture++;
     d_->textures.emplace(handle, tex.hd ? d_->make_hd_texture(tex) : d_->make_texture(tex));
     return handle;
@@ -2593,7 +2612,8 @@ void GpuGe::draw_ge_source(ge::Primitive prim, const ge::GeVertexSource* source,
         if (r.layout->through) return;  // the frame around the mirror, drawn before the scene
         (two_dimensional ? d_->batch_flat : d_->batch_scene) = true;
     };
-    if (!flat && triangles && !r.layout->through && r.layout->weight_type == 0 && r.layout->morph_count == 1) {
+    // A longer draw than 16-bit indices reach may not fit the buffers as it is: it goes the decoded way, in parts.
+    if (!flat && triangles && !r.layout->through && r.layout->weight_type == 0 && r.layout->morph_count == 1 && count <= 0x10000) {
         d_->draw_raw(prim, r);
         return drawn();
     }
@@ -2696,6 +2716,7 @@ void GpuGe::draw_layers(std::span<const Layer> layers) {
             const ge::TextureLevel level{reinterpret_cast<const uint8_t*>(l.rgba), l.across, l.down};
             kept[i] = {l.version, upload_texture({.levels = &level, .level_count = 1})};
         }
+        if (kept[i].texture == ge::kNoTexture) continue;  // too large for the upload buffer
         d_->state = {};
         d_->state.fb_addr = saved.fb_addr;
         d_->state.fb_format = saved.fb_format;
@@ -2751,6 +2772,10 @@ std::vector<uint32_t> GpuGe::photo(const Photo& photo, uint32_t& width, uint32_t
     return d_->photo(photo, fault);
 }
 uint32_t GpuGe::last_target() const { return d_->newer.target; }
+WindowSize GpuGe::swapchain_extent() const {
+    const std::scoped_lock lock(d_->gpu);
+    return {d_->extent.width, d_->extent.height};
+}
 std::vector<std::string> graphics_cards() {
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO) || !SDL_Vulkan_LoadLibrary(nullptr))
         throw std::runtime_error(std::string("Vulkan: ") + SDL_GetError());

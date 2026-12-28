@@ -294,7 +294,13 @@ impl ProfileStore {
             .map_err(|e| CoreError::new(E_PROFILE_IO, format!("{}: {e}", path.display())))
     }
 
+    /// The presets that can be read; [`ProfileStore::list_all`] names the others.
     pub fn list(&self) -> Result<Vec<ProfileConfig>> {
+        Ok(self.list_all()?.into_iter().filter_map(|(_, profile)| profile.ok()).collect())
+    }
+
+    /// Every preset by its id, or why it cannot be read: a damaged one does not hide the rest.
+    pub fn list_all(&self) -> Result<Vec<(String, Result<ProfileConfig>)>> {
         if !self.root.is_dir() {
             return Ok(Vec::new());
         }
@@ -314,11 +320,13 @@ impl ProfileStore {
             }
         }
         ids.sort();
-        let mut profiles = Vec::new();
-        for id in ids {
-            profiles.push(self.load(&id)?);
-        }
-        Ok(profiles)
+        Ok(ids
+            .into_iter()
+            .map(|id| {
+                let profile = self.load(&id);
+                (id, profile)
+            })
+            .collect())
     }
 }
 

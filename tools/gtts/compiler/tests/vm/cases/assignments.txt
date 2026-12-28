@@ -1,0 +1,410 @@
+### sticky module number
+warns 4: CHANGED_FRACTION
+let best = 0;
+---
+best = 1.5; log(String(best));
+### sticky module number +=
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_FRACTION
+let best = 0;
+---
+best += 0.5; best += 0.5; log(String(best));
+### sticky list elem
+warns 3: CHANGED_FRACTION
+warns 3: CHANGED_FRACTION
+const l: number[] = [0, 0]; l[0] = 1.5; l[1] += 0.25; log(l.join());
+### sticky list float[]
+warns 3: CHANGED_FRACTION
+const l: float[] = [0]; l[0] = 1.5; log(String(l[0]));
+### sticky class field
+class A { speed: number = 0; name = "a"; }
+---
+const a = new A(); a.speed = 2.5; log(String(a.speed));
+### class field via this
+class A { t: number = 0; tick(d: number): void { this.t += d; } }
+---
+const a = new A(); a.tick(0.25); a.tick(0.25); log(String(a.t));
+### sticky captured local
+let sum = 0; [0.5, 0.75].forEach((x) => { sum += x; }); log(String(sum));
+### local number
+let t = 0; t += 0.5; log(String(t));
+### object field
+const o: { a: number } = { a: 0 }; o.a = 1.5; log(String(o.a));
+### record field
+const o: Record<string, number> = { a: 0 }; o["a"] = 1.5; o.a += 0.25; log(String(o["a"]));
+### module bool sticky to null
+let on: boolean | null = true;
+---
+on = null; log(String(on)); on = false; log(String(on));
+### module number to text then
+warns 4: CHANGED_KIND
+let v: string | number = 5;
+---
+v = "hello"; log(String(v)); 
+### list bool to number
+const l: (boolean | number)[] = [false]; l[0] = 5; log(String(l[0]));
+### class union
+class A { v: number | string = 0; }
+---
+const a = new A(); a.v = "txt"; log(String(a.v));
+### array from then write
+warns 3: CHANGED_FRACTION
+const l: number[] = Array.from({ length: 3 }, () => 0); l[1] = 0.5; log(l.join());
+### push 0 then write
+const l: number[] = []; l.push(0); l[0] += 0.5; log(l.join());
+### 2d grid
+warns 3: CHANGED_FRACTION
+const g: number[][] = [[0, 0], [0, 0]]; g[1][0] += 0.5; log(g[1].join());
+### nested obj in list
+const g: { x: number }[] = [{ x: 0 }]; g[0].x += 0.5; log(String(g[0].x));
+### floor of accumulated
+warns 3: CHANGED_ROUNDING
+warns 3: CHANGED_ROUNDING
+let t = 0; t += 0.5; log(String(Math.floor(t))); log(String(Math.round(t)));
+### floor after loop
+warns 3: CHANGED_ROUNDING
+warns 3: CHANGED_ROUNDING
+let t = 0; for (let i = 0; i < 3; i++) t = t + 0.4; log(String(Math.floor(t))); log(String(Math.ceil(t)));
+### floor const
+warns 3: CHANGED_ROUNDING
+let t = 5; if (t > 2) t = t / 2.0; log(String(Math.trunc(t)));
+### floor param
+const f = (n: number): number => Math.floor(n);
+---
+log(String(f(2.5)));
+### rebind via null: module
+let best: number | null = 0;
+---
+best = null; best = 1.5; log(String(best));
+### rebind via null: list
+const l: (number | null)[] = [0]; l[0] = null; l[0] = 1.5; log(String(l[0]));
+### rebind via null: field
+class A { t: number | null = 0; add(d: number): void { const v = (this.t ?? 0) + d; this.t = null; this.t = v; } }
+---
+const a = new A(); a.add(0.5); log(String(a.t));
+### rebind via null: captured
+let s: number | null = 0; const f = (): void => { const v = (s ?? 0) + 0.5; s = null; s = v; }; f(); f(); log(String(s));
+### module 0.0 workaround
+let t = 0.0;
+function tick(d: number): void { t += d; }
+---
+tick(0.5); tick(0.5); log(String(t));
+### place with a call is reached once
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_ORDER
+warns 4: CHANGED_FRACTION
+let calls = 0; const l = [0, 0]; function at(): number { calls++; return 0; }
+---
+l[at()] += 0.5; l[at()] = 0.25 + l[1]; l[at()] += 1; log(calls + " " + l.join());
+### value of an assignment
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_FRACTION
+let a = 0; let b = 0; const l = [0];
+---
+a = b = 1.5; log(a + " " + b); log(String(l[0] = 2.5)); log(String(a += 0.25)); log(String(l[0] += 0.25));
+### a write behind the end of a list
+const l: number[] = [];
+---
+l[0] = 0.5; l[1] = 2; l[1] = 0.25; log(l.join());
+### a fraction stays one
+let t = 0.0;
+---
+const n: number = 7; t = n; log(String(t / 2)); t = 8; log(String(t / 3 > 2.6)); t = 5; t += 2; log(String(t / 2));
+### null between
+let t: number | null = null;
+---
+t = 1; t += 0.5; log(String(t)); t = null; t = 2; log(String(t)); if (t != null) t += 0.5; log(String(t));
+### destructured into the file's variables
+let a = 0; let b: number | string = 1; const l = [0, 0];
+---
+[a, b, l[1]] = [0.5, "x", 0.25]; log(a + " " + b + " " + l.join()); [l[0], a] = [a, l[0]]; log(a + " " + l.join());
+### destructured rest into the file's variable
+let a = 0; let r: number[] = [];
+---
+[a, ...r] = [0.5, 1, 2]; log(a + " " + r.join());
+### object pattern into the file's variables
+let a = 0; const l = [0];
+---
+({ a, b: l[0] } = { a: 0.5, b: 0.25 }); log(a + " " + l.join());
+### loop into the file's variable
+let a = 0;
+---
+for (a of [0.5, 1, 1.5]) log(String(a));
+### logical assignments
+warns 4: CHANGED_FRACTION
+warns 4: CHANGED_FRACTION
+let a = 0; let b: number | null = null; class A { n: number; constructor() { this.n = 0; } }
+---
+a ||= 0.5; b ??= 1; b ??= 7; const o = new A(); o.n ||= 0.25; o.n &&= o.n / 2; log(a + " " + b + " " + o.n);
+### class field set to a whole number
+class A { t: number; n: number; constructor(n: number) { this.t = 0; this.n = n; } add(d: number): void { this.t += d; this.n += d; } }
+---
+const a = new A(1); a.add(0.25); a.add(0.25); log(a.t + " " + a.n);
+### class field by parameter
+class A { constructor(public t: number) {} }
+---
+const a = new A(0); const d = 1 / 4.0; a.t += d; a.t += d; log(String(a.t));
+### generic class field
+class Box<T> { v: T; constructor(v: T) { this.v = v; } set(v: T): void { this.v = v; } }
+---
+const b = new Box<number | string>(1); b.set("x"); log(String(b.v)); b.set(0.5); log(String(b.v));
+### field of a list's object
+warns 4: CHANGED_FRACTION
+class A { n: number; constructor() { this.n = 0; } }
+---
+const l = [new A(), new A()]; for (const a of l) { a.n = 1; a.n = 1.5; } l[1].n += 0.25; log(l.map((a) => a.n).join());
+### two dimensions
+warns 4: CHANGED_FRACTION
+const g: number[][] = [[0, 0], [0, 0]];
+---
+const d = 0.5; for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) g[y][x] += d * (x + y); log(g.map((r) => r.join()).join(";"));
+### ints of a list stay whole
+const l = [1, 2]; const n = 4;
+---
+l[0] = n; l[1] += n; log(l.join() + " " + (l[1] / 4 == 1 ? "whole" : "not"));
+===
+4,6 whole
+### item of any
+const l: any[] = [1];
+---
+l[0] = "x"; log(String(l[0])); l[0] = 0.5; log(String(l[0])); l[0] = [1, 2]; log(String((l[0] as number[]).length));
+### text places
+let s = "a"; const l = ["x"];
+---
+s += 1; s += "b"; l[0] += 2; l[0] = l[0] + s; log(s + " " + l[0]);
+### closures share a number that becomes a fraction
+let sum = 0; const add = (d: number): void => { sum += d; }; add(0.5); add(0.5); add(0.25); log(String(sum));
+### loop variable that closures share
+warns 3: CHANGED_FRACTION
+const fs: (() => number)[] = []; for (let i = 0; i < 2; i += 0.5) fs.push(() => i); log(fs.map((f) => f()).join());
+### whole numbers of the api
+let t = 0.5; const w: int = 3;
+---
+t = w; log(String(t / 2)); log(String(w / 2));
+===
+1.5
+1
+### order: index changed by the value
+warns 4: CHANGED_ORDER
+warns 4: CHANGED_ORDER
+warns 4: CHANGED_ORDER
+const l = [0, 0, 0]; let i = 0;
+---
+l[i] = i = 2; log(l.join() + " " + i); i = 0; l[i++] = i; log(l.join() + " " + i); l[i] += i++; log(l.join());
+### order: list changed by the value
+warns 4: CHANGED_ORDER
+let l = [0, 0]; const old = l; function f(): number { l = [5, 5]; return 1; }
+---
+l[0] = f(); log(old.join() + " " + l.join());
+### order: compound with a call
+warns 5: CHANGED_ORDER
+warns 5: CHANGED_ORDER
+warns 5: CHANGED_ORDER
+let n = 1; class A { n = 1; bump(): number { this.n += 10; return 1; } }
+function bump(): number { n += 10; return 1; }
+---
+n += bump(); log(String(n)); const a = new A(); a.n += a.bump(); log(String(a.n)); log(String(a.n - a.bump())); a.n = 1; log(String(a.n * 2 + a.bump()));
+### order: text
+warns 4: CHANGED_ORDER
+warns 4: CHANGED_ORDER
+class A { s = "a"; f(): string { this.s += "b"; return "c"; } }
+---
+const a = new A(); log(a.s + a.f()); a.s += a.f(); log(a.s);
+### order: item of a record
+warns 4: CHANGED_ORDER
+warns 4: CHANGED_ORDER
+const r: Record<string, number> = { a: 1 }; function f(): number { r["a"] += 10; return 1; }
+---
+log(String(r["a"] + f())); r["a"] += f(); log(String(r["a"]));
+### rounding what was whole at first
+warns 3: CHANGED_ROUNDING
+let t = 0; t += 0.4; t += 0.4; log(String(Math.round(t))); let n = 0; n++; n += 6; log(String(Math.floor(n / 2))); let m = 7; m /= 2; log(String(Math.ceil(m)));
+===
+1
+3
+3
+### bits of fractions
+const x = 7.9; const h = 0xFE; let m = 0xE0; log([x & 3, x | 8, x ^ 1, x << 1, x >> 1, ~x, h & 0x1E].join()); m |= 0x0E; m &= 0xEE; log(String(m)); let q = 6.5; q |= 1; log(String(q)); const k: number = -3.7; log(String(k | 0));
+### bits in a field
+class A { f: number; constructor() { this.f = 0; } }
+---
+const a = new A(); a.f |= 4; a.f |= 1; a.f &= ~4; a.f <<= 3; log(String(a.f)); const l = [1.5]; l[0] |= 2; log(String(l[0]));
+### module float = 0
+let best: float = 0;
+---
+best = 1.5; log(String(best));
+### module float = 0 +=
+let best: float = 0;
+---
+best += 0.5; best += 0.5; log(String(best));
+### module number = 0.0
+let best: number = 0.0;
+---
+best = 1.5; log(String(best));
+### module number = -1
+let best: float = -1;
+---
+best = 1.5; log(String(best));
+### module float from ternary
+const c = 3; let best: float = c > 2 ? 0 : 1;
+---
+best = 1.5; log(String(best));
+### module float from function
+function z(): float { return 0; }
+let best: float = z();
+---
+best = 1.5; log(String(best));
+### module float reset to 0
+let t: float = 0.5;
+---
+t = 0; t += 0.25; log(String(t));
+### module float null first
+warns 4: CHANGED_FRACTION
+let best: float | null = null;
+---
+best = 0; best = 1.5; log(String(best));
+### class float field 0
+class A { t: float = 0; add(d: float): void { this.t += d; } }
+---
+const a = new A(); a.add(0.5); log(String(a.t));
+### class float ctor
+class A { t: float; constructor(t: float) { this.t = t; } add(d: float): void { this.t += d; } }
+---
+const a = new A(0); a.add(0.5); log(String(a.t));
+### class number reset outside
+warns 4: CHANGED_FRACTION
+class A { t: number = 0; }
+---
+const a = new A(); a.t = 2; a.t = 2.5; a.t += 0.25; log(String(a.t));
+### float[] literal
+warns 3: CHANGED_FRACTION
+warns 3: CHANGED_FRACTION
+const l: float[] = [0, 1]; l[0] = 0.5; l[1] += 0.5; log(l.join());
+### float[] push
+const l: float[] = []; l.push(0); l[0] = 0.5; log(l.join());
+### float[] of
+warns 3: CHANGED_FRACTION
+const l: float[] = Array.from({ length: 2 }, () => 0); l[0] = 0.5; log(l.join());
+### float[][]
+warns 3: CHANGED_FRACTION
+const l: float[][] = [[0]]; l[0][0] = 0.5; log(String(l[0][0]));
+### closure float
+let s: float = 0; const f = (): void => { s += 0.5; }; f(); f(); log(String(s));
+### closure number typed any reduce
+let s: number = 0; [1.5, 2.5].forEach((x) => { s += x; }); log(String(s));
+### frame timer
+let elapsed = 0;
+function frame(dt: number): void { elapsed += dt; }
+---
+for (let i = 0; i < 60; i++) frame(1 / 60.0); log(elapsed > 0.9 ? "1 s" : "still " + String(elapsed));
+### best lap seconds
+let best = 0;
+---
+for (const t of [83.4, 81.2, 84.1]) if (best == 0 || t < best) best = t; log(String(best));
+### flag null union
+let who: string | null = "";
+---
+who = "Ada"; log(String(who));
+### text to number union field
+class A { v: string | number = ""; }
+---
+const a = new A(); a.v = 5; log(String(a.v == 5));
+### bool to text
+warns 4: CHANGED_KIND
+let v: boolean | string = false;
+---
+v = "yes"; log(String(v));
+### module object replaced by number
+let v: number | number[] = [1];
+---
+v = 5; log(String(v == 5));
+### module number replaced by list
+warns 4: CHANGED_KIND
+let v: number | number[] = 5;
+---
+v = [1, 2]; log(String((v as number[]).length));
+### enum union
+warns 5: CHANGED_KIND
+enum E { A, B }
+let v: E | string = E.A;
+---
+v = "x"; log(String(v));
+### int to bool compare
+warns 4: CHANGED_KIND
+warns 4: CHANGED_KIND
+let on: any = 0;
+---
+on = true; log(on == true ? "on" : "off"); on = "abc"; log(String(on));
+### class with size field
+class B { size: number = 9; keys: number = 5; name: string = "n"; length: number = 3; }
+---
+const b = new B(); log(String(b.size) + String(b.keys) + b.name + String(b.length));
+### class with odd fields
+class B { toString2: number = 9; superclass: number = 5; module: number = 6; class: number = 7; value: number = 8; }
+---
+const b = new B(); log(String(b.superclass) + String(b.module) + String(b.class) + String(b.value));
+### eval order elem
+warns 3: CHANGED_ORDER
+let i = 0; const a = [0, 0, 0]; a[i++] = i; log(a.join());
+### eval order call key
+warns 3: CHANGED_ORDER
+let s = ""; const f = (k: string): string => { s += k; return k; }; const o: Record<string, string> = {}; o[f("a")] = f("b"); log(s);
+### compound reads left first
+warns 3: CHANGED_ORDER
+let x = 1; const f = (): number => { x = 10; return 5; }; x += f(); log(String(x));
+### compound member reads left first
+warns 3: CHANGED_ORDER
+const o = { n: 1 }; const f = (): number => { o.n = 10; return 5; }; o.n += f(); log(String(o.n));
+### member + method that writes it
+warns 2: CHANGED_ORDER
+class A { n: number = 1; bump(): number { this.n = 5; return 1; } go(): number { return this.n + this.bump(); } }
+---
+log(String(new A().go()));
+### object field + fn that writes it
+const o = { n: 1 }; const f = (): number => { o.n = 5; return 1; }; log(String(o.n + f()));
+### object field += in fn
+const o = { n: 1 }; const f = (): number => { o.n += 5; return 1; }; log(String(o.n + f()));
+### module var + fn
+let n = 1;
+function f(): number { n = 5; return 1; }
+---
+log(String(n + f()));
+### args then mutate
+const o = { n: 1 }; const f = (a: number, b: number): string => String(a) + String(b); const g = (): number => { o.n = 9; return 2; }; log(f(o.n, g()));
+### hex plain
+const a = 0xA0; log(String(a >> 4)); log(String(0xff00ff | 0));
+### hex assoc
+const c = 0xFE0000; log(String((c >> 16) & 255));
+### shift vars
+const s = 33; const o = 1; log(String(o << s)); log(String(-16 >> s));
+### bit float
+const a = 5.7; log(String(a | 0)); log(String(~~a)); const h = 7; log(String((h / 2) | 0));
+### shifts b
+log(String(1 << 5)); log(String(-8 >> 1)); log(String(~5)); log(String(5 ^ 3)); log(String(1 << 31)); log(String(1 << 33));
+### ratio
+let hp = 100;
+for (const d of [12.5, 0.25]) hp -= d; const show = (): string => String(hp); log(show());
+### bits of float
+const c = 255.0; log(String(c & 15)); log(String((7.0) | 0)); log(String(Math.floor(9.7) & 7));
+### bit of div
+const x = 10; log(String((x / 4.0) | 0)); 
+### colour channel
+const rgb = 0xFE8000; log(String((rgb >> 8) & 0xFF));
+### hex e no E
+const rgb = 0xFF8000; log(String((rgb >> 8) & 0xFF));
+### hex lower e
+const rgb = 0xee; log(String(rgb >> 4));
+### floor local
+warns 3: CHANGED_ROUNDING
+warns 3: CHANGED_ROUNDING
+let sum = 0; for (const x of [0.6, 0.7]) sum += x; log(String(Math.floor(sum))); const l = [5, 6]; log(l[Math.floor(sum)] == 6 ? "ok" : "bad");
+### round shown
+warns 3: CHANGED_ROUNDING
+let avg = 0; avg = 10 / 4.0; log(`${Math.round(avg)}`);
+### the library moves items of both kinds
+const l = [3, 1.5, 1, 0.5, 2]; l.sort((a, b) => a - b); log(l.join()); l.reverse(); log(l.join()); log([1, 2.5].reverse().join()); log([1, 2, 3].fill(0.5).join());
+const w: (number | string)[] = [1, "a", 2.5, "b"]; log(w.reverse().join()); const o = [{ n: 2 }, { n: 1 }]; log(o.sort((a, b) => a.n - b.n).map((x) => x.n).join());
+### text of a number or text
+const f = (v: number | string): string => String(v); log(f(1) + f("a") + String(0.5 as number | string));

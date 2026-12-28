@@ -12,21 +12,20 @@ function good(value: Any): Any {
   return __var("gtts:events::success")(value);
 }
 
-function isText(value: Any): boolean {
-  return value != null && value.isInstanceOf(__var("System::String"));
+function isText(value: Any): Any {
+  return __var("gtts:events::isText")(value);
 }
 
-function isInt(value: Any): boolean {
-  return value != null && value.isInstanceOf(__var("System::Int"));
+function isInt(value: Any): Any {
+  return __var("gtts:events::isInt")(value);
 }
 
-function isNumber(value: Any): boolean {
-  return value != null && (value.isInstanceOf(__var("System::Int")) || value.isInstanceOf(__var("System::Long"))
-    || value.isInstanceOf(__var("System::Float")) || value.isInstanceOf(__var("System::Double")));
+function isNumber(value: Any): Any {
+  return __var("gtts:events::isNumber")(value);
 }
 
-function isMap(value: Any): boolean {
-  return value != null && value.isInstanceOf(__var("System::Map"));
+function isMap(value: Any): Any {
+  return __var("gtts:events::isMap")(value);
 }
 
 // The player's profile, nil before career_ready.
@@ -232,7 +231,7 @@ function colourOf(code: Any, colour: Any): Any {
   if (!isInt(colour) || colour < 0 || colour >= __var("main::gtengine::MSpecDB::getCarVariation")(code)) {
     return -1;
   }
-  return colour;
+  return colour.toInt();
 }
 
 function noColour(carId: Any): Any {
@@ -466,7 +465,7 @@ function dealers(day: Any): Any {
   if (owner == null) {
     return unavailable();
   }
-  const today: Any = day == null ? owner.calendar.getGameDay() : day - 1;
+  const today: Any = day == null ? owner.calendar.getGameDay() : day.toInt() - 1;
   const path: Any = ("/textdata/gt5m/buy_car/carsetlist%03d.xml").format(owner.garage_type);
   const out: Any = [] as Any;
   if (!__var("main::pdistd::Exist")(path)) {

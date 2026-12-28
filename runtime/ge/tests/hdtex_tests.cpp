@@ -300,6 +300,38 @@ int main() {
         std::printf("a 4096x2048 drawing took %d frames\n", frames);
         hd->clear(backend);
     }
+    {  // large ones that are no longer drawn halfway over are given up, and loading goes on
+        std::string table;
+        std::vector<std::vector<uint32_t>> game;
+        for (uint32_t i = 0; i < 6; ++i) {  // together more than may wait at once
+            game.emplace_back(512 * 256, 20 + i);
+            table += texture_key(game.back().data(), 512, 256) + "\tbig.svg\n";
+        }
+        write_zip(art.drawings, {{"table.tsv", text(table)}, {"big.svg", text("7")}});
+        art.scale = 8;
+        Backend backend;
+        auto hd = HdTextures::open({}, "", art, &why);
+        CHECK(hd != nullptr && hd->stats().drawings == 6);
+        for (size_t i = 0; i + 1 < game.size(); ++i) {
+            HdTextures::Item* item = hd->find_drawing(game[i].data(), 512, 256);
+            CHECK(item != nullptr);
+            const TextureHandle begun = backend.next;
+            for (int frame = 0; frame < 2000 && backend.next == begun; ++frame) {
+                CHECK(hd->use(*item, backend) == kNoTexture);
+                if (backend.next != begun) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                hd->next_frame();
+            }
+            CHECK(backend.next == begun + 1);  // begun, far from finished
+            for (int frame = 0; frame < 70; ++frame) hd->next_frame();
+            CHECK(backend.live.empty() && hd->stats().resident == 0 && hd->stats().uploads == 0);
+        }
+        HdTextures::Item* last = hd->find_drawing(game.back().data(), 512, 256);
+        CHECK(wait_for(*hd, *last, backend) != kNoTexture);
+        // One that was given up is loaded again when it is drawn again.
+        CHECK(wait_for(*hd, *hd->find_drawing(game[0].data(), 512, 256), backend) != kNoTexture);
+        hd->clear(backend);
+    }
     {  // a picture of several symbols: a part is drawn, the rest stays the game's
         const uint32_t four[4] = {0xFF0000FFu, 0xFF0000FFu, 0xFF00FF00u, 0x0000FF00u};
         write_zip(art.drawings, {{"table.tsv", text(texture_key(four, 4, 1) + "\ta.svg\t0,0,1,1 9,9\n")}, {"a.svg", text("200")}});

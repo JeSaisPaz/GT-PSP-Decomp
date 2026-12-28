@@ -42,19 +42,44 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build glslang-tools libvulkan-dev zlib1g-dev
+          sudo apt-get install -y ninja-build glslang-tools libvulkan-dev zlib1g-dev libssl-dev
       - name: Compiler, generated library files, and a live test for every function
         run: |
           npm ci --prefix tools/adhoc
           node tools/gtts/compiler/tests/run.mjs
-          node --test tools/gtts/compiler/tests/prelude_*.test.mjs
+          node --test tools/gtts/compiler/tests/prelude_*.test.mjs tools/gtts/lib/tests/*.test.mjs
           node tools/gtts/prelude.mjs --check
           node tools/gtts/lib/gen.mjs --check
           python3 tools/gtts/live/run.py --check
-      - name: Script bridge, optimised build
-        # The test links nothing of SDL3; CMake only asks that the folder of its headers exists.
+      - name: Script VM, mod tool and mod server
+        # The tests of the VM that read the disc's scripts say SKIPPED.
+        run: cargo test --locked --manifest-path rust/Cargo.toml -p gtts-vm -p gtts-vm-ffi -p gtmod -p repo-server
+      - name: FFmpeg (mods' sounds, movies) and lcs-recomp (the host's memory and loader)
+        run: |
+          bash third_party/build_ffmpeg.sh
+          bash third_party/fetch_lcs_recomp.sh
+      - name: Runtime tests, optimised build
+        # No test links SDL3; CMake only asks that the folder of its headers exists. A test missing from the
+        # list below shows as "Not Run" and fails. Left out: the vfpu tests need a PSP's captures, raw_hooks the
+        # unpublished registry/, native_boot_smoke the disc.
         run: |
           mkdir -p work/sdl3/install/include
-          cmake -S runtime -B work/tests -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build work/tests --target gtts_bridge_tests
-          ctest --test-dir work/tests -R '^gtts_bridge$' --no-tests=error --output-on-failure
+          cmake -S runtime -B work/tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DGT_BUILD_NATIVE=ON
+          cmake --build work/tests --target gt_adhoc_run ge_engine_tests ge_vertex_tests ge_texture_tests \
+            ge_hdtex_tests ge_texture_softraster_tests vfs_tests pc_natives_tests gtts_host_tests gtts_events_tests \
+            specdb_codec_tests xml_codec_tests strdb_codec_tests garage_park_tests merge_tests_tests \
+            tables_local_roundtrip_tests gtts_budget_tests save_scope_tests save_store_tests sound_mixer_tests \
+            music_fuzz_tests script_mods_tests script_guard_tests pages_tests mod_host_tests \
+            mod_host_integration_tests host_identity_tests hook_tests gtts_redirect_tests gtts_bridge_tests \
+            native_arena_tests native_loader_tests native_photo_file_tests native_shim_tests native_fiber_tests \
+            native_game_lock_tests native_bridge_tests
+          ctest --test-dir work/tests -E '^vfpu_|^raw_hooks$|^native_boot_smoke$' --no-tests=error --output-on-failure
+      - name: Optimised scripts run like plain ones, and every case of the language builds
+        run: |
+          GT_ADHOC_RUN="$PWD/work/tests/gt_adhoc_run" node tools/gtts/compiler/tests/opt.test.mjs
+          node tools/gtts/compiler/tests/vm/run.mjs
+      - name: Movie, sound and save tests of the host
+        run: |
+          cmake -S runtime/hle/tests -B work/hle -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build work/hle
+          ctest --test-dir work/hle --no-tests=error --output-on-failure

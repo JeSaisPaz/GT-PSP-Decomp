@@ -1,29 +1,15 @@
 #include "mod/script_patches.hpp"
 
-#include <cctype>
+#include "mod/tables/safe_path.hpp"
 
 namespace gt::mod {
-namespace {
-
-bool safe_target(std::string_view target) {
-  if (target.empty()) return false;
-  if (target.front() == '/' || target.find('\\') != std::string_view::npos) return false;
-  if (target.find("..") != std::string_view::npos) return false;
-  for (char c : target) {
-    const unsigned char u = static_cast<unsigned char>(c);
-    if (!(std::isalnum(u) || c == '_' || c == '-' || c == '.' || c == '/')) return false;
-  }
-  return true;
-}
-
-}  // namespace
 
 bool validate_script_patch(const ProfileScriptPatch& patch, std::string* diagnostic) {
   if (patch.target.empty()) {
     if (diagnostic) *diagnostic = "script patch target is empty";
     return false;
   }
-  if (!safe_target(patch.target)) {
+  if (!safe_relative_path(patch.target)) {  // a name in the game's volume
     if (diagnostic) *diagnostic = "script patch target is malformed: " + patch.target;
     return false;
   }

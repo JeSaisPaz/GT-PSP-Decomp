@@ -544,9 +544,14 @@ impl Host for DataHost {
     }
 }
 
+fn vm_fault(file: &str, part: &str, e: &VmError) -> Diagnostic {
+    let line = if let VmError::Runtime(r) = e { r.line } else { None };
+    Diagnostic::simple(E_DATA_ENTRY_VM, format!("{part}: {}: {}", e.code(), e.message())).with_file(file, line, None)
+}
+
 /// Execute a compiled data-entry module (exported `main`) in the sandbox.
 /// Rejects imports of any module other than `gtts:data`.
-pub fn run_data_entry(bytes: &[u8]) -> Result<Vec<PatchGroup>, Vec<Diagnostic>> {
+pub fn run_data_entry(file: &str, bytes: &[u8]) -> Result<Vec<PatchGroup>, Vec<Diagnostic>> {
     let imports = module_imports(bytes).map_err(|e| {
         vec![Diagnostic::simple(E_COMPILE_IMPORT, format!("cannot decode data entry: {e}"))]
     })?;
@@ -575,14 +580,14 @@ pub fn run_data_entry(bytes: &[u8]) -> Result<Vec<PatchGroup>, Vec<Diagnostic>> 
         .create_root_thread(module_id)
         .map_err(|e| vec![Diagnostic::simple(E_DATA_ENTRY_VM, format!("thread: {}: {}", e.code(), e.message()))])?;
     vm.run_thread(root_tid, &mut host)
-        .map_err(|e| vec![Diagnostic::simple(E_DATA_ENTRY_VM, format!("init: {}: {}", e.code(), e.message()))])?;
+        .map_err(|e| vec![vm_fault(file, "init", &e)])?;
     let value = vm
         .call_function_sync(&mut host, module_id, "main", None, &[])
         .map_err(|e| match e {
             VmError::Runtime(ref r) if r.code == "NO_FUNCTION" => {
                 vec![Diagnostic::simple(E_DATA_ENTRY_RESULT, "data entry must export function main()")]
             }
-            other => vec![Diagnostic::simple(E_DATA_ENTRY_VM, format!("main: {}: {}", other.code(), other.message()))],
+            other => vec![vm_fault(file, "main", &other)],
         })?;
 
     let fields = read_fields_of(&value, &vm).ok_or_else(|| {

@@ -114,11 +114,14 @@ export function addTile(owner: int, id: string, title: string, subtitle: string,
   if (title.length > 32 || subtitle.length > 40) {
     return failure("text_too_long", "a tile's title has at most 32 bytes and its subtitle 40");
   }
-  if (!validId(picture)) {
-    return badId("picture");
-  }
-  if (!known) {
-    return failure("unknown_picture", "the mod has no picture " + picture);
+  // "@default" is our own picture for a tile that names none (tiles.ts); no picture of a mod can be called so.
+  if (picture != "@default") {
+    if (!validId(picture)) {
+      return badId("picture");
+    }
+    if (!known) {
+      return failure("unknown_picture", "the mod has no picture " + picture);
+    }
   }
   if (find(owner, id) >= 0) {
     return failure("duplicate_tile", "tile already registered: " + id);

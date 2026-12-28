@@ -63,6 +63,7 @@ class SdlGeBackend final : public ge::GeBackend {
     // SoftRaster::present_pixels(): tightly packed 480x272 RGBA8888, R low
     // byte, alpha 255) through the same swapchain, integer/fit letterboxed.
     bool present_softraster(const uint32_t *rgba8888, uint32_t width, uint32_t height);
+    WindowSize swapchain_extent() const;  // of the pictures the window gets; 0x0 before the first
 
     // Copies a framebuffer target to RGBA8888 CPU memory (top row first).
     bool read_target(uint32_t fb_addr, std::vector<uint8_t> &rgba, uint32_t &width,

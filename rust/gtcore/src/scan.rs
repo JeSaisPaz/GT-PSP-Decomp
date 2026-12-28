@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{self, Limits};
-use crate::manifest::is_game_script;
-use crate::package::decode_entry;
+use crate::manifest::{exports_main, is_game_script};
+use crate::package::{self, decode_entry};
 use crate::recipe::Recipe;
 use crate::table_patch::{MAX_ROWS, Op, TablePatch};
 use crate::{
@@ -42,6 +42,8 @@ pub const E_SCAN_TEXTS: &str = "E_SCAN_TEXTS";
 pub const E_SCAN_EXECUTABLE: &str = "E_SCAN_EXECUTABLE";
 pub const E_SCAN_ADHOC: &str = "E_SCAN_ADHOC";
 pub const E_SCAN_KNOWN_HASHES: &str = "E_SCAN_KNOWN_HASHES";
+/// A script whose built file is missing: `gtmod build` was forgotten.
+pub const E_SCAN_UNBUILT: &str = "E_SCAN_UNBUILT";
 pub const E_SCAN_IO: &str = "E_SCAN_IO";
 
 /// Hash-only deny-list file. No asset bytes or asset paths are stored.
@@ -181,8 +183,11 @@ pub struct ScanReport {
     /// was such a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub areas: Option<Vec<String>>,
-    /// `<sha256>  <path>` of every file that is not plain text or that the game itself reads. Only
-    /// the owner's approval makes such a file known; an update with a new one waits.
+    /// The rules it was worked out by (`areas::RULES`).
+    #[serde(default)]
+    pub areas_rules: u32,
+    /// `<sha256>  <path>` of every file that is not plain text or that the game itself reads, and of `mod.toml`
+    /// without its version. Only the owner's approval makes such a file known; an update with a new one waits.
     #[serde(default)]
     pub needs_approval: Vec<String>,
     pub files_scanned: usize,
@@ -225,6 +230,7 @@ fn new_report() -> ScanReport {
         permissions: Vec::new(),
         recipes: Vec::new(),
         areas: None,
+        areas_rules: 0,
         needs_approval: Vec::new(),
         files_scanned: 0,
         bytes_scanned: 0,
@@ -381,8 +387,8 @@ pub fn scan_mod_dir_with_limits(
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     let mut ctx = ScanContext::default();
     for (rel, path) in entries {
-        if !crate::recipe::valid_safe_relative_path(&rel) {
-            report.violation(rel, E_SCAN_PATH, "unsafe relative path in mod folder", None);
+        if let Err(e) = archive::validate_entry_name(&rel, limits) {
+            report.violation(rel, E_SCAN_PATH, e.message, None);
             continue;
         }
         let meta = fs::symlink_metadata(&path).map_err(|e| {
@@ -528,6 +534,15 @@ pub fn scan_package_with_limits(
         );
         return Ok(report);
     }
+    // A folder may be scanned before it is built; what is in a package runs as it is.
+    // As in `Manifest::scripts`: without any `main()` each file counts.
+    let parts = ctx.scripts.iter().any(|(_, starts)| *starts);
+    for (script, starts) in &ctx.scripts {
+        if (parts && !starts) || ctx.built.contains(&package::built_path(script)) {
+            continue;
+        }
+        report.violation(script, E_SCAN_UNBUILT, "the script is not built; run `gtmod build` and pack again", None);
+    }
     finish_scan(&mut ctx, &mut report);
     Ok(report)
 }
@@ -554,13 +569,16 @@ struct ScanContext {
     pictures: usize,
     sounds: usize,
     areas: BTreeSet<&'static str>,
+    /// Each `.ts` under `scripts/`, and whether the game starts it.
+    scripts: Vec<(String, bool)>,
+    built: HashSet<String>,
 }
 
-/// Whether the file reaches the game's own parsers: a table patch, or a file put into its volume or
-/// onto its disc (`runtime/vfs/vfs.cpp`, which ignores case).
+/// Whether the file reaches the game's own parsers or the player's eyes: a table patch, a file put into its volume or
+/// onto its disc (`runtime/vfs/vfs.cpp`, which ignores case), or the mod's words.
 fn read_by_the_game(logical: &str) -> bool {
     let lower = logical.to_ascii_lowercase();
-    ["patches/", "build/patches/", "gt.vol/", "psp_game/"].iter().any(|top| lower.starts_with(top))
+    ["patches/", "build/patches/", "gt.vol/", "psp_game/", texts::FOLDER].iter().any(|top| lower.starts_with(top))
 }
 
 /// Check a table patch the way the game does when it starts, as far as that needs no game data.
@@ -617,6 +635,12 @@ fn scan_bytes(
         );
     }
     areas::add_file(logical, bytes, &mut ctx.areas);
+    if logical.starts_with("scripts/") && logical.ends_with(".ts") {
+        let starts = std::str::from_utf8(bytes).map_or(true, exports_main);
+        ctx.scripts.push((logical.to_string(), starts));
+    } else if logical.starts_with("build/adc/") {
+        ctx.built.insert(logical.to_string());
+    }
     let logical_lower = logical.to_ascii_lowercase();
     // The mod's own sounds (`runtime/mod/api/host_sound.cpp`). A plain WAV is one, though the game's own
     // sound comes in the same container, so it is asked first. Windows reads `Sounds/A.OGG` as one too.
@@ -737,6 +761,7 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
     }
     ctx.manifest_checked = true;
     report.areas = Some(areas::listed(&ctx.areas));
+    report.areas_rules = areas::RULES;
     let Some(text) = ctx.manifest_text.as_deref() else {
         report.violation("mod.toml", E_SCAN_MANIFEST, "mod.toml is required", None);
         return;
@@ -756,6 +781,13 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
     report.version = Some(manifest.version.clone());
     report.author = Some(manifest.author.clone());
     report.description = manifest.description.clone();
+    if let Err(e) = manifest.check_publishable() {
+        report.violation("mod.toml", E_SCAN_MANIFEST, e.message, Some(e.code));
+    }
+    // Its name, author, words and dependencies are what players go by.
+    let unversioned = Manifest { version: String::new(), ..manifest.clone() };
+    let unversioned = serde_json::to_vec(&unversioned).expect("manifest serializes");
+    report.needs_approval.push(format!("{}  mod.toml", sha256_hex(&unversioned)));
     // For review, asking for any power is unsafe, whatever the manifest calls itself.
     report.unsafe_flag = manifest.effective_unsafe()
         || ctx.replaces_scripts

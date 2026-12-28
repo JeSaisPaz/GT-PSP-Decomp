@@ -103,6 +103,7 @@ async fn downloads_stream_from_the_file_and_the_icon_is_saved_once() {
         State(h.state.clone()),
         UrlPath(("big-mod".to_string(), "1.0.0".to_string())),
         ClientIp("test".to_string()),
+        Default::default(),
     )
     .await
     .unwrap();
@@ -455,6 +456,8 @@ async fn a_compiled_module_counts_as_shown_only_if_it_is_what_the_source_compile
         assert_eq!(code, 0, "{out}");
         if tamper {
             std::fs::write(dir.join("scripts/main.ts"), "export function main(): void {}\n").unwrap();
+            // What `pack` would notice it by.
+            std::fs::remove_file(dir.join("build/built-from.json")).unwrap();
         }
         let package = h.root.join(format!("{id}.gtmod"));
         gtcore::package::pack_dir(&dir, &package).unwrap();

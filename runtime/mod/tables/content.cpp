@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -73,10 +75,8 @@ class Tables {
     const Bytes* bytes = files_.read(kSpecdb + name + ".dbt");
     DbtTable table;
     std::vector<TableError> errors;
-    if (bytes == nullptr || !parse_dbt(*bytes, &table, &errors)) {
-      warnings_->push_back("table " + name + " cannot be read");
-      return nullptr;
-    }
+    if (bytes == nullptr) return missing(name);
+    if (!parse_dbt(*bytes, &table, &errors)) return damaged(name + ".dbt", errors);
     return &dbt_.emplace(name, std::move(table)).first->second;
   }
   IdiTable* idi(const std::string& name) {
@@ -85,10 +85,8 @@ class Tables {
     const Bytes* bytes = files_.read(kSpecdb + name + ".idi");
     IdiTable table;
     std::vector<TableError> errors;
-    if (bytes == nullptr || !parse_idi(*bytes, &table, &errors)) {
-      warnings_->push_back("table " + name + " cannot be read");
-      return nullptr;
-    }
+    if (bytes == nullptr) return missing(name);
+    if (!parse_idi(*bytes, &table, &errors)) return damaged(name + ".idi", errors);
     return &idi_.emplace(name, std::move(table)).first->second;
   }
   std::optional<std::uint32_t> key_of(const std::string& table, std::string_view name) {
@@ -101,7 +99,8 @@ class Tables {
     const Bytes* bytes = files_.read(kSpecdb + name + ".sdb");
     StrTable table;
     std::vector<TableError> errors;
-    if (bytes == nullptr || !parse_sdb(*bytes, &table, &errors)) return nullptr;
+    if (bytes == nullptr) return nullptr;
+    if (!parse_sdb(*bytes, &table, &errors)) return damaged(name + ".sdb", errors);
     return &str_.emplace(name, std::move(table)).first->second;
   }
 
@@ -137,6 +136,15 @@ class Tables {
   }
 
  private:
+  std::nullptr_t missing(const std::string& table) {
+    warnings_->push_back("table " + table + " cannot be read");
+    return nullptr;
+  }
+  std::nullptr_t damaged(const std::string& file, const std::vector<TableError>& errors) {
+    warnings_->push_back(files_.name(kSpecdb + file) + ": " + errors.front().message);
+    return nullptr;
+  }
+
   const ContentFiles& files_;
   std::vector<std::string>* warnings_;
   std::map<std::string, DbtTable> dbt_;
@@ -234,15 +242,22 @@ std::string xml_attribute(std::string_view s) {
   return out;
 }
 
-// makerlist.xml: `cars` more cars of `label`, in a new entry when the list has none.
-void count_maker(std::string* xml, const std::string& label, int cars) {
+// makerlist.xml: `cars` more cars of `label`, in a new entry when the list has none. False, and the list as it was,
+// when it cannot be read there.
+bool count_maker(std::string* xml, const std::string& label, int cars) {
   const std::string open = "<maker code=\"" + xml_attribute(label) + "\"";
   if (const std::size_t at = xml->find(open); at != std::string::npos) {
-    const std::size_t end = xml->find('>', at), count = xml->find("car_count=\"", at);
-    if (count == std::string::npos || count > end) return;
+    // The element ends before the next one begins, or it is cut short.
+    const std::size_t end = xml->find_first_of("<>", at + open.size()), count = xml->find("car_count=\"", at);
+    if (end == std::string::npos || (*xml)[end] != '>') return false;
+    if (count == std::string::npos || count > end) return true;  // the brand keeps no count
     const std::size_t from = count + 11, to = xml->find('"', from);
-    xml->replace(from, to - from, std::to_string(std::stoi(xml->substr(from, to - from)) + cars));
-    return;
+    if (to >= end) return false;
+    int had = 0;
+    const auto [read, error] = std::from_chars(xml->data() + from, xml->data() + to, had);
+    if (error != std::errc{} || read != xml->data() + to || had < 0 || had > INT_MAX - cars) return false;
+    xml->replace(from, to - from, std::to_string(had + cars));
+    return true;
   }
   // The list is in the order of the labels.
   std::size_t at = 0;
@@ -254,8 +269,9 @@ void count_maker(std::string* xml, const std::string& label, int cars) {
     }
   }
   if (at == 0) at = xml->find("</MakerData>");
-  if (at == std::string::npos) return;
+  if (at == std::string::npos) return false;
   xml->insert(at, open + " car_count=\"" + std::to_string(cars) + "\"/>\n\t");
+  return true;
 }
 
 // A maker's logo as one of the game's (piece_gt5m/tunner_logo_*): the game's own picture file with its pixels and
@@ -547,7 +563,10 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     std::vector<Part> new_parts;
     if (!own.empty()) {
       DbtTable* defaults = tables.dbt("DEFAULT_PARTS");
-      if (!defaults || !read_dbt_row(*defaults, static_cast<std::uint32_t>(parts_code), &list)) { fail("its donor has no parts list"); continue; }
+      if (!defaults || !tables.idi("DEFAULT_PARTS") || !read_dbt_row(*defaults, static_cast<std::uint32_t>(parts_code), &list)) {
+        fail("its donor has no parts list");
+        continue;
+      }
       for (const auto& [table, fields] : own) {
         IdiTable* idi = tables.idi(table);
         DbtTable* t = tables.dbt(table);
@@ -570,8 +589,9 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       }
       if (!sound) { fail(error); continue; }
     }
-    if (!parts.load(files)) { fail("PartsInfo cannot be read"); continue; }
-    if (!parts.add(*donor, number, replaced)) { fail("PartsInfo has no entry of " + like); continue; }
+    const auto parts_files = [&] { return files.name(kSpecdb + "PartsInfo.tbi") + " with " + files.name(kSpecdb + "PartsInfo.tbd"); };
+    if (!parts.load(files)) { fail(parts_files() + " cannot be read"); continue; }
+    if (!parts.add(*donor, number, replaced)) { fail(parts_files() + ": no parts of " + like); continue; }
 
     // Everything is there: write.
     for (auto& part : new_parts) {
@@ -612,9 +632,12 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
         if (const Bytes* picture = files.read(folder + like + suffix)) files.write(folder + label + suffix, *picture);
       }
     for (const char* language : kTextLanguages) {
-      const Bytes* file = files.read(std::string("description/gt5m/") + language + ".rt2");
+      const std::string path = std::string("description/gt5m/") + language + ".rt2";
+      const Bytes* file = files.read(path);
       std::string text;
+      Rt2Group group;
       if (file && rt2_get(*file, "CarDescription", like, &text)) descriptions[language].push_back({label, text});
+      else if (file && !rt2_group(*file, "CarDescription", &group)) fail(files.name(path) + " cannot be read");
     }
 
     std::uint32_t tuner = generic[20];
@@ -660,21 +683,30 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     for (const char* folder : {"piece_gt5m/tunner_logo_S/", "piece_gt5m/tunner_logo_M/"}) {
       const Bytes* like = files.read(folder + std::string("ac.img"));
       Bytes out;
-      if (like && make_logo(*like, image, &out)) files.write(folder + label + ".img", std::move(out));
+      if (!like) continue;
+      if (make_logo(*like, image, &out)) files.write(folder + label + ".img", std::move(out));
+      else warnings.push_back(files.name(folder + std::string("ac.img")) + ": no logo can be made from it for " + label);
     }
   }
   if (!names.empty())
     for (const char* language : kTextLanguages) {
       const std::string path = std::string("projects/gt5m/arcade/") + language + "/rtext.rt2";
       Bytes out;
-      if (const Bytes* file = files.read(path); file && rt2_set(*file, "TunerName", names, &out)) files.write(path, std::move(out));
+      const Bytes* file = files.read(path);
+      if (!file) continue;
+      if (rt2_set(*file, "TunerName", names, &out)) files.write(path, std::move(out));
+      else warnings.push_back(files.name(path) + " cannot be read, the new brands have no names there");
     }
   const std::string maker_list = "textdata/gt5m/makerlist.xml";
   if (const Bytes* file = files.read(maker_list); file && (!more_cars.empty() || !new_makers.empty())) {
     std::string xml(file->begin(), file->end());
+    const auto count_cars = [&](const std::string& label, int count) {
+      if (!count_maker(&xml, label, count))
+        warnings.push_back(files.name(maker_list) + ": the entry of " + label + " cannot be read, the list is as it was there");
+    };
     for (const auto& [label, maker] : new_makers)
-      if (!more_cars.count(label)) count_maker(&xml, label, 0);
-    for (const auto& [label, count] : more_cars) count_maker(&xml, label, count);
+      if (!more_cars.count(label)) count_cars(label, 0);
+    for (const auto& [label, count] : more_cars) count_cars(label, count);
     files.write(maker_list, Bytes(xml.begin(), xml.end()));
   }
 

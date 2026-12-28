@@ -44,7 +44,7 @@ struct Change {
 };
 std::vector<Change> g_changes;  // the last one counts
 
-std::array<std::uint32_t, kPartCount> g_told{};  // the mods the log already named for a part
+std::array<ModSet, kPartCount> g_told{};  // the mods the log already named for a part
 
 int g_message = -1;  // the mod whose message stands
 // What the script does not know yet, as a mod was switched off.
@@ -288,7 +288,7 @@ Value part(HostContext& c, std::span<const Value> args) {
       if (other.part != i) continue;
       if (other.mod == c.mod) change = other;
       else if (c.mod >= 0 && other.mod >= 0 && static_cast<std::size_t>(std::max(c.mod, other.mod)) < host_mods().size() &&
-               (std::exchange(g_told[i], g_told[i] | 1u << c.mod) & 1u << c.mod) == 0)
+               (std::exchange(g_told[i], g_told[i] | mod_bit(c.mod)) & mod_bit(c.mod)) == 0)
         std::fprintf(stderr, "[gtts] %s changes the display's %s after %s: the last one counts\n",
                      host_mods()[static_cast<std::size_t>(c.mod)].id.c_str(), std::string(kParts[i]).c_str(),
                      host_mods()[static_cast<std::size_t>(other.mod)].id.c_str());

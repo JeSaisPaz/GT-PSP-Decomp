@@ -26,7 +26,7 @@ use crate::archive::{
 };
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_IO, E_PACKAGE_LAYOUT, E_PACKAGE_MANIFEST,
-    E_PACKAGE_SIZE, E_PACKAGE_SYMLINK, E_PACKAGE_TARGET, E_PACKAGE_ZSTD, Manifest, Result,
+    E_PACKAGE_SIZE, E_PACKAGE_SYMLINK, E_PACKAGE_TARGET, E_PACKAGE_ZSTD, Manifest, Result, sha256_file,
 };
 
 pub const PACKAGE_FORMAT: &str = "gt.gtmod.v1";
@@ -85,6 +85,7 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
     let manifest = Manifest::load(mod_dir).map_err(|e| {
         CoreError::new(E_PACKAGE_MANIFEST, format!("cannot load mod manifest: {}", e.message))
     })?;
+    manifest.check_publishable().map_err(|e| CoreError::new(E_PACKAGE_MANIFEST, e.message))?;
     let mut entries: BTreeMap<String, (Vec<u8>, bool)> = BTreeMap::new();
     let add = |entries: &mut BTreeMap<String, (Vec<u8>, bool)>,
                name: String,
@@ -148,6 +149,7 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
             "build/adc is missing; run `gtmod build` before packing",
         ));
     }
+    check_built(mod_dir, &manifest)?;
     for (rel, data) in walk_regular_files(&adc_dir)? {
         add(&mut entries, format!("adc/{rel}"), data, true)?;
     }
@@ -216,6 +218,58 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
     })
 }
 
+/// The text of every script and helper at the time of the last `gtmod build`: `{"scripts/main.ts": "<sha256>"}`.
+/// It stays out of the package.
+const BUILT_FROM: &str = "build/built-from.json";
+
+fn script_texts(mod_dir: &Path, manifest: &Manifest) -> Result<BTreeMap<String, String>> {
+    let mut texts = BTreeMap::new();
+    let folder = mod_dir.join("scripts");
+    if folder.is_dir() {
+        for (rel, data) in walk_regular_files(&folder)? {
+            if rel.ends_with(".ts") {
+                texts.insert(format!("scripts/{rel}"), crate::sha256_hex(&data));
+            }
+        }
+    }
+    if let Some(entry) = &manifest.data_entry {
+        let path = mod_dir.join(entry);
+        texts.insert(entry.clone(), sha256_file(&path).map_err(|e| archive::io_err(&path, e))?);
+    }
+    Ok(texts)
+}
+
+/// Note the present text of the scripts as what `build/adc` was built from, for [`pack_dir`].
+pub fn note_built_from(mod_dir: &Path, manifest: &Manifest) -> Result<()> {
+    let text = serde_json::to_string_pretty(&script_texts(mod_dir, manifest)?).expect("texts serialize");
+    archive::atomic_write(&mod_dir.join(BUILT_FROM), text.as_bytes())
+}
+
+/// The file the game runs for the script `source`, in the mod folder.
+pub fn built_path(source: &str) -> String {
+    format!("build/adc/{}.adc", source.strip_suffix(".ts").unwrap_or(source))
+}
+
+/// Refuse a mod with a script that was not built, or with any script text changed since.
+fn check_built(mod_dir: &Path, manifest: &Manifest) -> Result<()> {
+    let refuse = |file: &str, why: &str| {
+        Err(CoreError::new(E_PACKAGE_LAYOUT, format!("{file} {why}; run `gtmod build` before packing")))
+    };
+    for script in manifest.scripts.iter().chain(&manifest.data_entry) {
+        if !mod_dir.join(built_path(script)).is_file() {
+            return refuse(script, "is not built");
+        }
+    }
+    // A build of an older gtmod noted nothing, and neither did an unpacked package: then there is nothing to compare.
+    let Ok(noted) = fs::read(mod_dir.join(BUILT_FROM)) else { return Ok(()) };
+    let noted: BTreeMap<String, String> = serde_json::from_slice(&noted).unwrap_or_default();
+    let now = script_texts(mod_dir, manifest)?;
+    match now.keys().chain(noted.keys()).find(|file| now.get(*file) != noted.get(*file)) {
+        Some(file) => refuse(file, "was changed since the last build"),
+        None => Ok(()),
+    }
+}
+
 /// Unpack a `.gtmod` into `dest` (which must not exist or be an empty dir).
 /// Everything is validated before extraction; extraction goes into a staging
 /// directory that is renamed into place only after `mod.toml` validates.
@@ -262,7 +316,7 @@ pub fn unpack_file_with_limits(package: &Path, dest: &Path, limits: &Limits) -> 
                 ));
             }
             archive::validate_entry_name(&dest_rel, limits)?;
-            if !dest_files.insert(dest_rel.to_ascii_lowercase()) {
+            if !dest_files.insert(dest_rel.to_lowercase()) {
                 return Err(CoreError::new(
                     E_PACKAGE_DUPLICATE,
                     format!("package entries collide at {dest_rel:?}"),

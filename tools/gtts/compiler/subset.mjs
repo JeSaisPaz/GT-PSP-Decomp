@@ -1,6 +1,6 @@
 // TypeScript subset checker and front-end program setup for gtts build.
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readFileSync } from 'node:fs';
 
 const require = createRequire(new URL('../../adhoc/package.json', import.meta.url));
@@ -22,7 +22,11 @@ export function diagAtNode(sourceFile, fileLabel, node, code, message) {
   return makeDiagnostic(fileLabel, pos.line + 1, pos.character + 1, code, message);
 }
 
-export function createFrontEnd(inputPath, sourceText, libPaths, fileLabel = inputPath, { noLib = false } = {}) {
+// The file that `name`, imported in the file `from`, means.
+export const importedPath = (from, name) => resolve(dirname(resolve(from)), name.replace(/(\.[tj]s)?$/, '.ts'));
+
+// `root` is the folder a mod's script may import files from; those it does are `own`.
+export function createFrontEnd(inputPath, sourceText, libPaths, fileLabel = inputPath, { noLib = false, root = null } = {}) {
   const absInput = resolve(inputPath);
   const absLibs = (Array.isArray(libPaths) ? libPaths : [libPaths]).filter(Boolean).map((p) => resolve(p));
   const options = {
@@ -32,6 +36,7 @@ export function createFrontEnd(inputPath, sourceText, libPaths, fileLabel = inpu
     skipLibCheck: true,
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
+    allowImportingTsExtensions: true,
     moduleResolution: ts.ModuleResolutionKind.Node10,
   };
   const host = ts.createCompilerHost(options);
@@ -52,12 +57,32 @@ export function createFrontEnd(inputPath, sourceText, libPaths, fileLabel = inpu
     const key = resolve(fileName);
     return files.has(key) ? files.get(key) : origReadFile(fileName);
   };
+  const own = new Map();
+  if (noLib) {
+    // Nothing but the declarations, the script and the files it imports is read.
+    host.fileExists = (fileName) => files.has(resolve(fileName));
+    host.readFile = (fileName) => files.get(resolve(fileName));
+    host.resolveModuleNames = (names, containing) => names.map((name) => {
+      const path = importedPath(containing, name);
+      if (!name.startsWith('.') || !root || !path.startsWith(resolve(root) + sep)) return undefined;
+      if (!files.has(path)) {
+        try {
+          files.set(path, readFileSync(path, 'utf8'));
+        } catch {
+          return undefined;
+        }
+        own.set(path, join(dirname(fileLabel), relative(dirname(absInput), path)));
+      }
+      return { resolvedFileName: path.replaceAll('\\', '/'), extension: ts.Extension.Ts };
+    });
+  }
   const program = ts.createProgram([...absLibs, absInput], options, host);
   const sourceFile = program.getSourceFile(absInput);
   if (!sourceFile) {
     throw new CompileError([makeDiagnostic(fileLabel, 1, 1, 'READ_ERROR', 'could not parse input')]);
   }
-  return { program, sourceFile, options, fileLabel, absInput, absLib: absLibs[0], absLibs };
+  return { program, sourceFile, options, fileLabel, absInput, absLib: absLibs[0], absLibs,
+    own: [...own].map(([path, label]) => ({ program, sourceFile: program.getSourceFile(path), fileLabel: label, absInput: path })) };
 }
 
 // What JavaScript has and a mod has not, with what to write instead.
@@ -264,7 +289,8 @@ export function typescriptDiagnostics(frontEnd) {
       pos.line + 1,
       pos.character + 1,
       'TS' + d.code,
-      ts.flattenDiagnosticMessageText(d.messageText, ' '),
+      ts.flattenDiagnosticMessageText(d.messageText, ' ') +
+        (d.code === 2307 && frontEnd.options.noLib ? " A script imports gtts: modules and .ts files of the mod's scripts folder." : ''),
     ));
   }
   return result;

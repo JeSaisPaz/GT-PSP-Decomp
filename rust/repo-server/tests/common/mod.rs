@@ -369,7 +369,7 @@ pub fn make_mod_dir(
     fs::create_dir_all(dir.join("scripts")).unwrap();
     fs::create_dir_all(dir.join("build/adc/scripts")).unwrap();
     let toml = format!(
-        "id = \"{id}\"\nname = \"{name} mod\"\nversion = \"{version}\"\n{MOD_MANIFEST_BASE}{extra_toml}"
+        "id = \"{id}\"\nname = \"{id} mod\"\nversion = \"{version}\"\n{MOD_MANIFEST_BASE}{extra_toml}"
     );
     fs::write(dir.join("mod.toml"), toml).unwrap();
     fs::write(dir.join("scripts/main.ts"), b"export function main(): void {}\n").unwrap();

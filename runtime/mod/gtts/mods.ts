@@ -10,7 +10,9 @@ class Message {
 
 class Letter {
   to: int = -1;
-  message: Any = null;
+  from: string = "";
+  name: string = "";
+  data: string = "";
 }
 
 // What was sent in this frame; it arrives in the next.
@@ -40,11 +42,9 @@ export function send(modId: Any, name: Any, data: Any): Any {
   while (i < receivers.size) {
     const l: Letter = new Letter();
     l.to = receivers[i];
-    const m: Message = new Message();
-    m.from = result.value["from"];
-    m.name = name;
-    m.data = data;
-    l.message = m;
+    l.from = result.value["from"];
+    l.name = name;
+    l.data = data;
     sent.push(l);
     i = i + 1;
   }
@@ -59,7 +59,14 @@ function deliver(deltaMs: float): void {
   sent = [];
   let i: int = 0;
   while (i < letters.length) {
-    __var("gtts:events::emitTo")(letters[i].message, letters[i].to);
+    const l: Letter = letters[i];
+    __var("gtts:events::emitTo")("mod_message", (mod: int): Any => {
+      const m: Message = new Message();
+      m.from = l.from;
+      m.name = l.name;
+      m.data = l.data;
+      return m;
+    }, l.to);
     i = i + 1;
   }
 }

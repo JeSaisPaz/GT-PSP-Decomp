@@ -5,6 +5,7 @@
 #include "mod/api/gtts_host.hpp"
 #include "mod/mod_texts.hpp"
 #include "mod/pictures.hpp"
+#include "mod/tables/safe_path.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -52,6 +53,10 @@ bool one_of(const std::string_view (&set)[N], std::string_view name) {
 constexpr std::string_view kMath[] = {"floor", "ceil", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "log", "log10"};
 
 constexpr const char* kBuildOnly = "is build-time data (gtts:data)";
+// What an older compiler could write, too.
+constexpr const char* kBuildAgain = "; build it again with this version (`gtmod build`)";
+// The most places a function may take for its names and values: a thousand calls inside each other stay in the game's memory.
+constexpr std::uint32_t kMostPlaces = 4096;
 
 struct Bad : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -82,7 +87,15 @@ struct Script {
   struct Frame {
     int depth = 0;
     bool method = false;
-    std::uint32_t captured = 0, locals = 0, statics = 0, size = 0;
+    std::uint32_t captured = 0, locals = 0, statics = 0, size = 0, stack = 0;
+    bool holds(std::uint32_t slot) const {  // captured values count down from -1; slot 0 is there without a local, too
+      return slot >= 0x80000000u ? 0xffffffffu - slot < captured : slot < std::max(locals, 1u);
+    }
+  };
+  // An instruction as flow() needs it: `n` is its count, its target or its mode.
+  struct Step {
+    std::uint8_t op = 0;
+    std::uint32_t n = 0;
   };
 
   std::uint8_t u8() {
@@ -113,8 +126,8 @@ struct Script {
   }
   void source() {
     const std::size_t start = pos;
-    symbol();
-    sources.push_back({start, pos - start, {}});
+    const std::string& name = symbol();
+    sources.push_back({start, pos - start, name});
   }
   // symbol(), noting where it was read.
   std::string named() {
@@ -133,10 +146,8 @@ struct Script {
   void variable(const std::vector<std::string>& path, std::uint32_t slot, const Frame& f) {
     if (path.empty()) throw Bad("has an empty name");
     if (path.size() == 1) {
-      // Captured values count down from -1; slot 0 is `self`, a module outside a method.
-      const bool ok = slot >= 0x80000000u ? 0xffffffffu - slot < f.captured
-                                          : slot < f.locals && (slot != 0 || f.method);
-      if (!ok && !trusted) throw Bad("reads a slot that is not its own (" + path[0] + ")");
+      // Slot 0 is `self`, a module outside a method.
+      if (!f.holds(slot) || (slot == 0 && !f.method && !trusted)) throw Bad("reads a slot that is not its own (" + path[0] + ")");
       return;
     }
     if (slot >= f.statics) throw Bad("has a name outside its frame");
@@ -180,7 +191,8 @@ struct Script {
     if (!trusted && !one_of(kOperators, name)) throw Bad("has an unknown operator " + name);
   }
 
-  void frame(Frame f) {
+  // Answers how many values its definition takes from the stack around it.
+  std::uint32_t frame(Frame f) {
     if (f.depth > 64) throw Bad("functions nested too deeply");
     const bool debug = u8() != 0;
     if (u8() != 12) throw Bad("not a version 12 frame");
@@ -189,44 +201,138 @@ struct Script {
     else if (!trusted)
       throw Bad("has no line numbers; run `gtmod build` again");
     u8();                 // rest parameter
+    std::vector<std::uint32_t> slots;  // the game writes to these at every call
     for (std::uint32_t n = u32(); n > 0; --n) {  // parameters
       symbol();
-      u32();
+      slots.push_back(u32());
     }
     f.captured = u32();
     for (std::uint32_t n = f.captured; n > 0; --n) {
       symbol();
-      u32();
+      slots.push_back(u32());
     }
-    u32();  // unknown
-    u32();  // stack
+    const auto taken = static_cast<std::uint32_t>(slots.size());  // off the stack of the function around this one
+    slots.push_back(u32());                                       // `self`
+    f.stack = u32();
     f.locals = u32();
     f.statics = u32();
     f.size = u32();
+    if (std::uint64_t{f.captured} + f.stack + f.locals + f.statics > kMostPlaces) throw Bad("has a function that takes too much memory");
+    for (const std::uint32_t slot : slots)
+      if (!f.holds(slot)) throw Bad("has a value outside its frame");
+    std::vector<Step> code;
     for (std::uint32_t n = f.size; n > 0; --n) {
       if (debug) u32();  // line
-      instruction(u8(), f);
+      Step step{u8(), 0};
+      instruction(step, f);
+      code.push_back(step);
+    }
+    flow(f, code);
+    return taken;
+  }
+
+  // Follows the values on the stack through the code once, as the game's machine looks at neither its ends nor, where
+  // it adds to a list, at what it finds there.
+  static void flow(const Frame& f, const std::vector<Step>& code) {
+    struct State {
+      std::uint32_t scopes = 0;  // modules and classes entered
+      std::vector<bool> stack;   // for each value whether it is a list made here
+    };
+    std::vector<bool> met(code.size());  // where a jump leads
+    for (const Step& step : code)
+      if (is_jump(step.op)) met[step.n] = true;
+    std::map<std::size_t, State> known;
+    std::vector<std::pair<std::size_t, State>> open(1);
+    std::size_t left = 64 * code.size();
+    while (!open.empty()) {
+      auto [i, s] = std::move(open.back());
+      open.pop_back();
+      for (;; ++i) {
+        if (i == code.size()) throw Bad(std::string("has a function without an end") + kBuildAgain);
+        if (met[i]) {
+          const auto [at, fresh] = known.try_emplace(i, s);
+          State& before = at->second;
+          if (before.scopes != s.scopes || before.stack.size() != s.stack.size())
+            throw Bad("comes to one place with different numbers of values");
+          bool less = fresh;
+          for (std::size_t v = 0; v < s.stack.size(); ++v)
+            if (before.stack[v] && !s.stack[v]) before.stack[v] = false, less = true;
+          if (!less) break;
+          s = before;
+        }
+        if (left-- == 0) throw Bad("is too tangled");
+        const auto [op, n] = code[i];
+        std::size_t needs = 0, takes = 0;  // it reads one more than it takes where the last one stays
+        int gives = 0;
+        bool list = false;
+        switch (op) {
+          case 0x11: case 0x17: case 0x1c: case 0x27: case 0x0d: break;
+          case 0x07: case 0x15: ++s.scopes; break;
+          case 0x09: case 0x0c: case 0x16: case 0x1d: case 0x24: case 0x26: case 0x2b: case 0x30: case 0x34: case 0x38:
+          case 0x3a: case 0x3b: case 0x3c: case 0x41: gives = 1; break;
+          case 0x32: gives = 1, list = true; break;                                             // ARRAY_CONST
+          case 0x02: case 0x0e: case 0x0f: case 0x36: case 0x3f: case 0x40: takes = 1; break;
+          case 0x39: takes = 2; break;                                                          // ASSIGN_POP
+          case 0x0a: case 0x14: takes = n; break;                                               // definitions: the defaults
+          case 0x00: case 0x03: case 0x21: case 0x22: case 0x25: takes = 1, gives = 1; break;
+          case 0x04: case 0x05: case 0x3d: case 0x3e: takes = 2, gives = 1; break;
+          case 0x06: case 0x2d: takes = std::size_t{n} + 1, gives = 1; break;                   // CALL, LIST_ASSIGN
+          case 0x1e: case 0x28: takes = n, gives = 1; break;                                    // STRING_PUSH, FUNCTION_CONST
+          case 0x2c: case 0x33: takes = 1, needs = 2; break;                                    // ASSIGN, ARRAY_PUSH
+          case 0x35: takes = 2, needs = 3; break;                                               // MAP_INSERT
+          case 0x31:                                                                            // LEAVE
+            if (n > s.scopes || !s.stack.empty()) throw Bad("leaves what it has not entered");
+            s.scopes = n;
+            break;
+          case 0x37: takes = n; break;                                                          // SET_STATE
+          default: throw Bad("has an instruction mods may not use");
+        }
+        if (s.stack.size() < std::max(needs, takes)) throw Bad("takes more values than it has");
+        s.stack.resize(s.stack.size() - takes);
+        if (op == 0x33 && !s.stack.back()) throw Bad("adds to a list that is none");
+        if (gives != 0) s.stack.push_back(list);
+        if (s.stack.size() > f.stack) throw Bad(std::string("has a function that needs more room than it asks for") + kBuildAgain);
+        if (op == 0x37) {  // 1 ends the function, 0 what was entered last or the script
+          if (n == 1 || s.scopes == 0) break;
+          --s.scopes;
+        }
+        if (is_jump(op)) {
+          open.emplace_back(n, s);
+          if (op == 0x3f || op == 0x40) {  // LOGICAL_AND, LOGICAL_OR: the answer, on the way of the jump
+            open.back().second.stack.push_back(false);
+            if (open.back().second.stack.size() > f.stack) throw Bad(std::string("has a function that needs more room than it asks for") + kBuildAgain);
+          }
+          if (op == 0x0d) break;
+        }
+      }
     }
   }
 
-  void jump(const Frame& f) {
-    if (u32() > f.size) throw Bad("jumps out of its code");
-  }
+  static bool is_jump(std::uint8_t op) { return op == 0x0d || op == 0x0e || op == 0x0f || op == 0x3f || op == 0x40; }
 
   Frame inner(const Frame& f, bool method) const { return {.depth = f.depth + 1, .method = method}; }
 
   // Every instruction of the compiler's mod builds; the rest (require, import, eval, object
   // selectors, throw and the old forms) rejects the script.
-  void instruction(std::uint8_t op, const Frame& f) {
+  void instruction(Step& step, const Frame& f) {
+    const std::uint8_t op = step.op;
     switch (op) {
       case 0x16: case 0x17: case 0x2c: case 0x33: case 0x34: case 0x35: case 0x36: case 0x38:
       case 0x39: case 0x3d: case 0x3e:
         return;
-      case 0x09: case 0x0c: case 0x1e: case 0x32: case 0x3a:
+      case 0x09: case 0x0c: case 0x3a:
         u32();
         return;
+      case 0x06: case 0x1e:  // CALL, STRING_PUSH
+        step.n = u32();
+        return;
+      case 0x32:  // ARRAY_CONST: room for so many, each of which it then adds
+        if (u32() > f.size) throw Bad("has a function that takes too much memory");
+        return;
       case 0x0d: case 0x0e: case 0x0f: case 0x3f: case 0x40:  // jumps
-        jump(f);
+        step.n = u32();
+        if (step.n == f.size) throw Bad(std::string("has a function without an end") + kBuildAgain);
+        if (step.n > f.size) throw Bad("jumps out of its code");
         return;
       case 0x00:  // ARRAY_CONST_OLD, the compiler's form of a list of one constant
         if (u32() != 1) throw Bad("has an instruction mods may not use");
@@ -240,21 +346,27 @@ struct Script {
       case 0x27:
         source();
         return;
-      case 0x37: case 0x41:
+      case 0x37:  // SET_STATE
+        step.n = u8();
+        if (step.n > 1 || (step.n == 0 && f.depth != 0)) throw Bad("ends a function in a way mods may not");
+        return;
+      case 0x41:
         u8();
         return;
-      case 0x2b: case 0x3b: case 0x3c: case 0x31:
-        if (op == 0x31 && f.depth == 0) in_class = false;
+      case 0x2b: case 0x3b: case 0x3c:
         skip(8);
         return;
+      case 0x31:  // LEAVE: the scopes and the locals that stay
+        if (f.depth == 0) in_class = false;
+        step.n = u32();
+        if (u32() > std::max(f.locals, 1u)) throw Bad("has a value outside its frame");
+        return;
       case 0x2d:  // LIST_ASSIGN
-        skip(5);
+        step.n = u32();
+        u8();
         return;
       case 0x04: case 0x05: case 0x21: case 0x22:  // operators
         operation(symbol());
-        return;
-      case 0x06:  // CALL
-        u32();
         return;
       case 0x02: {  // ATTRIBUTE_DEFINE
         const std::string& name = symbol();
@@ -293,17 +405,17 @@ struct Script {
         const std::string name = named();
         if (name == "main") has_main = true;
         names.insert(name);
-        frame(inner(f, false));
+        step.n = frame(inner(f, false));
         return;
       }
       case 0x14: {  // METHOD_DEFINE
         members.insert(symbol());
         if (f.depth != 0 || !in_class) throw Bad("defines a method outside a class");
-        frame(inner(f, true));
+        step.n = frame(inner(f, true));
         return;
       }
       case 0x28:  // FUNCTION_CONST
-        frame(inner(f, false));
+        step.n = frame(inner(f, false));
         return;
       case 0x0b:
         throw Bad("was built by an older compiler; run `gtmod build` again");
@@ -386,8 +498,8 @@ std::vector<std::uint8_t> with_symbols(const std::vector<std::uint8_t>& adc,
   return out;
 }
 
-// `script` as slot `name` takes it: its module renamed, its source file called `source`, and every
-// name it declares made its own, so that none is found in the game before the declaration has run.
+// `script` as slot `name` takes it: its module renamed, its source file called `source` (code that the build took
+// from another file of the mod keeps that file's name behind the mod's own), and every name it declares made its own, so that none is found in the game before the declaration has run.
 std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const std::string& source) {
   const auto at = [&](std::size_t pos) { return script.bytes.begin() + static_cast<std::ptrdiff_t>(pos); };
   std::vector<std::string> symbols = script.symbols;
@@ -400,7 +512,10 @@ std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const
   // Operands to repoint, by position.
   std::map<std::size_t, std::pair<std::size_t, std::uint32_t>> patches;
   patches[script.module_operand] = {script.module_operand_size, index_of(name)};
-  for (const Script::Use& use : script.sources) patches[use.pos] = {use.size, index_of(source)};
+  for (const Script::Use& use : script.sources) {
+    const bool part = use.name != script.sources.front().name && safe_relative_path(use.name);
+    patches[use.pos] = {use.size, index_of(part ? source.substr(0, source.rfind(": ") + 2) + use.name : source)};
+  }
   if (!script.trusted)
     for (const Script::Use& use : script.uses)
       if (use.name != "main" && script.names.contains(use.name))
@@ -570,6 +685,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
   add_picture("gtts_next_lit", kNextLit, out, error);
   add_picture("gtts_dot", kDot, out, error);
   add_picture("gtts_dot_lit", kDotLit, out, error);
+  add_picture("gtts_tile", kTile, out, error);  // of a tile without a picture (tiles.ts)
   // Byte 2 marks run.ts: a call that may end early like a mod's, but is none.
   for (const LibraryScript& script : kLibrary)
     out.push_back({std::string("scripts/gtmod/") + script.name + ".adc",

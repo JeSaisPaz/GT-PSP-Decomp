@@ -88,11 +88,11 @@ Value update(HostContext& c, std::span<const Value> args) {
   return answer(g_pages.update(c.mod, text_of(arg(args, 0)), arg(args, 1)));
 }
 
-// [id or nil, mod or nil for the one that runs]: the id of the closed page.
+// [id or nil, mod]: the id of the closed page. The mod counts only where the library works by itself.
 Value close(HostContext& c, std::span<const Value> args) {
   if (!arg(args, 0).nil() && text_of(arg(args, 0)).empty()) return failure("unknown_page", "id must be the text openPage() returned");
   std::string id;
-  const auto error = g_pages.close(int_of(arg(args, 1), c.mod), text_of(arg(args, 0)), id);
+  const auto error = g_pages.close(acting(c, arg(args, 1)), text_of(arg(args, 0)), id);
   return answer(error, id);
 }
 

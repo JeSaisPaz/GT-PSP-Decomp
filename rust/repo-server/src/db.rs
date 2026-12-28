@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
+use gtcore::manifest::compare_versions;
 use gtcore::scan::ScanReport;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -74,6 +75,8 @@ pub struct RatingSummary {
 pub struct ModWithRating {
     pub row: ModRow,
     pub ratings: RatingSummary,
+    /// The GitHub name of the account it belongs to; `author` is whatever the mod says.
+    pub publisher: String,
     /// What the version the listing shows changes, as its scan found it.
     pub areas: Option<Vec<String>>,
 }
@@ -82,13 +85,15 @@ pub struct ModWithRating {
 const RATED_COLUMNS: &str = "m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at,
     (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
     (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id),
-    (SELECT json_extract(v.scan_json, '$.areas') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version)";
+    (SELECT json_extract(v.scan_json, '$.areas') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version),
+    (SELECT u.login FROM users u WHERE u.id = m.owner_id)";
 
 fn with_rating(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModWithRating> {
     Ok(ModWithRating {
         row: mod_from_row(row)?,
         ratings: RatingSummary { average: row.get(12)?, count: row.get(13)? },
         areas: parse_areas(row.get(14)?),
+        publisher: row.get(15)?,
     })
 }
 
@@ -187,6 +192,9 @@ pub struct ReportRow {
 pub struct Quota {
     pub user_bytes: u64,
     pub user_pending: usize,
+    /// For an account none of whose mods is approved: room for one mod.
+    pub newcomer_bytes: u64,
+    pub newcomers_bytes: u64,
     pub total_bytes: u64,
 }
 
@@ -204,15 +212,35 @@ fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> 
     if pending as u64 >= quota.user_pending as u64 {
         return Err(ApiError::conflict("quota_pending", "too many of your uploads are still waiting for review"));
     }
-    if (bytes as u64).saturating_add(size) > quota.user_bytes {
+    let approved = "EXISTS (SELECT 1 FROM mod_versions v2 JOIN mods m2 ON m2.id = v2.mod_id
+                 WHERE m2.owner_id = {} AND v2.review_state = 'approved' AND v2.pulled = 0)";
+    let known: bool = conn
+        .query_row(&format!("SELECT {}", approved.replace("{}", "?1")), params![owner_id], |r| r.get(0))
+        .map_err(db_err)?;
+    let user_bytes = if known { quota.user_bytes } else { quota.user_bytes.min(quota.newcomer_bytes) };
+    if (bytes as u64).saturating_add(size) > user_bytes {
         return Err(ApiError::conflict("quota_bytes", "your uploads would exceed your storage quota"));
     }
+    let full = |code, message| ApiError::new(axum::http::StatusCode::INSUFFICIENT_STORAGE, code, message);
+    if !known {
+        let newcomers: i64 = conn
+            .query_row(
+                &format!(
+                    "SELECT COALESCE(SUM(v.size), 0) FROM mod_versions v JOIN mods m ON m.id = v.mod_id
+                     WHERE v.package_path != '' AND NOT {}",
+                    approved.replace("{}", "m.owner_id")
+                ),
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if (newcomers as u64).saturating_add(size) > quota.newcomers_bytes {
+            let message = "the room for new authors is full until some of their mods are reviewed; try again in a few days";
+            return Err(full("newcomers_full", message));
+        }
+    }
     if (total as u64).saturating_add(size) > quota.total_bytes {
-        return Err(ApiError::new(
-            axum::http::StatusCode::INSUFFICIENT_STORAGE,
-            "server_full",
-            "the server has no room for more uploads",
-        ));
+        return Err(full("server_full", "the server has no room for more uploads"));
     }
     Ok(())
 }
@@ -317,9 +345,21 @@ fn describe_mod(conn: &Connection, mod_id: &str, version: &str, scan: &ScanRepor
     Ok(())
 }
 
-/// After a decision: the listing shows the newest version players can download.
+/// The highest version players can download, which is the one the launcher takes.
+fn highest_in(conn: &Connection, mod_id: &str) -> Result<Option<VersionRow>, ApiError> {
+    let versions: Vec<String> = conn
+        .prepare("SELECT version FROM mod_versions WHERE mod_id = ?1 AND review_state = 'approved' AND pulled = 0")
+        .and_then(|mut stmt| stmt.query_map(params![mod_id], |r| r.get(0))?.collect())
+        .map_err(db_err)?;
+    match versions.iter().max_by(|a, b| compare_versions(a, b)) {
+        Some(version) => version_in(conn, mod_id, version),
+        None => Ok(None),
+    }
+}
+
+/// After a decision: the listing shows the version players get.
 fn refresh_mod(conn: &Connection, mod_id: &str, now: i64) -> Result<(), ApiError> {
-    if let Some(row) = newest_in(conn, mod_id, "review_state = 'approved' AND pulled = 0")? {
+    if let Some(row) = highest_in(conn, mod_id)? {
         let scan = row.scan().ok_or_else(|| ApiError::internal("stored scan is damaged"))?;
         describe_mod(conn, mod_id, &row.version, &scan, now)?;
     } else if newest_in(conn, mod_id, "(review_state = 'approved' OR pulled = 1)")?.is_some() {
@@ -699,6 +739,19 @@ impl Db {
         if exists.is_some() {
             return Err(ApiError::conflict("mod_exists", "mod id already exists"));
         }
+        let alike: Option<String> = tx
+            .query_row(
+                "SELECT id FROM mods WHERE owner_id != ?2
+                 AND replace(replace(replace(id, '.', ''), '_', ''), '-', '') = replace(replace(replace(?1, '.', ''), '_', ''), '-', '')",
+                params![mod_id, owner_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some(other) = alike {
+            let message = format!("the id '{mod_id}' reads like '{other}', another author's mod; choose another id");
+            return Err(ApiError::conflict("mod_id_alike", message));
+        }
         refuse_banned_in(&tx, owner_id)?;
         check_quota_in(&tx, owner_id, size, quota)?;
         tx.execute(
@@ -912,26 +965,47 @@ impl Db {
         version_in(&self.conn(), mod_id, version)
     }
 
-    /// Stored packages whose scan is from before it listed what a mod changes: (mod, version, package).
-    pub fn without_areas(&self) -> Result<Vec<(String, String, String)>, ApiError> {
+    /// Put listings right that show another version than players get: older servers took the last one approved.
+    pub fn refresh_listings(&self) -> Result<(), ApiError> {
+        let conn = self.conn();
+        let mods: Vec<(String, String, i64)> = conn
+            .prepare("SELECT id, latest_version, updated_at FROM mods")
+            .and_then(|mut stmt| stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
+            .map_err(db_err)?;
+        for (id, listed, updated_at) in mods {
+            if highest_in(&conn, &id)?.is_some_and(|row| row.version != listed)
+                && let Err(e) = refresh_mod(&conn, &id, updated_at)
+            {
+                eprintln!("repo-server: the listing of {id} stays as it is: {e}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Stored packages scanned by other rules than today's: (mod, version, package).
+    pub fn scanned_by_other_rules(&self) -> Result<Vec<(String, String, String)>, ApiError> {
         let conn = self.conn();
         let mut stmt = conn
             .prepare(
                 "SELECT mod_id, version, package_path FROM mod_versions
-                 WHERE package_path != '' AND json_extract(scan_json, '$.areas') IS NULL",
+                 WHERE package_path != '' AND json_extract(scan_json, '$.areas_rules') IS NOT ?1",
             )
             .map_err(db_err)?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
+        let rows = stmt.query_map([gtcore::areas::RULES], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
-    pub fn set_areas(&self, mod_id: &str, version: &str, areas: &[String]) -> Result<(), ApiError> {
-        let areas = serde_json::to_string(areas).map_err(|_| ApiError::internal("areas"))?;
+    /// What the mod changes, and which of its files an approval stands for, from a new scan of the same package.
+    pub fn set_scanned(&self, mod_id: &str, version: &str, scan: &ScanReport) -> Result<(), ApiError> {
+        let json = |list: serde_json::Result<String>| list.map_err(|_| ApiError::internal("scan"));
+        let areas = json(serde_json::to_string(&scan.areas))?;
+        let needs_approval = json(serde_json::to_string(&scan.needs_approval))?;
         self.conn()
             .execute(
-                "UPDATE mod_versions SET scan_json = json_set(scan_json, '$.areas', json(?3))
+                "UPDATE mod_versions SET scan_json =
+                     json_set(scan_json, '$.areas', json(?3), '$.areas_rules', ?4, '$.needs_approval', json(?5))
                  WHERE mod_id = ?1 AND version = ?2",
-                params![mod_id, version, areas],
+                params![mod_id, version, areas, scan.areas_rules, needs_approval],
             )
             .map_err(db_err)?;
         Ok(())

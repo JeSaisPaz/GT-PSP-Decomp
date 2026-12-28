@@ -79,12 +79,19 @@ const Value& arg(std::span<const Value> args, std::size_t i);
 enum class Place { Menu, Race, Replay };
 
 struct HostContext {
-  int mod = -1;             // whose code is running (its place in the load order, the game's own parts first), -1 for none
+  // Whose code is running (its place in the load order, the game's own parts first), -1 for none. The host reads it from
+  // the script's calls before each host function; no number a script passes counts against it.
+  int mod = -1;
+  bool framed = false;      // a mod's code is among those calls; else the library works by itself, for `told`
+  int told = -1;            // whom it said it works for (core.own)
   Place place = Place::Menu;
   std::uint32_t frame = 0;  // counts the frames the scripts have seen
   gt::pc::Engine* engine = nullptr;  // the game's memory and functions (pc_natives.hpp), during a call only
 };
 const HostContext& host_context();
+
+// Whom the library works for in a call that names a mod: that one, but the running mod where a mod's code called.
+int acting(const HostContext& c, const Value& named);
 
 using HostFunction = Value (*)(HostContext&, std::span<const Value>);
 // `name`: "<area>.<function>". The same name again replaces it.
@@ -127,6 +134,9 @@ bool scripts_awake();
 extern bool g_wake_parts;
 inline constexpr int kParts = 4;
 inline constexpr int kMaxMods = 32 + kParts;
+using ModSet = std::uint64_t;  // a bit for each mod
+static_assert(kMaxMods <= 64);
+constexpr ModSet mod_bit(int mod) { return ModSet{1} << mod; }
 inline constexpr char kFirstMark = '0';  // the first mod's character in its code's source name (script_mods.cpp)
 // Switches a mod off until the next start and tells the player; `words` say why, for the log.
 void stop_mod(int mod, std::string_view words);

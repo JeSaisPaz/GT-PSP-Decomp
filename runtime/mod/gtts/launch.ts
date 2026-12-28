@@ -110,8 +110,8 @@ let kept: Any = null;
 // The context of the race itself, or of its replay, while it is on.
 let track: Any = null;
 
-function fail(code: string, message: string): Any {
-  return __var("gtts:events::failure")(code, message);
+function fail(code: string, words: string): Any {
+  return __var("gtts:events::failure")(code, words);
 }
 
 function ok(value: Any): Any {
@@ -125,7 +125,7 @@ export function is(value: Any, type: Any): boolean {
 
 // `value` as a whole number from `low` to `high`, or nil.
 export function amount(value: Any, low: int, high: int): Any {
-  if (!is(value, __var("System::Int")) && !is(value, __var("System::Long"))) {
+  if (!__var("gtts:events::isInt")(value)) {
     return null;
   }
   if (value < low || value > high) {
@@ -136,8 +136,7 @@ export function amount(value: Any, low: int, high: int): Any {
 
 // `value` as a number from `low` to `high`, or nil.
 function number(value: Any, low: float, high: float): Any {
-  if (!is(value, __var("System::Int")) && !is(value, __var("System::Long")) && !is(value, __var("System::Float")) &&
-      !is(value, __var("System::Double"))) {
+  if (!__var("gtts:events::isNumber")(value)) {
     return null;
   }
   const given: Any = value.toFloat();
@@ -925,8 +924,8 @@ export function challenge(spec: Any): Any {
     }
   }
   if (spec["text"] != null) {
-    if (!is(spec["text"], __var("System::String")) || spec["text"].size > 60) {
-      return fail("invalid_race", "text must be a text of at most 60 characters");
+    if (!is(spec["text"], __var("System::String")) || __var("gtts:std::text_length")(spec["text"]) > 200) {
+      return fail("invalid_race", "text must be a text of at most 200 characters");
     }
     out.text = spec["text"];
   }

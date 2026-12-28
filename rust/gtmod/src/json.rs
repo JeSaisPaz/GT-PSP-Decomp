@@ -213,6 +213,9 @@ pub struct Checks {
     /// Left out while true.
     #[serde(default = "passed", skip_serializing_if = "Clone::clone")]
     pub sounds: bool,
+    /// What the Workshop's server would say. Left out while true.
+    #[serde(default = "passed", skip_serializing_if = "Clone::clone")]
+    pub workshop: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget: Option<bool>,
 }
@@ -228,6 +231,7 @@ impl Default for Checks {
             pictures: true,
             texts: true,
             sounds: true,
+            workshop: true,
             budget: None,
         }
     }

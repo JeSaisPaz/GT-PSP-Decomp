@@ -70,8 +70,17 @@ function refuse(lower, node, what, kind) {
   lower.error(node, 'UNSUPPORTED_MEMBER', `'${what}' is not available in a mod: ${NOT_IN_A_MOD[kind]}`);
 }
 
+// A data script runs at build, in a machine of its own that has neither gtts:std nor the game's Math.
+function refuseData(lower, node) {
+  if (lower.data) {
+    lower.error(node, 'UNSUPPORTED_DATA', 'a data script runs when the mod is built, without the library this needs. It has loops over lists, push, ' +
+      'pop and length of a list, texts joined with + or `${}`, and Math.min, max, abs, sign, trunc and pow: write a table as a list, such as [["car_id", 5000]]');
+  }
+}
+
 // Calls gtts:std's `name` with what each of `values` pushes.
 export function callStd(lower, ctx, node, name, values) {
+  refuseData(lower, node);
   lower.usesStd = true;
   lower.emit(ctx, 'VARIABLE_EVAL', { syms: ['gtts:std', name, 'gtts:std::' + name], idx: 0 }, node);
   for (const value of values) value();
@@ -92,7 +101,7 @@ export function compileStdCall(lower, node, ctx) {
   if (plain !== null) {
     if (plain === 'String') {
       // A number joined to a text becomes one.
-      const text = lower.isText(args[0]);
+      const text = kindOf(checker, args[0]) === 'text';
       if (!text) lower.emit(ctx, 'STRING_CONST', { str: '' }, node);
       lower.compileText(args[0], ctx);
       if (!text) lower.emit(ctx, 'BINARY_OPERATOR', { op: '__add__' }, node);
@@ -231,6 +240,7 @@ export function compileStdCall(lower, node, ctx) {
 function mathCall(lower, node, ctx, name, args, std) {
   const value = (arg) => () => lower.compileValue(arg, ctx);
   const game = (fn, values) => {
+    refuseData(lower, node);
     lower.emit(ctx, 'VARIABLE_EVAL', { syms: ['Math', fn, 'Math::' + fn], idx: 0 }, node);
     for (const push of values) push();
     lower.emit(ctx, 'CALL', { nargs: values.length }, node);
@@ -255,7 +265,10 @@ function mathCall(lower, node, ctx, name, args, std) {
   if (ROUNDING.has(name) && args.length === 1) {
     const [x] = args;
     // A whole number is itself.
-    if (lower.wholeNumber(x)) return (lower.compileValue(x, ctx), true);
+    if (lower.wholeNumber(x, { types: false })) return (lower.compileValue(x, ctx), true);
+    if (!lower.library && lower.wholeNumber(x, { types: false, old: true })) {
+      lower.warn(node, 'CHANGED_ROUNDING', `'${x.getText()}' may hold a fraction: mods built with GT Beyond 0.3.0 or older did not round here, this build does`);
+    }
     if (name === 'trunc') toInt(value(x));
     else if (name === 'round') {
       // JavaScript rounds a half up: floor(x + 0.5).

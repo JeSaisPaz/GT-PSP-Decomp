@@ -192,6 +192,23 @@ int main() {
     }
   }
 
+  // A file past the launcher's limits is not read: the load fails and names the mod and the file.
+  for (const auto& [rel, bytes] : {std::pair<const char*, std::uintmax_t>{"patches/big.json", (4u << 20) + 1},
+                                   {"GT.VOL/movie/big.pmf", (64u << 20) + 1}}) {
+    const fs::path mod_big = base / "mods/big";
+    fs::remove_all(mod_big);
+    write_file(mod_big / rel, "{}");
+    fs::resize_file(mod_big / rel, bytes);
+    gt::mod::Profile bp;
+    bp.mods = {make_mod("big", mod_big, 0)};
+    if (std::string(rel).starts_with("patches/")) bp.mods[0].patches = {rel};
+    gt::mod::ModHost bh;
+    std::string berr;
+    CHECK(!bh.load(bp, opts, &berr));
+    CHECK(berr.find(rel) != std::string::npos && berr.find("mod big") != std::string::npos &&
+          berr.find("larger") != std::string::npos);
+  }
+
   // Launch/profile flag compatibility (C16 id+path and B2 path-only forms).
   {
     gt::mod::ProfileLaunchArgs la;

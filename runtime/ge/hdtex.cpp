@@ -31,7 +31,7 @@ constexpr size_t kMaxDirectory = size_t{64} << 20;
 constexpr size_t kMaxFiles = 100000;
 constexpr size_t kMaxWaiting = size_t{192} << 20;  // decoded, not yet handed to the backend
 constexpr uint32_t kKeep = 8;                      // frames a drawn texture is not thrown out for another
-constexpr uint32_t kForget = 60;                   // frames a decoded picture waits for its upload
+constexpr uint32_t kForget = 60;                   // frames a decoded picture not drawn waits for its upload to end
 constexpr size_t kMaxResident = 2000;              // the larger have a memory allocation of their own; drivers allow 4096
 constexpr size_t kSlice = size_t{4} << 20;         // a picture is handed over in parts of about this size
 // The game shows a letter's edge pixels a little darker than their true coverage (its fonts round to 16 levels);
@@ -420,6 +420,7 @@ struct HdTextures::Impl {
     std::unordered_map<uint64_t, Item> letters;  // by those bytes, the palette and the texture's size
     std::vector<uint32_t> scratch;
     std::vector<Item*> ready, resident;
+    GeBackend* backend = nullptr;  // the one that holds the pictures handed over in part
     Stats stats;
     uint32_t frame = 1;
     size_t frame_bytes = 0;
@@ -806,6 +807,7 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
         upload.share_u = item.share_u;
         upload.share_v = item.share_v;
         item.handle = backend.upload_texture(upload);
+        d.backend = &backend;
         d.frame_bytes += sliced ? 1 : item.bytes;
         item.level = item.row = 0;
         if (item.handle != kNoTexture) d.stats.resident += item.bytes;
@@ -872,7 +874,12 @@ void HdTextures::next_frame() {
     }
     size_t dropped = 0;
     std::erase_if(d.ready, [&](Item* item) {
-        if (item->used_frame + kForget >= d.frame || item->handle != kNoTexture) return false;
+        if (item->used_frame + kForget >= d.frame) return false;
+        if (item->handle != kNoTexture) {  // partly handed over: it would hold its room for good
+            d.backend->release_texture(item->handle);
+            item->handle = kNoTexture;
+            d.stats.resident -= item->bytes;
+        }
         dropped += item->bytes;
         item->levels = {};
         item->state = Item::State::Idle;

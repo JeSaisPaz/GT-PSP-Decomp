@@ -145,6 +145,7 @@ add_library(gt_native_hle STATIC
   # Launch contract 1 and the file mods / table patches (app/launch_options.hpp), as gt_play links them.
   ${GT_NATIVE_MOD_SOURCES}
   "${GT_REPO_ROOT}/runtime/app/launch_options.cpp"
+  "${GT_REPO_ROOT}/runtime/app/game_lock.cpp"
   "${GT_REPO_ROOT}/runtime/app/car_portrait_page.cpp"
   "${GT_REPO_ROOT}/runtime/mod/mod_host.cpp"
   "${GT_REPO_ROOT}/runtime/mod/profile.cpp"
@@ -207,6 +208,12 @@ target_include_directories(native_photo_file_tests PRIVATE "${GT_REPO_ROOT}/runt
 target_link_libraries(native_photo_file_tests PRIVATE ZLIB::ZLIB)
 target_compile_features(native_photo_file_tests PRIVATE cxx_std_20)
 add_test(NAME native_photo_file_tests COMMAND native_photo_file_tests)
+
+add_executable(native_game_lock_tests tests/game_lock_tests.cpp "${GT_REPO_ROOT}/runtime/app/game_lock.cpp")
+target_include_directories(native_game_lock_tests PRIVATE "${GT_REPO_ROOT}/runtime")
+target_compile_features(native_game_lock_tests PRIVATE cxx_std_20)
+gt_native_target(native_game_lock_tests)
+add_test(NAME native_game_lock_tests COMMAND native_game_lock_tests)
 
 add_executable(native_shim_tests tests/shim_tests.cpp tests/shim_caller.c)
 target_include_directories(native_shim_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")

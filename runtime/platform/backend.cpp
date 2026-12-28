@@ -13,6 +13,7 @@
 // software renderer runtime/ge/softraster (ledger EX-01..EX-06 closed).
 // GPU rasterization/interpolation deltas are GPU-mode ledger properties.
 #include "platform/backend.hpp"
+#include "platform/backend_swapchain.hpp"
 #include "platform/window.hpp"
 #include "platform_shaders.hpp"
 
@@ -213,6 +214,7 @@ struct SdlGeBackend::Impl {
     std::vector<VkImage> swapchainImages;
     std::vector<VkImageView> swapchainViews;
     VkExtent2D swapchainExtent{0, 0};
+    WindowSize swapchainFor{};  // the window's size then, where the surface has none of its own (Wayland); else 0x0
     VkFence acquireFence = VK_NULL_HANDLE;
     Window *window = nullptr;
     SDL_Window *sdlWindow = nullptr;
@@ -291,6 +293,12 @@ struct SdlGeBackend::Impl {
     bool flushFrame();
     bool createSwapchain();
     void destroySwapchain();
+    // A surface without a size of its own never says that the window has another one.
+    bool windowResized() const {
+        if (swapchainFor.width == 0) return false;
+        const WindowSize size = window->drawable_size();
+        return size.width != swapchainFor.width || size.height != swapchainFor.height;
+    }
     bool presentImpl(uint32_t dispAddr, uint32_t dispStride, ge::PixelFormat format);
     bool presentSoftrasterImpl(const uint32_t *pixels, uint32_t width, uint32_t height);
     bool readTargetImpl(uint32_t addr, std::vector<uint8_t> &rgba, uint32_t &width, uint32_t &height);
@@ -1458,9 +1466,15 @@ bool SdlGeBackend::Impl::flushFrame() {
 
 bool SdlGeBackend::Impl::createSwapchain() {
     if (surface == VK_NULL_HANDLE || window == nullptr || CreateSwapchainKHR == nullptr) return false;
+    if (swapchain != VK_NULL_HANDLE) DeviceWaitIdle(device);  // its last picture may still be on its way
     destroySwapchain();
     VkSurfaceCapabilitiesKHR caps{};
     if (GetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps) != VK_SUCCESS) return false;
+    const auto sized = [](VkExtent2D e) { return WindowSize{e.width, e.height}; };
+    const WindowSize drawable = window->drawable_size();
+    const WindowSize size = swapchain_size(sized(caps.currentExtent), sized(caps.minImageExtent), sized(caps.maxImageExtent), drawable);
+    if (size.width == 0) return false;  // minimised: tried again with the next picture
+    swapchainFor = caps.currentExtent.width == UINT32_MAX ? drawable : WindowSize{};
     uint32_t fmtCount = 0;
     if (GetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &fmtCount, nullptr) != VK_SUCCESS || fmtCount == 0)
         return false;
@@ -1483,13 +1497,7 @@ bool SdlGeBackend::Impl::createSwapchain() {
                 presentMode = wanted;
                 break;
             }
-    VkExtent2D extent = caps.currentExtent;
-    if (extent.width == 0xFFFFFFFFu) {
-        WindowSize ds = window->drawable_size();
-        extent.width = std::clamp(ds.width, caps.minImageExtent.width, caps.maxImageExtent.width);
-        extent.height = std::clamp(ds.height, caps.minImageExtent.height, caps.maxImageExtent.height);
-    }
-    if (extent.width == 0 || extent.height == 0) { extent.width = targetWidth; extent.height = targetHeight; }
+    const VkExtent2D extent{size.width, size.height};
     uint32_t imageCount = caps.minImageCount + 1;
     if (caps.maxImageCount > 0 && imageCount > caps.maxImageCount) imageCount = caps.maxImageCount;
     VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -1556,7 +1564,7 @@ bool SdlGeBackend::Impl::presentImpl(uint32_t dispAddr, uint32_t dispStride, ge:
     if (!initialized || sdlWindow == nullptr || surface == VK_NULL_HANDLE) return false;
     if (!flushFrame()) return false;
     std::lock_guard<std::mutex> lock(gpuMutex);
-    if (swapchain == VK_NULL_HANDLE && !createSwapchain()) return false;
+    if ((swapchain == VK_NULL_HANDLE || windowResized()) && !createSwapchain()) return false;
     ImageResource *target = nullptr;
     {
         std::lock_guard<std::mutex> alock(assetMutex);
@@ -1615,7 +1623,7 @@ bool SdlGeBackend::Impl::presentSoftrasterImpl(const uint32_t *pixels, uint32_t 
     if (!initialized || sdlWindow == nullptr || surface == VK_NULL_HANDLE ||
         pixels == nullptr || width == 0 || height == 0) return false;
     std::lock_guard<std::mutex> lock(gpuMutex);
-    if (swapchain == VK_NULL_HANDLE && !createSwapchain()) return false;
+    if ((swapchain == VK_NULL_HANDLE || windowResized()) && !createSwapchain()) return false;
     VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4u;
     VkBuffer staging = VK_NULL_HANDLE;
     VkDeviceMemory stagingMem = VK_NULL_HANDLE;
@@ -1978,6 +1986,11 @@ void SdlGeBackend::copy(const ge::CopyDesc &desc) {
 void SdlGeBackend::present(uint32_t disp_addr, uint32_t disp_stride, ge::PixelFormat format) {
     if (impl_->skipDisplayFrame.load(std::memory_order_relaxed)) return;
     impl_->presentImpl(disp_addr, disp_stride, format);
+}
+
+WindowSize SdlGeBackend::swapchain_extent() const {
+    std::lock_guard<std::mutex> lock(impl_->gpuMutex);
+    return {impl_->swapchainExtent.width, impl_->swapchainExtent.height};
 }
 
 bool SdlGeBackend::present_softraster(const uint32_t *rgba8888, uint32_t width, uint32_t height) {

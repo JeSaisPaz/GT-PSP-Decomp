@@ -12,6 +12,10 @@ namespace {
 
 constexpr uint32_t kGtdbMagic = 0x42445447u;  // "GTDB"
 constexpr uint32_t kGtidMagic = 0x44495447u;  // "GTID"
+// Past these a table is damaged: the game's longest row is 480 bytes, and all rows together get no more memory
+// than the largest file a mod may bring.
+constexpr uint32_t kMaxRowSize = 0x10000;
+constexpr uint64_t kMaxRowBytes = 64u << 20;
 
 uint16_t rd16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 uint32_t rd32(const uint8_t* p) {
@@ -54,13 +58,13 @@ bool decode_row(const std::vector<uint8_t>& bytes, uint32_t row_base, uint32_t r
                 uint32_t start, uint32_t end, const std::vector<std::pair<uint8_t, uint8_t>>& direct,
                 const std::vector<CodebookEntry>& codebook, const std::vector<uint8_t>& templates,
                 uint32_t template_count, std::vector<uint8_t>* out, TableError* err) {
-  if (start >= end || end > bytes.size()) {
+  // `start` and `end` count from `row_base`, which is inside the file.
+  if (start >= end || end > bytes.size() - row_base) {
     *err = {"E_DBT_ROW", "row range out of bounds"};
     return false;
   }
   const uint8_t* row = bytes.data() + row_base + start;
   uint32_t available = end - start;
-  (void)row_base;
   uint8_t count = row[0];
   if (count == 0) {
     *err = {"E_DBT_ROW", "descriptor byte count is zero"};
@@ -291,6 +295,10 @@ bool parse_dbt(const std::vector<uint8_t>& bytes, DbtTable* out, std::vector<Tab
     errors->push_back({"E_DBT_FORMAT", "header_units must be 8"});
     return false;
   }
+  if (table.row_size > kMaxRowSize || uint64_t{row_count} * table.row_size > kMaxRowBytes) {
+    errors->push_back({"E_DBT_FORMAT", "rows too long or too many"});
+    return false;
+  }
   if (row_count == 0) {
     *out = table;
     return true;
@@ -326,7 +334,8 @@ bool parse_dbt(const std::vector<uint8_t>& bytes, DbtTable* out, std::vector<Tab
     }
     uint32_t a1 = rd32(bytes.data() + tail);
     uint32_t code_count = rd32(bytes.data() + tail + 4);
-    if (a1 != 0x208u + code_count * 8u) {
+    // A symbol is a byte: there are no more codes than that.
+    if (code_count > 256 || a1 != 0x208u + code_count * 8u) {
       errors->push_back({"E_DBT_FORMAT", "symbol block size mismatch"});
       return false;
     }

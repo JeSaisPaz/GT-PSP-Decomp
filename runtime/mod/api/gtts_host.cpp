@@ -48,6 +48,11 @@ const Value& arg(std::span<const Value> args, std::size_t i) { return i < args.s
 HostContext& context() { return g_context; }  // host_core.cpp keeps it
 const HostContext& host_context() { return g_context; }
 
+int acting(const HostContext& c, const Value& named) {
+  const std::int32_t* mod = named.integer();
+  return c.framed || mod == nullptr ? c.mod : *mod;
+}
+
 void host_register(std::string_view name, HostFunction function) { functions()[std::string(name)] = function; }
 
 Value success(Value value) { return Value::Map{{"ok", true}, {"value", std::move(value)}}; }
@@ -131,6 +136,9 @@ void host_invoke(gt::pc::Engine& e, std::uint32_t out, std::uint32_t argc, std::
   }
   if (wrong == nullptr) {
     g_context.engine = &e;
+    const int mod = gt::pc::running_mod(e);
+    g_context.framed = mod >= 0;
+    g_context.mod = mod >= 0 ? mod : g_context.told;
     try {
       gt::pc::give_value(e, out, function(g_context, args));
       g_context.engine = nullptr;

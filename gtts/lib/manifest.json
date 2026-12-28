@@ -1,7 +1,7 @@
 {
   "schema": "gtts.manifest.v1",
   "name": "gtts",
-  "apiVersion": "1.2.0",
+  "apiVersion": "1.2.1",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "modules": [
@@ -1007,7 +1007,8 @@
               "name": "picture",
               "type": "string",
               "readonly": true,
-              "doc": "The mod's picture on the tile, drawn at 80x68: \"logo\" for pictures/logo.png or pictures/logo.svg."
+              "optional": true,
+              "doc": "The mod's picture on the tile, drawn at 80x68: \"logo\" for pictures/logo.png or pictures/logo.svg. Left out (since 1.2.1), the tile shows a spark plug, and menuTiles() names it \"@default\"."
             }
           ]
         },
@@ -4714,7 +4715,7 @@
         {
           "name": "addCredits",
           "summary": "Add or remove credits in the active profile.",
-          "description": "Adds delta credits; a negative delta takes them away. The balance must stay within 0 to 999999999. The game itself knows at most 99,000,000: adding stops there, and the answer is what the player has then.",
+          "description": "Adds delta credits; a negative delta takes them away. More than the player has is not taken: invalid_credits. The game knows at most 99,000,000: adding stops there, and the answer is what the player has then.",
           "path": "live",
           "params": [
             {
@@ -7014,7 +7015,7 @@
               "name": "apiVersion",
               "type": "string",
               "readonly": true,
-              "doc": "The version of this library, like \"1.2.0\"."
+              "doc": "The version of this library, like \"1.2.1\"."
             },
             {
               "name": "gameVersion",
@@ -8081,7 +8082,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             }
           ],
           "returns": {
@@ -8106,7 +8107,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             },
             {
               "name": "value",
@@ -8135,7 +8136,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             }
           ],
           "returns": {
@@ -8160,7 +8161,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             },
             {
               "name": "value",
@@ -8189,7 +8190,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             }
           ],
           "returns": {
@@ -8214,7 +8215,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             },
             {
               "name": "value",
@@ -8243,7 +8244,7 @@
             {
               "name": "key",
               "type": "string",
-              "doc": "1 to 128 characters without control characters."
+              "doc": "1 to 128 bytes, in which letters beyond a to z take two or more, without control characters."
             }
           ],
           "returns": {

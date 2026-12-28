@@ -6,6 +6,8 @@
 // asks for waits here until then. Without a mod nothing in the game's memory is touched.
 #pragma once
 
+#include "mod/api/gtts_host.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -24,7 +26,7 @@ using Physics = std::array<std::optional<float>, kFactors>;
 
 // What mod `mod` wants, on top of what it wanted before; an empty one stays. Where two mods set the same factor the
 // last one has it, and the other gets it back when that one resets. Returns the mods it was taken from, a bit each.
-std::uint32_t change_physics(int mod, const Physics& change);
+ModSet change_physics(int mod, const Physics& change);
 void reset_physics(int mod);
 
 int cars();  // on the course now, 0 outside a race

@@ -14,9 +14,8 @@ function good(value: Any): Any {
   return __var("gtts:events::success")(value);
 }
 
-function isNumber(value: Any): boolean {
-  const whole: boolean = value != null && (value.isInstanceOf(__var("System::Int")) || value.isInstanceOf(__var("System::Long")));
-  return whole || (value != null && (value.isInstanceOf(__var("System::Float")) || value.isInstanceOf(__var("System::Double"))));
+function isNumber(value: Any): Any {
+  return __var("gtts:events::isNumber")(value);
 }
 
 // The fields with a number: the name; the smallest and the largest value; how many of the game's units one is.
@@ -46,7 +45,7 @@ function fields(cp: Any): Any {
 function tyre(name: Any): int {
   let i: int = 0;
   while (i < TYRES.length) {
-    if (name.isInstanceOf(__var("System::String")) && name == TYRES[i]) {
+    if (__var("gtts:events::isText")(name) && name == TYRES[i]) {
       return FIRST_TYRE + i;
     }
     i = i + 1;
@@ -102,7 +101,7 @@ function write(cp: Any, name: string, value: int): void {
 
 // `setup` on the car `cp`, all of it or nothing. `paved`: the course leaves the choice of tyres.
 export function apply(cp: Any, setup: Any, paved: boolean): Any {
-  if (!setup.isInstanceOf(__var("System::Map"))) {
+  if (!__var("gtts:events::isMap")(setup)) {
     return bad("a setup must be an object");
   }
   const front: Any = setup["tyresFront"];

@@ -6,19 +6,19 @@
 # gt-at3wav reads the RIFF file itself and does not link libavformat.
 #
 # No GPL components: --disable-gpl --disable-version3 and no external codecs.
-# FFmpeg 7.1.1 has a Makefile bug with only H264_SEI enabled (h2645_sei.o calls
+# FFmpeg 7.1 has a Makefile bug with only H264_SEI enabled (h2645_sei.o calls
 # ff_aom_uninit_film_grain_params but aom_film_grain.o is only listed under
 # HEVC_SEI); the sed below links it in.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-version="${FFMPEG_VERSION:-7.1.1}"
+version="${FFMPEG_VERSION:-7.1.6}"
 root="${FFMPEG_ROOT:-$repo/work/ffmpeg-lgpl}"
 src="$root/ffmpeg-$version"
 build="$root/build"
 prefix="$root/install"
 tarball="$root/ffmpeg-$version.tar.xz"
-sha256="${FFMPEG_SHA256:-733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1}"
+sha256="${FFMPEG_SHA256:-d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f}"
 
 mkdir -p "$root"
 if [[ ! -f "$src/configure" ]]; then
@@ -30,7 +30,7 @@ if [[ ! -f "$src/configure" ]]; then
     tar -xJf "$tarball" -C "$root"
 fi
 
-# Link aom_film_grain.o for H.264 SEI (FFmpeg 7.1.1 Makefile bug).
+# Link aom_film_grain.o for H.264 SEI (FFmpeg 7.1 Makefile bug).
 if grep -q '^OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o$' "$src/libavcodec/Makefile"; then
     sed -i 's/^OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o$/OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o aom_film_grain.o/' \
         "$src/libavcodec/Makefile"
@@ -38,14 +38,15 @@ fi
 
 mkdir -p "$build"
 cd "$build"
-# CC, AR and RANLIB as given (tools/release/build_host.sh: Zig for an older glibc).
-"$src/configure" \
+# CC, AR and RANLIB as given (tools/release/build_host.sh: Zig for an older glibc). Configure is named from here,
+# and there are no debug symbols, so that no folder of the building PC travels in the libraries.
+"../ffmpeg-$version/configure" \
     ${CC:+--cc="$CC"} ${AR:+--ar="$AR"} ${RANLIB:+--ranlib="$RANLIB"} \
     --prefix="$prefix" \
     --disable-everything --disable-programs --disable-doc \
     --disable-avfilter --disable-avdevice \
     --disable-swresample --disable-postproc --disable-network \
-    --disable-autodetect --disable-x86asm \
+    --disable-autodetect --disable-x86asm --disable-debug \
     --enable-shared --enable-avcodec --enable-avformat --enable-avutil --enable-swscale \
     --enable-decoder=h264,atrac3p,vorbis,flac,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
     --enable-demuxer=ogg,wav,flac --enable-parser=h264,flac \
@@ -65,6 +66,6 @@ make -j "${JOBS:-4}"
 make install
 mkdir -p "$prefix/bin"
 # It looks for the libraries beside itself (packaged) and in ../lib (this tree).
-"${CC:-cc}" -O2 -std=c11 -Wall -Wextra -Werror -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" \
+"${CC:-cc}" -O2 -std=c11 -Wall -Wextra -Werror -s -I"$prefix/include" "$repo/tools/audio/gt-at3wav.c" \
     -o "$prefix/bin/gt-at3wav" -L"$prefix/lib" -lavcodec -lavutil -lm -Wl,-rpath,'$ORIGIN:$ORIGIN/../lib'
 echo "FFmpeg $version (LGPL, H.264 + ATRAC3plus + Vorbis/PCM + Ogg/WAV + swscale, shared) and gt-at3wav installed to $prefix"

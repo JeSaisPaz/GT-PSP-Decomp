@@ -33,6 +33,7 @@
 #include "mod/api/gtts_host.hpp"
 #include "mod/pictures.hpp"
 #include "app/car_portrait.hpp"
+#include "app/game_lock.hpp"
 #include "app/save_list_view.hpp"
 #include "app/launch_options.hpp"
 #include "ge/softraster/softraster.hpp"
@@ -286,6 +287,8 @@ static int play(int argc, char **argv)
         // 3. Guest RAM in the arena, EBOOT at its guest addresses (recompiled loader).
         gt::native::GuestMappings mappings;
         auto rt = gt::native::make_arena_runtime(gt::native::hle_ram_size(gt_arena_size()), &mappings);
+        // A picture for the launcher may be drawn beside a game: it touches no save.
+        if (launch.car_portrait.empty()) gt::app::hold_game_lock(std::filesystem::path(log_path).parent_path() / "lock");
         log_line("[native] guest ram " + hex32(GT_ARENA_BASE) + "+" + std::to_string(mappings.ram_size >> 20) +
                  "M" + (mappings.ram_uncached_alias ? " uncached=" + hex32(gt::native::kUncachedRamAlias) : std::string()) +
                  (mappings.edram ? " edram=" + hex32(gt::native::kEdramBase) + " (mirrors, uncached 0x44000000)" : std::string()) +

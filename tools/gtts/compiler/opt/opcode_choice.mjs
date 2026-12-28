@@ -88,27 +88,31 @@ function analyzeHelper(ins) {
   return { ...pure, name: ins.operands && ins.operands.name, module: true };
 }
 
+// The small functions this frame keeps in a variable. `moved`: the variable gets another value, too, so which function a
+// call finds is not known here, and it stays a call.
 function collectLocalHelpers(frame) {
   const map = new Map();
+  const writes = new Map();
   const ins = frame.instructions || [];
-  for (let i = 0; i + 3 < ins.length; i++) {
-    if (opName(ins[i + 1]) !== 'FUNCTION_CONST' || !ins[i + 1].child) continue;
-    if (opName(ins[i + 2]) !== 'VARIABLE_PUSH' || opName(ins[i + 3]) !== 'ASSIGN_POP') continue;
-    const syms = Array.isArray(ins[i + 2].operands.syms) ? ins[i + 2].operands.syms : [];
-    if (syms.length !== 1) continue;
-    const pure = analyzePurity(ins[i + 1].child);
-    if (!pure) continue;
-    map.set(`${syms[0]}:${Number(ins[i + 2].operands.idx) >>> 0}`, {
-      ...pure,
-      name: syms[0],
-      slot: Number(ins[i + 2].operands.idx) >>> 0,
-      module: false,
-    });
+  ins.forEach(({ operands }, i) => {
+    if (opName(ins[i]) !== 'VARIABLE_PUSH' || operands.syms?.length !== 1) return;
+    const key = `${operands.syms[0]}:${Number(operands.idx) >>> 0}`;
+    const before = ins[i - 1];
+    writes.set(key, [...writes.get(key) ?? [], { ins: ins[i], nothing: Boolean(before) && opName(before) === 'NIL_CONST' }]);
+    if (i < 2 || !before.child || opName(before) !== 'FUNCTION_CONST' || opName(ins[i + 1] ?? {}) !== 'ASSIGN_POP') return;
+    const pure = analyzePurity(before.child);
+    if (pure) map.set(key, { ...pure, name: operands.syms[0], module: false, written: ins[i] });
+  });
+  for (const [key, helper] of map) {
+    const values = writes.get(key).filter((write) => !write.nothing);
+    helper.moved = writes.get(key).length > 1;
+    helper.warned = values.length < 2;
+    helper.last = values.at(-1).ins;
   }
   return map;
 }
 
-function inlineIntoFrame(frame, moduleHelpers) {
+function inlineIntoFrame(frame, moduleHelpers, warn) {
   const localHelpers = collectLocalHelpers(frame);
   let changed = true;
   let guard = 0;
@@ -151,6 +155,14 @@ function inlineIntoFrame(frame, moduleHelpers) {
         args.push(argIns);
       }
       if (!ok) continue;
+      if (helper.moved) {
+        // Older versions of the compiler put the last function here, which is right only straight behind it.
+        const from = ins.indexOf(helper.last);
+        const right = helper.last === helper.written && from < i && ![...targets].some((target) => target > from && target <= i);
+        if (!right && !helper.warned) warn?.(load.line, helper.name);
+        helper.warned ||= !right;
+        continue;
+      }
       const replacement = [];
       for (const b of helper.body) {
         if (opName(b) === 'VARIABLE_EVAL') {
@@ -171,7 +183,7 @@ function inlineIntoFrame(frame, moduleHelpers) {
   }
 }
 
-export function inlineHelpers(ir) {
+export function inlineHelpers(ir, warn) {
   const out = cloneModule(ir);
   const helpers = new Map();
   const helperFrames = new Set();
@@ -183,7 +195,7 @@ export function inlineHelpers(ir) {
     }
   }
   walkFrames(out.root, (frame) => {
-    if (!helperFrames.has(frame)) inlineIntoFrame(frame, helpers);
+    if (!helperFrames.has(frame)) inlineIntoFrame(frame, helpers, warn);
   });
   return out;
 }

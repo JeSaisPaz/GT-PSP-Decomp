@@ -27,6 +27,20 @@ test('tiles are checked as in the double', () => {
   assert.deepEqual(live.ownTiles(0).value.map((t) => ({ ...t })), double.menuTiles().value);
 });
 
+test('a tile without a picture has the built-in one, a wrong name is refused', () => {
+  const live = load('ui_state.ts');
+  const double = createUiDouble({ pictures: [] }).module;
+  assert.equal(answer(double.registerMenuTile({ id: 'plain', title: 'T' })), 'ok');
+  // What ui.ts passes on when the mod names no picture.
+  assert.equal(answer(live.addTile(0, 'plain', 'T', '', '@default', false)), 'ok');
+  assert.equal(live.at(0).tile.picture, '@default');
+  assert.deepEqual(live.ownTiles(0).value.map((t) => ({ ...t })), double.menuTiles().value);
+  const wrong = answer(live.addTile(0, 'wrong', 'T', '', 'missing', false));
+  assert.equal(wrong, 'unknown_picture: the mod has no picture missing');
+  assert.equal(wrong, answer(double.registerMenuTile({ id: 'wrong', title: 'T', picture: 'missing' })));
+  assert.equal(live.count(), 1);
+});
+
 test('pictures are checked as in the double', () => {
   const live = load('ui_state.ts');
   const double = createUiDouble({ pictures: ['logo'] }).module;

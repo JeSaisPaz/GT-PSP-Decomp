@@ -1,5 +1,6 @@
 // gt.settings as the game reads and writes it, and the PC page's values over it.
 #include "platform/pc_settings.hpp"
+#include "vfs/whole_file.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -72,12 +73,17 @@ int main() {
   // Saving changes our members only; what we do not know stays.
   s->resolution = 1440;
   s->monitor = 1;
+  // Through the writer of the saves, which forces it to the disk: a power cut leaves the old file or the new one.
+  static int steps = 0;
+  gt::vfs::g_save_step_hook = [] { ++steps; };
   CHECK(gt::pc::save_pc_settings(path, *s, &error));
+  gt::vfs::g_save_step_hook = nullptr;
+  CHECK(steps > 0);
   CHECK(has(path, "\"gt.settings.v3\"") && !has(path, "resolution_scale"));
   CHECK(has(path, "\"ram_mb\": 128") && has(path, "\"controls\": \"my.ini\"") && has(path, "\"language\": \"fr\""));
   CHECK(has(path, "2.5") && has(path, "\"a\\\"b\"") && has(path, "\"later\""));
   CHECK(gt::pc::load_pc_settings(path, &error) == *s);
-  CHECK(!fs::exists(dir / "settings.json.bad") && !fs::exists(dir / "settings.json.new"));
+  CHECK(!fs::exists(dir / "settings.json.bad") && !fs::exists(dir / "settings.json.tmp"));
   // Original has no enhancements, or the launcher would refuse the file.
   s->enhanced = false;
   CHECK(gt::pc::save_pc_settings(path, *s, &error) && has(path, "\"enhancements\": false"));

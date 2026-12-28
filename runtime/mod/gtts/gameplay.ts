@@ -40,7 +40,7 @@ __rawFunctionDefine("mine", () => {
   let mod!: any;
   mod = __var("gtts:events::owner", 0)();
   if (mod < (0 as int)) {
-    mod = 32 as int;
+    mod = __var("gtts:events::host", 2)("core.most", [] as any);
   }
   if (changes[mod] == null) {
     changes[mod] = __var("gtts:launch::fresh", 1)();
@@ -54,12 +54,14 @@ __rawFunctionDefine("change", (race: any) => {
   let next!: any;
   let one!: any;
   let i!: int;
+  let last!: int;
   if (__var("gtts:launch::running", 0)() != null) {
     return;
   }
   next = null;
   i = 0 as int;
-  while (i < (33 as int)) {
+  last = __var("gtts:events::host", 3)("core.most", [] as any);
+  while (i <= last) {
     one = changes[i];
     if (one != null) {
       if (next == null) {

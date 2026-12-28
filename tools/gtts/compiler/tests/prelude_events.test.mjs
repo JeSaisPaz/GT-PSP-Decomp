@@ -82,3 +82,48 @@ test('career_ready comes before the first menu after the game has put the save i
   gtts.dispatch('menu_open', 'GTTopRoot', null, 'GB');
   assert.deepEqual(seen, ['BootRoot false', 'ready true', 'MovieRoot true', 'GTTopRoot true', 'ready true', 'GTTopRoot true']);
 });
+
+test('what a mod writes into an event reaches no other mod', () => {
+  const race = (g) => { g.enter(0); g.leave(0); };
+  const menu = (g) => g.dispatch('menu_open', 'GTTopRoot', null, 'GB');
+  for (const [event, go, spoil] of [
+    ['menu_open', menu, (p) => { p.menuId = 'Changed'; p.kind = 'race_end'; }],
+    ['race_end', race, (p) => { p.position = 1; p.finished = true; p.prize = 9999; p.kind = 'menu_open'; }],
+    ['race_grid', (g) => g.raceGrid(4, 2, false), (p) => { p.cars = 1; }],
+    ['frame', (g) => g.frame(), (p) => { p.deltaMs = 0; p.kind = 'race_end'; }],
+  ]) {
+    const heard = (first) => {
+      const g = events();
+      const seen = [];
+      const late = event === 'race_end' ? 'menu_open' : 'race_end';  // hears nothing
+      g.own(0);
+      g.on(event, first);
+      for (const [mod, name] of [[1, event], [2, late]]) {
+        g.own(mod);
+        g.on(name, (p) => seen.push([mod, { ...p }]));
+      }
+      g.own(-1);
+      go(g);
+      return seen;
+    };
+    const plain = heard(() => {});
+    assert.equal(plain.length, 1);
+    assert.equal(plain[0][1].kind, event);
+    assert.deepEqual(heard(spoil), plain, event);
+  }
+});
+
+test('a mod that launches a race from race_end is not named the owner of the one that ended', () => {
+  const g = events();
+  const seen = [];
+  g.own(0);
+  g.on('race_end', () => g.launched());
+  g.own(1);
+  g.on('race_end', (p) => seen.push(p.owner));
+  g.own(1);
+  g.launched();
+  g.own(-1);
+  g.enter(0);
+  g.leave(0);
+  assert.deepEqual(seen, [true]);
+});

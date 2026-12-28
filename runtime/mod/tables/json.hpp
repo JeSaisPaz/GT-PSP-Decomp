@@ -61,8 +61,14 @@ class JsonParser {
     skip_ws();
     if (pos_ >= text_.size()) { *error = "unexpected end of JSON"; return false; }
     char c = text_[pos_];
-    if (c == '{') return parse_object(out, error);
-    if (c == '[') return parse_array(out, error);
+    if (c == '{' || c == '[') {
+      // Each level is a call: a file of brackets would end the stack.
+      if (depth_ == 64) { *error = "JSON nested too deep (more than 64 levels)"; return false; }
+      ++depth_;
+      const bool ok = c == '{' ? parse_object(out, error) : parse_array(out, error);
+      --depth_;
+      return ok;
+    }
     if (c == '"') { out->type = Json::Type::String; return parse_string(&out->string, error); }
     if (c == 't') return literal("true", Json::Type::Bool, true, out, error);
     if (c == 'f') return literal("false", Json::Type::Bool, false, out, error);
@@ -209,6 +215,7 @@ class JsonParser {
 
   std::string_view text_;
   size_t pos_ = 0;
+  int depth_ = 0;
 };
 
 inline bool parse_json(std::string_view text, Json* out, std::string* error) {

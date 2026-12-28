@@ -37,9 +37,9 @@ cmake -S "$repo/work/sdl3/SDL3-$sdl" -B "$root/build-sdl3" "${toolchain[@]}" \
 cmake --build "$root/build-sdl3" -j "$jobs"
 cmake --install "$root/build-sdl3"
 
-ffmpeg=7.1.1
+ffmpeg=7.1.6
 [[ -d "$root/ffmpeg-$ffmpeg" ]] || fetch "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" \
-    733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
+    d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 # aom_film_grain.o: see build_ffmpeg.sh.
 sed -i 's/^OBJS-$(CONFIG_H264_SEI)                += h264_sei.o h2645_sei.o$/& aom_film_grain.o/' "$root/ffmpeg-$ffmpeg/libavcodec/Makefile"
 # configure and make want one program per tool.

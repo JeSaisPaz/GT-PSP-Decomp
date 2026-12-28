@@ -73,9 +73,11 @@ def main():
         for i in range(0, len(files), args.group):
             units.append(([ROOT / f for f in files[i:i + args.group]], f"obj/{folder.removeprefix('rewrite/')}/{i // args.group}", []))
 
-    # A changed header may be in any object: all are made again (25 s).
-    headers = max(h.stat().st_mtime for folder in ("rewrite", "runtime/native") for kind in ("*.h", "*.inc")
-                  for h in (ROOT / folder).rglob(kind))
+    # A changed header may be in any object: all are made again (25 s). So may a .c file that is no unit's own
+    # (game_image_glue.c includes race_hooks.c).
+    compiled = {s for sources, _, _ in units for s in sources}
+    headers = max(h.stat().st_mtime for folder in ("rewrite", "runtime/native") for kind in ("*.h", "*.inc", "*.c")
+                  for h in (ROOT / folder).rglob(kind) if kind != "*.c" or (folder == "runtime/native" and h not in compiled))
 
     def compile_unit(sources, name, flags):
         """-> [object files], [(source, error)]"""

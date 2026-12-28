@@ -88,7 +88,7 @@ pub struct Manifest {
     /// Caller-supplied mod root path, normalized to `/` separators.
     #[serde(skip)]
     pub root: String,
-    /// Auto-discovered `scripts/**/*.ts`, relative to the mod root, sorted.
+    /// Auto-discovered `scripts/**/*.ts` that the game starts (see [`exports_main`]), relative to the mod root, sorted.
     #[serde(skip)]
     pub scripts: Vec<String>,
     /// Auto-discovered `patches/**/*.json`, relative to the mod root, sorted.
@@ -120,7 +120,7 @@ impl Manifest {
         })?;
         manifest.validate()?;
         manifest.root = normalize_path(dir);
-        manifest.scripts = discover(dir, "scripts", "ts")?;
+        manifest.scripts = scripts_of(dir, &manifest)?;
         manifest.patches = discover(dir, "patches", "json")?;
         manifest.replaces_scripts = holds_game_script(dir)?;
         Ok(manifest)
@@ -153,6 +153,24 @@ impl Manifest {
         }
         let message = format!("mod '{}' requires api '{}', host api is {host}", self.id, self.api);
         Err(CoreError::new(crate::E_API_INCOMPATIBLE, message).with_mod(&self.id))
+    }
+
+    /// What a mod must keep to beyond [`Self::validate`] before it is packed and published. A mod installed before
+    /// there was such a rule still loads.
+    pub fn check_publishable(&self) -> Result<()> {
+        let fail = |msg: String| Err(CoreError::new(E_MANIFEST_FIELD, msg).with_mod(&self.id));
+        if !is_release_version(&self.version) {
+            return fail(format!(
+                "version '{}' cannot be published: write it in small letters, such as 1.1.0-rc1",
+                self.version
+            ));
+        }
+        for (field, text) in [("name", &self.name), ("author", &self.author)] {
+            if text.chars().any(is_invisible) {
+                return fail(format!("{field} holds a character that cannot be seen"));
+            }
+        }
+        Ok(())
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -299,11 +317,29 @@ pub fn is_valid_mod_id(id: &str) -> bool {
 }
 
 fn is_safe_relative_path(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && !path.contains(':')
-        && path.split('/').all(|part| !part.is_empty() && part != "..")
+    validate_entry_name(path, &Limits::default()).is_ok()
+}
+
+/// A version the Workshop publishes and every launcher takes: also a folder name on every system, so lower case
+/// (Windows does not tell the two apart) and not ending like a checksum file.
+pub fn is_release_version(version: &str) -> bool {
+    version.len() <= 64
+        && !version.bytes().any(|b| b.is_ascii_uppercase())
+        && !version.ends_with(".sha256")
+        && semver::Version::parse(version).is_ok()
+}
+
+/// Which of two versions is the newer one, for the Workshop's server and the launcher alike. What is no version is
+/// older than any.
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    semver::Version::parse(a).ok().cmp(&semver::Version::parse(b).ok())
+}
+
+/// Whether `c` takes no place in a line, so that two names with and without it look the same.
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{e0000}'..='\u{e0fff}')
 }
 
 fn normalize_path(path: &Path) -> String {
@@ -334,6 +370,77 @@ pub fn has_layout_header(source: &str) -> bool {
     packed.to_ascii_lowercase().contains("@gtts")
 }
 
+/// Whether a file of `scripts/` is a script of its own, which the game starts at `main()`, and not one that others
+/// import: whether it declares `function main` at its top level, which is all the compiler makes a `main()` of.
+/// Comments and texts do not count. True for what this cannot read to its end.
+pub fn exports_main(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let part_of_name = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80;
+    let mut open: Vec<u8> = Vec::new(); // `{`, `(`, `[` and, for a template text, `` ` ``
+    let mut words = ["", "", ""]; // the last three names, with nothing but space and comments between
+    let mut i = 0;
+    while let Some(rest) = bytes.get(i..).filter(|rest| !rest.is_empty()) {
+        if open.last() == Some(&b'`') {
+            match rest {
+                [b'\\', ..] => i += 2,
+                [b'`', ..] => {
+                    open.pop();
+                    i += 1;
+                }
+                [b'$', b'{', ..] => {
+                    open.push(b'{');
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+            continue;
+        }
+        match rest {
+            [b'/', b'/', ..] => i += rest.iter().position(|b| *b == b'\n').unwrap_or(rest.len()),
+            [b'/', b'*', ..] => match rest[2..].windows(2).position(|w| w == b"*/") {
+                Some(end) => i += end + 4,
+                None => return true,
+            },
+            [quote @ (b'"' | b'\''), ..] => {
+                i += 1;
+                loop {
+                    match bytes.get(i) {
+                        None | Some(b'\n') => return true,
+                        Some(b'\\') => i += 2,
+                        Some(b) => {
+                            i += 1;
+                            if b == quote {
+                                break;
+                            }
+                        }
+                    }
+                }
+                words = [""; 3];
+            }
+            [b, ..] if part_of_name(*b) => {
+                let end = i + rest.iter().position(|b| !part_of_name(*b)).unwrap_or(rest.len());
+                words = [words[1], words[2], &source[i..end]];
+                if open.is_empty() && words[1] == "function" && words[2] == "main" && words[0] != "declare" {
+                    return true;
+                }
+                i = end;
+            }
+            _ => {
+                match rest[0] {
+                    b @ (b'{' | b'(' | b'[' | b'`') => open.push(b),
+                    b'}' | b')' | b']' if open.pop().is_none() => return true,
+                    _ => {}
+                }
+                if !rest[0].is_ascii_whitespace() {
+                    words = [""; 3];
+                }
+                i += 1;
+            }
+        }
+    }
+    !open.is_empty()
+}
+
 fn holds_game_script(root: &Path) -> Result<bool> {
     let io = |path: &Path, e: std::io::Error| CoreError::new(E_MANIFEST_IO, format!("{}: {e}", path.display()));
     let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
@@ -362,6 +469,30 @@ fn holds_game_script(root: &Path) -> Result<bool> {
     Ok(false)
 }
 
+/// The files of `scripts/` the game starts, and those `mod.toml` names. The others have no `main()` and are parts of
+/// the scripts that import them; when no file has one, all are listed, so that the author reads what is missing. One
+/// that cannot be read stays listed.
+fn scripts_of(dir: &Path, manifest: &Manifest) -> Result<Vec<String>> {
+    let files = discover(dir, "scripts", "ts")?;
+    let starts = |file: &&String| fs::read_to_string(dir.join(file)).map_or(true, |text| exports_main(&text));
+    let mut scripts: Vec<String> = files.iter().filter(starts).cloned().collect();
+    if scripts.is_empty() {
+        return Ok(files);
+    }
+    let named = manifest.script_patches.iter().map(|p| &p.script).chain(manifest.raw_hooks.iter().map(|h| &h.script));
+    scripts.extend(named.filter(|file| files.contains(file)).cloned());
+    scripts.sort();
+    scripts.dedup();
+    Ok(scripts)
+}
+
+/// The files of `scripts/` that the game does not start: parts of the scripts, when those import them.
+pub fn script_parts(dir: &Path, manifest: &Manifest) -> Result<Vec<String>> {
+    let mut files = discover(dir, "scripts", "ts")?;
+    files.retain(|file| !manifest.scripts.contains(file) && manifest.data_entry.as_ref() != Some(file) && !file.ends_with(".d.ts"));
+    Ok(files)
+}
+
 fn discover(root: &Path, top: &str, ext: &str) -> Result<Vec<String>> {
     let base = root.join(top);
     let mut out = Vec::new();
@@ -387,6 +518,9 @@ fn discover(root: &Path, top: &str, ext: &str) -> Result<Vec<String>> {
             } else if file_type.is_file()
                 && entry.path().extension().and_then(|e| e.to_str()) == Some(ext)
             {
+                // The game would refuse to start over it.
+                validate_entry_name(&child_rel, &Limits::default())
+                    .map_err(|e| CoreError::new(E_MANIFEST_FIELD, e.message))?;
                 out.push(child_rel);
             }
         }

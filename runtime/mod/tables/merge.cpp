@@ -89,6 +89,23 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
   std::vector<PatchRef> patch_refs;
   std::map<std::string, std::vector<std::string>> whole_override_mods;
   std::vector<ContentOp> content_ops;
+  // The mods whose files or patches made the bytes of a path, to name them when those cannot be read.
+  std::map<std::string, std::set<std::string>> writers;
+  auto file_name = [&](const std::string& path) {
+    std::string name = "GT.VOL/" + path;
+    if (const auto it = writers.find(path); it != writers.end()) {
+      const char* separator = " (from mod ";
+      for (const auto& id : it->second) {
+        name += separator + id;
+        separator = ", ";
+      }
+      name += ")";
+    }
+    return name;
+  };
+  auto prefix_errors = [&](size_t from, const std::string& what) {
+    for (size_t i = from; i < result.errors.size(); ++i) result.errors[i].message = what + ": " + result.errors[i].message;
+  };
 
   auto ensure_loaded = [&](const std::string& path) -> bool {
     if (loaded[path]) return true;
@@ -114,6 +131,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
       loaded[path] = true;
       touched.insert(path);
       whole_override_mods[path].push_back(mod.mod_id);
+      writers[path].insert(mod.mod_id);
     }
 
     // 2. Record patches in file and op order.
@@ -121,19 +139,20 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
       size_t errors_before = result.errors.size();
       Json root;
       std::string error;
+      const std::string patch_name = "mod " + mod.mod_id + ": " + file.name;
       if (!parse_json(file.json, &root, &error) || !root.is_object()) {
-        result.errors.push_back({"E_PATCH_FORMAT", file.name + ": invalid JSON: " + error});
+        result.errors.push_back({"E_PATCH_FORMAT", patch_name + ": invalid JSON: " + error});
         continue;
       }
       if (const Json* m = root.get("mod"); m && m->is_string() && m->string != mod.mod_id) {
-        result.errors.push_back({"E_PATCH_MOD", file.name + ": patch mod '" + m->string +
+        result.errors.push_back({"E_PATCH_MOD", patch_name + ": patch mod '" + m->string +
                                              "' does not match mod '" + mod.mod_id + "'"});
         continue;
       }
       std::vector<Json> groups;
       collect_group(root, &groups);
       if (groups.empty()) {
-        result.errors.push_back({"E_PATCH_FORMAT", file.name + ": patch file contains no patch groups"});
+        result.errors.push_back({"E_PATCH_FORMAT", patch_name + ": patch file contains no patch groups"});
         continue;
       }
       for (const auto& group_json : groups) {
@@ -142,7 +161,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
         const Json* ops_val = group_json.get("ops");
         if (!format_val || !format_val->is_string() || !table_val || !table_val->is_string() ||
             !ops_val || !ops_val->is_array()) {
-          result.errors.push_back({"E_PATCH_FORMAT", file.name + ": malformed patch group"});
+          result.errors.push_back({"E_PATCH_FORMAT", "malformed patch group"});
           continue;
         }
         if (format_val->string == "gt.content.v1") {
@@ -176,7 +195,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
           }
           group.path = expand_xml_path(*group.xml_schema, group.xml.table);
         } else {
-          result.errors.push_back({"E_PATCH_FORMAT", file.name + ": unknown patch format '" + group.format + "'"});
+          result.errors.push_back({"E_PATCH_FORMAT", "unknown patch format '" + group.format + "'"});
           continue;
         }
         if (group.path.empty()) continue;
@@ -223,36 +242,52 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
                                          [](const auto& op) { return op.row_is_name; });
           if (named && path.size() > 4 && path.compare(path.size() - 4, 4, ".dbt") == 0) {
             const std::string idi_path = path.substr(0, path.size() - 4) + ".idi";
-            if (ensure_loaded(idi_path) && parse_idi(current[idi_path], &idi, &result.errors)) idi_ptr = &idi;
+            if (ensure_loaded(idi_path)) {
+              const size_t before = result.errors.size();
+              if (parse_idi(current[idi_path], &idi, &result.errors)) idi_ptr = &idi;
+              prefix_errors(before, file_name(idi_path));
+            }
           }
           for (const auto& op : group.specdb.ops) {
             size_t before = result.errors.size();
             std::vector<uint8_t> bytes = current[path];
             DbtTable table;
-            if (!parse_dbt(bytes, &table, &result.errors)) continue;
-            SpecdbPatch one;
-            one.table = group.specdb.table;
-            one.ops.push_back(op);
-            bool changed = apply_specdb_patch(&table, one, specdb_schema, idi_ptr, bytes, &result.errors);
-            if (result.errors.size() != before) continue;
+            bool changed = false;
+            if (parse_dbt(bytes, &table, &result.errors)) {
+              SpecdbPatch one;
+              one.table = group.specdb.table;
+              one.ops.push_back(op);
+              changed = apply_specdb_patch(&table, one, specdb_schema, idi_ptr, bytes, &result.errors);
+            }
+            if (result.errors.size() != before) {
+              prefix_errors(before, file_name(path));
+              continue;
+            }
             if (changed) {
               current[path] = encode_dbt(table);
               touched.insert(path);
+              writers[path].insert(mod.mod_id);
             }
           }
         } else if (group.format == "gt.strdb.v1") {
           for (const auto& op : group.strdb.ops) {
             size_t before = result.errors.size();
             StrTable table;
-            if (!parse_sdb(current[path], &table, &result.errors)) continue;
-            StrPatch one;
-            one.table = group.strdb.table;
-            one.ops.push_back(op);
-            bool changed = apply_strdb_patch(&table, one, &result.errors);
-            if (result.errors.size() != before) continue;
+            bool changed = false;
+            if (parse_sdb(current[path], &table, &result.errors)) {
+              StrPatch one;
+              one.table = group.strdb.table;
+              one.ops.push_back(op);
+              changed = apply_strdb_patch(&table, one, &result.errors);
+            }
+            if (result.errors.size() != before) {
+              prefix_errors(before, file_name(path));
+              continue;
+            }
             if (changed) {
               current[path] = encode_sdb(table);
               touched.insert(path);
+              writers[path].insert(mod.mod_id);
             }
           }
         } else {
@@ -262,14 +297,18 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
             one.table = group.xml.table;
             one.ops.push_back(op);
             std::vector<uint8_t> out;
-            if (!apply_xml_patch(*group.xml_schema, current[path], one, &out, &result.errors)) continue;
-            if (result.errors.size() != before) continue;
+            if (!apply_xml_patch(*group.xml_schema, current[path], one, &out, &result.errors) ||
+                result.errors.size() != before) {
+              prefix_errors(before, file_name(path));
+              continue;
+            }
             current[path] = std::move(out);
             touched.insert(path);
+            writers[path].insert(mod.mod_id);
           }
         }
       }
-      (void)errors_before;
+      prefix_errors(errors_before, patch_name);
     }
   }
 
@@ -289,6 +328,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
       touched.insert(path);
     };
     files.decode_png = input.decode_png;
+    files.name = file_name;
     result.content = apply_content(content_ops, specdb_schema, files);
   }
 

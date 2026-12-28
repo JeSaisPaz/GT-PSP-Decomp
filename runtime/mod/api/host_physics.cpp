@@ -49,7 +49,7 @@ Value check(HostContext&, std::span<const Value> args) {
   return wrong.nil() ? success() : wrong;
 }
 
-// [spec, mod]: for the race that opens or runs, until it is left.
+// [spec, mod]: the mod counts only where the library works by itself; for the race that opens or runs, until it is left.
 Value set(HostContext& c, std::span<const Value> args) {
   race::Physics physics;
   if (Value wrong = read(arg(args, 0), physics); !wrong.nil()) return wrong;
@@ -58,8 +58,7 @@ Value set(HostContext& c, std::span<const Value> args) {
     for (std::size_t i = 0; i < race::kFactors; ++i)
       if (physics[i] && i != race::kGameSpeed)
         return failure("wrong_place", "a replay drives as its race did, only gameSpeed can change");
-  const std::int32_t* for_mod = arg(args, 1).integer();
-  const int mod = for_mod != nullptr ? *for_mod : c.mod;
+  const int mod = acting(c, arg(args, 1));
   watch_race();
   took_over(mod, race::change_physics(mod, physics), "how the race drives");
   return success();

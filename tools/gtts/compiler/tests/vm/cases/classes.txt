@@ -1,0 +1,500 @@
+### lets
+let v0 = 0;
+let v1 = 1;
+let v2 = 2;
+let v3 = 3;
+let v4 = 4;
+let v5 = 5;
+let v6 = 6;
+let v7 = 7;
+let v8 = 8;
+let v9 = 9;
+let v10 = 10;
+let v11 = 11;
+let v12 = 12;
+let v13 = 13;
+let v14 = 14;
+let v15 = 15;
+let v16 = 16;
+let v17 = 17;
+let v18 = 18;
+let v19 = 19;
+let v20 = 20;
+let v21 = 21;
+let v22 = 22;
+let v23 = 23;
+let v24 = 24;
+let v25 = 25;
+let v26 = 26;
+let v27 = 27;
+let v28 = 28;
+let v29 = 29;
+---
+log(String(v0 + v29));
+### fns
+function f0(): number { return 0; }
+function f1(): number { return 1; }
+function f2(): number { return 2; }
+function f3(): number { return 3; }
+function f4(): number { return 4; }
+function f5(): number { return 5; }
+function f6(): number { return 6; }
+function f7(): number { return 7; }
+function f8(): number { return 8; }
+function f9(): number { return 9; }
+function f10(): number { return 10; }
+function f11(): number { return 11; }
+function f12(): number { return 12; }
+function f13(): number { return 13; }
+function f14(): number { return 14; }
+function f15(): number { return 15; }
+function f16(): number { return 16; }
+function f17(): number { return 17; }
+function f18(): number { return 18; }
+function f19(): number { return 19; }
+function f20(): number { return 20; }
+function f21(): number { return 21; }
+function f22(): number { return 22; }
+function f23(): number { return 23; }
+function f24(): number { return 24; }
+function f25(): number { return 25; }
+function f26(): number { return 26; }
+function f27(): number { return 27; }
+function f28(): number { return 28; }
+function f29(): number { return 29; }
+---
+log(String(f0() + f29()));
+### classes
+class C0 { a: number = 0; m(): number { return this.a; } }
+class C1 { a: number = 1; m(): number { return this.a; } }
+class C2 { a: number = 2; m(): number { return this.a; } }
+class C3 { a: number = 3; m(): number { return this.a; } }
+class C4 { a: number = 4; m(): number { return this.a; } }
+class C5 { a: number = 5; m(): number { return this.a; } }
+class C6 { a: number = 6; m(): number { return this.a; } }
+class C7 { a: number = 7; m(): number { return this.a; } }
+class C8 { a: number = 8; m(): number { return this.a; } }
+class C9 { a: number = 9; m(): number { return this.a; } }
+class C10 { a: number = 10; m(): number { return this.a; } }
+class C11 { a: number = 11; m(): number { return this.a; } }
+class C12 { a: number = 12; m(): number { return this.a; } }
+class C13 { a: number = 13; m(): number { return this.a; } }
+class C14 { a: number = 14; m(): number { return this.a; } }
+class C15 { a: number = 15; m(): number { return this.a; } }
+class C16 { a: number = 16; m(): number { return this.a; } }
+class C17 { a: number = 17; m(): number { return this.a; } }
+class C18 { a: number = 18; m(): number { return this.a; } }
+class C19 { a: number = 19; m(): number { return this.a; } }
+class C20 { a: number = 20; m(): number { return this.a; } }
+class C21 { a: number = 21; m(): number { return this.a; } }
+class C22 { a: number = 22; m(): number { return this.a; } }
+class C23 { a: number = 23; m(): number { return this.a; } }
+class C24 { a: number = 24; m(): number { return this.a; } }
+class C25 { a: number = 25; m(): number { return this.a; } }
+class C26 { a: number = 26; m(): number { return this.a; } }
+class C27 { a: number = 27; m(): number { return this.a; } }
+class C28 { a: number = 28; m(): number { return this.a; } }
+class C29 { a: number = 29; m(): number { return this.a; } }
+---
+log(String(new C3().m()));
+### class members
+class C { a0: number = 0; m0(x: number = 2): number { return x; } a1: number = 1; m1(x: number = 2): number { return x; } a2: number = 2; m2(x: number = 2): number { return x; } a3: number = 3; m3(x: number = 2): number { return x; } a4: number = 4; m4(x: number = 2): number { return x; } a5: number = 5; m5(x: number = 2): number { return x; } a6: number = 6; m6(x: number = 2): number { return x; } a7: number = 7; m7(x: number = 2): number { return x; } a8: number = 8; m8(x: number = 2): number { return x; } a9: number = 9; m9(x: number = 2): number { return x; } a10: number = 10; m10(x: number = 2): number { return x; } a11: number = 11; m11(x: number = 2): number { return x; } a12: number = 12; m12(x: number = 2): number { return x; } a13: number = 13; m13(x: number = 2): number { return x; } a14: number = 14; m14(x: number = 2): number { return x; } a15: number = 15; m15(x: number = 2): number { return x; } a16: number = 16; m16(x: number = 2): number { return x; } a17: number = 17; m17(x: number = 2): number { return x; } a18: number = 18; m18(x: number = 2): number { return x; } a19: number = 19; m19(x: number = 2): number { return x; } a20: number = 20; m20(x: number = 2): number { return x; } a21: number = 21; m21(x: number = 2): number { return x; } a22: number = 22; m22(x: number = 2): number { return x; } a23: number = 23; m23(x: number = 2): number { return x; } a24: number = 24; m24(x: number = 2): number { return x; } a25: number = 25; m25(x: number = 2): number { return x; } a26: number = 26; m26(x: number = 2): number { return x; } a27: number = 27; m27(x: number = 2): number { return x; } a28: number = 28; m28(x: number = 2): number { return x; } a29: number = 29; m29(x: number = 2): number { return x; } }
+---
+log(String(new C().m3()));
+### class extends
+class C { a: number = 1; }
+class D0 extends C { b: number = 2; }
+class D1 extends C { b: number = 2; }
+class D2 extends C { b: number = 2; }
+class D3 extends C { b: number = 2; }
+class D4 extends C { b: number = 2; }
+class D5 extends C { b: number = 2; }
+class D6 extends C { b: number = 2; }
+class D7 extends C { b: number = 2; }
+class D8 extends C { b: number = 2; }
+class D9 extends C { b: number = 2; }
+class D10 extends C { b: number = 2; }
+class D11 extends C { b: number = 2; }
+class D12 extends C { b: number = 2; }
+class D13 extends C { b: number = 2; }
+class D14 extends C { b: number = 2; }
+class D15 extends C { b: number = 2; }
+class D16 extends C { b: number = 2; }
+class D17 extends C { b: number = 2; }
+class D18 extends C { b: number = 2; }
+class D19 extends C { b: number = 2; }
+class D20 extends C { b: number = 2; }
+class D21 extends C { b: number = 2; }
+class D22 extends C { b: number = 2; }
+class D23 extends C { b: number = 2; }
+class D24 extends C { b: number = 2; }
+class D25 extends C { b: number = 2; }
+class D26 extends C { b: number = 2; }
+class D27 extends C { b: number = 2; }
+class D28 extends C { b: number = 2; }
+class D29 extends C { b: number = 2; }
+---
+log(String(new D3().b));
+### class list fields
+class C0 { a: number[] = []; b = new Map<string, number>(); }
+class C1 { a: number[] = []; b = new Map<string, number>(); }
+class C2 { a: number[] = []; b = new Map<string, number>(); }
+class C3 { a: number[] = []; b = new Map<string, number>(); }
+class C4 { a: number[] = []; b = new Map<string, number>(); }
+class C5 { a: number[] = []; b = new Map<string, number>(); }
+class C6 { a: number[] = []; b = new Map<string, number>(); }
+class C7 { a: number[] = []; b = new Map<string, number>(); }
+class C8 { a: number[] = []; b = new Map<string, number>(); }
+class C9 { a: number[] = []; b = new Map<string, number>(); }
+class C10 { a: number[] = []; b = new Map<string, number>(); }
+class C11 { a: number[] = []; b = new Map<string, number>(); }
+class C12 { a: number[] = []; b = new Map<string, number>(); }
+class C13 { a: number[] = []; b = new Map<string, number>(); }
+class C14 { a: number[] = []; b = new Map<string, number>(); }
+class C15 { a: number[] = []; b = new Map<string, number>(); }
+class C16 { a: number[] = []; b = new Map<string, number>(); }
+class C17 { a: number[] = []; b = new Map<string, number>(); }
+class C18 { a: number[] = []; b = new Map<string, number>(); }
+class C19 { a: number[] = []; b = new Map<string, number>(); }
+class C20 { a: number[] = []; b = new Map<string, number>(); }
+class C21 { a: number[] = []; b = new Map<string, number>(); }
+class C22 { a: number[] = []; b = new Map<string, number>(); }
+class C23 { a: number[] = []; b = new Map<string, number>(); }
+class C24 { a: number[] = []; b = new Map<string, number>(); }
+class C25 { a: number[] = []; b = new Map<string, number>(); }
+class C26 { a: number[] = []; b = new Map<string, number>(); }
+class C27 { a: number[] = []; b = new Map<string, number>(); }
+class C28 { a: number[] = []; b = new Map<string, number>(); }
+class C29 { a: number[] = []; b = new Map<string, number>(); }
+---
+log(String(new C3().a.length));
+### consts obj
+const o0 = { a: 0, b: [1] };
+const o1 = { a: 1, b: [1] };
+const o2 = { a: 2, b: [1] };
+const o3 = { a: 3, b: [1] };
+const o4 = { a: 4, b: [1] };
+const o5 = { a: 5, b: [1] };
+const o6 = { a: 6, b: [1] };
+const o7 = { a: 7, b: [1] };
+const o8 = { a: 8, b: [1] };
+const o9 = { a: 9, b: [1] };
+const o10 = { a: 10, b: [1] };
+const o11 = { a: 11, b: [1] };
+const o12 = { a: 12, b: [1] };
+const o13 = { a: 13, b: [1] };
+const o14 = { a: 14, b: [1] };
+const o15 = { a: 15, b: [1] };
+const o16 = { a: 16, b: [1] };
+const o17 = { a: 17, b: [1] };
+const o18 = { a: 18, b: [1] };
+const o19 = { a: 19, b: [1] };
+const o20 = { a: 20, b: [1] };
+const o21 = { a: 21, b: [1] };
+const o22 = { a: 22, b: [1] };
+const o23 = { a: 23, b: [1] };
+const o24 = { a: 24, b: [1] };
+const o25 = { a: 25, b: [1] };
+const o26 = { a: 26, b: [1] };
+const o27 = { a: 27, b: [1] };
+const o28 = { a: 28, b: [1] };
+const o29 = { a: 29, b: [1] };
+---
+log(String(o3.a));
+### enums
+enum E0 { A = 0, B }
+enum E1 { A = 1, B }
+enum E2 { A = 2, B }
+enum E3 { A = 3, B }
+enum E4 { A = 4, B }
+enum E5 { A = 5, B }
+enum E6 { A = 6, B }
+enum E7 { A = 7, B }
+enum E8 { A = 8, B }
+enum E9 { A = 9, B }
+enum E10 { A = 10, B }
+enum E11 { A = 11, B }
+enum E12 { A = 12, B }
+enum E13 { A = 13, B }
+enum E14 { A = 14, B }
+enum E15 { A = 15, B }
+enum E16 { A = 16, B }
+enum E17 { A = 17, B }
+enum E18 { A = 18, B }
+enum E19 { A = 19, B }
+enum E20 { A = 20, B }
+enum E21 { A = 21, B }
+enum E22 { A = 22, B }
+enum E23 { A = 23, B }
+enum E24 { A = 24, B }
+enum E25 { A = 25, B }
+enum E26 { A = 26, B }
+enum E27 { A = 27, B }
+enum E28 { A = 28, B }
+enum E29 { A = 29, B }
+---
+log(String(E3.B));
+### default params
+function f0(a: number = 1, b: string = "x"): number { return a; }
+function f1(a: number = 1, b: string = "x"): number { return a; }
+function f2(a: number = 1, b: string = "x"): number { return a; }
+function f3(a: number = 1, b: string = "x"): number { return a; }
+function f4(a: number = 1, b: string = "x"): number { return a; }
+function f5(a: number = 1, b: string = "x"): number { return a; }
+function f6(a: number = 1, b: string = "x"): number { return a; }
+function f7(a: number = 1, b: string = "x"): number { return a; }
+function f8(a: number = 1, b: string = "x"): number { return a; }
+function f9(a: number = 1, b: string = "x"): number { return a; }
+function f10(a: number = 1, b: string = "x"): number { return a; }
+function f11(a: number = 1, b: string = "x"): number { return a; }
+function f12(a: number = 1, b: string = "x"): number { return a; }
+function f13(a: number = 1, b: string = "x"): number { return a; }
+function f14(a: number = 1, b: string = "x"): number { return a; }
+function f15(a: number = 1, b: string = "x"): number { return a; }
+function f16(a: number = 1, b: string = "x"): number { return a; }
+function f17(a: number = 1, b: string = "x"): number { return a; }
+function f18(a: number = 1, b: string = "x"): number { return a; }
+function f19(a: number = 1, b: string = "x"): number { return a; }
+function f20(a: number = 1, b: string = "x"): number { return a; }
+function f21(a: number = 1, b: string = "x"): number { return a; }
+function f22(a: number = 1, b: string = "x"): number { return a; }
+function f23(a: number = 1, b: string = "x"): number { return a; }
+function f24(a: number = 1, b: string = "x"): number { return a; }
+function f25(a: number = 1, b: string = "x"): number { return a; }
+function f26(a: number = 1, b: string = "x"): number { return a; }
+function f27(a: number = 1, b: string = "x"): number { return a; }
+function f28(a: number = 1, b: string = "x"): number { return a; }
+function f29(a: number = 1, b: string = "x"): number { return a; }
+---
+log(String(f3()));
+### arrows
+const f0 = (a: number): number => a;
+const f1 = (a: number): number => a;
+const f2 = (a: number): number => a;
+const f3 = (a: number): number => a;
+const f4 = (a: number): number => a;
+const f5 = (a: number): number => a;
+const f6 = (a: number): number => a;
+const f7 = (a: number): number => a;
+const f8 = (a: number): number => a;
+const f9 = (a: number): number => a;
+const f10 = (a: number): number => a;
+const f11 = (a: number): number => a;
+const f12 = (a: number): number => a;
+const f13 = (a: number): number => a;
+const f14 = (a: number): number => a;
+const f15 = (a: number): number => a;
+const f16 = (a: number): number => a;
+const f17 = (a: number): number => a;
+const f18 = (a: number): number => a;
+const f19 = (a: number): number => a;
+const f20 = (a: number): number => a;
+const f21 = (a: number): number => a;
+const f22 = (a: number): number => a;
+const f23 = (a: number): number => a;
+const f24 = (a: number): number => a;
+const f25 = (a: number): number => a;
+const f26 = (a: number): number => a;
+const f27 = (a: number): number => a;
+const f28 = (a: number): number => a;
+const f29 = (a: number): number => a;
+---
+log(String(f3(4)));
+### abstract
+abstract class A0 { abstract go(): number; }
+abstract class A1 { abstract go(): number; }
+abstract class A2 { abstract go(): number; }
+abstract class A3 { abstract go(): number; }
+abstract class A4 { abstract go(): number; }
+abstract class A5 { abstract go(): number; }
+abstract class A6 { abstract go(): number; }
+abstract class A7 { abstract go(): number; }
+abstract class A8 { abstract go(): number; }
+abstract class A9 { abstract go(): number; }
+abstract class A10 { abstract go(): number; }
+abstract class A11 { abstract go(): number; }
+abstract class A12 { abstract go(): number; }
+abstract class A13 { abstract go(): number; }
+abstract class A14 { abstract go(): number; }
+abstract class A15 { abstract go(): number; }
+abstract class A16 { abstract go(): number; }
+abstract class A17 { abstract go(): number; }
+abstract class A18 { abstract go(): number; }
+abstract class A19 { abstract go(): number; }
+abstract class A20 { abstract go(): number; }
+abstract class A21 { abstract go(): number; }
+abstract class A22 { abstract go(): number; }
+abstract class A23 { abstract go(): number; }
+abstract class A24 { abstract go(): number; }
+abstract class A25 { abstract go(): number; }
+abstract class A26 { abstract go(): number; }
+abstract class A27 { abstract go(): number; }
+abstract class A28 { abstract go(): number; }
+abstract class A29 { abstract go(): number; }
+---
+log("k");
+### ctor
+class A0 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A1 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A2 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A3 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A4 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A5 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A6 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A7 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A8 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A9 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A10 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A11 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A12 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A13 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A14 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A15 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A16 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A17 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A18 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A19 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A20 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A21 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A22 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A23 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A24 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A25 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A26 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A27 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A28 { constructor(private n: number) {} get2(): number { return this.n; } }
+class A29 { constructor(private n: number) {} get2(): number { return this.n; } }
+---
+log(String(new A3(5).get2()));
+### class basics
+class A { n: number; constructor(n: number) { this.n = n; } hi(): string { return "A" + this.n; } }
+class B extends A { m: number = 5; constructor() { super(3); this.m += this.n; } hi(): string { return super.hi() + "B" + this.m; } }
+---
+const b: A = new B(); log(b.hi());
+### class no ctor inherit
+class A { n: number; constructor(n: number) { this.n = n; } }
+class B extends A { k: string = "k"; }
+---
+const b = new B(4); log(b.k + b.n);
+### class super chain of three
+class A { f(): string { return "a"; } }
+class B extends A { f(): string { return super.f() + "b"; } }
+class C extends B { f(): string { return super.f() + "c"; } }
+---
+log(new C().f());
+### class super skips level
+class A { f(): string { return "a"; } }
+class B extends A { }
+class C extends B { f(): string { return super.f() + "c"; } }
+---
+log(new C().f());
+### class super other method
+class A { f(): string { return "a"; } g(): string { return "g"; } }
+class C extends A { f(): string { return super.g() + this.g(); } g(): string { return "G"; } }
+---
+log(new C().f());
+### class field order
+let s = "";
+function t(x: string): number { s += x; return 1; }
+class A { a: number = t("a"); constructor() { t("c"); } }
+class B extends A { b: number = t("b"); constructor() { super(); t("d"); } }
+---
+new B(); log(s);
+### class callback this
+class A { n: number = 3; f(): string { return [1, 2].map((x) => x * this.n).join(); } }
+---
+log(new A().f());
+### class method bound arrow field
+class A { n: number = 3; f = (): number => this.n; }
+---
+const a = new A(); const g = a.f; log(String(g()));
+### class params props
+class A { constructor(public x: number, private y: number = 2) {} s(): number { return this.x + this.y; } }
+---
+log(String(new A(1).s())); log(String(new A(1, 5).x));
+### class compare method chain
+class A { l: number[] = []; add(n: number): A { this.l.push(n); return this; } }
+---
+log(new A().add(1).add(2).l.join());
+### class in list find
+class A { constructor(public id: string) {} }
+---
+const l = [new A("a"), new A("b")]; log(l.find((x) => x.id == "b")?.id ?? "none"); log(l.find((x) => x.id == "z")?.id ?? "none");
+### class generic
+class Box<T> { constructor(public v: T) {} map<U>(f: (v: T) => U): Box<U> { return new Box(f(this.v)); } }
+---
+log(String(new Box(2).map((x) => x + 1).v));
+### class instance shared default list
+class A { l: number[] = []; }
+---
+const a = new A(); const b = new A(); a.l.push(1); log(String(b.l.length));
+### class optional field
+class A { x?: number; y: number | null = null; }
+---
+const a = new A(); log(String(a.x == null)); a.x = 2.5; log(String(a.x)); a.y = 1.5; log(String(a.y));
+### class readonly private
+class A { readonly k = "z"; private q = 2; get2(): number { return this.q; } }
+---
+log(new A().k + new A().get2());
+### class with same method names as natives
+class A { push(n: number): number { return n + 1; } size: number = 4; pop(): number { return 9; } toString(): string { return "T"; } }
+---
+const a = new A(); log(String(a.push(1))); log(String(a.pop())); log(String(a.size));
+### enum computed
+enum F { A = 1 << 2, B = A | 1 }
+---
+log(String(F.A) + String(F.B));
+### const enum
+const enum K { Q = 3 }
+---
+log(String(K.Q));
+### counter in record
+const r: Record<string, number> = {}; for (const w of ["a", "b", "a"]) r[w] = (r[w] ?? 0) + 1; log(String(r["a"]) + String(r["b"]));
+### counter ||
+const r: Record<string, number> = {}; for (const w of ["a", "b", "a"]) r[w] = (r[w] || 0) + 1; log(String(r["a"]) + String(r["b"]));
+### float counters record
+const r: Record<string, number> = { a: 0 }; for (const w of [0.5, 0.25]) r["a"] += w; log(String(r["a"]));
+### nested list copy
+const a = [[1], [2]]; const b = a.map((x) => [...x]); b[0][0] = 9; log(a[0].join() + b[0].join());
+### list of records update
+const cars = [{ n: "a", t: 0 }, { n: "b", t: 0 }]; for (const c of cars) c.t += 1.5; cars.sort((x, y) => y.n < x.n ? -1 : 1); log(cars.map((c) => c.n + c.t).join());
+### timer accum in obj
+const st = { t: 0, on: false }; const tick = (d: number): void => { st.t += d; st.on = !st.on; }; tick(0.5); tick(0.25); log(String(st.t) + String(st.on));
+### module obj state
+const st = { t: 0, best: 0, name: "" };
+function tick(d: number): void { st.t += d; if (st.t > 0.6) st.name = "x"; }
+---
+tick(0.5); tick(0.25); log(String(st.t) + st.name);
+### module counter int
+let n = 0;
+function inc(): number { return ++n; }
+---
+inc(); inc(); log(String(inc()) + String(n));
+### recursion deep
+function d(n: number): number { return n == 0 ? 0 : 1 + d(n - 1); }
+---
+log(String(d(200)));
+### while with complex
+let i = 0; while (i++ < 3) { if (i == 2) continue; log(String(i)); }
+### ternary chain
+const g = (n: number): string => n > 90 ? "A" : n > 80 ? "B" : "C"; log(g(95) + g(85) + g(1));
+### bool arithmetic
+const t = true; log(String(t && 5)); log(String([true, false].filter((x) => x).length)); log(String(Number(true)));
+### cmp stored
+const o = { ok: 1 > 2 }; log(String(o.ok)); const l = [1 > 0, 1 < 0]; log(l.join()); log(String(l.includes(true)));
+### cmp in template
+const a = 5; log(`${a > 3} ${!(a > 3)} ${a == 5 && a < 9}`);
+### cmp returned
+const f = (a: number): boolean => a > 3; const r = f(5); log(String(r)); log(String([5, 1].map(f).join()));
+### switch true
+const a = 5; switch (true) { case a > 9: log("9"); break; case a > 3: log("3"); break; default: log("d"); }
+### switch float int
+const f = (x: number): string => { switch (x) { case 1: return "one"; case 2: return "two"; } return "none"; }; log(f(2.0)); log(f(4 / 2)); log(f(1.0 * 1));
+### map get float int key
+const m = new Map<number, string>(); m.set(1, "one"); log(m.get(1.0) ?? "none"); log(m.get(3.0 / 3.0) ?? "none"); log(m.get(0.5 + 0.5) ?? "none");
+### record int key vs float
+const r: Record<number, string> = { 1: "one" }; const k = 0.5 + 0.5; log(r[k] ?? "none"); log(r[1] ?? "none");
+### list idx computed float
+const l = ["a", "b", "c"]; const k = 0.5 * 2; log(l[k]); log(l[Math.floor(2.5)]);
+### includes float int
+log(String([1, 2].includes(0.5 + 0.5))); log(String([1, 2].indexOf(4 / 2)));

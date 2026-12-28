@@ -1,0 +1,61 @@
+### fn reassigned
+let f = (x: number): number => x + 1; f = (x: number): number => x * 10; log(String(f(3)));
+### fn reassigned in branch
+warns 3: CHANGED_FUNCTION
+let f = (x: number): number => x + 1; if (f(1) == 2) f = (x: number): number => x * 10; log(String(f(3)));
+### fn reassigned loop
+warns 3: CHANGED_FUNCTION
+let f = (x: number): number => x + 1; for (let i = 0; i < 2; i++) { log(String(f(3))); f = (x: number): number => x * 10; }
+### fn conditional null
+let f: ((x: number) => number) | null = null; const c = 3; if (c > 5) f = (x: number): number => x * 10; log(f == null ? "null" : String(f(1)));
+### fn conditional init
+const c = 3; const f = c > 5 ? (x: number): number => x : (x: number): number => x * 2; log(String(f(3)));
+### fn swap
+warns 3: CHANGED_FUNCTION
+warns 3: CHANGED_FUNCTION
+let f = (x: number): number => x + 1; let g = (x: number): number => x * 10; const t = f; f = g; g = t; log(String(f(3)) + " " + String(g(3)));
+### fn reassigned from other fn
+warns 4: CHANGED_FUNCTION
+function mk(k: number): (x: number) => number { return (x: number): number => x * k; }
+---
+let f = (x: number): number => x + 1; f = mk(5); log(String(f(3)));
+### fn in destructuring
+warns 3: CHANGED_FUNCTION
+let f = (x: number): number => x + 1; [f] = [(x: number): number => x * 7]; log(String(f(3)));
+### fn assigned by inner
+let f = (x: number): number => x + 1; const g = (): void => { f = (x: number): number => x * 9; }; g(); log(String(f(3)));
+### nested recursion
+function fac(n: number): number { return n < 2 ? 1 : n * fac(n - 1); } log(String(fac(5)));
+### module fn before
+const a = later(2);
+function later(x: number): number { return x + 1; }
+---
+log(String(a));
+### closure let i
+const fs: (() => number)[] = []; for (let i = 0; i < 3; i++) fs.push(() => i); log(fs.map((f) => f()).join());
+### closure i mutated in body
+const fs: (() => number)[] = []; for (let i = 0; i < 6; i++) { i++; fs.push(() => i); } log(fs.map((f) => f()).join());
+### closure i with continue
+const fs: (() => number)[] = []; for (let i = 0; i < 4; i++) { if (i == 1) continue; fs.push(() => i); } log(fs.map((f) => f()).join());
+### closure i modified by closure
+let s = ""; for (let i = 0; i < 6; i++) { const bump = (): void => { i += 1; }; bump(); s += String(i) + ","; } log(s);
+### closure var in while
+const fs: (() => number)[] = []; let k = 0; while (k < 3) { const j = k * 2; fs.push(() => j); k++; } log(fs.map((f) => f()).join());
+### closure of
+const fs: (() => string)[] = []; for (const w of ["a", "b"]) fs.push(() => w); log(fs.map((f) => f()).join());
+### closure shared counter
+function counter(): { inc: () => number; get: () => number } { let n = 0; return { inc: () => { n++; return n; }, get: () => n }; }
+---
+const a = counter(); const b = counter(); a.inc(); a.inc(); b.inc(); log(String(a.get()) + String(b.get()));
+### closure param written
+function f(n: number): () => number { const g = (): number => n; n = 7; return g; }
+---
+log(String(f(1)()));
+### closure param default
+function f(n: number = 4): () => number { return () => n; }
+---
+log(String(f()()));
+### param int modified in callee
+function f(n: number): number { n += 5; return n; }
+---
+const a = 1; log(String(f(a)) + String(a));

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::archive::{Limits, validate_entry_name};
 use crate::converters;
 use crate::{CoreError, Result, sha256_hex};
 
@@ -119,10 +120,7 @@ pub fn valid_artifact_name(name: &str) -> bool {
 /// Safe relative path: no absolute prefixes, backslashes, colons, empty or
 /// `.`/`..` segments. Used for both source inputs and confined outputs.
 pub fn valid_safe_relative_path(path: &str) -> bool {
-    if path.is_empty() || path.len() > 260 || path.starts_with('/') || path.contains('\\') || path.contains(':') {
-        return false;
-    }
-    path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+    validate_entry_name(path, &Limits::default()).is_ok()
 }
 
 pub fn valid_sha256_hex(value: &str) -> bool {

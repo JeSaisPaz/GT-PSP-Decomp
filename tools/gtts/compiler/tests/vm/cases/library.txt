@@ -1,0 +1,177 @@
+### int min % -1
+let m = -2147483647 - 1; let n = -1; log(String(m % n));
+### float div zero
+const z = 0.0; log(String(5.0 / z)); log(String(0.0 / z)); log(String(Number.isNaN(0.0 / z)));
+### exponent
+const a = 1e3; log(String(a)); log(String(a / 3)); const b = 1.5e-3; log(String(b)); log(String(1E2));
+### separators
+const a = 1_000_000; log(String(a)); const b = 1_0.5; log(String(b)); log(String(0b1010) + String(0o17));
+### unary
+const s = "5"; log(String(-s.length)); log(String(+3)); let a = 5; log(String(-a)); log(String(- -a)); log(String(a-- - --a));
+### inc dec
+let a = 1.5; a++; log(String(a)); const l = [1]; l[0]++; ++l[0]; log(l.join()); const o = { n: 1 }; const r = o.n++; log(String(r) + String(o.n)); log(String(o.n-- - 1));
+### postfix on elem effects
+let c = 0; const i = (): number => { c++; return 0; }; const l = [5]; l[i()]++; l[i()] += 2; log(l.join() + String(c));
+### nan compare
+const n = NaN; log(String(n == n)); log(String(n < 1)); log(String(n != n)); log(String(Number.isNaN(n)));
+### parse
+log(String(parseInt("12px"))); log(String(parseFloat("1.5e2x"))); log(String(Number("12"))); log(String(Number("abc"))); log(String(Number(""))); log(String(parseInt("ff", 16))); log(String(parseInt("")));
+### number compare text
+const a = 10; const b = 9.5; log(String(a > b)); log(String("10" < "9")); log(String("a" < "b")); log(String("Z" < "a"));
+### eq int float
+const a = 1; const b = 1.0; log(String(a == b)); log(String(a === b)); log(String(0.5 + 0.5 === a));
+### toFixed int cond
+const f = (x: number): string => x.toFixed(1); log(f(3)); log(f(0));
+### big int fmt
+const a: number = 16777217; log(String(a)); log(String(a + 0.5)); const l: float[] = [16777217]; log(String(l[0]));
+### ms math
+const ms = 83456; const m = Math.floor(ms / 60000); const s = Math.floor((ms % 60000) / 1000); log(`${m}:${s}.${ms % 1000}`);
+### obj eq
+const a = { x: 1 }; const b = { x: 1 }; const c = a; log(String(a == b)); log(String(a == c)); log(String([a, b].indexOf(b))); log(String([a, b].includes(c)));
+### class eq
+class A { n: number = 1; }
+---
+const a = new A(); const b = new A(); const c = a; log(String(a == b)); log(String(a === c)); log(String([a, b].indexOf(b)));
+### fn eq
+const f = (): number => 1; const g = f; log(String(f == g));
+### list includes null
+const l = [1, null, 3]; log(String(l.includes(null))); log(String(l.indexOf(3)));
+### math a
+log(String(Math.max(1, 2.5, 2))); log(String(Math.min(3, 1))); log(String(Math.abs(-3))); log(String(Math.sign(-2.5))); log(String(Math.floor(-1.5))); log(String(Math.round(2.5))); log(String(Math.round(-2.5))); log(String(Math.round(-1.2))); log(String(Math.ceil(1.2))); log(String(Math.trunc(-1.7))); log(String(Math.sqrt(16))); 
+### eq obj list
+const l = [1]; const m = l; log(String(l == m)); const k = [1]; log(String(l == k));
+### str basic
+const s = "Hello"; log(String(s.length)); log(s.charAt(1)); log(s.toUpperCase()); log(s.slice(1, 3)); log(s.substring(3, 1)); log(s.slice(-2)); log(String(s.indexOf("l"))); log(String(s.lastIndexOf("l"))); log(s.replace("l", "L")); log(s.replaceAll("l", "L")); log(s.split("").join("-")); log(s.padStart(7, "*")); log(s.padEnd(7)); log(s.repeat(2)); log("  x ".trim()); log(String(s.includes("ell"))); log(String(s.startsWith("He"))); log(String(s.endsWith("lo"))); log(String(s.charCodeAt(0)));
+### str split
+log("a,b,,c".split(",").join("|")); log(String("".split(",").length)); log(String("abc".split("x").length)); log("a,b,c".split(",", 2).join("|"));
+### str escapes
+log("tab\tq\"q'\\ \u00e9 \x41 \u{1F600}"); log('multi\nline'); log(`a${1}b${"c"}d`);
+### str iter append
+let s = "ab"; let n = 0; for (const c of s) { s += c; n++; } log(s + String(n));
+### str concat num
+let s = ""; s += 1; s += 0.5; s += true; s += null; log(s); log(1 + 2 + "a" + 1 + 2); log("a" + (1 + 2));
+### str number plus
+const a: string | number = 5 as string | number; log("" + a);
+### str cmp
+log(String("abc" < "abd")); log(String("a" > "B")); log(String("" < "a")); log(String("é" > "z"));
+### str eq prefix
+log(String(("abc" as string) == "ab")); log(String(("" as string) == ""));
+### str tpl nested
+const f = (n: number): string => `<${n > 1 ? `many ${n}` : "one"}>`; log(f(1) + f(2));
+### sort stable
+const l = [{ k: 1, v: "a" }, { k: 0, v: "b" }, { k: 1, v: "c" }, { k: 0, v: "d" }]; l.sort((a, b) => a.k - b.k); log(l.map((x) => x.v).join(""));
+### sort float cmp
+log([0.3, 0.1, 0.2].sort((a, b) => a - b).join()); log([1.5, 1.2, 1.9].sort((a, b) => a - b).join());
+### sort bool cmp
+log([3, 1, 2].sort((a, b) => a > b ? 1 : -1).join());
+### list fns
+const l = [1, 2, 3, 4]; log(l.filter((x) => x % 2 == 0).join()); log(String(l.find((x) => x > 2))); log(String(l.findIndex((x) => x > 9))); log(String(l.some((x) => x > 3))); log(String(l.every((x) => x > 1))); log(String(l.reduce((a, b) => a + b, 0))); log(String(l.reduce((a, b) => a * b))); log(l.concat([5], [6, 7]).join()); log(l.slice(1, -1).join()); log(l.slice(-2).join()); log(String(l.indexOf(3)));
+### list reduce float
+log(String([0.5, 1.5].reduce((a, b) => a + b, 0))); log(String([1, 0.5].reduce((a, b) => a + b)));
+### splice
+const l = [1, 2, 3, 4, 5]; log(l.splice(1, 2).join()); log(l.join()); l.splice(1, 0, 9, 8); log(l.join()); l.splice(-1, 1); log(l.join()); l.splice(2); log(l.join());
+### push spread self
+const l = [1, 2]; l.push(...l); log(l.join());
+### list write oob
+const l: (number | null)[] = [1]; l[3] = 2; log(String(l.length)); 
+### list idx float
+const l = [1, 2, 3]; const m = l.length / 2.0; log(String(l[Math.floor(m)]));
+### list join null
+log(["a", null, "b"].join("-")); log([].join()); log([[1, 2], [3]].map((x) => x.join("+")).join());
+### list flat fns
+log([1, 2, 3].map((x, i) => x * i).join()); log(["a", "b"].map((x, i, l) => x + String(i) + String(l.length)).join()); [1].forEach((x, i) => log(String(x) + String(i)));
+### entries of list
+for (const [i, x] of ["a", "b"].entries()) log(String(i) + x);
+### num keys
+const r: Record<number, string> = {}; r[10] = "a"; r[9] = "b"; log(Object.keys(r).join()); log(r[10]); for (const k in r) log(k + "!" + r[k]);
+### num and str keys
+const r: Record<string, number> = {}; r["1"] = 5; const i = 1; log(String(r[i] ?? "none")); r[String(i)] = 6; log(String(r["1"]));
+### set ops
+const s = new Set<number>([3, 1]); s.add(3); s.add(2); log(String(s.size)); log(String(s.has(2))); s.delete(3); for (const x of s) log(String(x)); const t = new Set<string>(); t.add("x"); t.forEach((x) => log(x));
+### delete key
+const r: Record<string, number> = { a: 1, b: 2 }; delete r["a"]; log(Object.keys(r).join()); log(String("a" in r)); log(String("b" in r));
+### object assign
+const a = { x: 1 }; Object.assign(a, { y: 2 }); log(Object.keys(a).join());
+### obj method arrow
+const p = { n: 2, f: (): number => 5 }; log(String(p.f())); const g = p.f; log(String(g()));
+### math rest
+log(Math.exp(1).toFixed(3) + Math.log(2).toFixed(3) + Math.log10(100).toFixed(1) + Math.sin(1).toFixed(3) + Math.tan(1).toFixed(3) + Math.asin(1).toFixed(3) + Math.acos(1).toFixed(3) + Math.atan(1).toFixed(3) + Math.E.toFixed(3)); const r = Math.random(); log(String(r >= 0 && r < 1));
+### math inf
+log(String(Infinity)); log(String(-Infinity)); log(String(1 / 0.0)); log(String(Infinity > 1e300)); log(String(Math.max(-Infinity, 5)));
+### math big list
+const l = [0.5, 0.25]; log(String(Math.max(...l))); log(String(Math.min(...l)));
+### str slice neg
+log("hello".slice(-3, -1)); log("hello".slice(3, 1) + "|"); log("hello".substring(-1, 2)); log("hello".slice(1.7)); log("ab".padStart(5, "xyz")); log("abc".padStart(2)); log("x".repeat(0) + "|");
+### str search empty
+log(String("abc".indexOf(""))); log(String("abc".includes(""))); log(String("abc".lastIndexOf(""))); log("a,b".split("").join("|")); log("abc".split("b", 1).join());
+### list more
+const l = [5, 3, 5]; log(String(l.lastIndexOf(5))); log(String(l.indexOf(5, 1))); log(String(l.findLast((x) => x < 5))); log(l.fill(1).join()); log(l.concat(2, [3]).join()); log([..."ab"].join()); log(String([1, 2].reverse().join()));
+### list sort default num text
+log(["10", "9", "1"].sort().join()); log(["é", "z", "a", "B"].sort().join());
+### list sort null
+log(["b", "a"].sort((a, b) => a < b ? 1 : a > b ? -1 : 0).join());
+### list sort mutates
+const l = [3, 1, 2]; const m = l.sort((a, b) => a - b); log(String(m == l)); log(l.join());
+### list reduce text
+log(["a", "b"].reduce((s, x, i) => s + x + i, "")); log([1, 2].reduce<string[]>((s, x) => { s.push("k" + x); return s; }, []).join());
+### list slice neg
+const l = [1, 2, 3, 4]; log(l.slice(-3, -1).join()); log(l.slice(5).join() + "|"); log(l.slice(2, 1).join() + "|"); log(l.slice(1).join());
+### list splice ins many
+const l = [1, 2]; l.splice(1, 0, 7, 8, 9); log(l.join()); log(l.splice(-2, 1).join()); log(l.splice(10, 1).join() + "|"); l.splice(0, 100); log(String(l.length));
+### list nested includes obj
+const a = { x: 1 }; log(String([a].includes(a)) + String([a].indexOf({ x: 1 })));
+### map null value
+const m = new Map<string, number | null>([["a", null]]); log(String(m.has("a"))); log(String(m.size));
+### record int text keys
+const r: Record<string, string> = {}; r["1"] = "text"; const q: Record<number, string> = {}; q[1] = "int"; log(r["1"] + q[1]); for (const k of Object.keys(q)) log(k + "!" + q[Number(k)]);
+### object keys of class
+class A { x: number = 1; y: string = "q"; }
+---
+log(Object.keys({ ...{ a: 1 }, b: 2 }).join()); 
+### object values
+log(Object.values({ a: 1, b: 2 }).join()); log(String(Object.keys({}).length));
+### num to fns
+const n = 7.9; log(String(n.toInt())); log(String((7).toFloat() / 2)); log((3.14159).toFixed(2)); log((0.5).toString()); log(Number("0x10").toString()); log(String(Number(" 12 "))); log(String(Number.parseInt("7up")));
+### spread obj override
+const a = { x: 1, y: 2 }; const b = { ...a, ...{ y: 5 }, z: a.x }; log(String(b.x) + String(b.y) + String(b.z)); log(Object.keys(b).join());
+### constructor early return
+class A { v: number = 1; constructor(n: number) { if (n > 5) return; this.v = n; } }
+---
+log(String(new A(9).v) + String(new A(3).v));
+### constructor end return
+class A { v: number = 1; constructor(n: number) { this.v = n; if (n > 5) return; } }
+---
+log(String(new A(3).v));
+### record falsy read
+const r: Record<string, number> = {}; if (r["x"]) log("yes"); else log("no");
+### record not
+const r: Record<string, boolean> = {}; if (!r["x"]) { r["x"] = true; log("first"); } if (!r["x"]) log("second");
+### list find not
+const l = [{ a: 1 }]; const f = l.find((x) => x.a == 2); if (!f) log("none");
+### at out
+const l = [1, 2]; if (!l.at(7)) log("none");
+### swap via closure
+let f = (): number => 1; const set = (n: () => number): void => { f = n; }; set(() => 2); log(String(f()));
+### callback default noop
+let onDone = (): void => {}; const use = (cb: () => void): void => { onDone = cb; }; use(() => log("called")); onDone(); log("end");
+### noop replaced from param
+function run(cb: (() => number) | null): number { let f = (): number => 0; if (cb != null) f = cb; return f(); }
+---
+log(String(run(() => 5)));
+### noop replaced from list
+warns 3: CHANGED_FUNCTION
+const table = [(): number => 7]; let f = (): number => 0; f = table[0]; log(String(f()));
+### shades of object literal bool
+const o = { on: false, n: 0 }; o.n = 0.5; log(String(o.n));
+### number param passed to api
+warns 4: CHANGED_FRACTION
+let zoom: number = 1; 
+const z = (): void => { zoom *= 1.5; }; z(); z(); log(String(zoom));
+### default undefined
+const f = (a: number = 4): number => a + 1; const m: { v?: number } = {}; log(String(f(m.v)));
+### unshift len
+const l = [1]; log(String(l.unshift(5))); log(String(l.length));
+### clear method
+const o = { clear: 1, erase: 2, insert: 3 }; log(String(o.clear + 1));
+### clear field record
+interface Night { sky: string; clear: boolean } const n: Night = { sky: "blue", clear: false }; if (n.clear) log("clear"); else log("cloudy");

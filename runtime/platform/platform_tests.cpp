@@ -1,13 +1,17 @@
 #include "mod/text_entry.hpp"
 #include "platform/input.hpp"
 #include "platform/audio.hpp"
+#include "platform/backend.hpp"
+#include "platform/backend_swapchain.hpp"
 #include "platform/gpu_ge.hpp"
 #include "platform/gpu_ge_motion.hpp"
+#include "platform/gpu_ge_parts.hpp"
 #include "platform/window.hpp"
 #include "ge/vertex.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -305,6 +309,175 @@ void test_drawing() {
     const uint32_t before = at(79) >> 8 & 255u, after = at(80) >> 8 & 255u;
     check(before < 128 && after > 128, "the edge inside a drawing is where the game's texture has it");
     check(at(159) == 0xFFFFFFu && at(161) == 0xFFFFFFu, "a drawing ends without its first column");
+}
+
+// The primitives of a draw, each as the numbers of its vertices in the order that gives its winding.
+std::vector<std::array<uint32_t, 3>> primitives(gt::ge::Primitive prim, const gt::ge::GeVertex *v, uint32_t count) {
+    using P = gt::ge::Primitive;
+    std::vector<std::array<uint32_t, 3>> out;
+    const auto n = [&](uint32_t i) { return v[i].rgba; };
+    if (prim == P::Points)
+        for (uint32_t i = 0; i < count; ++i) out.push_back({n(i)});
+    else if (prim == P::Lines || prim == P::Sprites)
+        for (uint32_t i = 0; i + 1 < count; i += 2) out.push_back({n(i), n(i + 1)});
+    else if (prim == P::LineStrip)
+        for (uint32_t i = 0; i + 1 < count; ++i) out.push_back({n(i), n(i + 1)});
+    else if (prim == P::Triangles)
+        for (uint32_t i = 0; i + 2 < count; i += 3) out.push_back({n(i), n(i + 1), n(i + 2)});
+    else if (prim == P::TriangleStrip)
+        for (uint32_t i = 2; i < count; ++i) out.push_back((i & 1u) != 0 ? std::array{n(i - 1), n(i - 2), n(i)} : std::array{n(i - 2), n(i - 1), n(i)});
+    else
+        for (uint32_t i = 2; i < count; ++i) out.push_back({n(0), n(i - 1), n(i)});
+    return out;
+}
+
+void test_draw_parts() {
+    using P = gt::ge::Primitive;
+    std::vector<gt::ge::GeVertex> v(80);
+    for (uint32_t i = 0; i < v.size(); ++i) v[i].rgba = i;
+    bool same = true, fits = true;
+    for (const P prim : {P::Points, P::Lines, P::LineStrip, P::Triangles, P::TriangleStrip, P::TriangleFan, P::Sprites})
+        for (const uint32_t most : {6u, 12u})
+            for (uint32_t count = 0; count <= v.size(); ++count) {
+                std::vector<std::array<uint32_t, 3>> drawn;
+                gt::platform::draw_in_parts(prim, v.data(), count, most, [&](const gt::ge::GeVertex *part, uint32_t size) {
+                    fits &= size <= most;
+                    const auto more = primitives(prim, part, size);
+                    drawn.insert(drawn.end(), more.begin(), more.end());
+                });
+                same &= drawn == primitives(prim, v.data(), count);
+            }
+    check(fits, "no part is longer than asked for");
+    check(same, "the parts give the primitives of the whole draw, wound as they are");
+}
+
+// `count` vertices of a textured 2D strip over the whole picture, as a draw that is decoded.
+struct LongStrip final : gt::ge::GeVertexSource {
+    gt::ge::VertexLayout layout;
+    gt::ge::TransformState transform;
+    uint32_t count;
+    explicit LongStrip(uint32_t n) : count(n) { layout.through = true; }
+    void decode(gt::ge::GeVertex *out) const override {
+        for (uint32_t i = 0; i < count; ++i) {
+            out[i] = {};
+            out[i].through = true;
+            out[i].rgba = ~0u;
+            out[i].x16 = static_cast<int32_t>(uint64_t{i / 2 * 2} * 480 * 16 / (count - 2));
+            out[i].y16 = (i & 1u) != 0 ? 272 * 16 : 0;
+        }
+    }
+    gt::ge::GeRawVertices raw() const override { return {nullptr, nullptr, count, &layout, nullptr, &transform}; }
+};
+
+// Draws longer than the frame's buffers: written past their end before, drawn in parts now.
+void test_long_draws() {
+    using namespace gt::ge;
+    constexpr uint32_t kFirst = 0x04000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{.scale = 2, .upscale_textures = 1});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: long draws not tested: %s\n", e.what());
+        return;
+    }
+    GeState s;
+    s.fb_addr = kFirst;
+    s.fb_stride = 512;
+    const auto lit = [&](uint32_t rows) {
+        uint32_t w = 0, h = 0;
+        const std::vector<uint32_t> out = gpu->read_framebuffer(kFirst, PixelFormat::Rgba8888, w, h);
+        size_t dark = 0;
+        for (uint32_t y = 0; y < rows * 2; ++y)
+            for (uint32_t x = 0; x < w; ++x) dark += (out[size_t{y} * w + x] & 0xFFFFFFu) != 0xFFFFFFu;
+        return dark == 0;
+    };
+    const auto wipe = [&] {
+        gpu->begin_frame(kFirst, 512, PixelFormat::Rgba8888);
+        gpu->set_state(s);
+        gpu->clear({.color = true, .alpha = true, .rgba = 0xFF000000u});
+    };
+
+    // A line through every pixel of 270 rows, to and fro: a segment that is missing leaves its pixel dark.
+    std::vector<GeVertex> line;
+    for (int y = 0; y < 270; ++y)
+        for (int x = 0; x <= 480; ++x) {
+            GeVertex v{};
+            v.through = true;
+            v.rgba = ~0u;
+            v.x16 = (y % 2 != 0 ? 480 - x : x) * 16;
+            v.y16 = y * 16 + 8;
+            line.push_back(v);
+        }
+    wipe();
+    gpu->draw_ge(Primitive::LineStrip, line.data(), static_cast<uint32_t>(line.size()));
+    check(lit(270), "a line strip longer than the vertex buffer is drawn whole");
+
+    const std::vector<uint32_t> white(64, ~0u);
+    const TextureLevel small{reinterpret_cast<const uint8_t *>(white.data()), 8, 8};
+    wipe();
+    s.texture_enable = true;
+    s.texture = gpu->upload_texture({&small, 1, 0, 0});
+    s.tex_func = 3;
+    gpu->set_state(s);
+    gpu->draw_ge_source(Primitive::TriangleStrip, std::make_unique<LongStrip>(200000).get(), 200000);
+    check(lit(272), "a 2D strip with upscaled textures longer than the vertex buffer is drawn whole");
+
+    const std::vector<uint32_t> huge(3000 * 3000, ~0u);
+    const TextureLevel big{reinterpret_cast<const uint8_t *>(huge.data()), 3000, 3000};
+    check(gpu->upload_texture({&big, 1, 0, 0}) == kNoTexture, "a texture larger than the upload buffer is refused");
+}
+
+// The window's own size where the surface has none, and no swapchain at all while there is nothing to show into.
+void test_swapchain_size() {
+    using gt::platform::WindowSize;
+    constexpr WindowSize kNone{UINT32_MAX, UINT32_MAX}, kLeast{1, 1}, kMost{4096, 4096};
+    const auto is = [](WindowSize s, uint32_t w, uint32_t h) { return s.width == w && s.height == h; };
+    using gt::platform::swapchain_size;
+    check(is(swapchain_size({800, 600}, kLeast, kMost, {1024, 768}), 800, 600), "a surface's own size is taken");
+    check(is(swapchain_size(kNone, kLeast, kMost, {1024, 768}), 1024, 768), "without one, the window's");
+    check(is(swapchain_size(kNone, kLeast, kMost, {8000, 3000}), 4096, 3000), "as far as the surface allows");
+    check(is(swapchain_size({0, 0}, {0, 0}, {0, 0}, {1024, 768}), 0, 0), "none for a minimised window of Windows");
+    check(is(swapchain_size(kNone, kLeast, kMost, {0, 0}), 0, 0), "none for a window without a size");
+}
+
+// A surface of Wayland, and the headless one, never says that the window has another size: the renderers look.
+void test_resized_window() {
+    using namespace gt::ge;
+    constexpr uint32_t kFirst = 0x04000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    for (const bool software : {false, true}) {
+        gt::platform::Window window;
+        std::unique_ptr<gt::platform::GpuGe> gpu;
+        gt::platform::SdlGeBackend plain;
+        try {
+            if (!window.create("test", {.internal_scale = 1})) throw std::runtime_error(SDL_GetError());
+            if (!software) gpu = std::make_unique<gt::platform::GpuGe>(guest, &window, gt::platform::GpuGe::Options{});
+            else if (!plain.init(&window, {.internal_scale = 1})) throw std::runtime_error("no device");
+        } catch (const std::runtime_error &e) {
+            std::printf("platform_tests: resizing not tested: %s\n", e.what());
+            return;
+        }
+        const std::vector<uint32_t> px(480 * 272, ~0u);
+        const auto shows_at_window_size = [&] {
+            for (int i = 0; i < 3; ++i) {
+                if (gpu) gpu->present(kFirst, 512, PixelFormat::Rgba8888);
+                else (void)plain.present_softraster(px.data(), 480, 272);
+            }
+            const auto size = window.drawable_size();
+            const auto shown = gpu ? gpu->swapchain_extent() : plain.swapchain_extent();
+            return shown.width == size.width && shown.height == size.height;
+        };
+        check(shows_at_window_size(), "the picture has the window's size");
+        const auto before = window.drawable_size();
+        SDL_SetWindowSize(window.handle(), 1600, 900);
+        SDL_SyncWindow(window.handle());
+        window.pump_events();
+        check(window.drawable_size().width != before.width, "the window is resized");
+        check(shows_at_window_size(), software ? "the original picture follows a resized window" : "the picture follows a resized window");
+    }
 }
 
 void menu_keys_work(const char *what) {
@@ -613,6 +786,10 @@ int main() {
     test_picture_on_display();
     test_textures_drawn_again();
     test_drawing();
+    test_draw_parts();
+    test_long_draws();
+    test_swapchain_size();
+    test_resized_window();
     test_capture(bindings);
     gt::input_use_default_controls();
 

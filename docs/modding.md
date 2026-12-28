@@ -122,11 +122,18 @@ A function called where it does not work changes nothing and answers `{ ok: fals
 race is paused; `frame` and `pressed()` go on.
 
 **Time budget.** All functions of a mod together may take 2 ms of a frame. A mod that takes more on average over a
-second is switched off. A call into the library costs about 0.01 ms; ask once and keep the answer when you can.
+second (and at least 15 frames) is switched off. One long frame counts as 20 ms at most: loading something once is
+allowed, and a mod that holds the game for 300 ms once a second is not switched off, though every player sees it.
+What your call sets off in the functions of other mods counts as your time. A call into the library costs about
+0.01 ms; ask once and keep the answer when you can.
 
 **Limits of one call.** A call also ends when it runs about 3 million steps (four seconds, so an endless loop ends),
 calls itself more than 1000 deep, builds a text of more than 262,144 characters, or takes more than a third of the
 free memory. At most 32 game scripts are loaded, over all mods.
+
+**Built scripts.** The game checks each built script when it starts and skips one that is not well formed; the log says
+why. 0.3.0 and older could build such a script from a function whose last line is a conditional `return`, or from very
+deep expressions: `gtmod build` with this version repairs it.
 
 **Errors.** An error ends the function the game was calling; the game goes on. The mod is off until the next start:
 its handlers, timers, tiles, pictures and pages are gone, and what it changed for the race is put back. What it
@@ -246,7 +253,6 @@ Where it differs from JavaScript:
 | `list[i]` past the end | an error that switches the mod off, not `undefined`. `list.at(i)` answers `undefined` |
 | `list[i] = x` past the end | may leave more empty places than you expect; grow a list with `push` |
 | the keys of a `Map`, `Set` or object | come sorted, not in the order they were set |
-| `o.size` of an object literal | the number of its keys |
 | a list or object in a text | refused: join its values yourself |
 | `length` of a text | counts characters; the limits of the library on texts count bytes of UTF-8 |
 | `sort()` without a function | sorts texts only |
@@ -257,8 +263,34 @@ operator, `get` and `set`, `static`, classes inside functions, methods written `
 `{ f: () => 1 }`), namespaces, `Date`, `JSON` (use [`gtts:json`](#storage-gttssave-and-gttsjson)), `console` (use
 `log`), and `flat`. A mod has no network and no files of the PC.
 
-A script may import only `gtts:` modules and declare its own things. `require`, `eval` and the game's own classes
-are refused.
+A script may import `gtts:` modules and other files of its mod's `scripts` folder. `require`, `eval` and the game's
+own classes are refused.
+
+### Several files
+
+A long script can be split. A file of `scripts/` that has a `main()` is a script, which the game starts; one without
+is a part that scripts import:
+
+<!-- file: tools/gtts/live/manual/files/pace.ts -->
+```ts
+export function pace(metres: number, seconds: number): string {
+  return `${Math.round(metres / seconds * 3.6)} km/h`;
+}
+```
+
+<!-- file: tools/gtts/live/manual/files/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { pace } from "./pace";
+
+export function main(): void {
+  log(pace(400.0, 12.5));
+}
+```
+
+`gtmod build` puts the parts into each script that imports them, so two scripts that import the same file have a copy
+of its variables each. The files of a script share one set of names: two of them cannot declare the same name at the
+top level, and `as`, `* as` and `default` do not work between them. A mistake is told in the file and line it is in.
 
 ## Events (`gtts:events`)
 
@@ -330,14 +362,15 @@ export function main(): void {
 | Function | Does |
 | --- | --- |
 | `notify(message)` | a line in the main menu's news ticker, at most 256 bytes. Only while the main menu is open |
-| `registerMenuTile(tile)` | a tile on the main menu: `id`, `title` (at most 32 bytes), `picture`, optional `subtitle` (at most 40) |
+| `registerMenuTile(tile)` | a tile on the main menu: `id`, `title` (at most 32 bytes), optional `picture` and `subtitle` (at most 40 bytes) |
 | `removeMenuTile(id)` | takes it away |
 | `menuTiles()` | your tiles |
 | `drawPicture({ id, picture, x, y, width, height })` | a picture over the open menu, on a screen of 480 x 272 |
 | `clearPicture(id)` | takes it away |
 
 Mods' tiles are on pages after the game's own main menu, eight to a page; the player turns with L and R. A mod may
-have 8. Press one and your mod gets `tile_press`.
+have 8. Press one and your mod gets `tile_press`. Leave `picture` out and the tile shows a spark plug; a mod that does so needs
+`api = "^1.2.1"`. A name without a picture of yours is still refused, with `unknown_picture`.
 
 Call `drawPicture` from a `menu_open` or `tile_press` handler. The picture goes when the menu closes. A mod may show
 8 at once, one of them larger than 240 x 136. In a race there are no pictures; use the [race display](#race-display-gttshud).
@@ -479,7 +512,7 @@ export function main(): void {
 | Function | Does |
 | --- | --- |
 | `credits()` | reads the credits |
-| `addCredits(delta)` | adds (or, negative, takes) credits; answers the new balance. The game knows at most 99,000,000: adding stops there |
+| `addCredits(delta)` | adds (or, negative, takes) credits; answers the new balance. The game knows at most 99,000,000: adding stops there. More than the player has is not taken: `invalid_credits` |
 | `setCredits(amount)` | sets them, 0 to 99,000,000 |
 | `day()` | the career's day, from 1 |
 | `today()` | the date behind the day: `year`, `month`, `day`, `weekday` (0 Sunday). A career begins on 1 October 2009 |
@@ -710,8 +743,8 @@ range the game gives that car.
 
 A challenge has a `goal` (`kind` and `value`), optional `startAt`, `finishAt` (metres along the course),
 `startSpeedKmh` (the game drives until START), `laps`, `opponents`, `failOn` (`off_track`, `wall`, `car`, `spin`;
-a time limit fails it too) and a `text` shown to the player. Goals and failures count from START on. In a challenge
-the game counts no win and pays no prize.
+a time limit fails it too) and a `text` of at most 200 characters, shown on one line of the race page. Goals and failures count from
+START on. In a challenge the game counts no win and pays no prize.
 
 | Goal | `value` | Needs |
 | --- | --- | --- |
@@ -1171,8 +1204,9 @@ closes; storage is not.
 | `keys()` | your keys, sorted |
 | `stringify(value)`, `parse(text)` | (`gtts:json`) a JSON text of such values, and back. Give the result of `parse` its type with `as` |
 
-A key is 1 to 128 characters. All mods of a preset share 4 MiB; over that, `set` answers `full`. A missing key answers
-`not_found`. It is written when the game saves and when it closes, in one step, to `PSP/SAVEDATA/gtts_save.dat` of the
+A key is a text of 1 to 128 bytes without control characters: `a` to `z`, digits and signs take one byte each, `é` two,
+other scripts and emoji up to four. All mods of a preset share 4 MiB; over that, `set` answers `full`. A missing key
+answers `not_found`. The storage is written when the game saves and when it closes, in one step, to `PSP/SAVEDATA/gtts_save.dat` of the
 preset. It stays while the mod is removed. A preset whose career was deleted starts with empty storage. It is written
 at closing even when the player did not save the career: do not take it as proof that a car you gave is still there.
 To know whether he owns a car, `setup(carId, colour)` answers `car_not_in_garage` for a colour he does not own.
@@ -1450,7 +1484,9 @@ export function main(): void {
 ## Changing the game's tables (`gtts:data`)
 
 A data script runs once, when `gtmod build` builds the mod, not in the game. It may import only `gtts:data`, and
-`mod.toml` names it: `data_entry = "scripts/data.ts"`. Its `main()` answers a result; `gtmod` shows a failure.
+`mod.toml` names it: `data_entry = "scripts/data.ts"`. Its `main()` answers a result; `gtmod` shows a failure. It has no
+library for texts, lists and objects (`split`, `map`, `Object.entries`, `Math.floor`): write a table as a list, such as
+`[["car_id", 5000]]`, and walk it with `for`..`of`.
 
 | Function | Does |
 | --- | --- |
@@ -1500,7 +1536,7 @@ export function main(): DataResult<nil> {
 ## Finding faults
 
 - **`gtmod build`** shows TypeScript errors and what the game cannot do, with file and line. `gtmod check` checks the
-  whole mod folder.
+  whole mod folder, and says what the Workshop's server would refuse.
 - **The log.** Started by GT Beyond, the game writes to `logs/play.out.log` in GT Beyond's data folder
   (`~/.local/share/GT Beyond`, on Windows `%LOCALAPPDATA%\GT Beyond\data`). Started from a terminal, it prints
   there. Lines that begin with `[mods]` are from your mod or about it; lines with `[gtts]` say what happened: menus
@@ -1527,20 +1563,26 @@ The head of `tools/gtts/live/run.py` explains the lines and how to drive a race.
 ## Publishing
 
 1. Give `mod.toml` a `description`, and add `icon.png` and a licence file to the folder.
-2. Raise `version` for every new release, then `gtmod build` and `gtmod check`.
+2. Raise `version` for every new release (small letters only: `1.1.0`, `1.1.0-rc1`), then `gtmod build` and
+   `gtmod check`. A script changed after the last build is not packed or sent: build again.
 3. In GT Beyond: Workshop, Publish, sign in with GitHub, choose the mod's folder, Send. Everything in the folder can
    become public.
-4. Every new version waits for review before others see it.
+4. A new version waits for review before others see it. Only one whose scripts, pictures, sounds, texts, tables and
+   `mod.toml` (but for the `version`) are all as they were in a version already approved goes out at once.
 
 Players are told what your mod changes ("changes how cars drive", "changes your credits and career") on its card,
 before they install it, and when an update changes more than before; such an update waits for their yes. The list comes
-from what the built scripts call and what the mod brings; functions that only read do not count. `gtmod build` shows it
-under `areas`.
+from what the built scripts call and what the mod brings; functions that only read do not count. One that starts a race
+or defines a championship counts for all it could change: a race may set the physics, the car and prizes. `gtmod build`
+shows the list under `areas`.
 
 A mod has at most 256 MiB unpacked, in at most 4096 files of at most 64 MiB each. Name and author have at most 100
-characters, the description 4000, without control characters. `mod.toml` has at most
-64 KiB, each file of `patches/` 4 MiB, and one mod changes at most 10,000 table rows. No file name may hold `..`. The
-Workshop keeps at most 200 versions of a mod.
+characters, the description 4000, without control characters; in name and author, none that cannot be seen. The card
+also names the GitHub account a mod belongs to. An `id` that differs from another author's only in `-`, `_` or `.` is
+refused. `mod.toml` has at most 64 KiB, each file of `patches/` 4 MiB (its JSON nested at most 64 deep), and one mod
+changes at most 10,000 table rows. A file name must work on every system: no `..`, none of `\ : < > " | ? *`, no dot or
+space at the end, not `con` or `nul`, and no two names that differ only in upper and lower case. The Workshop keeps at
+most 200 versions of a mod.
 
 A mod that replaces the game's own scripts (`.adc` files under `GT.VOL/`) is unsafe: the launcher asks the player to
 agree, and such a mod can crash the game.

@@ -82,7 +82,8 @@ let opened: string = "";
 // Subscriptions that are over and still in their lists.
 let dead: int = 0;
 
-// The number of the mod whose main() or handler is running, -1 for none.
+// The mod the library last said it works for, -1 for none, to go back to after another's function. Whose code really
+// runs is the host's to say: owner().
 let running: int = -1;
 
 // A function of C++ by its name (runtime/mod/api/gtts_host.hpp); nil when there is none.
@@ -119,8 +120,9 @@ export function racing(): boolean {
   return inRace;
 }
 
+// The number of the mod whose main() or handler is running, -1 for none.
 export function owner(): int {
-  return running;
+  return host("core.mod", []);
 }
 
 class CarView {
@@ -210,8 +212,17 @@ export function isText(value: Any): boolean {
   return value != null && value.isInstanceOf(__var("System::String"));
 }
 
+// A whole number; the game counts credits and days in its long ones.
 export function isInt(value: Any): boolean {
-  return value != null && value.isInstanceOf(__var("System::Int"));
+  return value != null && (value.isInstanceOf(__var("System::Int")) || value.isInstanceOf(__var("System::Long")));
+}
+
+export function isNumber(value: Any): boolean {
+  return isInt(value) || (value != null && (value.isInstanceOf(__var("System::Float")) || value.isInstanceOf(__var("System::Double"))));
+}
+
+export function isMap(value: Any): boolean {
+  return value != null && value.isInstanceOf(__var("System::Map"));
 }
 
 function subscribe(event: string, handler: Handler, once: boolean): Result {
@@ -237,7 +248,7 @@ function subscribe(event: string, handler: Handler, once: boolean): Result {
   s.event = event;
   s.handler = handler;
   s.once = once;
-  s.mod = running;
+  s.mod = owner();
   if (event == "frame") {
     frames.push(s);
   } else {
@@ -255,10 +266,11 @@ export function once(event: string, handler: Handler): Result {
 }
 
 function end(list: Subscription[], id: int): boolean {
+  const mod: int = owner();
   let i: int = 0;
   while (i < list.length) {
     const s: Subscription = list[i];
-    if (s.id == id && s.live && (s.mod == running || running < 0)) {
+    if (s.id == id && s.live && (s.mod == mod || mod < 0)) {
       s.live = false;
       dead = dead + 1;
       return true;
@@ -288,24 +300,24 @@ export function home(): Page | nil {
   return opened == "GTTopRoot" ? mainMenu : null;
 }
 
-// Sends `payload`, an object with `kind`, to all who subscribed to that; `to`: to that mod only.
-function send(payload: Any, to: int): void {
+// Makes an event for the mod `mod`: each handler gets its own, so that nothing a mod writes into one reaches another.
+type Make = (mod: int) => Any;
+
+// Sends the event `kind` to all who subscribed to it; `to`: to that mod only.
+function send(kind: string, make: Make, to: int): void {
   const size: int = subscriptions.length;
   const outer: int = running;
   let i: int = 0;
   while (i < size) {
     const s: Subscription = subscriptions[i];
-    if (s.live && s.event == payload.kind && (to < 0 || s.mod == to)) {
+    if (s.live && s.event == kind && (to < 0 || s.mod == to)) {
       if (s.once) {
         s.live = false;
         dead = dead + 1;
       }
       const handler: Handler | nil = s.handler;
       if (handler != null && own(s.mod)) {
-        if (payload.kind == "race_end") {
-          payload.owner = s.mod == launcher;
-        }
-        handler(payload);
+        handler(make(s.mod));
       }
     }
     i = i + 1;
@@ -313,13 +325,13 @@ function send(payload: Any, to: int): void {
   own(outer);
 }
 
-// An event of the library's other modules: `payload`, an object with `kind`, goes to all who subscribed to that.
-export function emit(payload: Any): void {
-  send(payload, -1);
+// An event of the library's other modules, for all who subscribed to it.
+export function emit(kind: string, make: Make): void {
+  send(kind, make, -1);
 }
 
-export function emitTo(payload: Any, mod: int): void {
-  send(payload, mod);
+export function emitTo(kind: string, make: Make, mod: int): void {
+  send(kind, make, mod);
 }
 
 class Frame {
@@ -414,17 +426,23 @@ export function raceGrid(cars: int, laps: int, again: boolean): void {
   replay = again ? true : false;  // the game's `==` gives 1 or 0
   pausing = false;
   host("core.place", [where()]);
-  const g: Grid = new Grid();
-  g.cars = cars;
-  g.laps = laps;
-  g.replay = replay;
-  emit(g);
+  const shown: boolean = replay;
+  emit("race_grid", (mod: int): Any => {
+    const g: Grid = new Grid();
+    g.cars = cars;
+    g.laps = laps;
+    g.replay = shown;
+    return g;
+  });
 }
 
 export function raceGo(): void {
-  const g: Go = new Go();
-  g.replay = replay;
-  emit(g);
+  const shown: boolean = replay;
+  emit("race_go", (mod: int): Any => {
+    const g: Go = new Go();
+    g.replay = shown;
+    return g;
+  });
 }
 
 export function racePaused(paused: boolean): void {
@@ -432,9 +450,11 @@ export function racePaused(paused: boolean): void {
     return;
   }
   pausing = paused;
-  const p: Pause = new Pause();
-  p.paused = paused;
-  emit(p);
+  emit("race_pause", (mod: int): Any => {
+    const p: Pause = new Pause();
+    p.paused = paused;
+    return p;
+  });
 }
 
 // The race page is gone: a menu, the prizes or the replay follow.
@@ -520,14 +540,19 @@ function look(first: boolean): void {
     return;
   }
   if (newDay) {
-    const d: DayChange = new DayChange();
-    d.day = day;
-    emit(d);
+    emit("day_change", (mod: int): Any => {
+      const d: DayChange = new DayChange();
+      d.day = day;
+      return d;
+    });
   }
   if (newCar) {
-    const c: CarChange = new CarChange();
-    c.carId = label;
-    emit(c);
+    const carId: string = label;
+    emit("car_change", (mod: int): Any => {
+      const c: CarChange = new CarChange();
+      c.carId = carId;
+      return c;
+    });
   }
 }
 
@@ -575,7 +600,7 @@ export function dialogClosed(): void {
 
 // The game is about to write the career (loader.ts).
 export function saving(): void {
-  emit(new BeforeSave());
+  emit("before_save", (mod: int): Any => new BeforeSave());
 }
 
 // Once for every frame the game shows, after its own scripts (loader.ts).
@@ -602,11 +627,7 @@ export function frame(): void {
   if (frames.length == 0) {
     return;
   }
-  const f: Frame = new Frame();
-  f.deltaMs = deltaMs;
-  if (driving) {
-    f.place = replay ? "replay" : "race";
-  }
+  const place: string = replay ? "replay" : "race";
   const size: int = frames.length;
   i = 0;
   while (i < size) {
@@ -618,6 +639,12 @@ export function frame(): void {
         s.live = false;
         dead = dead + 1;
       }
+      // Its own event, as in send(): a frame costs half as much again for each handler, which one event for all would save.
+      const f: Frame = new Frame();
+      f.deltaMs = deltaMs;
+      if (driving) {
+        f.place = place;
+      }
       const handler: Any = s.handler;
       handler(f);
     }
@@ -628,7 +655,7 @@ export function frame(): void {
 
 // The running mod starts the race that opens next.
 export function launched(): void {
-  launcher = running;
+  launcher = owner();
 }
 
 // The launched race does not come after all.
@@ -641,10 +668,13 @@ export function closing(): void {
   if (opened == "") {
     return;
   }
-  const payload: Payload = new Payload();
-  payload.kind = "menu_close";
-  payload.menuId = opened;
-  send(payload, -1);
+  const menuId: string = opened;
+  send("menu_close", (mod: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = "menu_close";
+    payload.menuId = menuId;
+    return payload;
+  }, -1);
   opened = "";
   mainMenu = null;
 }
@@ -666,17 +696,22 @@ export function paid(delta: int): void {
 // Sends the race_end of the race that ended at `position`, 0 for one given up. Returns the line for
 // the game log.
 function raceEnd(position: int, time: string, cash: int): string {
-  const payload: Payload = new Payload();
-  payload.kind = "race_end";
-  payload.courseId = courseId;
-  payload.finished = position > 0;
-  payload.position = position;
-  payload.time = time;
-  payload.prize = cash - before;
+  const course: string = courseId;
+  const prize: int = cash - before;
+  const by: int = launcher;
   before = cash;
-  const line: string = "event race_end place=" + position + " time=" + time + " prize=" + payload.prize;
-  send(payload, -1);
-  return line;
+  send("race_end", (mod: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = "race_end";
+    payload.courseId = course;
+    payload.finished = position > 0;
+    payload.position = position;
+    payload.time = time;
+    payload.prize = prize;
+    payload.owner = mod == by;
+    return payload;
+  }, -1);
+  return "event race_end place=" + position + " time=" + time + " prize=" + prize;
 }
 
 // The result board is opening, so a race was finished: `order` lists the car slots by place and
@@ -723,14 +758,10 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
     if (lookers > 0) {
       look(true);
     }
-    emit(new Ready());
+    emit("career_ready", (mod: int): Any => new Ready());
   }
-  const payload: Payload = new Payload();
-  payload.kind = kind;
-  if (kind == "menu_open") {
-    payload.menuId = detail;
-    // The game's own code for its language: "GB", "FR", "ES" or another one.
-    payload.language = locale == "FR" ? "fr" : locale == "ES" ? "es" : "en";
+  const opens: boolean = kind == "menu_open";
+  if (opens) {
     opened = detail;
     if (detail == "GTTopRoot") {
       mainMenu = menu;
@@ -738,10 +769,21 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
     }
   } else if (kind == "race_start") {
     courseId = course();
-    payload.courseId = courseId;
   }
+  const raced: string = courseId;
   page = menu;
-  send(payload, -1);
+  send(kind, (mod: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = kind;
+    if (opens) {
+      payload.menuId = detail;
+      // The game's own code for its language: "GB", "FR", "ES" or another one.
+      payload.language = locale == "FR" ? "fr" : locale == "ES" ? "es" : "en";
+    } else if (kind == "race_start") {
+      payload.courseId = raced;
+    }
+    return payload;
+  }, -1);
   page = null;
 }
 
@@ -760,17 +802,21 @@ export function hasSettings(mod: int): boolean {
 
 // The player asked for the settings of the mod `to` on the Mods page.
 export function openSettings(to: int): void {
-  const payload: Payload = new Payload();
-  payload.kind = "settings_open";
-  send(payload, to);
+  send("settings_open", (mod: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = "settings_open";
+    return payload;
+  }, to);
 }
 
 // The player pressed the tile `tileId` of the mod `to` on the main menu `menu`.
 export function press(to: int, tileId: string, menu: Page | nil): void {
-  const payload: Payload = new Payload();
-  payload.kind = "tile_press";
-  payload.tileId = tileId;
   page = menu;
-  send(payload, to);
+  send("tile_press", (mod: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = "tile_press";
+    payload.tileId = tileId;
+    return payload;
+  }, to);
   page = null;
 }

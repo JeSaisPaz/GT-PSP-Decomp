@@ -101,6 +101,9 @@ struct CompilerResult {
     diagnostics: Vec<CompilerDiag>,
     #[serde(default)]
     warnings: Vec<CompilerDiag>,
+    /// The files of the mod that the script imports, joined into it.
+    #[serde(default)]
+    parts: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -217,6 +220,7 @@ fn output_within(cmd: &mut Command, limit: std::time::Duration) -> std::io::Resu
 
 /// Compile one TypeScript script with `gtts build` (`--mode mod`). On success returns the
 /// emitted .adc bytes and writes `output`.
+#[allow(clippy::too_many_arguments)]
 pub fn compile_script(
     mod_root: &Path,
     mod_id: &str,
@@ -227,6 +231,21 @@ pub fn compile_script(
     api: Option<&ApiManifest>,
     confine: Option<std::time::Duration>,
 ) -> Result<Vec<u8>, Vec<Diagnostic>> {
+    compile_with_parts(mod_root, mod_id, script_rel, output, permissions, unsafe_mod, api, confine).map(|(bytes, _)| bytes)
+}
+
+/// As compile_script, with the other files of the mod that are in the script.
+#[allow(clippy::too_many_arguments)]
+pub fn compile_with_parts(
+    mod_root: &Path,
+    mod_id: &str,
+    script_rel: &str,
+    output: &Path,
+    permissions: &[String],
+    unsafe_mod: bool,
+    api: Option<&ApiManifest>,
+    confine: Option<std::time::Duration>,
+) -> Result<(Vec<u8>, Vec<String>), Vec<Diagnostic>> {
     let script = mod_root.join(script_rel);
     if !script.is_file() {
         return Err(vec![
@@ -258,6 +277,8 @@ pub fn compile_script(
         .arg(output)
         .arg("--mode")
         .arg("mod")
+        .arg("--root")
+        .arg(mod_root.join("scripts"))
         .arg("--json");
     if !permissions.is_empty() {
         cmd.arg("--permissions").arg(permissions.join(","));
@@ -386,7 +407,7 @@ pub fn compile_script(
             return Err(diags);
         }
     }
-    Ok(bytes)
+    Ok((bytes, result.parts.iter().map(|p| display_rel(p, mod_root)).collect()))
 }
 
 /// Used `(module, export)` pairs in a compiled module, including nested frames.
@@ -420,6 +441,70 @@ fn walk_frame(frame: &gtts_vm::FrameDef, out: &mut Vec<(String, String)>) {
             walk_frame(child, out);
         }
     }
+}
+
+/// The functions the game provides to mods.
+const PROVIDED: &str = include_str!("../../../api/gtts-provided.inc");
+/// Members through which a script gets at the game's own: `kReserved` of `runtime/mod/script_mods.cpp`.
+const RESERVED: [&str; 11] = [
+    "load", "loadProject", "require", "eval", "clearStatic", "open", "getClass", "getParent", "getModule", "findMember",
+    "getAttribute",
+];
+
+/// Everything a compiled module names that is neither its own nor in the library, sorted: the game's modules, classes
+/// and globals. The loader refuses each of them unless the mod is unsafe.
+pub fn game_names(bytes: &[u8]) -> Result<Vec<String>, String> {
+    use gtts_vm::{Opcode, Operands};
+    fn each<'a>(frame: &'a gtts_vm::FrameDef, see: &mut impl FnMut(Opcode, &'a Operands)) {
+        for ins in &frame.instructions {
+            see(ins.op, &ins.operands);
+            if let Some(child) = &ins.child {
+                each(child, see);
+            }
+        }
+    }
+    let module = gtts_vm::decode_module(bytes).map_err(|e| format!("{}: {}", e.code(), e.message()))?;
+    let mut own = std::collections::BTreeSet::new();
+    each(&module.root, &mut |op, operands| match (op, operands) {
+        (Opcode::FunctionDefine | Opcode::StaticDefine, Operands::Named(name) | Operands::Symbol(name)) => {
+            own.insert(name.as_str());
+        }
+        (Opcode::ClassDefine | Opcode::ModuleDefine, Operands::NameBases { name, .. }) => {
+            own.insert(name.as_str());
+        }
+        _ => {}
+    });
+    let mut found = std::collections::BTreeSet::new();
+    each(&module.root, &mut |op, operands| {
+        let path: Vec<&str> = match operands {
+            Operands::SymsIdx { syms, .. } | Operands::SymList(syms) => syms.iter().map(String::as_str).collect(),
+            Operands::Symbol(name) => vec![name],
+            Operands::Import { mods, name, .. } => mods.iter().chain([name]).map(String::as_str).collect(),
+            _ => Vec::new(),
+        };
+        let theirs = match (op, &path[..]) {
+            (Opcode::Import | Opcode::Require, _) => true,
+            (Opcode::AttributePush | Opcode::AttributeEval, [.., name]) => path.len() > 1 || RESERVED.contains(name),
+            (Opcode::VariablePush | Opcode::VariableEval, [_, .., full]) => {
+                if full.starts_with("gtts:") {
+                    !full.starts_with("gtts:std::") && !full.starts_with("gtts:data::") && !PROVIDED.contains(&format!("\"{full}\""))
+                } else if path.len() == 3 && matches!(path[0], "__super__" | "Math") {
+                    RESERVED.contains(&path[1])
+                } else {
+                    path.len() != 2 || path[0] != path[1] || !own.contains(full)
+                }
+            }
+            _ => false,
+        };
+        if theirs {
+            let name = match operands {
+                Operands::SymsIdx { .. } => path.last().map(|full| full.to_string()),
+                _ => Some(path.join("::")),
+            };
+            found.extend(name);
+        }
+    });
+    Ok(found.into_iter().collect())
 }
 
 pub fn normalize_rel(path: &Path) -> String {

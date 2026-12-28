@@ -1,0 +1,70 @@
+### hoisted nested fn
+log(String(sq(3))); function sq(x: number): number { return x * x; }
+### hoisted nested used in fn
+const g = (): number => sq(3); function sq(x: number): number { return x * x; } log(String(g()));
+### mutual nested recursion
+function even(n: number): boolean { return n == 0 ? true : odd(n - 1); } function odd(n: number): boolean { return n == 0 ? false : even(n - 1); } log(even(4) ? "y" : "n");
+### closure sees later write
+let n = 1; const g = (): number => n; n = 2; log(String(g()));
+### closure sees destructuring write
+warns 3: CHANGED_VARIABLE
+let n = 1; const g = (): number => n; ({ n } = { n: 2 }); log(String(g()));
+### closure sees renamed destructuring write
+warns 3: CHANGED_VARIABLE
+let n = 1; const g = (): number => n; ({ a: n } = { a: 2 }); log(String(g()));
+### closure sees list destructuring write
+let n = 1; const g = (): number => n; [n] = [2]; log(String(g()));
+### closure sees for-of write
+warns 3: CHANGED_VARIABLE
+let n = 1; const g = (): number => n; for (n of [5, 6]) { } log(String(g()));
+### closure sees n++
+let n = 1; const g = (): number => n; n++; log(String(g()));
+### declared before captured let
+function f(): number { return n; } let n = 1; n = 2; log(String(f()));
+### declared before captured const
+function f(): number { return n; } const n = 5; log(String(f()));
+### mutual recursion with effects
+function even(n: number): boolean { if (n > 90) log("x"); return n == 0 ? true : odd(n - 1); } function odd(n: number): boolean { if (n > 90) log("x"); return n == 0 ? false : even(n - 1); } log(even(4) ? "y" : "n");
+### call before with effect
+go(); function go(): void { log("went"); }
+### call before in block
+if (1 < 2) { go(); function go(): void { log("went"); } }
+### call before, uses later const
+const k = 4; log(String(go())); function go(): number { let s = 0; for (let i = 0; i < k; i++) s += i; return s; }
+### fn decl in loop captures
+const fs: (() => number)[] = []; for (let i = 0; i < 3; i++) { function g(): number { return i; } fs.push(g); } log(fs.map((f) => f()).join());
+### fn decl captures loop const declared later
+for (const x of [1, 2]) { function g(): number { return y; } const y = x * 2; log(String(g())); }
+### fn decl in switch
+switch (1 as number) { case 1: function g(): number { return 3; } log(String(g())); }
+### nested fn decl in arrow
+const h = (): number => { const r = inner(3); function inner(a: number): number { let q = a; q += 1; return q; } return r; }; log(String(h()));
+### handler uses function below
+[1, 2].forEach((x) => show(x)); function show(x: number): void { log("n" + x); }
+### switch variable shared
+switch (1 as number) { case 1: { log("a"); } case 2: let n = 1; const g = (): number => n; n = 2; log(String(g())); }
+### switch function called above
+switch (2 as number) { case 1: function g(): number { return 3; } break; case 2: log(String(g())); }
+### var in an inner block
+{ var x = 4; } function g(): number { return x; } x += 1; log(String(g()));
+### var of a loop
+for (var i = 0; i < 3; i++) { log("r"); } function g(): number { return i; } log(String(g()));
+### var of for-of
+for (var w of ["a", "b"]) { log("r"); } function g(): string { return w; } log(g());
+### function in a loop keeps its round
+const fs: (() => number)[] = []; for (const x of [1, 2, 3]) { fs.push(() => twice()); function twice(): number { return x * 2; } } log(fs.map((f) => f()).join());
+### function above a changed variable
+let n = 1; function g(): number { return n; } log(String(g())); n = 5; log(String(g()));
+### function reads a parameter
+const f = (a: number): number => { return inner(); function inner(): number { let s = a; s += 1; return s; } }; log(String(f(3)));
+### function above another of the block
+const f = (): number => { return a(); function b(): number { let q = 2; q += c; return q; } function a(): number { let q = b(); q += 1; return q; } }; const c = 7; log(String(f()));
+### functions in a constructor
+class A { v: number; constructor(n: number) { this.v = plus(n); function plus(x: number): number { let r = x; r += 1; return r; } } }
+class B extends A { constructor() { super(two()); function two(): number { let r = 1; r += 1; return r; } } }
+---
+log(String(new A(1).v)); log(String(new B().v));
+### class method calls below
+class A { go(): string { return say("x"); function say(t: string): string { let s = t; s += "!"; return s; } } }
+---
+log(new A().go());

@@ -3,6 +3,8 @@
 // the same way. The sky is a picture that carries its own light: its colour goes into the drawing list (ge/engine.cpp).
 #pragma once
 
+#include "mod/api/gtts_host.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +18,7 @@ inline constexpr std::size_t kSun = 0, kAmbient = 3, kFog = 6, kFogStart = 9, kF
 using Scene = std::array<std::optional<float>, kSceneFields>;
 
 // What mod `mod` wants, on top of what it wanted before; the last mod wins. Returns those it was taken from.
-std::uint32_t change_scene(int mod, const Scene& change);
+ModSet change_scene(int mod, const Scene& change);
 void reset_scene(int mod);
 void leave_scene();
 bool own_fog();  // a mod sets how far the fog is: the player's setting for clear air does not move it

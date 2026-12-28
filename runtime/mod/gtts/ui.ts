@@ -117,7 +117,7 @@ __rawFunctionDefine("texts", (spec: any, names: any) => {
 });
 __pushStmt(null);
 __rawFunctionDefine("isInt", (value: any) => {
-  return value != null && value.isInstanceOf(__var("System::Int", 0));
+  return __var("gtts:events::isInt", 0)(value);
 });
 // Whether the mod `owner` ships the picture `name`.
 __pushStmt(null);
@@ -183,18 +183,23 @@ __rawFunctionDefine("registerMenuTile", (spec: any) => {
   let result!: any;
   let owner!: any;
   let subtitle!: any;
-  if (!__var("gtts:ui::texts", 0)(spec, ["id", "title", "picture"] as any)) {
-    return __var("gtts:events::failure", 1)("invalid_tile", "id, title and picture must be texts");
+  let picture!: any;
+  if (!__var("gtts:ui::texts", 0)(spec, ["id", "title"] as any)) {
+    return __var("gtts:events::failure", 1)("invalid_tile", "id and title must be texts");
   }
   subtitle = spec["subtitle"];
   if (subtitle == null) {
     subtitle = "";
   }
-  if (!subtitle.isInstanceOf(__var("System::String", 2))) {
-    return __var("gtts:events::failure", 1)("invalid_tile", "subtitle must be a text");
+  picture = spec["picture"];
+  if (picture == null) {
+    picture = "@default";
+  }
+  if (!subtitle.isInstanceOf(__var("System::String", 2)) || !picture.isInstanceOf(__var("System::String", 2))) {
+    return __var("gtts:events::failure", 1)("invalid_tile", "subtitle and picture must be texts");
   }
   owner = __var("gtts:events::owner", 3)();
-  result = __var("gtts:ui_state::addTile", 4)(owner, spec["id"], spec["title"], subtitle, spec["picture"], known(owner, spec["picture"]));
+  result = __var("gtts:ui_state::addTile", 4)(owner, spec["id"], spec["title"], subtitle, picture, known(owner, picture));
   if (result.ok) {
     trace(__str("tile register ", spec["id"]));
   }

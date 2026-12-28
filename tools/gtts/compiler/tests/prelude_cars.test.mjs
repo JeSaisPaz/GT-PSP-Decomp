@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCarsDouble } from '../../lib/tests/doubles.mjs';
-import { load } from './game.mjs';
+import { load, long } from './game.mjs';
 
 const NO_CODE = -1;
 
@@ -117,4 +117,11 @@ test('before the game has a profile, what needs one is unavailable', () => {
   for (const [op, ...args] of [['currentCar'], ['selectCar', 'car_compact'], ['addGarageCar', 'car_sport'],
     ['removeGarageCar', 'car_compact']]) assert.equal(cars[op](...args).code, 'unavailable', op);
   assert.ok(cars.carPrice('car_compact').ok && cars.carSpec('car_compact').ok);
+});
+
+test('a long number of the game, as of its credits and days, is a whole number to every module', () => {
+  const { cars } = game();
+  assert.deepEqual([cars.colourOf(1, long(1)), cars.colourOf(1, long(2)), cars.isMoney(long(5)), cars.isMoney(long(-5))], [1, -1, true, false]);
+  assert.equal(cars.dealers(long(0)).code, 'invalid_day');
+  assert.equal(game({ profile: false }).cars.dealers(long(3)).code, 'unavailable');
 });

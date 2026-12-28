@@ -26,12 +26,15 @@ pub const DEFAULT_UPLOAD_RATE_LIMIT: usize = 20;
 pub const DEFAULT_REPORT_RATE_LIMIT: usize = 5;
 pub const DEFAULT_CALLBACK_RATE_LIMIT: usize = 60;
 pub const DEFAULT_RATING_RATE_LIMIT: usize = 30;
-pub const DEFAULT_DOWNLOAD_RATE_LIMIT: usize = 60;
+/// One count for each package: a full preset is 64 mods, and several players may share an address.
+pub const DEFAULT_DOWNLOAD_RATE_LIMIT: usize = 240;
 pub const DEFAULT_READ_RATE_LIMIT: usize = 1200;
 /// Room for a few versions of the largest mod.
 pub const DEFAULT_USER_MAX_BYTES: u64 = 4 * MAX_MOD_BYTES;
 pub const DEFAULT_USER_MAX_PENDING: usize = 5;
 pub const DEFAULT_STORAGE_MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// Of that, what accounts without an approved mod may fill together, so that they cannot shut out the others.
+pub const DEFAULT_NEWCOMERS_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub const DEFAULT_REJECTED_KEEP_SECS: i64 = 7 * 24 * 3600;
 pub const DEFAULT_MAX_RECEIVING_UPLOADS: usize = 12;
 pub const DEFAULT_UPLOAD_GRACE_SECS: u64 = 10;
@@ -81,6 +84,7 @@ pub struct Config {
     pub user_max_bytes: u64,
     pub user_max_pending: usize,
     pub storage_max_bytes: u64,
+    pub newcomers_max_bytes: u64,
     pub rejected_keep_secs: i64,
     pub max_receiving_uploads: usize,
     pub upload_grace_secs: u64,
@@ -130,6 +134,7 @@ impl fmt::Debug for Config {
             .field("user_max_bytes", &self.user_max_bytes)
             .field("user_max_pending", &self.user_max_pending)
             .field("storage_max_bytes", &self.storage_max_bytes)
+            .field("newcomers_max_bytes", &self.newcomers_max_bytes)
             .field("rejected_keep_secs", &self.rejected_keep_secs)
             .field("max_receiving_uploads", &self.max_receiving_uploads)
             .field("upload_grace_secs", &self.upload_grace_secs)
@@ -230,6 +235,7 @@ impl Config {
             user_max_bytes: env_parse("GT_USER_MAX_BYTES", DEFAULT_USER_MAX_BYTES)?,
             user_max_pending: env_parse("GT_USER_MAX_PENDING", DEFAULT_USER_MAX_PENDING)?,
             storage_max_bytes: env_parse("GT_STORAGE_MAX_BYTES", DEFAULT_STORAGE_MAX_BYTES)?,
+            newcomers_max_bytes: env_parse("GT_NEWCOMERS_MAX_BYTES", DEFAULT_NEWCOMERS_MAX_BYTES)?,
             rejected_keep_secs: env_parse("GT_REJECTED_KEEP_SECS", DEFAULT_REJECTED_KEEP_SECS)?,
             max_receiving_uploads: env_parse("GT_MAX_RECEIVING_UPLOADS", DEFAULT_MAX_RECEIVING_UPLOADS)?,
             upload_grace_secs: env_parse("GT_UPLOAD_GRACE_SECS", DEFAULT_UPLOAD_GRACE_SECS)?,
@@ -287,6 +293,7 @@ impl Config {
             user_max_bytes: DEFAULT_USER_MAX_BYTES,
             user_max_pending: DEFAULT_USER_MAX_PENDING,
             storage_max_bytes: DEFAULT_STORAGE_MAX_BYTES,
+            newcomers_max_bytes: DEFAULT_NEWCOMERS_MAX_BYTES,
             rejected_keep_secs: DEFAULT_REJECTED_KEEP_SECS,
             max_receiving_uploads: DEFAULT_MAX_RECEIVING_UPLOADS,
             upload_grace_secs: DEFAULT_UPLOAD_GRACE_SECS,

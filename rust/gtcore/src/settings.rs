@@ -414,6 +414,27 @@ impl Settings {
         Self::from_json(&text)
     }
 
+    /// [`Settings::load`], or the defaults when there is no file or it cannot be understood: one a
+    /// power cut left, or of a newer release, is no reason to keep the player out. `set_aside`
+    /// keeps such a file as `<path>.bad`, as the game does.
+    pub fn load_or_default(path: &Path, set_aside: bool) -> Result<Self> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(CoreError::new(E_SETTINGS_IO, format!("{}: {e}", path.display()))),
+        };
+        // Bytes that are no text fail as JSON too.
+        Self::from_json(&String::from_utf8_lossy(&bytes)).or_else(|error| {
+            eprintln!("{}: {error}; using the defaults", path.display());
+            if set_aside {
+                let mut bad = path.as_os_str().to_owned();
+                bad.push(".bad");
+                fs::rename(path, bad).map_err(|e| CoreError::new(E_SETTINGS_IO, format!("{}: {e}", path.display())))?;
+            }
+            Ok(Self::default())
+        })
+    }
+
     /// Persist atomically (temp file + fsync + rename).
     pub fn save_atomic(&self, path: &Path) -> Result<()> {
         self.validate()?;
@@ -424,10 +445,10 @@ impl Settings {
 
 /// Re-read the file (the defaults when there is none), change it and write it atomically, so
 /// that what the game or another screen wrote since is kept. Original (the exact renderer)
-/// has no enhancements, whatever was chosen before. A damaged file is an error and stays as
-/// it is.
+/// has no enhancements, whatever was chosen before. A damaged file is set aside first
+/// ([`Settings::load_or_default`]).
 pub fn update(path: &Path, change: impl FnOnce(&mut Settings)) -> Result<Settings> {
-    let mut settings = if path.exists() { Settings::load(path)? } else { Settings::default() };
+    let mut settings = Settings::load_or_default(path, true)?;
     change(&mut settings);
     if settings.renderer == RendererMode::Exact {
         settings.enhancements = false;
@@ -438,7 +459,7 @@ pub fn update(path: &Path, change: impl FnOnce(&mut Settings)) -> Result<Setting
 
 /// Replace the file at `path` with `bytes`: its folder is made, and a reader sees the old
 /// file or the whole new one.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {

@@ -23,6 +23,10 @@ std::optional<std::string> string_arg(Engine& e, std::uint32_t object, std::uint
 // that is larger or deeper than a call may carry, or a list that holds itself.
 gt::mod::Value::List read_args(Engine& e, std::uint32_t array);
 
+// The mod (its number in host_mods()) whose code is running: the innermost of the script's calls that is a mod's, by the
+// mark the loader puts on it (script_mods.cpp). -1 when none is: the library works by itself, or a script of the game.
+int running_mod(Engine& e);
+
 // Puts `value` into the result holder `out`; nil leaves it as it is, which is nil.
 void give_value(Engine& e, std::uint32_t out, const gt::mod::Value& value);
 

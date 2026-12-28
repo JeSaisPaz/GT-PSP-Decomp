@@ -12,7 +12,20 @@ trap 'rm -rf "$work"' EXIT
 sqlite3 "$data/repo.sqlite3" ".backup '$work/repo.sqlite3'"
 [ "$(sqlite3 "$work/repo.sqlite3" 'PRAGMA integrity_check')" = ok ]
 # The database came first: every row in it has its file.
-cp -ru "$data/storage/mods" "$out/" 2>/dev/null || [ ! -d "$data/storage/mods" ]
+if [ -d "$data/storage/mods" ]; then
+    (cd "$data/storage" && find mods -type f) >"$work/stored"
+    # Each under another name until it is whole: a copy that broke off is made again, whatever its date.
+    while IFS= read -r file; do
+        from=$data/storage/$file to=$out/$file
+        [ -f "$to" ] && [ "$(stat -c %s "$to")" = "$(stat -c %s "$from" || true)" ] && continue
+        mkdir -p "${to%/*}"
+        if cp -p "$from" "$to.part"; then
+            mv "$to.part" "$to"
+        elif [ -e "$from" ]; then
+            exit 1
+        fi # else the server has just purged it
+    done <"$work/stored"
+fi
 # Purged packages leave the copy too. Never on the word of an empty database: that is a lost one.
 if [ -d "$out/mods" ] && [ "$(sqlite3 "$work/repo.sqlite3" 'SELECT EXISTS (SELECT 1 FROM users)')" = 1 ]; then
     sqlite3 "$work/repo.sqlite3" "SELECT package_path FROM mod_versions WHERE package_path != ''" >"$work/kept"

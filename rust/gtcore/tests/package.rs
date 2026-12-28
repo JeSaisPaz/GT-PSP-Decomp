@@ -348,6 +348,55 @@ fn zip_bomb_size_ratio_and_entry_limits_are_rejected() {
 }
 
 #[test]
+fn names_that_are_one_file_on_windows_are_duplicates_whatever_the_letter() {
+    let base = temp_dir("unicode-case");
+    let pkg = base.join("m.gtmod");
+    make_zip(&pkg, &[("mod.toml", b"x", None), ("assets/\u{c9}.bin.zst", b"x", None), ("assets/\u{e9}.bin.zst", b"y", None)]);
+    assert_err_code(unpack_file(&pkg, &base.join("out")), gtcore::E_PACKAGE_DUPLICATE);
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_mod_is_packed_only_with_every_script_built_from_its_present_text() {
+    let base = temp_dir("built");
+    let src = base.join("dev");
+    make_mod(&src);
+    let pkg = base.join("m.gtmod");
+    write_file(&src.join("scripts/second.ts"), b"export function main(): void {}\n");
+    let error = pack_dir(&src, &pkg).unwrap_err();
+    assert!(error.code == gtcore::E_PACKAGE_LAYOUT && error.message.contains("scripts/second.ts"), "{error}");
+    write_file(&src.join("build/adc/scripts/second.adc"), b"synthetic-adc-bytes");
+    // An older gtmod noted nothing: there is nothing to compare with.
+    pack_dir(&src, &pkg).unwrap();
+    gtcore::package::note_built_from(&src, &gtcore::Manifest::load(&src).unwrap()).unwrap();
+    pack_dir(&src, &pkg).unwrap();
+    write_file(&src.join("scripts/second.ts"), b"export function main(): void { return; }\n");
+    let error = pack_dir(&src, &pkg).unwrap_err();
+    assert!(error.message.contains("scripts/second.ts") && error.message.contains("gtmod build"), "{error}");
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_version_no_launcher_takes_and_a_name_with_hidden_letters_are_not_packed() {
+    let base = temp_dir("publishable");
+    let src = base.join("dev");
+    make_mod(&src);
+    let toml = fs::read_to_string(src.join("mod.toml")).unwrap();
+    for (from, to) in [
+        ("1.0.0", "1.1.0-RC1"),
+        ("1.0.0", "1.0.0-a.sha256"),
+        ("Package Test", "Package\u{200b} Test"),
+        ("\"tests\"", "\"te\u{ad}sts\""),
+    ] {
+        fs::write(src.join("mod.toml"), toml.replacen(from, to, 1)).unwrap();
+        assert_err_code(pack_dir(&src, &base.join("m.gtmod")), gtcore::E_PACKAGE_MANIFEST);
+        // One that is installed already still loads.
+        gtcore::Manifest::load(&src).unwrap();
+    }
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
 fn pack_rejects_symlinks_in_source_and_missing_build() {
     let base = temp_dir("packsafe");
     let src = base.join("dev");
@@ -370,4 +419,64 @@ fn pack_rejects_symlinks_in_source_and_missing_build() {
     let out2 = base.join("out2.gtmod");
     assert_err_code(pack_dir_with_limits(&src2, &out2, &lim), gtcore::E_PACKAGE_SIZE);
     let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_script_is_what_declares_main() {
+    use gtcore::manifest::exports_main;
+    for script in [
+        "export function main(): void {}",
+        "function main() {}",
+        "export default function main() {}",
+        "export function /* the start */ main // of it\n (): void {}",
+        "const a = `x${ { b: `}` }.b }`; // '\nexport function main(): void {}",
+        "const a = \"it's\";\nexport function main(): void {}",
+        // What cannot be read to its end counts as one.
+        "const a = /'/;\n",
+        "/* never closed",
+        "}",
+    ] {
+        assert!(exports_main(script), "{script}");
+    }
+    for part in [
+        "",
+        "export const WIDTH = 5;",
+        "// export function main(): void {}\n/* function main() {} */",
+        "export const text = 'function main() {}';\nconst more = `function main() {} ${`function main()`}`;",
+        "export function mainly(): void {}\nexport function domain(): void {}",
+        "export function start(): void { function main() {} main(); }",
+        "export const main = (): void => {};",
+        "declare function main(): void;\nconst größe = 1;",
+    ] {
+        assert!(!exports_main(part), "{part}");
+    }
+}
+
+#[test]
+fn a_file_without_main_is_a_part_of_the_mod_and_no_script() {
+    let root = temp_dir("parts");
+    let dir = root.join("mod");
+    make_mod(&dir);
+    write_file(&dir.join("scripts/main.ts"), b"import { a } from \"./lib/a\";\nexport function main(): void { a(); }\n");
+    write_file(&dir.join("scripts/lib/a.ts"), b"export function a(): void {}\n");
+    write_file(&dir.join("scripts/lib/odd.ts"), b"\xff\xfe no text");
+    write_file(&dir.join("build/adc/scripts/lib/odd.adc"), b"synthetic-adc-bytes");
+    let scripts = |dir: &Path| gtcore::Manifest::load(dir).unwrap().scripts;
+    assert_eq!(scripts(&dir), ["scripts/lib/odd.ts", "scripts/main.ts"]);
+    // The package keeps its source, and what comes out of it reads the same.
+    let package = root.join("mod.gtmod");
+    pack_dir(&dir, &package).unwrap();
+    unpack_file(&package, &root.join("out")).unwrap();
+    assert!(root.join("out/scripts/lib/a.ts").is_file());
+    assert_eq!(scripts(&root.join("out")), scripts(&dir));
+    let toml = fs::read_to_string(dir.join("mod.toml")).unwrap();
+    let hook = "[[raw_hooks]]\nfunction = \"f\"\nmode = \"before\"\nscript = \"scripts/lib/a.ts\"\nexport = \"a\"\n";
+    write_file(&dir.join("mod.toml"), format!("{toml}{hook}").as_bytes());
+    assert!(scripts(&dir).contains(&"scripts/lib/a.ts".to_string()));
+    write_file(&dir.join("mod.toml"), toml.as_bytes());
+    // Without any main() all are listed, for the author to read what is missing.
+    fs::remove_file(dir.join("scripts/lib/odd.ts")).unwrap();
+    write_file(&dir.join("scripts/main.ts"), b"import { a } from \"./lib/a\";\n");
+    assert_eq!(scripts(&dir), ["scripts/lib/a.ts", "scripts/main.ts"]);
+    fs::remove_dir_all(&root).unwrap();
 }

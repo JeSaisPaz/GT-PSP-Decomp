@@ -63,16 +63,22 @@ std::int64_t g_used[kMaxMods] = {}, g_over[kMaxMods] = {};
 int g_frames = 0;
 std::uint64_t g_window = 0, g_last = 0;
 std::int64_t g_since = 0;
+int g_pays = -1;  // the mod the time counts for since then
 
-// [mod]: its code runs from here on; -1 for none. Whether it may.
+// [mod]: its code runs from here on; -1 for none. Whether it may. What a mod's function sets off, the functions of other
+// mods among it, counts for that mod: none can put its time on another.
 Value own(HostContext& c, std::span<const Value> args) {
   const std::int64_t now = worked();
-  if (c.mod >= 0) g_used[c.mod] += now - g_since;
+  if (g_pays >= 0) g_used[g_pays] += now - g_since;
   g_since = now;
   const std::int32_t* mod = arg(args, 0).integer();
-  c.mod = mod != nullptr && *mod >= 0 && *mod < kMaxMods ? *mod : -1;
-  return !mod_stopped(c.mod);
+  c.told = mod != nullptr && *mod >= 0 && *mod < kMaxMods ? *mod : -1;
+  g_pays = c.framed ? c.mod : c.told;
+  return !mod_stopped(c.told);
 }
+
+// The mod whose code is running, -1 for none.
+Value running(HostContext& c, std::span<const Value>) { return c.mod; }
 
 // [place]: the game is in the menus (0), a race (1) or a replay (2) from here on.
 Value place(HostContext& c, std::span<const Value> args) {
@@ -118,6 +124,9 @@ Value frame(HostContext& c, std::span<const Value>) {
 std::size_t parts() {
   return static_cast<std::size_t>(std::count_if(host_mods().begin(), host_mods().end(), [](const HostMod& m) { return m.part; }));
 }
+
+// How many mods there can be: their numbers are below it.
+Value most(HostContext&, std::span<const Value>) { return kMaxMods; }
 
 Value slots(HostContext&, std::span<const Value>) { return static_cast<std::int32_t>(script_slots().size()); }
 
@@ -253,9 +262,11 @@ Value stringify(HostContext&, std::span<const Value> args) {
 
 void register_core_host() {
   host_register("core.own", &own);
+  host_register("core.mod", &running);
   host_register("core.place", &place);
   host_register("core.ended", &ended);
   host_register("core.frame", &frame);
+  host_register("core.most", &most);
   host_register("core.slots", &slots);
   host_register("core.wake", &wake);
   host_register("core.library", &library);

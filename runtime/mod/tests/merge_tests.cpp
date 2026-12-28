@@ -3,6 +3,7 @@
 // zero-patch empty output, VFS override layout delivery.
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -73,6 +74,233 @@ static const TableOverride* find_override(const MergeResult& r, const std::strin
   for (const auto& o : r.overrides) if (o.path == path) return &o;
   return nullptr;
 }
+
+// gt.content.v1 (addCar, addMaker, addToDealer) against small made-up tables of the game.
+namespace content {
+
+using Bytes = std::vector<uint8_t>;
+const std::string kDb = "specdb/GT_PSP_JP2817/";
+constexpr uint32_t kEngineTable = 20, kPartsTable = 30, kPartRows = 0x100000;
+
+static void set32(Bytes& b, size_t at, uint32_t x) {
+  for (int i = 0; i < 4; ++i) b[at + i] = static_cast<uint8_t>(x >> (8 * i));
+}
+static uint32_t get32(const Bytes& b, size_t at) {
+  return b[at] | b[at + 1] << 8 | b[at + 2] << 16 | static_cast<uint32_t>(b[at + 3]) << 24;
+}
+static Bytes make_idi(uint32_t table_id, const std::string& name, uint32_t key) {
+  IdiTable t;
+  t.table_id = table_id;
+  t.entries.push_back({name, key});
+  return encode_idi(t);
+}
+// A part code: the row, then the table.
+static Bytes code(uint32_t row, uint32_t table) {
+  Bytes b(8);
+  set32(b, 0, row);
+  set32(b, 4, table);
+  return b;
+}
+static Bytes make_rt2(const std::string& group, const std::vector<std::pair<std::string, std::string>>& entries) {
+  Bytes b(32 + entries.size() * 8, 0);
+  std::memcpy(b.data(), "RT03", 4);
+  set32(b, 12, 1);
+  const auto text = [&](const std::string& s) {
+    const auto at = static_cast<uint32_t>(b.size());
+    b.insert(b.end(), s.begin(), s.end());
+    b.push_back(0);
+    return at;
+  };
+  set32(b, 16, text(group));
+  set32(b, 20, static_cast<uint32_t>(entries.size()));
+  set32(b, 24, 32);
+  for (size_t i = 0; i < entries.size(); ++i) {
+    const uint32_t key = text(entries[i].first), value = text(entries[i].second);
+    set32(b, 32 + i * 8, key);
+    set32(b, 36 + i * 8, value);
+  }
+  return b;
+}
+// A logo of the game: 16 by 8 pixels of 8 bits, swizzled, with its palette.
+static Bytes make_img() {
+  Bytes b(0x60 + 128 * 8 + 1024, 0);
+  std::memcpy(b.data(), "3SXT", 4);
+  set32(b, 0x1c, 0x40);
+  set32(b, 0x40, 0x60);
+  set32(b, 0x44, 128 * 8);
+  set32(b, 0x4c, 16 | 8 << 16);
+  set32(b, 0x2c, 0x50);
+  set32(b, 0x54, 0x60 + 128 * 8);
+  return b;
+}
+
+static std::map<std::string, Bytes> game() {
+  std::map<std::string, Bytes> g;
+  Bytes car(25, 0);
+  set32(car, 0, 5);
+  set32(car, 4, kPartsTable);
+  set32(car, 8, 1000);
+  car[18] = 3, car[19] = 3, car[20] = 3;
+  g[kDb + "GENERIC_CAR.dbt"] = make_dbt(25, {{1, car}});
+  g[kDb + "GENERIC_CAR.idi"] = make_idi(10, "donor", 1);
+  g[kDb + "TUNER.idi"] = make_idi(11, "acme", 3);
+  g[kDb + "MAKER.idi"] = make_idi(12, "acme", 3);
+  g[kDb + "VARIATION.dbt"] = make_dbt(8, {{1, Bytes(8, 9)}});
+  g[kDb + "VARIATION.idi"] = make_idi(13, "donor", 1);
+  g[kDb + "ENGINE.dbt"] = make_dbt(8, {{7, Bytes(8, 0)}});
+  g[kDb + "ENGINE.idi"] = make_idi(kEngineTable, "donor_engine", 7);
+  Bytes list = code(7, kEngineTable);
+  list.insert(list.end(), 8, 0xff);
+  g[kDb + "DEFAULT_PARTS.dbt"] = make_dbt(16, {{5, list}});
+  g[kDb + "DEFAULT_PARTS.idi"] = make_idi(kPartsTable, "df_donor", 5);
+  for (const char* language : {"american", "big5", "british", "french", "german", "italian", "japanese", "korean", "spanish"}) {
+    g[kDb + "CAR_NAME_" + language + ".dbt"] = make_dbt(12, {{1, Bytes(12, 0)}});
+    g[kDb + "CAR_NAME_" + language + ".idi"] = make_idi(14, "donor", 1);
+  }
+  g[kDb + "american_StrDB.sdb"] = make_sdb({"Donor"});
+  Bytes tbi(0x30, 0);
+  std::memcpy(tbi.data(), "GTST", 4);
+  set32(tbi, 8, 2);
+  set32(tbi, 0x14, 1);
+  set32(tbi, 0x20, 1);
+  set32(tbi, 0x28, 8);
+  g[kDb + "PartsInfo.tbi"] = tbi;
+  g[kDb + "PartsInfo.tbd"] = code(7, kEngineTable);
+  g["car/thumbnail/donor.00"] = bytes_of("picture");
+  g["description/gt5m/GB.rt2"] = make_rt2("CarDescription", {{"donor", "A donor."}});
+  g["projects/gt5m/arcade/GB/rtext.rt2"] = make_rt2("TunerName", {{"acme", "Acme"}});
+  g["textdata/gt5m/makerlist.xml"] = bytes_of("<MakerData>\n\t<maker code=\"acme\" car_count=\"2\"/>\n</MakerData>\n");
+  g["piece_gt5m/tunner_logo_S/ac.img"] = make_img();
+  g["piece_gt5m/tunner_logo_M/ac.img"] = make_img();
+  g["textdata/gt5m/buy_car/carsetlist000.xml"] = bytes_of("<list>\n<carsets>\n\t</carsets>\n<carsets>\n\t</carsets>\n</list>\n");
+  return g;
+}
+
+static MergeResult run(const std::map<std::string, Bytes>& files, const std::vector<PatchModInput>& more = {}) {
+  SpecdbSchema schema;
+  schema.tables["GENERIC_CAR"].row_size = 25;
+  schema.tables["VARIATION"].row_size = 8;
+  schema.tables["ENGINE"] = {8, {FieldSpec{"power", 0, "u16", ""}}};
+  MergeInput input;
+  input.read_base = [&](const std::string& path, Bytes* out) {
+    const auto it = files.find(path);
+    if (it == files.end()) return false;
+    *out = it->second;
+    return true;
+  };
+  input.decode_png = [](const Bytes&, Image* out) {
+    *out = {2, 2, std::vector<uint32_t>(4, 0xff0000ffu)};
+    return true;
+  };
+  PatchModInput mod;
+  mod.mod_id = "m";
+  mod.read_asset = [](const std::string& rel, Bytes* out) {
+    *out = bytes_of("png");
+    return rel == "logo.png";
+  };
+  mod.patch_files.push_back({"cars.json", R"({"format":"gt.patches.v1","patches":[
+    {"format":"gt.content.v1","table":"maker","ops":[{"row":"newco","fields":{"name":"NewCo","country":"JP","logo":"logo.png"}}]},
+    {"format":"gt.content.v1","table":"car","ops":[
+      {"row":"my_car","fields":{"like":"donor","name":"My Car","makerId":"newco","price":5000,"year":2001,"ENGINE.power":300}},
+      {"row":"my_acme","fields":{"like":"donor","name":"My Acme","makerId":"acme"}}]},
+    {"format":"gt.content.v1","table":"dealer","ops":[{"row":"newco","fields":{"everyDays":4}}]}]})"});
+  input.mods = more;
+  input.mods.push_back(mod);
+  return merge_profile(input, schema, XmlSchema{});
+}
+
+static std::string text_of(const MergeResult& r, const std::string& path) {
+  const TableOverride* o = find_override(r, path);
+  return o ? string_of(o->bytes) : std::string();
+}
+static Bytes row_of(const MergeResult& r, const std::string& table, uint32_t key) {
+  const TableOverride* o = find_override(r, kDb + table + ".dbt");
+  DbtTable t;
+  std::vector<TableError> e;
+  Bytes row;
+  if (o && parse_dbt(o->bytes, &t, &e)) read_dbt_row(t, key, &row);
+  return row;
+}
+static bool warned(const MergeResult& r, const std::string& a, const std::string& b) {
+  for (const auto& w : r.content.warnings)
+    if (w.find(a) != std::string::npos && w.find(b) != std::string::npos) return true;
+  return false;
+}
+
+static void test() {
+  const std::map<std::string, Bytes> files = game();
+  {
+    const MergeResult r = run(files);
+    for (const auto& w : r.content.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+    CHECK(r.errors.empty() && r.content.warnings.empty());
+    CHECK(r.content.cars.size() == 2 && r.content.makers.size() == 1 && r.content.makers[0].id == 128);
+    const uint32_t number = mod_car_number("my_car");
+    const Bytes car = row_of(r, "GENERIC_CAR", number);
+    CHECK(car.size() == 25);
+    if (car.size() == 25) {
+      CHECK(get32(car, 0) == kPartRows + number && get32(car, 4) == kPartsTable);
+      CHECK(get32(car, 8) == 5000 && car[12] == (2001 & 0xff) && car[13] == 2001 >> 8);
+      CHECK(car[18] == 2 && car[19] == 128 && car[20] == 128);
+    }
+    const Bytes engine = row_of(r, "ENGINE", kPartRows + number);
+    CHECK(engine.size() == 8 && engine[0] == (300 & 0xff) && engine[1] == 300 >> 8);
+    const Bytes list = row_of(r, "DEFAULT_PARTS", kPartRows + number);
+    CHECK(list.size() == 16 && get32(list, 0) == kPartRows + number && get32(list, 4) == kEngineTable);
+    CHECK(row_of(r, "VARIATION", number) == Bytes(8, 9));
+    CHECK(row_of(r, "CAR_NAME_american", number).size() == 12);
+    CHECK(text_of(r, kDb + "american_StrDB.sdb").find("My Car") != std::string::npos);
+    const TableOverride* index = find_override(r, kDb + "PartsInfo.tbi");
+    CHECK(index && get32(index->bytes, 0x14) == 3);
+    CHECK(text_of(r, "car/thumbnail/my_car.00") == "picture");
+    const TableOverride* texts = find_override(r, "projects/gt5m/arcade/GB/rtext.rt2");
+    std::string name;
+    CHECK(texts && rt2_get(texts->bytes, "TunerName", "newco", &name) && name == "NewCo");
+    const std::string makers = text_of(r, "textdata/gt5m/makerlist.xml");
+    CHECK(makers.find("<maker code=\"acme\" car_count=\"3\"/>") != std::string::npos);
+    CHECK(makers.find("<maker code=\"newco\" car_count=\"1\"/>") != std::string::npos);
+    const TableOverride* logo = find_override(r, "piece_gt5m/tunner_logo_S/newco.img");
+    CHECK(logo && get32(logo->bytes, 0x60 + 128 * 8 + 4) == 0xff0000ffu);
+    CHECK(text_of(r, "textdata/gt5m/buy_car/cardata/newco_gtmod.xml").find("<car code=\"my_car\"/>") != std::string::npos);
+    // Every fourth day is every second block of two days.
+    const std::string days = text_of(r, "textdata/gt5m/buy_car/carsetlist000.xml");
+    CHECK(days.find("code=\"newco\"") != std::string::npos && days.find("code=\"newco\"") == days.rfind("code=\"newco\""));
+  }
+  // A damaged brand list of a mod: a warning with the mod and the file, and that brand's entry as it was.
+  for (const char* entry : {"<maker code=\"acme\" car_count=\"x\"/>", "<maker code=\"acme\" car_count=\"99999999999999999999\"/>",
+                            "<maker code=\"acme\" car_count=\"2\"", "<maker code=\"acme\" car_count=\"2", "<maker code=\"acme\""}) {
+    PatchModInput bad;
+    bad.mod_id = "broken";
+    bad.whole_file_overrides.push_back({"textdata/gt5m/makerlist.xml", bytes_of("<MakerData>\n\t" + std::string(entry) + "\n</MakerData>\n")});
+    const MergeResult r = run(files, {bad});
+    CHECK(r.errors.empty() && r.content.cars.size() == 2);
+    CHECK(warned(r, "mod broken", "makerlist.xml"));
+    CHECK(text_of(r, "textdata/gt5m/makerlist.xml").find(entry) != std::string::npos);
+  }
+  // Damaged tables of a mod: named with the mod, and nothing is read through.
+  for (const char* table : {"DEFAULT_PARTS.idi", "GENERIC_CAR.dbt", "american_StrDB.sdb"}) {
+    PatchModInput bad;
+    bad.mod_id = "broken";
+    bad.whole_file_overrides.push_back({kDb + table, bytes_of("not a table")});
+    const MergeResult r = run(files, {bad});
+    CHECK(warned(r, "mod broken", table));
+  }
+  // A damaged table under a patch: the error names the patch's mod and file, and the table's.
+  {
+    PatchModInput bad, patch;
+    bad.mod_id = "broken";
+    bad.whole_file_overrides.push_back({kDb + "ENGINE.dbt", bytes_of("not a table")});
+    patch.mod_id = "tuner";
+    patch.patch_files.push_back({"patches/engine.json",
+        R"({"format":"gt.specdb.row.v1","table":"ENGINE","ops":[{"op":"upsert","row":7,"fields":{"power":1}}]})"});
+    const MergeResult r = run(files, {bad, patch});
+    CHECK(!r.errors.empty());
+    if (!r.errors.empty())
+      for (const char* part : {"mod tuner", "patches/engine.json", "ENGINE.dbt", "mod broken"})
+        CHECK(r.errors[0].message.find(part) != std::string::npos);
+  }
+}
+
+}  // namespace content
 
 int main() {
   SpecdbSchema specdb_schema;
@@ -322,6 +550,8 @@ int main() {
     CHECK(r.errors[0].code == "E_MISSING_BASE");
     CHECK(r.overrides.empty());
   }
+
+  content::test();
 
   // 7. Zero patches generates nothing; VFS delivery layout writes/cleans.
   const std::filesystem::path tmp =

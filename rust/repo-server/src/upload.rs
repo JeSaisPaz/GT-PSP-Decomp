@@ -7,7 +7,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use gtcore::archive::Limits as ArchiveLimits;
-use gtcore::manifest::is_valid_mod_id;
+use gtcore::manifest::{is_release_version, is_valid_mod_id};
 use gtcore::scan::ScanReport;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -36,13 +36,6 @@ pub struct UploadResponse {
     pub scan_ok: bool,
     pub review_state: String,
     pub review_reason: Option<String>,
-}
-
-fn valid_version(version: &str) -> bool {
-    !version.is_empty()
-        && version.len() <= 64
-        && version.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
-        && !version.contains("..")
 }
 
 fn scan_limits(state: &AppState) -> ArchiveLimits {
@@ -344,7 +337,7 @@ fn publish(
 /// The scanned package's mod id and version, fit to name a file.
 fn scanned_name(report: &ScanReport) -> Result<(String, String), ApiError> {
     match (&report.mod_id, &report.version) {
-        (Some(id), Some(version)) if is_valid_mod_id(id) && valid_version(version) => Ok((id.clone(), version.clone())),
+        (Some(id), Some(version)) if is_valid_mod_id(id) && is_release_version(version) => Ok((id.clone(), version.clone())),
         _ => Err(ApiError::unprocessable("scan_rejected", "invalid mod id or version")),
     }
 }

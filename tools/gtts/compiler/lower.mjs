@@ -4,7 +4,8 @@ import { OPCODES } from '../../adhoc/lib/opcodes.mjs';
 import { MEMBERS, RESERVED } from './members.mjs';
 import { sharedVariables } from './shared.mjs';
 import { compileStdCall, kindOf, callStd, globalName, CONSTANTS } from './std.mjs';
-import { languageMethods, bindingNames } from './lang.mjs';
+import { languageMethods, bindingNames, isFractionLiteral } from './lang.mjs';
+import { placeMethods, isSimple } from './places.mjs';
 
 const OP = Object.fromEntries(OPCODES.map((entry) => [entry.name, entry.op]));
 
@@ -290,7 +291,14 @@ class Lowerer {
     if (this.exact) {
       for (const stmt of statements) if (!isExactMarker(stmt)) this.compileModuleStatement(stmt, rootCtx);
     } else {
+      this.data = this.sourceFile.statements.some((st) => ts.isImportDeclaration(st) && st.moduleSpecifier.text === 'gtts:data');
       this.shared = sharedVariables(this.sourceFile, this.options.checker);
+      for (const write of this.shared.values()) {
+        if (write) {
+          this.warn(write, 'CHANGED_VARIABLE', `a function written inside uses '${write.text}': in mods built with GT Beyond 0.3.0 or older ` +
+            'it kept the value from before this line, this build gives it the new one');
+        }
+      }
       // As in TypeScript, a name of the file may be used above the line that declares it, and its
       // functions are all there before the first statement runs.
       for (const stmt of statements) {
@@ -324,7 +332,7 @@ class Lowerer {
       params: [],
       captured: [],
       unknown: 0,
-      stack: 16,
+      stack: 16,  // of a mod: verify.mjs counts it
       local: Math.max(1, rootScope.nextLocal),
       static: this.exact ? this.rootStaticNext : numberStatics(rootCtx.instructions),
       instructions: rootCtx.instructions,
@@ -378,8 +386,7 @@ class Lowerer {
   // The game's loader skips a mod that uses any other member (members.mjs). An unsafe mod the player
   // allows is not checked; gtts:data scripts run at build only.
   checkMembers(rootCtx) {
-    const data = this.sourceFile.statements.some((st) => ts.isImportDeclaration(st) && st.moduleSpecifier.text === 'gtts:data');
-    if (this.options.unsafe || data) return;
+    if (this.options.unsafe || this.data) return;
     const read = [];
     // A field of a gtts type belongs to the function that answers it: the loader judges that one.
     const from = (node, test) => node.name && this.options.checker.getSymbolAtLocation(node.name)?.declarations?.some((d) => test(d.getSourceFile()));
@@ -420,7 +427,8 @@ class Lowerer {
            ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) {
       node = node.expression;
     }
-    if (ts.isLiteralExpression(node) || ts.isPrefixUnaryExpression(node) || ts.isElementAccessExpression(node) ||
+    if (ts.isElementAccessExpression(node)) return this.readsMember(node);
+    if (ts.isLiteralExpression(node) || ts.isPrefixUnaryExpression(node) ||
         node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword ||
         node.kind === ts.SyntaxKind.NullKeyword) {
       return false;
@@ -452,6 +460,10 @@ class Lowerer {
       node = node.expression;
     }
     if (ts.isPropertyAccessExpression(node)) return this.primitive(node);
+    // An item of a list is read as a copy, one of a map is not.
+    if (ts.isElementAccessExpression(node)) {
+      return !this.library && !['list', 'text'].includes(kindOf(this.options.checker, node.expression)) && this.primitive(node);
+    }
     if (ts.isConditionalExpression(node)) return this.readsMember(node.whenTrue) || this.readsMember(node.whenFalse);
     if (ts.isBinaryExpression(node)) {
       const token = node.operatorToken.kind;
@@ -476,6 +488,7 @@ class Lowerer {
   // A value that goes into a member or item.
   compileSlot(node, ctx, expectedKind = null) {
     const value = () => this.compileApart(node, ctx, expectedKind);
+    if (!this.exact && !this.library) this.warnShared(node, true);
     if (!this.exact && this.shares(node)) this.emitCopy(ctx, node, value);
     else value();
   }
@@ -483,6 +496,7 @@ class Lowerer {
   // A value that a variable, parameter or caller keeps.
   compileValue(node, ctx, expectedKind = null) {
     const value = () => this.compileApart(node, ctx, expectedKind);
+    if (!this.exact && !this.library) this.warnShared(node, false);
     if (!this.exact && this.readsMember(node)) this.emitCopy(ctx, node, value);
     else value();
   }
@@ -560,21 +574,34 @@ class Lowerer {
     ctx.scope.bindings = outer;
   }
 
-  // What has to exist when a block begins: its functions, and its shared variables, which closures
-  // above the declaration copy.
+  // What has to exist when a block begins: its functions, which can be called above their lines, and the shared
+  // variables, which closures made before the declaration copy.
   hoist(ctx, statements) {
-    const bind = (declaration) => {
+    const bind = (declaration, isVar = false) => {
+      if (this.declared.has(declaration)) return;
       const binding = this.declare(ctx, declaration.name.text, declaration);
+      binding.isVar = isVar;
       this.declared.set(declaration, binding);
       if (this.shared.has(declaration)) {
         this.emitBox(ctx, binding, declaration, () => this.emit(ctx, 'NIL_CONST', {}, declaration));
       }
     };
-    for (const stmt of statements) {
-      if (ts.isFunctionDeclaration(stmt) && stmt.name) bind(stmt);
-      if (ts.isVariableStatement(stmt)) {
-        for (const decl of stmt.declarationList.declarations.flatMap(bindingNames)) if (this.shared.has(decl)) bind(decl);
+    // A `var` of a block inside is this one's, too.
+    const variables = (node, own) => {
+      if (ts.isFunctionLike(node)) return;
+      if (ts.isVariableDeclarationList(node)) {
+        const isVar = !(node.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const));
+        if (own || isVar) for (const decl of node.declarations.flatMap(bindingNames)) if (this.shared.has(decl)) bind(decl, isVar);
       }
+      ts.forEachChild(node, (child) => variables(child, own && ts.isVariableStatement(node)));
+    };
+    const functions = statements.filter((stmt) => ts.isFunctionDeclaration(stmt) && stmt.name);
+    for (const stmt of functions) bind(stmt);
+    for (const stmt of statements) variables(stmt, true);
+    for (const stmt of functions) {
+      this.emitClosure(ctx, this.compileFunctionLike(stmt, ctx.scope, ctx, false), stmt);
+      this.emitLValue(ctx, stmt.name, stmt);
+      this.emit(ctx, 'ASSIGN_POP', {}, stmt);
     }
   }
 
@@ -955,7 +982,11 @@ class Lowerer {
         this.emitBox(ctx, binding, param, this.primitive(param) ? () => this.emitCopy(ctx, param, load) : load);
       }
       for (const param of parameters) {
-        if (!ts.isIdentifier(param.name) || !param.initializer || isConstant(param.initializer)) continue;
+        if (!ts.isIdentifier(param.name) || !param.initializer) continue;
+        // A constant is the VM's own default for what the call leaves out, not for an undefined it gives. Where null is
+        // a value of its own, the two cannot be told apart.
+        const type = param.type && this.options.checker.getTypeFromTypeNode(param.type);
+        if (isConstant(param.initializer) && (this.library || (type?.isUnion() ? type.types : [type]).some((t) => t && t.flags & NULLABLE))) continue;
         this.loadIdentifier(ctx, param.name.text, param);
         this.emit(ctx, 'NIL_CONST', {}, param);
         this.emit(ctx, 'BINARY_OPERATOR', { op: '__eq__' }, param);
@@ -988,7 +1019,9 @@ class Lowerer {
     this.chain = chain;
     const instrs = ctx.instructions;
     const last = instrs[instrs.length - 1];
-    const returns = last && last.op === OP.SET_STATE && last.operands.mode === 1;
+    // Behind a last `if (x) return;` the function goes on.
+    const returns = last && last.op === OP.SET_STATE && last.operands.mode === 1 &&
+      !instrs.some((ins) => ins.operands.target === instrs.length);
     if (!returns && !this.exact) {
       this.emit(ctx, 'VOID_CONST', {}, node);
       this.emit(ctx, 'SET_STATE', { mode: 1 }, node);
@@ -1001,7 +1034,7 @@ class Lowerer {
       params: scope.params.map(([name, index]) => ({ name, index })),
       captured: scope.capturedOrder.map((name, k) => ({ name, index: (-1 - k) >>> 0 })),
       unknown: 0,
-      stack: 16,
+      stack: 16,  // of a mod: verify.mjs counts it
       local: Math.max(isMethod ? 1 : 0, scope.nextLocal),
       static: numberStatics(ctx.instructions),
       instructions: ctx.instructions,
@@ -1047,7 +1080,6 @@ class Lowerer {
   }
 
   emitNumericLiteral(ctx, node, kind) {
-    const text = node.getText(this.sourceFile);
     let value;
     let big = null;
     if (ts.isBigIntLiteral(node)) {
@@ -1059,7 +1091,7 @@ class Lowerer {
         big = BigInt(node.text.replace(/_/g, '').replace(/n$/, ''));
       }
     }
-    const k = kind || (/[.eE]/.test(text) ? 'double' : 'int');
+    const k = kind || (isFractionLiteral(node) ? 'double' : 'int');
     if (k === 'int') this.emit(ctx, 'INT_CONST', { val: toU32(big !== null ? big : value) }, node);
     else if (k === 'long') this.emit(ctx, 'LONG_CONST', { val: toU64(big !== null ? big : value) }, node);
     else if (k === 'ulong') this.emit(ctx, 'ULONG_CONST', { val: toU64(big !== null ? big : value) }, node);
@@ -1433,6 +1465,7 @@ class Lowerer {
         }
         if (this.isRecordAccess(node)) {
           this.compileHeld(node.expression, ctx);
+          this.optional(ctx, node, node.questionDotToken);
           this.emit(ctx, 'STRING_CONST', { str: node.name.text }, node);
           this.emit(ctx, 'ELEMENT_EVAL', {}, node);
           return;
@@ -1552,7 +1585,12 @@ class Lowerer {
     } else if (ts.isPropertyAccessExpression(callee)) {
       this.compileHeld(callee.expression, ctx);
       this.optional(ctx, node, callee.questionDotToken);
-      this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: [callee.name.text] }, callee);
+      if (this.isRecordAccess(callee)) {
+        this.emit(ctx, 'STRING_CONST', { str: callee.name.text }, callee);
+        this.emit(ctx, 'ELEMENT_EVAL', {}, callee);
+      } else {
+        this.emit(ctx, 'ATTRIBUTE_EVAL', { syms: [callee.name.text] }, callee);
+      }
       this.optional(ctx, node, node.questionDotToken);
     } else {
       this.compileHeld(callee, ctx);
@@ -1603,7 +1641,7 @@ class Lowerer {
       return;
     }
     if (op === ts.SyntaxKind.TildeToken) {
-      this.compileExpr(node.operand, ctx, expectedKind);
+      this.compileBits(node.operand, ctx, expectedKind);
       this.emit(ctx, 'UNARY_OPERATOR', { op: '__invert__' }, node);
       return;
     }
@@ -1613,6 +1651,18 @@ class Lowerer {
       return;
     }
     this.error(node, 'UNSUPPORTED_UNARY', 'unsupported unary operator');
+  }
+
+  // `push` pushes the left side of `node`: of a class's field or a record's item that the right side changes, a copy, as
+  // the read gives the object that is changed.
+  leftOf(node, ctx, push) {
+    const { left } = node;
+    const live = !this.exact && !this.library && (ts.isPropertyAccessExpression(left)
+      ? this.options.classFields.has(left.name.text) || this.isRecordAccess(left)
+      : ts.isElementAccessExpression(left) && !['list', 'text'].includes(kindOf(this.options.checker, left.expression)));
+    if (!live || !this.primitive(left) || !this.changes(left, node.right)) return push();
+    if (this.surelyChanges(node.left, node.right)) this.warnOrder(node);
+    this.emitCopy(ctx, node.left, push);
   }
 
   compileBinary(node, ctx, expectedKind) {
@@ -1644,7 +1694,7 @@ class Lowerer {
     if (!opName) this.error(node, 'UNSUPPORTED_BINARY', `the '${ts.tokenToString(token)}' operator is not supported`);
     this.warnDivision(node);
     if (token === ts.SyntaxKind.PlusToken && !this.exact && this.isText(node)) {
-      this.compileText(node.left, ctx);
+      this.leftOf(node, ctx, () => this.compileText(node.left, ctx));
       this.compileText(node.right, ctx);
       this.emit(ctx, 'BINARY_OPERATOR', { op: opName }, node);
       return;
@@ -1664,8 +1714,13 @@ class Lowerer {
         }
       }
     }
-    this.compileExpr(node.left, ctx, operandKind);
-    this.compileExpr(node.right, ctx, operandKind);
+    if (BIT_OPS.has(opName)) {
+      this.compileBits(node.left, ctx, operandKind);
+      this.compileBits(node.right, ctx, operandKind);
+    } else {
+      this.leftOf(node, ctx, () => this.compileExpr(node.left, ctx, operandKind));
+      this.compileExpr(node.right, ctx, operandKind);
+    }
     this.emit(ctx, 'BINARY_OPERATOR', { op: opName }, node);
     if (compares) this.asTruth(ctx, node);
   }
@@ -1758,20 +1813,15 @@ class Lowerer {
   }
 
   compileDestructure(ctx, node, discard) {
-    this.compileExpr(node.right, ctx, null);
     const elements = node.left.elements;
-    let rest = 0;
+    const targets = elements.map((el) => (ts.isSpreadElement(el) ? el.expression : el)).filter((el) => !ts.isOmittedExpression(el));
+    if (targets.some((target) => this.placing(target, null, ctx) !== 'plain')) return this.assignList(ctx, node, discard);
+    this.compileExpr(node.right, ctx, null);
     for (const el of elements) {
-      if (ts.isSpreadElement(el)) {
-        rest = 1;
-        this.emitLValue(ctx, el.expression, el);
-      } else if (ts.isOmittedExpression(el)) {
-        this.emit(ctx, 'NIL_CONST', {}, el);
-      } else {
-        this.emitLValue(ctx, el, el);
-      }
+      if (ts.isOmittedExpression(el)) this.emit(ctx, 'NIL_CONST', {}, el);
+      else this.emitLValue(ctx, ts.isSpreadElement(el) ? el.expression : el, el);
     }
-    this.emit(ctx, 'LIST_ASSIGN', { count: elements.length, rest }, node);
+    this.emit(ctx, 'LIST_ASSIGN', { count: elements.length, rest: elements.some(ts.isSpreadElement) ? 1 : 0 }, node);
     if (discard) this.emit(ctx, 'POP', {}, node);
   }
 
@@ -1786,9 +1836,7 @@ class Lowerer {
       return;
     }
     if (token === ts.SyntaxKind.EqualsToken) {
-      this.compileStored(node.left, node.right, ctx);
-      this.emitLValue(ctx, node.left, node);
-      this.emit(ctx, discard ? 'ASSIGN_POP' : 'ASSIGN', {}, node);
+      this.assign(ctx, node, node.left, node.right, discard);
       return;
     }
     if (!this.exact && LOGICAL_ASSIGN.has(token)) {
@@ -1797,15 +1845,7 @@ class Lowerer {
     }
     const op = assignOpName(token);
     if (!op) this.error(node, 'UNSUPPORTED_ASSIGN', `the '${ts.tokenToString(token)}' operator is not supported`);
-    if (token === ts.SyntaxKind.SlashEqualsToken && !this.exact && this.wholeNumber(node.left) && this.wholeNumber(node.right) &&
-        !/^(int|long|ulong)$/.test(node.left.getText())) {
-      // Silent for a whole variable: `n /= 2` of an int is meant to stay whole.
-    }
-    this.emitLValue(ctx, node.left, node);
-    if (op === '__add__' && !this.exact && this.isText(node.left)) this.compileText(node.right, ctx);
-    else this.compileExpr(node.right, ctx, null);
-    this.emit(ctx, 'BINARY_ASSIGN_OPERATOR', { op }, node);
-    if (discard) this.emit(ctx, 'POP', {}, node);
+    this.assignWith(ctx, node, op, discard);
   }
 
   // The value `target = node` assigns.
@@ -1820,16 +1860,9 @@ class Lowerer {
   compileLogicalAssign(node, ctx, discard) {
     const { left, right } = node;
     const token = node.operatorToken.kind;
-    const simple = (e) => ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword || ts.isStringLiteral(e) ||
-      ts.isNumericLiteral(e) || (ts.isPropertyAccessExpression(e) && simple(e.expression)) ||
-      (ts.isElementAccessExpression(e) && simple(e.expression) && simple(e.argumentExpression));
     // The target is read and then written, so reaching it may not do anything.
-    if (!simple(left)) this.error(node, 'UNSUPPORTED_ASSIGN', `'${ts.tokenToString(token)}' needs a variable, member or item as its target`);
-    const assign = () => {
-      this.compileStored(left, right, ctx);
-      this.emitLValue(ctx, left, node);
-      this.emit(ctx, 'ASSIGN_POP', {}, node);
-    };
+    if (!isSimple(left)) this.error(node, 'UNSUPPORTED_ASSIGN', `'${ts.tokenToString(token)}' needs a variable, member or item as its target`);
+    const assign = () => this.assign(ctx, node, left, right, true);
     const nothing = () => {};
     if (token === ts.SyntaxKind.QuestionQuestionEqualsToken) this.compileExpr(left, ctx, null);
     else this.compileCondition(left, ctx);
@@ -1972,13 +2005,12 @@ class Lowerer {
     }
     if (ts.isFunctionDeclaration(stmt)) {
       if (!stmt.name) this.error(stmt, 'UNSUPPORTED_FUNCTION', 'anonymous function declaration');
+      if (!this.exact) return;  // made where its block begins: hoist()
       const name = stmt.name.text;
-      let binding = this.exact ? ctx.scope.bindings.get(name) : this.declared.get(stmt);
-      if (!binding) binding = this.declare(ctx, name, stmt);
+      const binding = ctx.scope.bindings.get(name) ?? this.declare(ctx, name, stmt);
       const child = this.compileFunctionLike(stmt, ctx.scope, ctx, false);
       this.emitClosure(ctx, child, stmt);
-      if (this.exact) this.emit(ctx, 'VARIABLE_PUSH', { syms: [name], idx: binding.index >>> 0 }, stmt.name);
-      else this.emitLValue(ctx, stmt.name, stmt);
+      this.emit(ctx, 'VARIABLE_PUSH', { syms: [name], idx: binding.index >>> 0 }, stmt.name);
       this.emit(ctx, 'ASSIGN_POP', {}, stmt);
       return;
     }
@@ -2006,7 +2038,7 @@ class Lowerer {
     if (stmt.initializer) {
       if (ts.isVariableDeclarationList(stmt.initializer)) {
         for (const decl of stmt.initializer.declarations) {
-          if (!this.exact && this.shared.has(decl)) {
+          if (!this.exact && this.shared.has(decl) && !this.declared.has(decl)) {
             const binding = this.declare(ctx, decl.name.text, decl);
             this.declared.set(decl, binding);
             this.emitBox(ctx, binding, decl, () => this.emit(ctx, 'NIL_CONST', {}, decl));
@@ -2041,6 +2073,10 @@ class Lowerer {
   }
 }
 
+
+export const BIT_OPS = new Set(['__and__', '__or__', '__xor__', '__lshift__', '__rshift__']);
+
+const NULLABLE = ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
 
 const LOGICAL_ASSIGN = new Set([
   ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken,
@@ -2136,7 +2172,7 @@ function isTopCode(stmt) {
     ts.isEnumDeclaration(stmt) || hasDeclareModifier(stmt));
 }
 
-Object.assign(Lowerer.prototype, languageMethods);
+Object.assign(Lowerer.prototype, languageMethods, placeMethods);
 
 // The module's bytecode; what to warn of is pushed into `options.warnings`.
 export function lowerModule(sourceFile, fileLabel, sourceName, options = {}) {

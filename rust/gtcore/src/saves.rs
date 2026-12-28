@@ -103,6 +103,25 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether `a` and `b` hold the same files. A link in `a` is an error, as when it is copied.
+fn same_tree(a: &Path, b: &Path) -> Result<bool> {
+    let (kind, other) = (refuse_symlink(a)?, refuse_symlink(b)?);
+    if !kind.is_dir() || !other.is_dir() {
+        let read = |path: &Path| fs::read(path).map_err(|e| io_err(path, e));
+        return Ok(kind.is_file() && other.is_file() && kind.len() == other.len() && read(a)? == read(b)?);
+    }
+    let (ours, theirs) = (entries(a)?, entries(b)?);
+    if ours.len() != theirs.len() {
+        return Ok(false);
+    }
+    for (x, y) in ours.iter().zip(&theirs) {
+        if x.file_name() != y.file_name() || !same_tree(x, y)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Finish or undo a swap that was interrupted. Call before the game or anything
 /// else uses `save_root`.
 pub fn recover_saves(save_root: &Path) -> Result<()> {
@@ -119,7 +138,8 @@ pub fn recover_saves(save_root: &Path) -> Result<()> {
 }
 
 /// Copy the saves to `<backups>/<number>/PSP/SAVEDATA` and drop all but the
-/// newest `keep`. `None` when there is nothing to back up.
+/// newest `keep`. A save the newest backup already holds is not copied again, so that the older
+/// ones stay. `None` when there is nothing to back up.
 pub fn backup_save(save_root: &Path, backups: &Path, keep: usize) -> Result<Option<PathBuf>> {
     recover_saves(save_root)?;
     snapshot(&savedata(save_root), backups, keep)
@@ -136,6 +156,11 @@ fn snapshot(live: &Path, backups: &Path, keep: usize) -> Result<Option<PathBuf>>
         .filter_map(|p| Some((p.file_name()?.to_str()?.parse().ok()?, p)))
         .collect();
     numbers.sort();
+    if let Some((_, newest)) = numbers.last()
+        && same_tree(live, &savedata(newest))?
+    {
+        return Ok(Some(newest.clone()));
+    }
     let next = numbers.last().map_or(1, |(n, _)| n + 1);
     // Numbered folders are only ever complete backups.
     let partial = backups.join(".partial");
@@ -363,6 +388,30 @@ mod tests {
                 &["from"],
             );
         }
+    }
+
+    #[test]
+    fn a_save_that_is_backed_up_already_is_not_backed_up_again() {
+        let root = temp_dir("equal");
+        let (live, backups) = (root.join("live"), root.join("backups"));
+        save(&live, "UCES01245-A", "40 hours");
+        save(&root.join("psp"), "UCES01245-A", "a friend's");
+        import_saves(&find_psp_saves(&root.join("psp")).unwrap(), &live, &backups).unwrap();
+        // Every installed mod backs the save up first.
+        for _ in 0..BACKUPS_KEPT {
+            assert_eq!(backup_save(&live, &backups, BACKUPS_KEPT).unwrap(), Some(backups.join("000002")));
+        }
+        let file = Path::new("UCES01245-A/GAME.DAT");
+        assert_eq!(saves(&backups.join("000001"))[file], "40 hours");
+        assert_eq!(entries(&backups).unwrap().len(), 2);
+        // Any difference counts: a changed file, one more, one less.
+        save(&live, "UCES01245-A", "a friend'z");
+        assert_eq!(backup_save(&live, &backups, BACKUPS_KEPT).unwrap(), Some(backups.join("000003")));
+        save(&live, "UCES01245-B", "x");
+        assert_eq!(backup_save(&live, &backups, BACKUPS_KEPT).unwrap(), Some(backups.join("000004")));
+        fs::remove_dir_all(savedata(&live).join("UCES01245-B")).unwrap();
+        assert_eq!(backup_save(&live, &backups, BACKUPS_KEPT).unwrap(), Some(backups.join("000005")));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

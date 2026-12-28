@@ -330,6 +330,7 @@ enum Cat {
     Pictures,
     Texts,
     Sounds,
+    Workshop,
     Budget,
 }
 
@@ -349,6 +350,7 @@ impl State {
             Cat::Pictures => self.checks.pictures = false,
             Cat::Texts => self.checks.texts = false,
             Cat::Sounds => self.checks.sounds = false,
+            Cat::Workshop => self.checks.workshop = false,
             Cat::Budget => self.checks.budget = Some(false),
         }
         self.diagnostics.push(diag);
@@ -833,9 +835,9 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                     }
                 }
             }
-        } else if l.manifest.data_entry.is_some() {
+        } else if let Some(entry) = &l.manifest.data_entry {
             if let Some(bytes) = data_bytes.as_ref() {
-                match run_data_entry(bytes) {
+                match run_data_entry(entry, bytes) {
                     Ok(groups) => {
                         records_from_groups(&l.manifest.id, &groups, &mut records, &mut state);
                     }
@@ -1006,6 +1008,15 @@ pub fn run_check(args: &[String]) -> (String, i32) {
         });
     }
 
+    // With all else in order: what the Workshop's server would refuse.
+    if state.diagnostics.is_empty() {
+        for l in &loaded {
+            for d in workshop_check(&l.dir) {
+                state.add(Cat::Workshop, d.with_mod(l.manifest.id.clone()));
+            }
+        }
+    }
+
     let ok = state.diagnostics.is_empty();
     let response = CheckResponse {
         ok,
@@ -1017,6 +1028,29 @@ pub fn run_check(args: &[String]) -> (String, i32) {
         diagnostics: state.diagnostics,
     };
     (to_json(&response), if ok { 0 } else { 1 })
+}
+
+/// The server's own scan, of the package `pack` would write, or of the folder of a mod that is not built yet.
+fn workshop_check(dir: &Path) -> Vec<Diagnostic> {
+    let known = gtcore::scan::KnownHashes::load(&repo_root().join("scan/known_hashes.json"))
+        .or_else(|_| gtcore::scan::KnownHashes::from_hashes(Vec::<String>::new()))
+        .expect("an empty list is valid");
+    let report = if dir.join("build/adc").is_dir() {
+        let package = temp_root().with_extension("gtmod");
+        let report = gtcore::package::pack_dir(dir, &package).and_then(|_| gtcore::scan::scan_package(&package, &known));
+        let _ = fs::remove_file(&package);
+        report
+    } else {
+        gtcore::scan::scan_mod_dir(dir, &known)
+    };
+    match report {
+        Ok(report) => report
+            .violations
+            .into_iter()
+            .map(|v| Diagnostic::simple(&v.code, v.message).with_file(v.path, None, None))
+            .collect(),
+        Err(e) => vec![Diagnostic::simple(&e.code, e.message)],
+    }
 }
 
 fn usage_error(message: &str) -> (String, i32) {

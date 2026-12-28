@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "mod/tables/json.hpp"
+#include "mod/tables/safe_path.hpp"
 
 namespace gt::mod {
 using gt::mod::tables::Json;
@@ -63,20 +64,6 @@ bool get_string_array(const Json& obj, const char* key, std::vector<std::string>
   return true;
 }
 
-bool safe_rel_path(const std::string& p) {
-  if (p.empty() || p[0] == '/' || p[0] == '\\') return false;
-  if (p.find('\\') != std::string::npos || p.find(':') != std::string::npos) return false;
-  size_t i = 0;
-  while (i <= p.size()) {
-    size_t j = p.find('/', i);
-    if (j == std::string::npos) j = p.size();
-    std::string part = p.substr(i, j - i);
-    if (part.empty() || part == "." || part == "..") return false;
-    i = j + 1;
-  }
-  return true;
-}
-
 bool parse_mod(const Json& jm, ProfileMod* m, std::string* err) {
   if (!jm.is_object()) {
     if (err) *err = "profile mods entries must be objects";
@@ -112,7 +99,7 @@ bool parse_mod(const Json& jm, ProfileMod* m, std::string* err) {
     return false;
   }
   for (const auto& s : m->scripts) {
-    if (!safe_rel_path(s)) {
+    if (!safe_relative_path(s)) {
       if (err) *err = "profile mod '" + m->id + "' has unsafe script path '" + s + "'";
       return false;
     }

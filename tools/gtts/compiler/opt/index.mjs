@@ -19,6 +19,7 @@ export const PASSES = Object.freeze([
 
 export const PASS_NAMES = PASSES.map((p) => p.name);
 
+// `options.warn(line, name)` hears of a variable whose calls older versions gave the wrong function.
 export function optimize(ir, options = {}) {
   const requested = options.passes
     ? (Array.isArray(options.passes) ? options.passes : String(options.passes).split(',').map((s) => s.trim()).filter(Boolean))
@@ -30,7 +31,7 @@ export function optimize(ir, options = {}) {
   }
   let out = ir;
   for (const pass of PASSES) {
-    if (selected.has(pass.name)) out = pass.run(out);
+    if (selected.has(pass.name)) out = pass.run(out, options.warn);
   }
   return ensureSymbols(out);
 }

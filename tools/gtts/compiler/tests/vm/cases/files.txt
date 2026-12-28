@@ -1,0 +1,133 @@
+### two files
+import { add, total, Point } from "./lib/math";
+---
+log(String(add(2) + add(3))); log(String(total)); const p: Point = { x: 1 }; log(String(p.x));
+>>> lib/math.ts
+import { log } from "gtts:devtools";
+export interface Point { x: number }
+export let total = 0;
+const hidden = (n: number): number => n * 2;
+export function add(n: number): number {
+  total += n;
+  log("add " + n);
+  return hidden(n);
+}
+### files that import each other and one of both
+import { a, all } from "./a";
+import { b } from "./b.ts";
+const top = a(1) + b(2);
+---
+log(String(top)); log(String(a(3))); log(all());
+>>> a.ts
+import { b } from "./b";
+import { K, Shape } from "./k";
+const seen: string[] = [];
+note("a runs");
+function note(t: string): void { seen.push(t); }
+export function a(n: number): number { return n > 2 ? b(n - 1) + K : n; }
+export class Round extends Shape { area(): number { return super.area() + 1; } }
+export const all = (): string => seen.join() + new Round().area();
+>>> b.ts
+import { a } from "./a";
+import { K, Mode } from "./k";
+export function b(n: number): number { return a(n - 1) * K + Mode.On; }
+>>> k.ts
+export const K = 10;
+export enum Mode { Off, On = 5 }
+export class Shape { area(): number { return 2; } }
+### a name of two files
+import { f } from "./a";
+const state = 1;
+---
+log(String(f() + state));
+>>> a.ts
+let state = 2;
+export function f(): number { return state; }
+===
+REFUSED 3: NAME_TAKEN
+### a name of the library and of a file
+import { on } from "./a";
+---
+log(String(on()));
+>>> a.ts
+export function on(): number { return 1; }
+### another script
+import { f } from "./a";
+---
+log(String(f()));
+>>> a.ts
+export function f(): number { return 1; }
+export function main(): void {}
+===
+REFUSED 3: NAME_TAKEN
+### renamed between files
+import { f as g } from "./a";
+import * as all from "./a";
+---
+log(String(g() + all.f()));
+>>> a.ts
+export function f(): number { return 1; }
+===
+REFUSED 2: UNSUPPORTED_IMPORT, 3: UNSUPPORTED_IMPORT
+### a default between files
+import f from "./a";
+---
+log(String(f()));
+>>> a.ts
+export default function f(): number { return 1; }
+===
+REFUSED 1: UNSUPPORTED_IMPORT, 2: UNSUPPORTED_IMPORT
+### a file that is not there
+import { f } from "./nothing";
+---
+log(String(f()));
+===
+REFUSED 2: TS2307
+### a file outside the mod
+import { f } from "../../outside";
+---
+log(String(f()));
+===
+REFUSED 2: TS2307
+### a mistake in another file
+import { f } from "./a";
+---
+log(String(f()));
+>>> a.ts
+export function f(): number {
+  return "text";
+}
+===
+REFUSED 2: TS2322
+### a warning in another file
+warns 3: CHANGED_FRACTION
+import { f } from "./a";
+---
+log(String(f()));
+>>> a.ts
+let t = 0;
+export function f(): number {
+  t += 0.5;
+  return t;
+}
+### a name that is not imported
+import { f } from "./a";
+---
+log(String(f() + hidden));
+>>> a.ts
+export const hidden = 1;
+export function f(): number { return 1; }
+===
+REFUSED 4: TS2304
+### names passed on
+import { f, K } from "./index";
+---
+log(String(f() + K));
+>>> index.ts
+export * from "./a";
+export { K } from "./b";
+>>> a.ts
+export function f(): number { return 1; }
+>>> b.ts
+const K = 2;
+export { K };

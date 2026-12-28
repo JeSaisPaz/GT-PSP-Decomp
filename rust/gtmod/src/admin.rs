@@ -547,6 +547,12 @@ fn marked_text(shown: &Value, part: usize) -> Result<String, String> {
     for (key, value) in shown["server"].as_object().into_iter().flatten() {
         mark("server", &format!("{key}: {value}"), |line| out.push_str(line));
     }
+    let reaching = data["files"].as_array().into_iter().flatten().filter(|file| file["reaches_into_the_game"].is_array()).count();
+    if reaching > 0 {
+        out.push_str(&format!(
+            "server| {reaching} compiled script(s) call the game itself, past the library: see reaches_into_the_game\n"
+        ));
+    }
     out.push_str(&if shown["complete"] != true || count > MAX_PARTS {
         "shown in full: no, so it is the owner's to decide\n".to_string()
     } else {
@@ -695,6 +701,7 @@ fn walk(root: &Path) -> Result<(Value, bool), String> {
     let (mut files, mut shown, mut complete) = (Vec::new(), 0, true);
     let deadline = Instant::now() + MOD_COMPILE_TIME;
     let mut modules = 0;
+    let scripts = gtcore::Manifest::load(root).map(|m| m.scripts).unwrap_or_default();
     for path in paths {
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let name = crate::paths::normalize_rel(path.strip_prefix(root).map_err(|e| e.to_string())?);
@@ -705,6 +712,10 @@ fn walk(root: &Path) -> Result<(Value, bool), String> {
             let seen = gtts_vm::decode_module(&bytes).map_err(|e| e.message().to_string()).and_then(|module| {
                 let imports = crate::paths::module_imports(&bytes)?;
                 entry["imports"] = json!(imports.iter().map(|(m, n)| format!("{m}::{n}")).collect::<Vec<_>>());
+                let game = crate::paths::game_names(&bytes)?;
+                if !game.is_empty() {
+                    entry["reaches_into_the_game"] = json!(game);
+                }
                 let mut found = Vec::new();
                 strings(&module.root, &mut found);
                 let size: usize = found.iter().map(String::len).sum();
@@ -737,6 +748,10 @@ fn walk(root: &Path) -> Result<(Value, bool), String> {
                     complete = false;
                 }
             }
+        }
+        if scripts.contains(&name) && !root.join(gtcore::package::built_path(&name)).is_file() {
+            entry["omitted"] = json!("it is not built, so the game does not run it");
+            complete = false;
         }
         files.push(entry);
     }

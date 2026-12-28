@@ -49,7 +49,7 @@ async fn the_listing_says_what_the_server_found_not_what_the_package_claims() {
 
     // A package stored before the scan made the list gets it when the server starts.
     let db = rusqlite::Connection::open(&h.state.config.db_path).unwrap();
-    db.execute("UPDATE mod_versions SET scan_json = json_remove(scan_json, '$.areas')", []).unwrap();
+    db.execute("UPDATE mod_versions SET scan_json = json_remove(scan_json, '$.areas', '$.areas_rules')", []).unwrap();
     assert!(http(&h.base, "GET", "/mods", None, None, None).await.json()["mods"][0].get("areas").is_none());
     let config = h.state.config.clone();
     tokio::task::spawn_blocking(move || AppState::new(config).map(drop)).await.unwrap().unwrap();

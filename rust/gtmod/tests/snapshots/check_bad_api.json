@@ -26,7 +26,7 @@
   "diagnostics": [
     {
       "code": "E_API_INCOMPATIBLE",
-      "message": "mod 'bad-api' requires api '^2', host api is 1.2.0",
+      "message": "mod 'bad-api' requires api '^2', host api is 1.2.1",
       "mod": "bad-api"
     }
   ]

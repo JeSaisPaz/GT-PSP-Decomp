@@ -388,3 +388,61 @@ fn a_plain_wav_in_sounds_is_no_game_asset_and_a_bad_sound_is_refused() {
     assert_eq!(found, [(E_SCAN_ASSET_FORMAT, "copied.wav"), (E_SCAN_SOUND, "sounds/bad.ogg")]);
     let _ = fs::remove_dir_all(root);
 }
+
+fn scan_entries(root: &Path, entries: &[(&str, &[u8])]) -> gtcore::scan::ScanReport {
+    let pkg = root.join("entries.gtmod");
+    let entries: Vec<ZipInput> =
+        entries.iter().map(|(name, data)| ZipInput { name: name.to_string(), data: data.to_vec(), deflate: true }).collect();
+    write_zip_atomic(&pkg, &entries, &Limits::default()).unwrap();
+    scan_package(&pkg, &empty_known()).unwrap()
+}
+
+#[test]
+fn a_script_without_its_built_file_is_rejected() {
+    let root = temp_dir("unbuilt");
+    let source: (&str, &[u8]) = ("scripts/main.ts", b"export function main(): void {}\n");
+    let toml = ("mod.toml", MANIFEST.as_bytes());
+    let report = scan_entries(&root, &[toml, source]);
+    let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
+    assert_eq!(found, [(gtcore::scan::E_SCAN_UNBUILT, "scripts/main.ts")]);
+    // A file without main() is a part of the scripts that import it.
+    let part: (&str, &[u8]) = ("scripts/part.ts", b"export function help(): void {}\n");
+    let report = scan_entries(&root, &[toml, source, part, ("adc/scripts/main.adc", b"ADCH012\0mod")]);
+    assert!(report.ok, "{:?}", report.violations);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_version_or_name_that_cannot_be_published_is_rejected() {
+    let root = temp_dir("unpublishable");
+    for toml in [MANIFEST.replace("0.1.0", "1.1.0-RC1"), MANIFEST.replace("Scan Mod", "Scan\u{2060} Mod")] {
+        let report = scan_entries(&root, &[("mod.toml", toml.as_bytes())]);
+        assert!(report.violations.iter().any(|v| v.code == E_SCAN_MANIFEST), "{:?}", report.violations);
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+/// What an update may not change without a look: everything of `mod.toml` but the version, and the mod's texts.
+#[test]
+fn the_manifest_and_the_texts_need_approval_and_the_version_does_not() {
+    let root = temp_dir("approval");
+    let of = |toml: &str, text: &str| {
+        let json = zstd::stream::encode_all(text.as_bytes(), 3).unwrap();
+        let mut report = scan_entries(&root, &[("mod.toml", toml.as_bytes()), ("texts/en.json.zst", &json)]);
+        report.needs_approval.sort();
+        report.needs_approval
+    };
+    let first = of(MANIFEST, r#"{"a":"b"}"#);
+    assert_eq!(first.iter().map(|f| f.split_once("  ").unwrap().1).collect::<std::collections::BTreeSet<_>>(), ["mod.toml", "texts/en.json"].into());
+    assert_eq!(first, of(&MANIFEST.replace("0.1.0", "0.2.0"), r#"{"a":"b"}"#));
+    for changed in [
+        of(&MANIFEST.replace("Scan Mod", "Official Patch"), r#"{"a":"b"}"#),
+        of(&MANIFEST.replace("\"test\"", "\"somebody else\""), r#"{"a":"b"}"#),
+        of(&format!("{MANIFEST}description = \"new\"\n"), r#"{"a":"b"}"#),
+        of(&format!("{MANIFEST}depends = [\"other\"]\n"), r#"{"a":"b"}"#),
+        of(MANIFEST, r#"{"a":"c"}"#),
+    ] {
+        assert_ne!(first, changed);
+    }
+    let _ = fs::remove_dir_all(root);
+}

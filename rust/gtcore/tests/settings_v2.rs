@@ -95,7 +95,7 @@ fn original_has_no_enhancements() {
 }
 
 #[test]
-fn update_keeps_what_was_written_in_between_and_never_replaces_a_damaged_file() {
+fn update_keeps_what_was_written_in_between_and_sets_a_damaged_file_aside() {
     let path = temp("update").join("data/settings.json");
     update(&path, |s| s.screen_mode = ScreenMode::Borderless).unwrap();
     // The game writes the file.
@@ -104,8 +104,9 @@ fn update_keeps_what_was_written_in_between_and_never_replaces_a_damaged_file() 
     let settings = update(&path, |s| s.language = Lang::Fr).unwrap();
     assert_eq!((settings.ram_mb, settings.screen_mode, settings.language), (64, ScreenMode::Borderless, Lang::Fr));
     fs::write(&path, "{broken").unwrap();
-    assert_eq!(update(&path, |_| {}).unwrap_err().code, E_SETTINGS_PARSE);
-    assert_eq!(fs::read_to_string(&path).unwrap(), "{broken");
+    let settings = update(&path, |s| s.fps = 120).unwrap();
+    assert_eq!((settings.fps, settings.ram_mb), (120, Settings::default().ram_mb));
+    assert_eq!(fs::read_to_string(path.with_extension("json.bad")).unwrap(), "{broken");
 }
 
 #[test]

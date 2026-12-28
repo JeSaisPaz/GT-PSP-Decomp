@@ -74,23 +74,20 @@ impl AppState {
             uploading: Mutex::default(),
         });
         state.sweep(state.now());
-        state.list_areas();
+        state.scan_again();
+        state.db.refresh_listings().map_err(|e| format!("listings: {e}"))?;
         Ok(state)
     }
 
-    /// Packages stored before the scan listed what a mod changes are read once more for that alone, so that the
-    /// listing tells it of every mod.
-    fn list_areas(&self) {
-        let Ok(old) = self.db.without_areas() else { return };
+    /// Packages the scan of another release looked at are read once more, so that the listing tells the same of every
+    /// mod, and an update of an approved one is compared with what the scan notes today.
+    fn scan_again(&self) {
+        let Ok(old) = self.db.scanned_by_other_rules() else { return };
         for (mod_id, version, package) in old {
-            let areas = self.storage.stored_file(&package).ok().and_then(|(path, _)| {
-                gtcore::scan::scan_package(&path, &self.known_hashes).ok()?.areas
+            let scan = self.storage.stored_file(&package).ok().and_then(|(path, _)| {
+                gtcore::scan::scan_package(&path, &self.known_hashes).ok().filter(|scan| scan.areas.is_some())
             });
-            let done = match areas {
-                Some(areas) => self.db.set_areas(&mod_id, &version, &areas).is_ok(),
-                None => false,
-            };
-            if !done {
+            if !scan.is_some_and(|scan| self.db.set_scanned(&mod_id, &version, &scan).is_ok()) {
                 eprintln!("repo-server: cannot list what {mod_id} {version} changes");
             }
         }
@@ -100,6 +97,8 @@ impl AppState {
         Quota {
             user_bytes: self.config.user_max_bytes,
             user_pending: self.config.user_max_pending,
+            newcomer_bytes: self.config.max_upload_bytes as u64,
+            newcomers_bytes: self.config.newcomers_max_bytes,
             total_bytes: self.config.storage_max_bytes,
         }
     }

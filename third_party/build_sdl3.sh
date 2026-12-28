@@ -9,6 +9,7 @@ root="${SDL3_ROOT:-$repo/work/sdl3}"
 src="$root/SDL3-$version"
 build="$root/build"
 prefix="$root/install"
+sha256="${SDL3_SHA256:-60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427}"
 generator="${SDL3_CMAKE_GENERATOR:-Ninja}"
 
 mkdir -p "$root"
@@ -18,9 +19,7 @@ if [[ ! -f "$src/CMakeLists.txt" ]]; then
         curl -fL --retry 3 -o "$tarball" \
             "https://github.com/libsdl-org/SDL/releases/download/release-$version/SDL3-$version.tar.gz"
     fi
-    if [[ -n "${SDL3_SHA256:-}" ]]; then
-        printf '%s  %s\n' "$SDL3_SHA256" "$tarball" | sha256sum -c -
-    fi
+    printf '%s  %s\n' "$sha256" "$tarball" | sha256sum -c -
     rm -rf "$src"
     tar -xzf "$tarball" -C "$root"
 fi

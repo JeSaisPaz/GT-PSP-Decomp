@@ -54,9 +54,9 @@ pub struct ZipInput {
     pub deflate: bool,
 }
 
-/// Validate a package-relative entry name. Rejects traversal, absolute paths,
-/// drive letters/colons, backslashes, NUL/control chars, empty/`.` components,
-/// `..` anywhere (the runtime refuses it even inside a name), trailing dots/spaces, and Windows reserved device names.
+/// The one rule for the path of a file in a mod; `runtime/mod` has the same for what it reads. Rejects traversal,
+/// absolute paths, control characters and what Windows allows in no name (`\ : < > " | ? *`), empty/`.` components,
+/// `..` anywhere (even inside a name), trailing dots/spaces, and Windows reserved device names.
 pub fn validate_entry_name(name: &str, limits: &Limits) -> Result<()> {
     if name.is_empty() || name.len() > limits.max_name_len {
         return Err(CoreError::new(
@@ -71,10 +71,10 @@ pub fn validate_entry_name(name: &str, limits: &Limits) -> Result<()> {
         ));
     }
     for ch in name.chars() {
-        if ch == '\\' || ch == ':' || ch == '\0' || ch.is_control() {
+        if matches!(ch, '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*') || ch.is_control() {
             return Err(CoreError::new(
                 E_PACKAGE_PATH,
-                format!("forbidden character in archive entry: {name:?}"),
+                format!("{ch:?} cannot stand in a file name on every system: {name:?}"),
             ));
         }
     }
@@ -91,15 +91,15 @@ pub fn validate_entry_name(name: &str, limits: &Limits) -> Result<()> {
                 format!("trailing dot/space in archive entry: {name:?}"),
             ));
         }
-        let stem = part.split('.').next().unwrap_or(part);
+        let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ');
         let upper = stem.to_ascii_uppercase();
         let reserved = matches!(
             upper.as_str(),
             "CON" | "PRN" | "AUX" | "NUL"
-        ) || (upper.len() == 4
-            && (upper.starts_with("COM") || upper.starts_with("LPT"))
-            && upper.as_bytes()[3].is_ascii_digit()
-            && upper.as_bytes()[3] != b'0');
+        ) || upper
+            .strip_prefix("COM")
+            .or_else(|| upper.strip_prefix("LPT"))
+            .is_some_and(|port| matches!(port, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"));
         if reserved {
             return Err(CoreError::new(
                 E_PACKAGE_PATH,
@@ -211,8 +211,7 @@ pub fn validate_archive(path: &Path, limits: &Limits) -> Result<Vec<String>> {
                 format!("archive uncompressed total exceeds {} bytes", limits.max_total_size),
             ));
         }
-        let lower = name.to_ascii_lowercase();
-        if !seen.insert(lower) {
+        if !seen.insert(name.to_lowercase()) {
             return Err(CoreError::new(
                 E_PACKAGE_DUPLICATE,
                 format!("duplicate archive entry: {name:?}"),
@@ -327,7 +326,7 @@ pub fn write_zip_atomic(path: &Path, entries: &[ZipInput], limits: &Limits) -> R
     let mut seen = HashSet::new();
     for e in &sorted {
         validate_entry_name(&e.name, limits)?;
-        if !seen.insert(e.name.to_ascii_lowercase()) {
+        if !seen.insert(e.name.to_lowercase()) {
             return Err(CoreError::new(
                 E_PACKAGE_DUPLICATE,
                 format!("duplicate archive entry: {:?}", e.name),
@@ -485,7 +484,7 @@ mod tests {
     #[test]
     fn names_reject_traversal_and_windows_devices() {
         let lim = Limits::default();
-        for bad in ["../a", "a/../../b", "/abs", "C:/x", "a\\b", "CON", "aux.txt", "dir/NUL.txt", "com1", "lpt9", "a.", "a /b"] {
+        for bad in ["../a", "a/../../b", "/abs", "C:/x", "a\\b", "CON", "aux.txt", "dir/NUL.txt", "com1", "lpt9", "a.", "a /b", "what?.txt", "a*b", "<a>", "a|b", "say \"a\".txt", "COM¹.txt", "nul .txt"] {
             assert!(validate_entry_name(bad, &lim).is_err(), "should reject {bad}");
         }
         for good in ["mod.toml", "scripts/main.ts", "adc/scripts/main.adc", "assets/tex.bin.zst", "patches/a.json"] {

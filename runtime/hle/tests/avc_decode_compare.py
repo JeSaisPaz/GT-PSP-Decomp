@@ -11,8 +11,6 @@ import os
 import subprocess
 import sys
 
-from PIL import Image
-
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 DEFAULT_PSMF = os.path.join(REPO, "extracted", "vol", "movie", "gt5m", "opening_us.pmf")
 DEFAULT_REF = os.path.join(REPO, "obsidian", "assets", "screens", "emu_title.png")
@@ -57,6 +55,7 @@ def main():
     if not os.path.exists(args.psmf):
         print("SKIP: PSMF not found:", args.psmf)
         return 77
+    from PIL import Image  # a machine without the disc needs no Pillow to skip this
     os.makedirs(args.dump_dir, exist_ok=True)
     if not args.skip_run:
         cmd = [args.bin, "--psmf", args.psmf, "--dump-dir", args.dump_dir]

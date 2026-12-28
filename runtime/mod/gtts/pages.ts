@@ -28,6 +28,8 @@ let opening: boolean = false;
 let stale: boolean = false;
 let ticking: boolean = false;
 let shownId: string = "";
+// The background last drawn: an update of a page may give its map another picture.
+let shownBehind: string = "";
 let live: Shown[] = [];
 let spare: Shown[] = [];
 let focused: int = -2;
@@ -190,6 +192,9 @@ function template(kind: string): string {
   if (kind == "icon") {
     return "Icon";
   }
+  if (kind == "place") {
+    return "Place";
+  }
   return "Canvas";
 }
 
@@ -202,7 +207,7 @@ function copyOf(name: string, parent: Any): Any {
 function make(kind: string): Shown {
   const s: Shown = new Shown();
   s.kind = kind;
-  s.widget = copyOf(template(kind), root.List);
+  s.widget = copyOf(template(kind), kind == "place" ? root.Places : root.List);
   if (kind == "choice") {
     s.field = copyOf("Choice", s.widget);
   }
@@ -377,6 +382,29 @@ function fillCells(s: Shown, l: Any): void {
   w.bg.opacity = s.kind == "head" ? 0.4 : l["odd"] ? 0.6 : 0.9;
 }
 
+// The place's name stands under it, over its lowest dots; the orange is as wide as the name.
+function fillPlace(s: Shown, l: Any): void {
+  const w: Any = s.widget;
+  const wide: float = l["w"];
+  const tall: float = l["h"];
+  const label: string = l["label"];
+  const named: float = l["labelWidth"];
+  const plate: float = named * 0.7 + 8.0;
+  setText(w.label, label);
+  setText(w.shade, label);
+  place(w.label, wide * 0.5 - 60.0, tall - 2.0, 120.0, 13.0);
+  place(w.shade, wide * 0.5 - 59.0, tall - 1.0, 120.0, 13.0);
+  place(w.plate, (wide - plate) * 0.5, tall - 2.0, plate, 12.0);
+  w.plate.visible = label != "";
+  const picture: string = l["picture"];
+  if (picture == "") {
+    w.mark.visible = false;
+  } else {
+    place(w.mark, 0.0, 0.0, wide, tall);
+    show(w.mark, pictureFile(l["mod"], picture, wide.toInt(), tall.toInt()));
+  }
+}
+
 function fill(s: Shown, l: Any): void {
   const w: Any = s.widget;
   s.revision = l["revision"];
@@ -408,6 +436,8 @@ function fill(s: Shown, l: Any): void {
     w.bgf.h = tall;
   } else if (s.kind == "segment") {
     s.dull = l["dull"];
+  } else if (s.kind == "place") {
+    fillPlace(s, l);
   } else {
     placeTexts(s, l);
     setText(w.label, l["text"]);
@@ -448,7 +478,7 @@ function ink_of(s: Shown, on: boolean): void {
       colour(w["c" + i], c);
       i = i + 1;
     }
-  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon") {
+  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon" || s.kind == "place") {
     return;
   } else if (s.kind != "car" && template(s.kind) != "Canvas") {
     colour(w.label, c);
@@ -508,7 +538,13 @@ function free(kind: string): Shown | null {
   return null;
 }
 
-function backdrop(name: string, mod: int): void {
+function backdrop(name: string, map: Any, mod: int): void {
+  // A map is the page's own picture, over the whole screen and not dimmed.
+  if (map != null) {
+    show(root.photo, pictureFile(mod, map, 480, 272));
+    root.shade.visible = false;
+    return;
+  }
   const dark: boolean = name == "dark";
   root.photo.visible = false;
   if (!dark) {
@@ -537,7 +573,12 @@ function draw(v: Any): void {
     dropWriting();
     shownId = v["id"];
     focused = -2;
-    backdrop(v["background"], v["mod"]);
+  }
+  const map: Any = v["map"];
+  const behind: string = map != null ? "map " + map : v["background"];
+  if (other || behind != shownBehind) {
+    shownBehind = behind;
+    backdrop(v["background"], map, v["mod"]);
   }
   root.Title.text = v["title"];
   root.Title.adjustScale();

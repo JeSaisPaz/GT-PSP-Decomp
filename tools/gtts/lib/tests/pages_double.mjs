@@ -1,6 +1,6 @@
 // The pages of gtts:ui for the tests of mods without the game: the checks and the limits of runtime/mod/page_model.cpp
 // and runtime/mod/api/host_ui.cpp. `drive` does what a player would.
-const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
+const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, places: 32, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
 
 const ok = (value) => ({ ok: true, value });
 const err = (code, message) => ({ ok: false, code, message });
@@ -123,6 +123,33 @@ function checkItem(item, known) {
       if (!Array.isArray(item.draw) || item.draw.length > LIMITS.shapes) f.wrong('draw', `must be a list of at most ${LIMITS.shapes} shapes`);
       item.draw.forEach((shape, i) => checkShape(shape, `item "${item.id}", shape ${i + 1}`, picture));
     },
+    map() {
+      f.needs('picture', 'places');
+      picture(f, item.picture);
+      if (!Array.isArray(item.places) || item.places.length < 1 || item.places.length > LIMITS.places) f.wrong('places', `must be a list of 1 to ${LIMITS.places} places`);
+      const seen = new Set();
+      item.places.forEach((place, i) => {
+        const where = `item "${item.id}", place ${i + 1}`;
+        if (!isObject(place)) throw new Refused(`${where}: id is missing`);
+        const p = reader(place, where);
+        p.text('id', LIMITS.id);
+        p.text('label', LIMITS.title);
+        p.text('help');
+        p.text('picture');
+        if (!place.id) p.wrong('id', 'is missing');
+        p.needs('x', 'y', 'width', 'height');
+        p.integer('x', 0, 479);
+        p.integer('y', 0, 271);
+        p.integer('width', 1, 480);
+        p.integer('height', 1, 272);
+        if (place.x + place.width > 480 || place.y + place.height > 272) p.wrong('width', 'and height must keep the place on the screen');
+        if (seen.has(place.id)) p.wrong('id', 'is used twice');
+        seen.add(place.id);
+        if (place.picture) picture(p, place.picture);
+      });
+      if (item.chosen !== undefined && !item.places.some((place) => place.id === item.chosen)) f.wrong('chosen', 'must be the id of a place');
+      f.handler('onPress', true);
+    },
   };
   if (!Object.hasOwn(kinds, item.kind ?? '')) f.wrong('kind', item.kind === undefined ? 'is missing' : 'is none of the kinds of items');
   kinds[item.kind]();
@@ -163,6 +190,7 @@ function applyPage(page, from, known, change) {
       for (const [name, value] of Object.entries(one)) if (value !== undefined && value !== null) item[name] = value;
       checkItem(item, known);
     });
+    if (next.items.length > 1 && next.items.some((item) => item.kind === 'map')) throw new Refused('page: a map must be the only item');
   }
   if (from.focus !== undefined) {
     if (!next.items.some((item) => item.id === from.focus)) f.wrong('focus', 'must be the id of an item');

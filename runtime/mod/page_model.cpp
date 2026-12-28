@@ -178,7 +178,7 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       {"button", Kind::Button}, {"toggle", Kind::Toggle},   {"choice", Kind::Choice},     {"slider", Kind::Slider}, {"input", Kind::Input},
       {"label", Kind::Label},   {"heading", Kind::Heading}, {"gap", Kind::Gap},           {"picture", Kind::Picture},
       {"progress", Kind::Progress}, {"table", Kind::Table}, {"cars", Kind::Cars},         {"canvas", Kind::Canvas},
-      {"seek", Kind::Seek},     {"icons", Kind::Icons}};
+      {"seek", Kind::Seek},     {"icons", Kind::Icons},   {"map", Kind::Map}};
   Fields f{from, "item \"" + item.id + "\""};
   if (const Value* kind = f.get("kind")) {
     const auto known = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto& k) { return kind->text() != nullptr && *kind->text() == k.first; });
@@ -302,6 +302,52 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       handler("onPress", true);
       break;
     }
+    case Kind::Map: {
+      needs("picture");
+      needs("places");
+      picture(f.get("picture"));
+      f.text("picture", item.picture);
+      if (const Value* places = f.get("places")) {
+        const Value::List* list = places->list();
+        if (list == nullptr || list->empty() || list->size() > Limits::kPlaces) {
+          f.wrong("places", "must be a list of 1 to " + std::to_string(Limits::kPlaces) + " places");
+        } else {
+          std::vector<Item::Place> read(list->size());
+          for (std::size_t i = 0; i < list->size() && !f.error; ++i) {
+            Fields p{(*list)[i], f.where + ", place " + std::to_string(i + 1)};
+            Item::Place& place = read[i];
+            p.text("id", place.id, Limits::kId);
+            p.text("label", place.label, Limits::kTitle);
+            p.text("help", place.help);
+            p.text("picture", place.picture);
+            if (place.id.empty()) p.wrong("id", "is missing");
+            for (const char* name : {"x", "y", "width", "height"})
+              if (p.get(name) == nullptr) p.wrong(name, "is missing");
+            p.integer("x", place.x, 0, kScreenWidth - 1);
+            p.integer("y", place.y, 0, kScreenHeight - 1);
+            p.integer("width", place.w, 1, kScreenWidth);
+            p.integer("height", place.h, 1, kScreenHeight);
+            if (!p.error && (place.x + place.w > kScreenWidth || place.y + place.h > kScreenHeight))
+              p.wrong("width", "and height must keep the place on the screen");
+            if (!p.error && std::any_of(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(i), [&](const Item::Place& o) { return o.id == place.id; }))
+              p.wrong("id", "is used twice");
+            if (!p.error && !place.picture.empty()) picture(p.get("picture"));
+            if (p.error && !f.error) f.error = p.error;
+          }
+          if (!f.error) item.places = std::move(read);
+        }
+      }
+      if (f.get("chosen") != nullptr && !f.error) {
+        std::string id;
+        f.text("chosen", id, Limits::kId);
+        const auto it = std::find_if(item.places.begin(), item.places.end(), [&](const Item::Place& p) { return p.id == id; });
+        if (it == item.places.end()) f.wrong("chosen", "must be the id of a place");
+        else item.index = static_cast<int>(it - item.places.begin()), item.choose = true;
+      }
+      if (item.index >= static_cast<int>(item.places.size())) item.index = 0;
+      handler("onPress", true);
+      break;
+    }
     case Kind::Table: {
       needs("rows");
       f.texts("head", item.head, 1, Limits::kColumns);
@@ -421,12 +467,18 @@ Error PageModel::read_page(const Value& from, Page& page, bool change) {
       }
       if (Error error = read_item(one, *known, page.mod, changes)) return error;
     }
+    if (page.items.size() > 1 && std::any_of(page.items.begin(), page.items.end(), [](const Item& i) { return i.kind == Kind::Map; }))
+      return invalid("page: a map must be the only item");
   }
+  for (std::size_t i = 0; i < page.items.size() && !f.error; ++i)
+    if (std::exchange(page.items[i].choose, false)) page.focus = static_cast<int>(i) * kStride + page.items[i].index;
   if (const Value* focus = f.get("focus"); focus != nullptr && !f.error) {
     const auto it = std::find_if(page.items.begin(), page.items.end(), [&](const Item& i) { return focus->text() != nullptr && i.id == *focus->text(); });
     if (it == page.items.end()) f.wrong("focus", "must be the id of an item");
     else page.focus = static_cast<int>(it - page.items.begin()) * kStride +
-                      (it->kind == Kind::Icons && it->large ? static_cast<int>(it->buttons.size()) / 2 : 0);  // play, in a player
+                      (it->kind == Kind::Icons && it->large ? static_cast<int>(it->buttons.size()) / 2  // play, in a player
+                       : it->kind == Kind::Map              ? it->index
+                                                            : 0);
   }
   return f.error;
 }
@@ -545,6 +597,13 @@ std::vector<PageModel::Line> PageModel::lines(const Page& page) const {
           out.push_back({number + static_cast<int>(c), static_cast<float>(c % 5) * kCard, y + static_cast<float>(c / 5) * kCardHeight, kCard, kCardHeight, live});
         y += static_cast<float>((item.cars.size() + 4) / 5) * kCardHeight + kGap;
         break;
+      case Kind::Map:  // its places stand where the mod has put them on the screen
+        for (std::size_t p = 0; p < item.places.size(); ++p) {
+          const Item::Place& at = item.places[p];
+          out.push_back({number + static_cast<int>(p), static_cast<float>(at.x) - kPageLeft, static_cast<float>(at.y) - kPageTop,
+                         static_cast<float>(at.w), static_cast<float>(at.h), live});
+        }
+        break;
     }
   }
   end_row();
@@ -561,12 +620,33 @@ float PageModel::height(const std::vector<Line>& all) {
 void PageModel::show(const std::vector<Line>& all, int number) {
   Page& page = pages_.back();
   const auto it = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.number == number; });
-  if (it == all.end()) return;
+  if (it == all.end() || map_of(page) != nullptr) return;
   float top = it->y;
   for (auto above = it; above != all.begin() && !std::prev(above)->focus;) top = (--above)->y;
   if (it->y + it->h - top > kPageHeight) top = it->y;
   if (it->y + it->h > page.scroll + kPageHeight) page.scroll = it->y + it->h - kPageHeight;
   if (top < page.scroll) page.scroll = top;
+}
+
+const PageModel::Item* PageModel::map_of(const Page& page) {
+  const auto it = std::find_if(page.items.begin(), page.items.end(), [](const Item& i) { return i.kind == Kind::Map && !i.hidden; });
+  return it == page.items.end() ? nullptr : &*it;
+}
+
+// Only places within about 70 degrees of the arrow's way count; of those, straight ahead beats close by.
+const PageModel::Line* PageModel::nearest(const std::vector<Line>& all, const Line& from, std::string_view way) {
+  const float dx = way == "right" ? 1.0f : way == "left" ? -1.0f : 0.0f, dy = way == "down" ? 1.0f : way == "up" ? -1.0f : 0.0f;
+  const Line* best = nullptr;
+  float least = 0;
+  for (const Line& l : all) {
+    if (!l.focus || l.number == from.number) continue;
+    const float x = l.x + l.w / 2 - (from.x + from.w / 2), y = l.y + l.h / 2 - (from.y + from.h / 2);
+    const float along = x * dx + y * dy, across = std::fabs(x * dy - y * dx);
+    if (along <= 0 || across > 3 * along) continue;
+    const float score = along + 2 * across;
+    if (best == nullptr || score < least) best = &l, least = score;
+  }
+  return best;
 }
 
 bool PageModel::key(std::string_view name) {
@@ -578,6 +658,23 @@ bool PageModel::key(std::string_view name) {
   const float way = name == "pageup" || name == "pagedown" ? kPageHeight - 2 * kRow : 0;
   const auto now = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.number == page.focus; });
   const Line* best = nullptr;
+  if (const Item* map = map_of(page)) {
+    if (name != "up" && name != "down" && name != "left" && name != "right") return false;
+    if (now != all.end()) {
+      best = nearest(all, *now, name);
+    } else if (name == "down") {  // from the way back, to where the player was
+      const auto item = static_cast<int>(map - page.items.data()) * kStride;
+      const auto was = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.focus && l.number == item + map->index; });
+      best = was != all.end() ? &*was : nullptr;
+    }
+    if (best != nullptr) {
+      focus(best->number);
+      return true;
+    }
+    if (name != "up" || page.focus == kBack) return false;
+    page.focus = kBack;
+    return true;
+  }
   if (now == all.end()) {  // the way back, above the page
     if (down)
       for (const Line& l : all)
@@ -611,7 +708,9 @@ bool PageModel::key(std::string_view name) {
 }
 
 void PageModel::focus(int line) {
-  if (!pages_.empty()) pages_.back().focus = line < 0 ? kBack : line;
+  if (pages_.empty()) return;
+  pages_.back().focus = line < 0 ? kBack : line;
+  if (Item* item = item_of(line); item != nullptr && item->kind == Kind::Map) item->index = line % kStride;
 }
 
 std::string PageModel::number_text(const Item& item, float value) {
@@ -654,6 +753,7 @@ Value PageModel::press(int line) {
     case Kind::Table: return item->pressable && sub < item->rows.size() ? told(item->id, "onPress", {{"row", static_cast<std::int32_t>(sub)}}) : Value();
     case Kind::Cars: return sub < item->cars.size() ? told(item->id, "onPress", {{"carId", item->cars[sub]}}) : Value();
     case Kind::Icons: return sub < item->buttons.size() ? told(item->id, "onPress", {{"button", item->buttons[sub].id}}) : Value();
+    case Kind::Map: return sub < item->places.size() ? told(item->id, "onPress", {{"place", item->places[sub].id}}) : Value();
     case Kind::Seek:
       if (sub >= kSegments) return {};
       item->number = item->max * (static_cast<float>(sub) + 0.5f) / kSegments;
@@ -710,7 +810,8 @@ Value PageModel::view() {
   if (pages_.empty()) return {};
   Page& page = pages_.back();
   const std::vector<Line> all = lines(page);
-  const float whole = height(all);
+  const Item* map = map_of(page);
+  const float whole = map != nullptr ? 0 : height(all);
   const auto there = [&](int number) { return std::any_of(all.begin(), all.end(), [&](const Line& l) { return l.number == number && l.focus; }); };
   if (page.focus != kBack && !there(page.focus)) {
     // The chosen line is new, gone or cannot be chosen now: the first of its item, else the first of the page.
@@ -723,10 +824,13 @@ Value PageModel::view() {
 
   Value::List shown;
   for (const Line& l : all) {
-    if (l.y + l.h <= page.scroll || l.y >= page.scroll + kPageHeight) continue;
+    if (map == nullptr && (l.y + l.h <= page.scroll || l.y >= page.scroll + kPageHeight)) continue;
     const Item& item = page.items[static_cast<std::size_t>(l.number / kStride)];
     const int sub = l.number % kStride;
-    Value::Map out{{"line", l.number}, {"revision", item.revision}, {"x", l.x}, {"y", l.y - page.scroll}, {"w", l.w}, {"h", l.h},
+    // A map's places are told where they are on the screen; all else, within the page.
+    const bool place = item.kind == Kind::Map;
+    Value::Map out{{"line", l.number}, {"revision", item.revision}, {"x", place ? l.x + kPageLeft : l.x},
+                   {"y", place ? l.y + kPageTop : l.y - page.scroll}, {"w", l.w}, {"h", l.h},
                    {"text", item.text}, {"value", item.value}, {"dull", item.disabled}, {"focus", l.focus}};
     const auto put = [&](const char* name, Value value) { out.emplace_back(name, std::move(value)); };
     const char* kind = "";
@@ -785,6 +889,14 @@ Value PageModel::view() {
         put("picture", item.buttons[static_cast<std::size_t>(sub)].picture);
         put("large", item.large);
         break;
+      case Kind::Map: {
+        kind = "place";
+        const Item::Place& at = item.places[static_cast<std::size_t>(sub)];
+        put("label", at.label);
+        put("labelWidth", width_of(at.label));
+        put("picture", at.picture);
+        break;
+      }
       case Kind::Table: {
         if (sub == kTextLine) {
           kind = "heading";
@@ -839,10 +951,15 @@ Value PageModel::view() {
     const auto b = static_cast<std::size_t>(page.focus % kStride);
     if (b < chosen->buttons.size() && !chosen->buttons[b].help.empty()) help = chosen->buttons[b].help;
   }
+  if (chosen != nullptr && chosen->kind == Kind::Map) {
+    const auto p = static_cast<std::size_t>(page.focus % kStride);
+    if (p < chosen->places.size() && !chosen->places[p].help.empty()) help = chosen->places[p].help;
+  }
   Value::Map out{{"id", page.id},       {"mod", page.mod},
                  {"title", page.title}, {"subtitle", page.subtitle},
                  {"help", help},
                  {"background", page.background}, {"focus", page.focus}, {"lines", std::move(shown)}};
+  if (map != nullptr) out.emplace_back("map", map->picture);
   if (chosen != nullptr && chosen->kind == Kind::Cars && chosen->help.empty())
     out.emplace_back("car", chosen->cars[static_cast<std::size_t>(page.focus % kStride)]);
   if (whole > kPageHeight) {

@@ -1,6 +1,6 @@
 {
   "schema": "gtts.registry.v1",
-  "apiVersion": "1.2.1",
+  "apiVersion": "1.3.0",
   "nativeTable": "gtts",
   "modules": [
     {

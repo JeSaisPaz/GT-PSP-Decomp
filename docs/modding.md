@@ -443,8 +443,15 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `seek` | a bar over the whole width that left, right and the mouse move | `value`, `max`, `step`, `left`, `right`, `onChange({ value })` |
 | `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
+| `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `onPress({ place })` |
 
-Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes; a text 256
+A `map` is the only item of its page, such as a world map that leads to the events of a career. Each place is
+`{ id, x, y, width, height }` in dots of the 480 x 272 screen, with a `label` written under it, a `picture` drawn over
+the map while it is chosen, and a `help` for the bottom line. The arrows jump to the nearest place that way, the mouse
+chooses the one it stands on, and up from the topmost place goes to the way back. `chosen` names the place to start on,
+and `updatePage` with another `chosen` moves there. A mod that opens a map needs `api = "^1.3"`.
+
+Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32 places; a text 256
 bytes, a title 64, a label 1000. Pages open over menus only and close when the game goes to another menu or a race.
 
 Write what the player reads into `texts/en.json`, and the same keys into `texts/fr.json`, `texts/es.json` and so on.

@@ -17,6 +17,7 @@ const P = 'image/component/psp/', G = 'image/gt5m/';
 const BLUE = [[148, 205, 235, 255], [148, 205, 235, 255], [61, 165, 217, 255], [61, 165, 217, 255]];
 const LIGHT = [[26, 26, 26, 255]], DARK = [[12, 12, 12, 255]], INK = [180, 210, 225, 255], GREY = [96, 96, 96, 255], BLACK = [0, 0, 0, 255];
 const NONE = [[0, 0, 0, 0]];
+const CHOSEN = [[255, 164, 52, 255], [255, 164, 52, 255], [194, 92, 5, 255], [194, 92, 5, 255]], WHITE = [255, 255, 255, 255];
 // When a piece is seen: chosen, open, or not to be chosen.
 const lit = { visible_condition: 2, visible_compare: 2 }, dull = { visible_condition: 8, visible_compare: 8 };
 const LEFT = 3, CENTRE = 4, RIGHT = 5;
@@ -78,6 +79,11 @@ const segment = w('Composite', 'Segment', { has_script: 1, can_focus: 1, at: [0,
 // A button that is a picture, such as play.
 const icon = w('Composite', 'Icon', { has_script: 1, can_focus: 1, at: [0, 0, 64, 40], cursor_align_y: 0.75 }, [
   fill('bg', LIGHT), fill('bgf', BLUE, lit), image('picture', [20, 8, 24, 24], '')]);
+// A place on a map: its own picture while it is chosen, and its name under it, on orange then.
+const small = { align: CENTRE, scale_x: 0.7, scale_y: 0.7 };
+const place = w('Composite', 'Place', { has_script: 1, can_focus: 1, at: [0, 0, 60, 40], cursor_align_y: 0.75 }, [
+  image('mark', [0, 0, 60, 40], '', lit), fill('plate', CHOSEN, { ...lit, at: [0, 38, 60, 12] }),
+  text('shade', [1, 39, 120, 13], { ...small, text_color: BLACK }), text('label', [0, 38, 120, 13], { ...small, text_color: WHITE })]);
 const canvas = w('Composite', 'Canvas', { at: [0, 0, 440, 100], clip: 1 });
 const button = w('Composite', 'Button', { has_script: 1, can_focus: 1, at: [0, 0, 90, 22], cursor_align_y: 0.75 }, [
   fill('bg', LIGHT), fill('bgf', BLUE, lit), text('label', [4, 0, 82, 22], { align: CENTRE, visible_compare: 2 }), text('labelf', [4, 0, 82, 22], { ...lit, align: CENTRE, text_color: BLACK })]);
@@ -85,13 +91,14 @@ const button = w('Composite', 'Button', { has_script: 1, can_focus: 1, at: [0, 0
 const page = w('RootWindow', 'PageRoot', { has_script: 1 }, [
   w('ColorFace', 'back', { colour: [[40, 42, 46, 255], [40, 42, 46, 255], [10, 10, 12, 255], [10, 10, 12, 255]] }),
   image('photo', [0, 0, 480, 272], '', { visible: 0 }), w('ColorFace', 'shade', { colour: [[0, 0, 0, 150]], visible: 0 }),
+  w('Composite', 'Places', { at: [0, 0, 480, 272] }),
   image('head', [0, 0, 480, 40], G + 'panel/arc_head.png'),
   text('Title', [22, 9, 250, 24], { scale_x: 1.25, scale_y: 1.25 }), text('Subtitle', [284, 11, 148, 22], { align: RIGHT }),
   w('Composite', 'Back', { has_script: 1, can_focus: 1, at: [444, 11, 20, 20] }, [image('bg', [0, 0, 20, 20], G + 'button/close_S.png')]),
   w('Composite', 'List', { at: [20, 44, 440, 200], clip: 1 }),
   w('Composite', 'Bar', { at: [465, 44, 4, 200], visible: 0 }, [fill('bg', DARK), fill('part', [INK], { at: [0, 0, 4, 40] })]),
   text('Help', [20, 247, 440, 20], { align: CENTRE }),
-  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas, seek, segment, icon,
+  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas, seek, segment, icon, place,
     text('Text', [0, 0, 100, 20]), w('ColorFace', 'Rect', { colour: [INK] }), image('Image', [0, 0, 10, 10], ''),
     image('Dots', [0, 0, 440, 4], G + 'option/dot.png')])]);
 

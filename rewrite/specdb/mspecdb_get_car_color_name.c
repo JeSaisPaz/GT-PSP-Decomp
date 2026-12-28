@@ -18,7 +18,13 @@ void mspecdb_get_car_color_name(void *ret, s32 argc, void *argv)
             return;
         }
         index = SPEC_HV_TO_INT(obj);
+#if GT_GUEST_LAYOUT
         (void)spec_car_spec_select_index(ctx, index);
+#else
+        /* A colour a car of a mod no longer has, after an update of the mod, is its first (the save keeps the number). */
+        if (!spec_car_spec_select_index(ctx, index) && (u32)code >= 0x4000u)
+            (void)spec_car_spec_select_index(ctx, 0);
+#endif
         name = spec_car_spec_get_name_a(ctx);
         if (name == NULL)
             name = s_no_such_car_color_00498434;

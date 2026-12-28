@@ -7,7 +7,7 @@ use std::path::Path;
 
 use gtcore::Manifest;
 
-use crate::data::run_data_entry;
+use crate::data::{check_engines, run_data_entry};
 use crate::json::{
     to_json, Artifacts, BuildData, BuildMod, BuildResponse, Diagnostic, PatchFile, PatchGroup,
     E_BUILD_ONLY_MODULE, E_COMPILE, E_SANDBOX_IMPORT, E_UNSAFE_REQUIRED, E_USAGE,
@@ -217,6 +217,12 @@ pub fn run_build(args: &[String]) -> (String, i32) {
                 return response_fail(Some(mod_info), artifacts, data, diags);
             }
         };
+        let mut faults = check_engines(&mod_root, entry, &patches);
+        faults.extend(crate::pictures::check_cars(&mod_root, &patches));
+        if !faults.is_empty() {
+            let faults = faults.into_iter().map(|d| d.with_mod(manifest.id.clone())).collect();
+            return response_fail(Some(mod_info), artifacts, data, faults);
+        }
         if !patches.is_empty() {
             let patch_file = PatchFile {
                 format: "gt.patches.v1".to_string(),

@@ -50,6 +50,9 @@ std::string_view language_code(std::string_view game) {
 }
 
 void clear_mod_texts() { g_texts.clear(); }
+void clear_mod_texts(int mod) {
+  std::erase_if(g_texts, [mod](const auto& t) { return t.first.first == mod; });
+}
 
 void load_mod_texts(int mod, const std::filesystem::path& folder, const std::function<void(const std::string&)>& log) {
   std::error_code ec;

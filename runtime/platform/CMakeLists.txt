@@ -72,7 +72,7 @@ add_custom_command(
     COMMENT "Compiling ge.frag (framebuffer fetch) to SPIR-V"
     VERBATIM)
 list(APPEND _spv_files "${_ge_fetch_out}")
-foreach(_variant "gpu_ge.vert" "gpu_ge.vert:READY" "gpu_ge.frag")
+foreach(_variant "gpu_ge.vert" "gpu_ge.vert:READY" "gpu_ge.frag" "gpu_car.vert" "gpu_car.frag")
     string(REPLACE ":" ";" _parts "${_variant}")
     list(GET _parts 0 _file)
     string(REPLACE ":" "_" _name "${_variant}")
@@ -100,7 +100,7 @@ foreach(_pass EDGES WEIGHTS BRIGHT BLUR FINAL)
     list(APPEND _spv_files "${_out}")
     list(APPEND _post_spv "Post_${_pass}=${_out}")
 endforeach()
-set(_gpu_ge_spv "GpuGeVertex=${_spv_dir}/gpu_ge.vert.spv;GpuGeReadyVertex=${_spv_dir}/gpu_ge.vert_READY.spv;GpuGeFragment=${_spv_dir}/gpu_ge.frag.spv")
+set(_gpu_ge_spv "GpuGeVertex=${_spv_dir}/gpu_ge.vert.spv;GpuGeReadyVertex=${_spv_dir}/gpu_ge.vert_READY.spv;GpuGeFragment=${_spv_dir}/gpu_ge.frag.spv;GpuCarVertex=${_spv_dir}/gpu_car.vert.spv;GpuCarFragment=${_spv_dir}/gpu_car.frag.spv")
 set(_ge_vert_spv "GeVertex=${_spv_dir}/ge.vert.spv")
 set(_ge_frag_spv "GeFragment=${_spv_dir}/ge.frag.spv")
 set(_ge_fetch_frag_spv "GeFetchFragment=${_spv_dir}/ge_fetch.frag.spv")
@@ -126,6 +126,8 @@ add_library(platform STATIC
     backend.cpp
     gpu_ge.cpp
     gpu_ge_motion.cpp
+    car_model.cpp
+    ../mod/gtcar.cpp
     pc_settings.cpp
     "${_shader_header}"
 )
@@ -147,6 +149,7 @@ add_executable(platform_smoke platform_smoke.cpp)
 target_link_libraries(platform_smoke PRIVATE platform)
 
 add_executable(platform_tests platform_tests.cpp)
+target_compile_definitions(platform_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(platform_tests PRIVATE platform)
 
 # No SDL: gt_headless and gt_native's HLE compile pc_settings.cpp themselves.

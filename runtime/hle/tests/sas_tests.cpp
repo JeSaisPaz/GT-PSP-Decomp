@@ -2,8 +2,10 @@
 // audio/reverb/{volume,upsample}.expected).
 #include "hle/sas.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -94,6 +96,42 @@ void vag() {
     check(ended, "flag 7 ends");
 }
 
+// A voice that something else plays for (Sas::replace): its volume and envelope are the voice's, and a new volume glides.
+void replaced() {
+    static std::int16_t tone[256];
+    for (std::int16_t &s : tone) s = 8192;
+    Sas sas;
+    for (int i = 0; i < 2; ++i) {
+        Sas::Voice &v = sas.voices[i];
+        v.vag = i == 0 ? 0x1000 : 0x2000;
+        v.size = 0;  // nothing of its own: it would end at once
+        v.volume[0] = 0x1000;
+        v.env.rate = {SasEnvelope::kMax, 0, 0, SasEnvelope::kMax};
+        v.env.curve = {SasEnvelope::LinearUp, SasEnvelope::LinearUp, SasEnvelope::LinearUp, SasEnvelope::LinearDown};
+        sas.key_on(static_cast<std::uint32_t>(i));
+    }
+    Sas::replace = [](std::uint32_t vag, std::uint32_t, std::uint32_t, std::uint32_t) -> const std::int16_t * { return vag == 0x1000 ? tone : nullptr; };
+    const auto mix = [&] {
+        Pcm out(512);
+        sas.mix([](std::uint32_t, std::uint8_t (&)[16]) { return false; }, out.data(), 256, 0, 0);
+        return out;
+    };
+    Pcm out = mix();
+    check(sas.voices[0].playing() && !sas.voices[1].playing(), "only the voice that is played for goes on");
+    check(out[2 * 200] == 8192 && out[2 * 200 + 1] == 0, "it has the voice's volume");
+    sas.voices[0].volume[0] = 0;
+    out = mix();
+    int most = 0;
+    for (int i = 1; i < 256; ++i) most = std::max(most, std::abs(out[2 * i] - out[2 * i - 2]));
+    check(out[0] == 8192 && out[2 * 255] < 100 && most <= 64, "its volume glides");
+    sas.voices[0].volume[0] = 0x1000;
+    mix();
+    sas.key_off(0);
+    out = mix();
+    check(out[2 * 200] == 0 && !sas.voices[0].playing(), "it ends with the voice");
+    Sas::replace = nullptr;
+}
+
 // Level of the left channel, every second sample, as a multiple of a constant input (dry + reverb).
 double level(int type) {
     SasReverb reverb;
@@ -122,6 +160,7 @@ int main() {
     envelopes();
     vag();
     reverb();
+    replaced();
     std::printf("%s\n", g_failed == 0 ? "ok" : "failed");
     return g_failed != 0;
 }

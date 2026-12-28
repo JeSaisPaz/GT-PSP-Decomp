@@ -43,18 +43,19 @@ constexpr VkFormat kColour = VK_FORMAT_R8G8B8A8_UNORM, kDepth = VK_FORMAT_D32_SF
 constexpr VkDeviceSize kVertexBytes = 8u << 20, kIndexBytes = 8u << 20, kDrawBytes = 8u << 20, kUploadBytes = 32u << 20;
 constexpr VkDeviceSize kPoseBytes = kDrawBytes / sizeof(GeDraw) * sizeof(Pose) + 16;
 constexpr VkDeviceSize kPictureBytes = 4u << 20;  // a few framebuffers
+constexpr float kBlurFrom = 0.35f;  // radians a wheel of a car's own model rolls in a game frame; gpu_car.frag
 constexpr VkDeviceSize kKeptDrawing = 512u << 10;  // with its levels: a letter at 8x has 350 KiB
 
 #define GT_VK_FUNCTIONS(X) \
     X(AcquireNextImageKHR) X(AllocateCommandBuffers) X(AllocateDescriptorSets) X(AllocateMemory) X(BeginCommandBuffer) \
     X(BindBufferMemory) X(BindImageMemory) X(CmdBeginRenderPass) X(CmdBindDescriptorSets) X(CmdBindIndexBuffer) \
     X(CmdBindPipeline) X(CmdBindVertexBuffers) X(CmdBlitImage) X(CmdClearAttachments) X(CmdClearColorImage) \
-    X(CmdClearDepthStencilImage) X(CmdCopyBufferToImage) X(CmdCopyImage) X(CmdCopyImageToBuffer) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) \
+    X(CmdClearDepthStencilImage) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImage) X(CmdCopyImageToBuffer) X(CmdDraw) X(CmdDrawIndexed) X(CmdEndRenderPass) \
     X(CmdPipelineBarrier) X(CmdPushConstants) X(CmdSetBlendConstants) X(CmdSetScissor) X(CmdSetStencilCompareMask) \
     X(CmdSetStencilReference) X(CmdSetStencilWriteMask) X(CmdSetViewport) X(CreateBuffer) X(CreateCommandPool) \
     X(CreateDescriptorPool) X(CreateDescriptorSetLayout) X(CreateFence) X(CreateFramebuffer) X(CreateGraphicsPipelines) \
     X(CreateImage) X(CreateImageView) X(CreatePipelineLayout) X(CreateRenderPass) X(CreateSampler) X(CreateSemaphore) \
-    X(CreateShaderModule) X(CreateSwapchainKHR) X(DestroyBuffer) X(DestroyDevice) X(DestroyFramebuffer) X(DestroyImage) X(DestroyImageView) X(FreeMemory) \
+    X(CreateShaderModule) X(CreateSwapchainKHR) X(DestroyBuffer) X(DestroyDescriptorPool) X(DestroyDevice) X(DestroyFramebuffer) X(DestroyImage) X(DestroyImageView) X(FreeMemory) \
     X(CmdResetQueryPool) X(CmdWriteTimestamp) X(CreateQueryPool) X(GetQueryPoolResults) \
     X(DestroySemaphore) X(DestroySwapchainKHR) X(DeviceWaitIdle) X(EndCommandBuffer) X(FreeDescriptorSets) \
     X(GetBufferMemoryRequirements) X(GetDeviceQueue) X(GetImageMemoryRequirements) X(GetSwapchainImagesKHR) X(MapMemory) \
@@ -190,7 +191,9 @@ VkStencilOp stencil_op(uint32_t op) {
 
 // What a pipeline is made for; everything else is dynamic or in GeDraw.
 struct PipelineKey {
-    bool ready = false;
+    // The vertices of a display list, ReadyVertex; from kCar on those of a car's own model and what gpu_car.frag does.
+    enum : uint8_t { kRaw, kReady, kCar, kCarCut, kCarGlass, kCarBlur, kCarShadow, kCarUnder };
+    uint8_t kind = kRaw;
     uint8_t topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     uint8_t cull = 0, write_mask = 0, depth_test = 0, depth_write = 0, depth_func = 0, clamp = 0;
     uint8_t stencil_test = 0, stencil_func = 0, stencil_fail = 0, stencil_zfail = 0, stencil_pass = 0;
@@ -222,11 +225,12 @@ struct GpuGe::Impl {
     VkQueue queue = VK_NULL_HANDLE;
     uint32_t family = 0;
     VkRenderPass pass = VK_NULL_HANDLE;
-    VkDescriptorSetLayout frame_layout = VK_NULL_HANDLE, texture_layout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout frame_layout = VK_NULL_HANDLE, texture_layout = VK_NULL_HANDLE, car_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkDescriptorPool frame_pool = VK_NULL_HANDLE, texture_pool = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE, drawing_sampler = VK_NULL_HANDLE;
     VkShaderModule raw_vert = VK_NULL_HANDLE, ready_vert = VK_NULL_HANDLE, frag = VK_NULL_HANDLE;
+    VkShaderModule car_vert = VK_NULL_HANDLE, car_frag = VK_NULL_HANDLE;
     std::mutex pipelines_lock;
     std::map<PipelineKey, VkPipeline> pipelines;
     std::jthread warm_up;
@@ -285,6 +289,7 @@ struct GpuGe::Impl {
         stamped[slot] = 0;
     }
 
+    struct Car;
     // One command of a game frame.
     struct Step {
         VkPipeline pipeline = VK_NULL_HANDLE;  // none: a clear
@@ -294,6 +299,8 @@ struct GpuGe::Impl {
         float blend[4] = {};
         uint32_t stencil[3] = {};  // reference, compare and write mask
         bool host = false;         // of draw_layers()
+        const Car* car = nullptr;  // whose vertices it draws; none: the frame's own
+        uint32_t material = 0, lamp = 0;  // of the car: CarModel::Draw
         VkClearAttachment clear[2] = {};
     };
     // A game frame, to be drawn again with other matrices.
@@ -544,6 +551,10 @@ struct GpuGe::Impl {
         qi.pQueuePriorities = &priority;
         VkPhysicalDeviceFeatures features{};
         features.depthClamp = features.shaderClipDistance = VK_TRUE;
+        VkPhysicalDeviceFeatures has;
+        GetPhysicalDeviceFeatures(physical, &has);
+        has_bc = (features.textureCompressionBC = has.textureCompressionBC) != 0;
+        has_anisotropy = (features.samplerAnisotropy = has.samplerAnisotropy) != 0;
         const char* const swap = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         di.queueCreateInfoCount = 1;
@@ -627,10 +638,12 @@ struct GpuGe::Impl {
         const VkShaderStageFlags both = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         frame_layout = set_layout({VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, both);
         texture_layout = set_layout({VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER}, VK_SHADER_STAGE_FRAGMENT_BIT);
-        const VkDescriptorSetLayout sets[2] = {frame_layout, texture_layout};
-        const VkPushConstantRange push{both, 0, 20};
+        const VkDescriptorType picture = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        car_layout = set_layout({picture, picture, picture, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, VK_SHADER_STAGE_FRAGMENT_BIT);
+        const VkDescriptorSetLayout sets[3] = {frame_layout, texture_layout, car_layout};
+        const VkPushConstantRange push{both, 0, 24};
         VkPipelineLayoutCreateInfo li{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        li.setLayoutCount = 2;
+        li.setLayoutCount = 3;
         li.pSetLayouts = sets;
         li.pushConstantRangeCount = 1;
         li.pPushConstantRanges = &push;
@@ -640,12 +653,20 @@ struct GpuGe::Impl {
         raw_vert = shader(kGpuGeVertexSpirv);
         ready_vert = shader(kGpuGeReadyVertexSpirv);
         frag = shader(kGpuGeFragmentSpirv);
+        car_vert = shader(kGpuCarVertexSpirv);
+        car_frag = shader(kGpuCarFragmentSpirv);
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.maxLod = VK_LOD_CLAMP_NONE;
         check(CreateSampler(device, &si, nullptr, &sampler), "vkCreateSampler");
         si.magFilter = si.minFilter = VK_FILTER_LINEAR;
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         check(CreateSampler(device, &si, nullptr, &drawing_sampler), "vkCreateSampler");
+        si.anisotropyEnable = has_anisotropy;
+        si.maxAnisotropy = has_anisotropy ? std::min(properties.limits.maxSamplerAnisotropy, 8.0f) : 1.0f;
+        check(CreateSampler(device, &si, nullptr, &car_sampler), "vkCreateSampler");
+        si.anisotropyEnable = VK_FALSE;
+        si.addressModeU = si.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        check(CreateSampler(device, &si, nullptr, &ball_sampler), "vkCreateSampler");
     }
 
     uint32_t memory_type(uint32_t allowed, VkMemoryPropertyFlags wanted) const {
@@ -1117,9 +1138,6 @@ struct GpuGe::Impl {
         check(BeginCommandBuffer(f.upload_cmd, &bi), "vkBeginCommandBuffer");
         check(BeginCommandBuffer(f.cmd, &bi), "vkBeginCommandBuffer");
         stamp_first();
-        CmdBindIndexBuffer(f.cmd, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
-        const VkDeviceSize zero = 0;
-        CmdBindVertexBuffers(f.cmd, 0, 1, &f.vertices.handle, &zero);
         bound_target = bound_depth = ~0u;
         counted = {};
         if (now.steps.empty()) {
@@ -1134,6 +1152,7 @@ struct GpuGe::Impl {
     // in it gets its effects now, before anything is drawn elsewhere: another surface may have the same picture.
     void end_pass(bool finished = false) {
         flush_batch();
+        draw_glass();
         const bool effects_now = now.scene_end != 0 && now.effects == 0 && (finished || scene_over) && wanted_effects() != 0;
         if (bound_target == ~0u && !effects_now) return;
         bound_target = ~0u;
@@ -1148,19 +1167,19 @@ struct GpuGe::Impl {
             now.steps.erase(std::remove_if(first, now.steps.end(), [](const Step& s) { return !s.host; }), now.steps.end());
         }
         const Frame& f = frames[current];
-        record(f.cmd, f.set, *bound_surface, std::span(now.steps).subspan(pass_begin), now.scene_end - std::min(now.scene_end, pass_begin),
+        record(f.cmd, f, *bound_surface, std::span(now.steps).subspan(pass_begin), now.scene_end - std::min(now.scene_end, pass_begin),
                effects_now ? now.effects : 0, false, now.batches.draws);
         pass_begin = now.steps.size();
     }
     // Draws the steps; `what` of post.frag comes after the first `scene` of them.
-    void record(VkCommandBuffer c, VkDescriptorSet set, const Surface& s, std::span<const Step> steps, size_t scene, uint32_t what, bool again,
+    void record(VkCommandBuffer c, const Frame& f, const Surface& s, std::span<const Step> steps, size_t scene, uint32_t what, bool again,
                 std::span<const GeDraw> draws) {
         const auto draw_steps = [&](std::span<const Step> part) {
             if (part.empty()) return;
-            CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+            CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &f.set, 0, nullptr);
             begin_pass(c, s.framebuffer);
             Step last;
-            for (const Step& k : part) run(c, k, last, again);
+            for (const Step& k : part) run(c, f, k, last, again);
             CmdEndRenderPass(c);
         };
         if (what == 0) return draw_steps(steps);
@@ -1433,6 +1452,7 @@ struct GpuGe::Impl {
         do current = (current + 1) % kFrames;
         while (current == newer.slot);
         begin();
+        if (!cars.empty() || !old_cars.empty()) look_after_cars();
     }
 
     // Makes room in the frame's buffers, by submitting what is recorded if it must. take_picture() runs in the middle
@@ -1449,9 +1469,9 @@ struct GpuGe::Impl {
         return true;
     }
 
-    void use_state(bool ready, VkPrimitiveTopology topology, bool may_cull = true) {
+    void use_state(uint8_t kind, VkPrimitiveTopology topology, bool may_cull = true) {
         const uint8_t cull = state.cull_enable && may_cull ? (state.cull_front_ccw ? 1 : 2) : 0;
-        if (!stale_state && key.ready == ready && key.topology == topology && key.cull == cull) return;
+        if (!stale_state && key.kind == kind && key.topology == topology && key.cull == cull) return;
         flush_batch();
         stale_state = false;
         const ge::GeState& s = state;
@@ -1462,7 +1482,7 @@ struct GpuGe::Impl {
         uint8_t mask = s.color_write_mask & 7u;
         if (s.clear_mode ? (s.color_write_mask & 8u) != 0 : stores) mask |= 8u;
         key = {};
-        key.ready = ready;
+        key.kind = kind;
         key.topology = static_cast<uint8_t>(topology);
         key.cull = cull;
         key.write_mask = mask;
@@ -1648,7 +1668,7 @@ struct GpuGe::Impl {
             for (uint32_t i = 0; i < count; ++i) vertices = std::max(vertices, index_at(r, i) + 1);
         }
         if (reserve(VkDeviceSize{vertices} * stride + stride + 4, VkDeviceSize{count} * 12, 0, 0)) transformed = nullptr;
-        use_state(false, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        use_state(PipelineKey::kRaw, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         use_transform(r);
         Buffer& b = frames[current].vertices;
         if (index_count == 0) {
@@ -1738,7 +1758,7 @@ struct GpuGe::Impl {
             return draw_in_parts(prim, v, count, kPart, [&](const ge::GeVertex* p, uint32_t m) { draw_flat_triangles(prim, p, m); });
         const uint32_t n = prim == ge::Primitive::Triangles ? count / 3 : count - 2;
         reserve(VkDeviceSize{n} * 3 * sizeof(ReadyVertex) + 64, VkDeviceSize{n} * 12, 0, 0);
-        use_state(true, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        use_state(PipelineKey::kReady, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         transformed = nullptr;
         Buffer& b = frames[current].vertices;
         b.used = (b.used + sizeof(ReadyVertex) - 1) / sizeof(ReadyVertex) * sizeof(ReadyVertex);
@@ -1765,7 +1785,7 @@ struct GpuGe::Impl {
         reserve(VkDeviceSize{count} * 4 * sizeof(ReadyVertex) + 64, VkDeviceSize{count} * 24, 0, 0);
         const bool lines = prim == ge::Primitive::Lines || prim == ge::Primitive::LineStrip;
         const bool wide = lines && scale > 1;  // as rectangles: GPU lines are one pixel wide at any resolution
-        use_state(true, prim == ge::Primitive::Points ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
+        use_state(PipelineKey::kReady, prim == ge::Primitive::Points ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
                         : lines && !wide ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, !wide);
         transformed = nullptr;
         Buffer& b = frames[current].vertices;
@@ -1822,6 +1842,510 @@ struct GpuGe::Impl {
         ++counted.draws;
     }
 
+    // ---- cars with a model of their own ---------------------------------------------------------------------
+    // One on the card. The game's thread fills it, a piece per frame, and gives it back when nothing draws it any more.
+    struct Car {
+        std::shared_ptr<const CarModel> model;
+        Buffer vertices, indices, materials;
+        VkDeviceMemory memory[4] = {};  // of the three, and of all pictures
+        std::vector<Texture> pictures;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        std::vector<VkDescriptorSet> sets;  // of each material
+        size_t next = 0;                    // what is to be copied next: vertices, indices, materials, the sizes of the pictures
+        VkDeviceSize done = 0;              // bytes of it
+        bool ready = false;
+        uint64_t left = 0;                  // the frame it was given back in
+    };
+    std::map<uint32_t, std::unique_ptr<Car>> cars;  // by CarMark::model
+    std::vector<std::unique_ptr<Car>> old_cars;
+    uint32_t next_car = 1;
+    uint64_t car_frames = 0;
+    VkSampler car_sampler = VK_NULL_HANDLE, ball_sampler = VK_NULL_HANDLE;
+    bool has_bc = false, has_anisotropy = false;
+
+    Buffer make_static(VkDeviceSize size, VkBufferUsageFlags usage, VkDeviceMemory& own) {
+        VkBufferCreateInfo i{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        i.size = size;
+        i.usage = usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        Buffer b;
+        check(CreateBuffer(device, &i, nullptr, &b.handle), "vkCreateBuffer");
+        VkMemoryRequirements need;
+        GetBufferMemoryRequirements(device, b.handle, &need);
+        VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        a.allocationSize = need.size;
+        a.memoryTypeIndex = memory_type(need.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        const VkResult r = AllocateMemory(device, &a, nullptr, &own);
+        if (r != VK_SUCCESS) DestroyBuffer(device, b.handle, nullptr);
+        check(r, "vkAllocateMemory");
+        check(BindBufferMemory(device, b.handle, own, 0), "vkBindBufferMemory");
+        return b;
+    }
+    void make_pictures(Car& car) {
+        VkDeviceSize size = 0;
+        uint32_t types = ~0u;
+        std::vector<VkDeviceSize> at;
+        for (const CarModel::Picture& p : car.model->pictures) {
+            VkImageCreateInfo i{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            i.imageType = VK_IMAGE_TYPE_2D;
+            i.format = p.is.format == gt::car::PictureFormat::Colour ? VK_FORMAT_BC7_SRGB_BLOCK : VK_FORMAT_BC5_UNORM_BLOCK;
+            i.extent = {p.is.width, p.is.height, 1};
+            i.mipLevels = p.is.sizes;
+            i.arrayLayers = 1;
+            i.samples = VK_SAMPLE_COUNT_1_BIT;
+            i.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            Texture& t = car.pictures.emplace_back();
+            check(CreateImage(device, &i, nullptr, &t.image), "vkCreateImage");
+            VkMemoryRequirements need;
+            GetImageMemoryRequirements(device, t.image, &need);
+            size = (size + need.alignment - 1) / need.alignment * need.alignment;
+            at.push_back(size);
+            size += need.size;
+            types &= need.memoryTypeBits;
+        }
+        if (size == 0) return;
+        VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        a.allocationSize = size;
+        a.memoryTypeIndex = memory_type(types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        check(AllocateMemory(device, &a, nullptr, &car.memory[3]), "vkAllocateMemory");
+        for (size_t n = 0; n < at.size(); ++n) {
+            const gt::car::Picture& is = car.model->pictures[n].is;
+            check(BindImageMemory(device, car.pictures[n].image, car.memory[3], at[n]), "vkBindImageMemory");
+            VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            v.image = car.pictures[n].image;
+            v.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            v.format = is.format == gt::car::PictureFormat::Colour ? VK_FORMAT_BC7_SRGB_BLOCK : VK_FORMAT_BC5_UNORM_BLOCK;
+            v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, is.sizes, 0, 1};
+            check(CreateImageView(device, &v, nullptr, &car.pictures[n].view), "vkCreateImageView");
+        }
+    }
+    void make_sets(Car& car) {
+        const auto count = static_cast<uint32_t>(car.model->materials.size());
+        const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, count * 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, count}};
+        VkDescriptorPoolCreateInfo i{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        i.maxSets = count;
+        i.poolSizeCount = 2;
+        i.pPoolSizes = sizes;
+        check(CreateDescriptorPool(device, &i, nullptr, &car.pool), "vkCreateDescriptorPool");
+        const std::vector<VkDescriptorSetLayout> layouts(count, car_layout);
+        VkDescriptorSetAllocateInfo si{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        si.descriptorPool = car.pool;
+        si.descriptorSetCount = count;
+        si.pSetLayouts = layouts.data();
+        car.sets.resize(count);
+        check(AllocateDescriptorSets(device, &si, car.sets.data()), "vkAllocateDescriptorSets");
+        const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        const VkDescriptorBufferInfo materials{car.materials.handle, 0, VK_WHOLE_SIZE};
+        for (uint32_t n = 0; n < count; ++n) {
+            VkDescriptorImageInfo ii[3];
+            for (size_t k = 0; k < 3; ++k) {
+                const uint32_t p = car.model->used[n][k];
+                ii[k] = {car_sampler, p != gt::car::kNone ? car.pictures[p].view : white.chain.view, read};
+            }
+            VkWriteDescriptorSet w[2]{};
+            for (VkWriteDescriptorSet& one : w) one.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, one.dstSet = car.sets[n];
+            w[0].descriptorCount = 3;
+            w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            w[0].pImageInfo = ii;
+            w[1].dstBinding = 3;
+            w[1].descriptorCount = 1;
+            w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            w[1].pBufferInfo = &materials;
+            UpdateDescriptorSets(device, 2, w, 0, nullptr);
+        }
+    }
+    void destroy(Car& car) {
+        for (Texture& t : car.pictures) destroy(t);
+        for (const Buffer& b : {car.vertices, car.indices, car.materials})
+            if (b.handle != VK_NULL_HANDLE) DestroyBuffer(device, b.handle, nullptr);
+        for (const VkDeviceMemory m : car.memory)
+            if (m != VK_NULL_HANDLE) FreeMemory(device, m, nullptr);
+        if (car.pool != VK_NULL_HANDLE) DestroyDescriptorPool(device, car.pool, nullptr);
+    }
+
+    uint32_t add_car(std::shared_ptr<const CarModel> model, std::string& why) {
+        if (!has_bc) return why = "this graphics card cannot read its pictures (BC7 and BC5)", 0;
+        auto car = std::make_unique<Car>();
+        car->model = std::move(model);
+        try {
+            const CarModel& m = *car->model;
+            car->vertices = make_static(m.vertices.size() * sizeof m.vertices[0], VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, car->memory[0]);
+            car->indices = make_static(m.indices.size() * sizeof m.indices[0], VK_BUFFER_USAGE_INDEX_BUFFER_BIT, car->memory[1]);
+            car->materials = make_static(m.materials.size() * sizeof m.materials[0], VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, car->memory[2]);
+            make_pictures(*car);
+            make_sets(*car);
+        } catch (const std::exception& e) {
+            destroy(*car);
+            return why = e.what(), 0;
+        }
+        cars.emplace(next_car, std::move(car));
+        return next_car++;
+    }
+    void drop_car(uint32_t number) {
+        const auto it = cars.find(number);
+        if (it == cars.end()) return;
+        it->second->left = car_frames;
+        old_cars.push_back(std::move(it->second));
+        cars.erase(it);
+    }
+    // Copies what fits this frame's upload buffer. A large car takes some frames until it is there.
+    void feed(Car& car) {
+        const CarModel& m = *car.model;
+        Frame& f = frames[current];
+        const VkDeviceSize kept_free = kUploadBytes / 2;  // for the game's own pictures
+        const auto room = [&] { return f.uploads.used < kUploadBytes - kept_free ? kUploadBytes - kept_free - f.uploads.used : VkDeviceSize{0}; };
+        const auto staged = [&](const void* data, VkDeviceSize n) {
+            const VkDeviceSize at = f.uploads.used;
+            std::memcpy(f.uploads.data + at, data, n);
+            f.uploads.used = (at + n + 511) & ~VkDeviceSize{511};
+            return at;
+        };
+        const std::pair<const Buffer*, std::span<const uint8_t>> buffers[3] = {
+            {&car.vertices, {reinterpret_cast<const uint8_t*>(m.vertices.data()), m.vertices.size() * sizeof m.vertices[0]}},
+            {&car.indices, {reinterpret_cast<const uint8_t*>(m.indices.data()), m.indices.size() * sizeof m.indices[0]}},
+            {&car.materials, {reinterpret_cast<const uint8_t*>(m.materials.data()), m.materials.size() * sizeof m.materials[0]}}};
+        for (; car.next < 3; ++car.next, car.done = 0) {
+            const auto& [buffer, bytes] = buffers[car.next];
+            while (car.done < bytes.size()) {
+                const VkDeviceSize n = std::min<VkDeviceSize>(bytes.size() - car.done, room() & ~VkDeviceSize{3});
+                if (n == 0) return;
+                const VkBufferCopy part{staged(bytes.data() + car.done, n), car.done, n};
+                CmdCopyBuffer(f.upload_cmd, f.uploads.handle, buffer->handle, 1, &part);
+                car.done += n;
+            }
+            VkBufferMemoryBarrier done{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            done.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            done.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+            done.srcQueueFamilyIndex = done.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            done.buffer = buffer->handle;
+            done.size = VK_WHOLE_SIZE;
+            CmdPipelineBarrier(f.upload_cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                               nullptr, 1, &done, 0, nullptr);
+        }
+        const VkImageAspectFlags colour = VK_IMAGE_ASPECT_COLOR_BIT;
+        const VkImageLayout to = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        for (; car.next - 3 < m.pictures.size(); ++car.next, car.done = 0) {
+            const CarModel::Picture& p = m.pictures[car.next - 3];
+            const VkImage image = car.pictures[car.next - 3].image;
+            // `done`: blocks. The large sizes come in rows of blocks.
+            VkDeviceSize first = 0;
+            for (uint32_t size = 0; size < p.is.sizes; ++size) {
+                const uint32_t w = std::max(p.is.width >> size, 1u), h = std::max(p.is.height >> size, 1u);
+                const VkDeviceSize across = (w + 3) / 4, down = (h + 3) / 4;
+                while (car.done < first + across * down) {
+                    const VkDeviceSize row = (car.done - first) / across, rows = std::min(down - row, room() / (across * 16));
+                    if (rows == 0) return;
+                    if (car.done == 0) barrier(f.upload_cmd, image, colour, VK_IMAGE_LAYOUT_UNDEFINED, to);
+                    VkBufferImageCopy part{};
+                    part.bufferOffset = staged(p.blocks.data() + car.done, across * rows * 16);
+                    part.imageSubresource = {colour, size, 0, 1};
+                    part.imageOffset.y = static_cast<int32_t>(row * 4);
+                    part.imageExtent = {w, std::min(static_cast<uint32_t>(rows * 4), h - static_cast<uint32_t>(row * 4)), 1};
+                    CmdCopyBufferToImage(f.upload_cmd, f.uploads.handle, image, to, 1, &part);
+                    car.done += across * rows;
+                }
+                first += across * down;
+            }
+            barrier(f.upload_cmd, image, colour, to, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
+        car.ready = true;
+    }
+    // At the beginning of every frame.
+    void look_after_cars() {
+        ++car_frames;
+        for (auto& [number, car] : cars)
+            if (!car->ready) feed(*car);
+        if (old_cars.empty()) return;
+        // Frames on their way, and the last two of the game, which may be drawn once more.
+        const auto drawn = [&](const Car* car) {
+            for (const Kept* k : {&now, &newer, &older})
+                for (const Step& s : k->steps)
+                    if (s.car == car) return true;
+            return false;
+        };
+        const GameLock lock(*this);
+        std::erase_if(old_cars, [&](const std::unique_ptr<Car>& car) {
+            if (car_frames < car->left + 2 * kFrames || drawn(car.get())) return false;
+            destroy(*car);
+            return true;
+        });
+    }
+
+    // What a car reflects, by the bytes of the game's picture: few, a course has at most four.
+    std::vector<std::pair<uint64_t, GuestTexture>> reflections;
+    VkDescriptorSet reflection_of(const ge::CarMark& mark) {
+        const uint32_t side = mark.reflection_size;
+        if (mark.reflection == nullptr || side < 8 || side > 256 || !std::has_single_bit(side)) return white.chain.set;
+        const uint64_t found = hash(mark.reflection, side * side / 2);
+        for (const auto& [of, texture] : reflections)
+            if (of == found) return texture.chain.set;
+        if (reflections.size() == 64) return reflections.back().second.chain.set;
+        const std::vector<std::vector<uint32_t>> sizes = reflection_sizes(mark.reflection, side);
+        std::vector<ge::TextureLevel> levels;
+        for (const auto& px : sizes) {
+            const auto across = static_cast<uint32_t>(std::lround(std::sqrt(px.size())));
+            levels.push_back({reinterpret_cast<const uint8_t*>(px.data()), across, across});
+        }
+        GuestTexture t = make_texture({levels.data(), static_cast<uint32_t>(levels.size()), 0, 0});
+        describe(t, t.chain.view, ball_sampler);
+        return reflections.emplace_back(found, t).second.chain.set;
+    }
+
+    // Glass is drawn over everything else of a view, the farthest car's first: the game draws its cars one after the other,
+    // and one behind a window may come after it.
+    struct Glass {
+        float distance;
+        Step step;
+    };
+    std::vector<Glass> glass;
+    float glass_view[3] = {};  // the viewport it is for
+
+    void add_step(const Step& step, bool scene) {
+        now.steps.push_back(step);
+        if (scene && state.vp_xscale > 239.0f && step.area.extent.width == 480 * scale && step.area.extent.height == 272 * scale) {
+            now.scene_end = now.steps.size();
+            scene_over = false;
+        }
+    }
+    void draw_glass() {
+        if (glass.empty()) return;
+        std::ranges::stable_sort(glass, std::greater{}, &Glass::distance);
+        const bool whole_view = glass_view[0] > 239.0f;
+        for (const Glass& g : glass) {
+            now.steps.push_back(g.step);
+            if (whole_view) now.scene_end = now.steps.size();
+        }
+        glass.clear();
+    }
+
+    // Keeps what is drawn with and gives its number. `id` and `contents`: see FrameDraws.
+    uint32_t add_draw(const GeDraw& d, uint64_t id, uint64_t contents) {
+        Frame& f = frames[current];
+        const auto number = static_cast<uint32_t>(f.draws.used / sizeof(GeDraw));
+        std::memcpy(f.draws.data + f.draws.used, &d, sizeof d);
+        f.draws.used += sizeof d;
+        now.batches.draws.push_back(d);
+        now.batches.ids.push_back(id);
+        now.batches.contents.push_back(contents);
+        return number;
+    }
+
+    // The side of a triangle that is seen: a mirror turns it round, and so does the camera of the mirror's picture.
+    static bool counter_clockwise(const GeDraw& d) {
+        const auto turns = [](const float m[3][4]) {
+            return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                   m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        };
+        return turns(d.world) * turns(d.view) * (d.proj[0][0] * d.vp_scale[0]) * (d.proj[1][1] * d.vp_scale[1]) * d.proj[2][3] > 0.0f;
+    }
+    // Depth of a place in the camera's space, and how many pixels a metre there is high.
+    std::pair<float, float> seen_at(const GeDraw& d, const float (&p)[3]) const {
+        float view[3];
+        for (size_t r = 0; r < 3; ++r) view[r] = d.view[r][0] * p[0] + d.view[r][1] * p[1] + d.view[r][2] * p[2] + d.view[r][3];
+        const float w = d.proj[0][3] * view[0] + d.proj[1][3] * view[1] + d.proj[2][3] * view[2] + d.proj[3][3];
+        return {w, w > 0.01f ? std::fabs(d.proj[1][1] * d.vp_scale[1]) / w * static_cast<float>(scale) : 1e6f};
+    }
+
+    bool draw_car(const ge::CarMark& mark, const ge::GeRawVertices& r) {
+        using Mark = ge::CarMark;
+        if (r.transform->projection[11] == 0.0f) return false;
+        const auto found = cars.find(mark.model);
+        if (found == cars.end() || !found->second->ready) return true;  // not there yet: rather no car than another one
+        const Car& car = *found->second;
+        const CarModel& m = *car.model;
+        flush_batch();
+        const VkDescriptorSet reflection = reflection_of(mark);
+        reserve(0, 0, CarModel::kParts * sizeof(GeDraw), 0);
+        const ge::GeState game = state;
+        const bool shadow = mark.part == Mark::kShadow || mark.part == Mark::kUnder;
+        // The stencil test stays: a ghost is drawn through a mesh of pixels the game has put there.
+        state.stencil_fail_op = state.stencil_zfail_op = state.stencil_zpass_op = 0;
+        state.blend_enable = state.texture_enable = state.alpha_test_enable = false;
+        state.color_test_enable = state.logic_op_enable = state.clear_mode = false;
+        state.depth_write_enable = !shadow;
+        state.cull_enable = false;
+        state.color_write_mask = 7;
+        stale_state = true;
+        transformed = nullptr;
+        use_state(PipelineKey::kCar, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        use_transform(r);
+        // Some parts of the game's car are drawn without light; which of its lamps are on is known all the same.
+        for (uint32_t l = 0; l < 4; ++l) draw.light[l].dif[3] = (r.cmd[0x18 + l] & 1u) != 0 ? 1.0f : 0.0f;
+        const VkRect2D area = scissor();
+        if (area.extent.width == 0 || area.extent.height == 0) return leave_car(game);
+        bind_target(state.depth_addr);
+
+        // What the shaders of a car read in place of the game's material: gpu_car.frag.
+        const gt::car::Colour& paint = m.colours[std::min<size_t>(mark.colour, m.colours.size() - 1)];
+        if (shadow) {
+            std::fill_n(draw.material, 3, 0.0f);
+            draw.material[3] = mark.darkness;
+        } else {
+            std::copy_n(paint.paint, 3, draw.material);
+            draw.material[3] = paint.metallic;
+        }
+        std::copy_n(paint.pearl, 3, draw.emissive);
+        draw.emissive[3] = paint.pearl_strength;
+        // A model without brake lights brakes with its tail lights.
+        const float brake = mark.brake ? 1.0f : 0.0f;
+        const bool own_brake = std::ranges::any_of(m.draws, [](const CarModel::Draw& d) { return d.lamp == CarModel::kBrake; });
+        const float lamps[4] = {0.0f, own_brake ? 0.0f : brake, brake, mark.reverse ? 1.0f : 0.0f};
+        std::copy_n(lamps, 4, draw.mat_amb);
+        std::copy_n(mark.reflects.data(), 3, draw.ambient);
+        draw.ambient[3] = mark.part == Mark::kInside ? 1.0f : 0.0f;
+
+        // The simplest level that still has about as many triangles as there are pixels to show them.
+        float middle[3];
+        for (size_t c = 0; c < 3; ++c) middle[c] = mark.body[4 + c] * 0.6f + mark.body[12 + c];
+        const auto [distance, metre] = seen_at(draw, middle);
+        uint32_t level = 0;
+        const float across = m.radius * 2 * metre;
+        while (level + 1 < m.triangles.size() && m.triangles[level + 1] != 0 &&
+               (shadow || static_cast<float>(m.triangles[level]) > across * across * 0.6f))
+            ++level;
+
+        // One GeDraw for everything that moves alike: the triangles of a car are many, its moving parts nine.
+        const GeDraw base = draw;
+        std::array<uint32_t, CarModel::kParts> number{};
+        bool turned = false;
+        const uint32_t parts = mark.part == Mark::kInside ? CarModel::kParts : mark.part == Mark::kUnder ? 1u : uint32_t{CarModel::kInterior};
+        for (uint32_t part = 0; part < parts; ++part) {
+            GeDraw d = base;
+            place_part(mark, m, part, d.world);
+            const bool wheel = part >= CarModel::kFrontLeft && part <= CarModel::kRearRight;
+            std::memset(d.texm, 0, sizeof d.texm);
+            if (wheel) {
+                d.texm[0][0] = mark.roll[part - 1];
+                d.texm[0][1] = mark.rolled[part - 1];
+                d.texm[0][2] = m.blurs[part - 1].hollow;
+            }
+            turned = !counter_clockwise(d);
+            uint64_t h = mark.car;
+            for (const uint32_t v : {mark.model, part | uint32_t{mark.part} << 8, std::bit_cast<uint32_t>(d.vp_scale[0]), std::bit_cast<uint32_t>(d.vp_centre[0])})
+                h = std::rotl((h ^ v) * 0x9E3779B97F4A7C15ull, 31);
+            number[part] = add_draw(d, h | 1, 0);
+        }
+
+        Step step;
+        step.host = host_draws;
+        step.car = &car;
+        step.area = area;
+        step.texture = reflection;
+        step.stencil[0] = state.stencil_ref;
+        step.stencil[1] = state.stencil_mask;
+        step.stencil[2] = state.stencil_write_mask;
+        const PipelineKey plain = key;
+        const auto put = [&](const PipelineKey& k, uint32_t part, uint32_t material, uint32_t first, uint32_t count, uint32_t lamp = 0) {
+            step.pipeline = pipeline(k);
+            step.draw = number[part];
+            step.material = material;
+            step.lamp = lamp;
+            step.first_index = first;
+            step.count = count;
+            add_step(step, true);
+            ++counted.batches;
+            counted.triangles += count / 3;
+        };
+        if (shadow) {
+            // Once per pixel, however many of its triangles lie there: a bit of the stencil that the game does not use.
+            PipelineKey clear = plain, dark = plain;
+            clear.kind = mark.part == Mark::kUnder ? PipelineKey::kCarUnder : PipelineKey::kCarShadow;
+            clear.stencil_test = 1;
+            clear.stencil_func = 1;  // always
+            clear.stencil_pass = clear.stencil_zfail = 1;  // to 0
+            clear.write_mask = 0;
+            clear.depth_write = 0;
+            dark = clear;
+            dark.stencil_func = 2;  // equal to 0
+            dark.stencil_zfail = 0;
+            dark.stencil_pass = 3;  // turned round
+            dark.write_mask = 7;
+            dark.blend = 1;
+            dark.blend_op = VK_BLEND_OP_ADD;
+            dark.blend_src = VK_BLEND_FACTOR_SRC_ALPHA;
+            dark.blend_dst = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            step.stencil[0] = 0;
+            step.stencil[1] = step.stencil[2] = 0x40;
+            if (mark.part == Mark::kUnder) {
+                dark.stencil_test = dark.stencil_func = dark.stencil_pass = 0;
+                put(dark, 0, 0, m.under.first_index, m.under.indices);
+            } else {
+                for (const PipelineKey& k : {clear, dark})
+                    for (const CarModel::Draw& d : m.draws)
+                        if (d.level == level && d.part < CarModel::kInterior) put(k, d.part, d.material, d.first_index, d.indices);
+            }
+            return leave_car(game);
+        }
+        std::vector<Glass> panes;
+        for (const CarModel::Draw& d : m.draws) {
+            if (d.part >= CarModel::kInterior ? mark.part != Mark::kInside : d.level != level) continue;
+            PipelineKey k = plain;
+            const uint8_t front = turned ? 1 : 2;  // PipelineKey::cull that hides the back
+            k.cull = d.two_sided ? 0 : front;
+            if (!d.glass) {
+                const bool fades = d.part >= CarModel::kFrontLeft && d.part <= CarModel::kRearRight && std::fabs(mark.rolled[d.part - 1]) >= kBlurFrom;
+                k.kind = d.cut_out || fades ? PipelineKey::kCarCut : PipelineKey::kCar;
+                put(k, d.part, d.material, d.first_index, d.indices, d.lamp);
+                continue;
+            }
+            k.kind = PipelineKey::kCarGlass;
+            k.depth_write = 0;
+            k.blend = 1;
+            k.blend_op = VK_BLEND_OP_ADD;
+            k.blend_src = VK_BLEND_FACTOR_ONE;
+            k.blend_dst = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            float centre[3];
+            const auto& at = now.batches.draws[number[d.part]].world;
+            for (size_t i = 0; i < 3; ++i) centre[i] = at[i][0] * d.centre[0] + at[i][1] * d.centre[1] + at[i][2] * d.centre[2] + at[i][3];
+            step.draw = number[d.part];
+            step.material = d.material;
+            step.lamp = d.lamp;
+            step.first_index = d.first_index;
+            step.count = d.indices;
+            // Its inside, seen through it, comes before its outside.
+            for (const uint8_t cull : {static_cast<uint8_t>(3 - front), front}) {
+                if (cull != front && !d.two_sided) continue;
+                k.cull = cull;
+                step.pipeline = pipeline(k);
+                panes.push_back({seen_at(base, centre).first + (cull != front ? 0.05f : 0.0f), step});
+            }
+            ++counted.batches;
+            counted.triangles += d.indices / 3;
+        }
+        if (mark.part == Mark::kOutside)
+            for (uint32_t wheel = 0; wheel < 4; ++wheel) {
+                // Rolled far within a game frame, the spokes are a blur to the eye.
+                if (std::fabs(mark.rolled[wheel]) < kBlurFrom || m.blurs[wheel].indices == 0) continue;
+                PipelineKey k = plain;
+                k.kind = PipelineKey::kCarBlur;
+                k.cull = turned ? 1 : 2;
+                k.depth_write = 0;
+                k.blend = 1;
+                k.blend_op = VK_BLEND_OP_ADD;
+                k.blend_src = VK_BLEND_FACTOR_SRC_ALPHA;
+                k.blend_dst = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                put(k, CarModel::kFrontLeft + wheel, 0, m.blurs[wheel].first_index, m.blurs[wheel].indices);
+            }
+        std::ranges::stable_sort(panes, std::greater{}, &Glass::distance);
+        for (Glass& pane : panes) {
+            if (game.stencil_test_enable) {  // a ghost: its mesh of pixels is there only now
+                add_step(pane.step, true);
+                continue;
+            }
+            pane.distance = distance;
+            glass.push_back(pane);
+        }
+        glass_view[0] = state.vp_xscale;
+        glass_view[1] = state.vp_xcenter;
+        glass_view[2] = state.vp_ycenter;
+        return leave_car(game);
+    }
+    bool leave_car(const ge::GeState& game) {
+        state = game;
+        stale_state = true;
+        transformed = nullptr;
+        return true;
+    }
+
     // Opens the surface the next step draws into.
     void bind_target(uint32_t depth_address) {
         if (bound_target == canonical(fb_addr) && bound_depth == canonical(depth_address)) return;
@@ -1858,8 +2382,13 @@ struct GpuGe::Impl {
                 {x1 > x0 ? (x1 - x0) * scale : 0, y1 > y0 ? (y1 - y0) * scale : 0}};
     }
 
-    // `last` is what the command buffer has bound: a Step{} at its beginning, then the last batch.
-    void run(VkCommandBuffer c, const Step& s, Step& last, bool again = false) {
+    void bind_vertices(VkCommandBuffer c, const Buffer& vertices, const Buffer& indices) {
+        const VkDeviceSize zero = 0;
+        CmdBindIndexBuffer(c, indices.handle, 0, VK_INDEX_TYPE_UINT32);
+        CmdBindVertexBuffers(c, 0, 1, &vertices.handle, &zero);
+    }
+    // `last` is what the command buffer has bound: a Step{} at the beginning of a pass, then the last batch.
+    void run(VkCommandBuffer c, const Frame& f, const Step& s, Step& last, bool again = false) {
         if (s.pipeline == VK_NULL_HANDLE) {
             const VkClearRect rect{s.area, 0, 1};
             CmdClearAttachments(c, s.count, s.clear, 1, &rect);
@@ -1875,8 +2404,12 @@ struct GpuGe::Impl {
             CmdSetStencilCompareMask(c, VK_STENCIL_FACE_FRONT_AND_BACK, s.stencil[1]);
             CmdSetStencilWriteMask(c, VK_STENCIL_FACE_FRONT_AND_BACK, s.stencil[2]);
         }
+        // Anew in every pass: a driver may lose them over the passes of the effects, which have no vertices.
+        if (first || s.car != last.car) bind_vertices(c, s.car != nullptr ? s.car->vertices : f.vertices, s.car != nullptr ? s.car->indices : f.indices);
+        if (s.car != nullptr && (s.car != last.car || s.material != last.material))
+            CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &s.car->sets[s.material], 0, nullptr);
         last = s;
-        const uint32_t push[5] = {s.draw, scale, anisotropy, again, upscale};
+        const uint32_t push[6] = {s.draw, scale, anisotropy, again, upscale, s.material | s.lamp << 16};
         CmdPushConstants(c, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
         CmdDrawIndexed(c, s.count, 1, s.first_index, 0, 0);
     }
@@ -1961,10 +2494,7 @@ struct GpuGe::Impl {
         const VkCommandBuffer c = f.again;
         const VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         check(BeginCommandBuffer(c, &bi), "vkBeginCommandBuffer");
-        const VkDeviceSize zero = 0;
-        CmdBindIndexBuffer(c, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
-        CmdBindVertexBuffers(c, 0, 1, &f.vertices.handle, &zero);
-        record(c, f.set, out, newer.steps, newer.scene_end, newer.effects, true, newer.batches.draws);
+        record(c, f, out, newer.steps, newer.scene_end, newer.effects, true, newer.batches.draws);
         check(EndCommandBuffer(c), "vkEndCommandBuffer");
     }
 
@@ -1974,32 +2504,25 @@ struct GpuGe::Impl {
         const VkRect2D area = scissor();
         if (area.extent.width == 0 || area.extent.height == 0) return;
         bind_target(state.depth_addr);
-        Frame& f = frames[current];
+        if (!glass.empty() && (batch_flat || state.vp_xscale != glass_view[0] || state.vp_xcenter != glass_view[1] || state.vp_ycenter != glass_view[2]))
+            draw_glass();
         Step step;
         step.pipeline = pipeline(key);
         step.texture = texture->chain.set;
         step.host = host_draws;
         step.area = area;
-        step.draw = static_cast<uint32_t>(f.draws.used / sizeof(GeDraw));
         step.first_index = first_index;
         step.count = count;
         if (blend.enable) rgba(state.blend_fix_dst, step.blend);
         step.stencil[0] = state.stencil_ref;
         step.stencil[1] = state.stencil_mask;
         step.stencil[2] = state.stencil_write_mask;
-        std::memcpy(f.draws.data + f.draws.used, &draw, sizeof draw);
-        f.draws.used += sizeof draw;
-        now.steps.push_back(step);
-        if (std::exchange(batch_scene, false) && state.vp_xscale > 239.0f && area.extent.width == 480 * scale && area.extent.height == 272 * scale) {
-            now.scene_end = now.steps.size();
-            scene_over = false;
-        } else if (batch_flat) {
-            (now.scene_end == 0 ? flat_first : scene_over) = true;
-        }
+        step.draw = add_draw(draw, std::exchange(batch_id, 0), batch_contents);
+        const bool scene = std::exchange(batch_scene, false);
+        const size_t before = now.scene_end;
+        add_step(step, scene);
+        if (now.scene_end == before && batch_flat) (now.scene_end == 0 ? flat_first : scene_over) = true;
         batch_flat = false;
-        now.batches.draws.push_back(draw);
-        now.batches.ids.push_back(std::exchange(batch_id, 0));
-        now.batches.contents.push_back(batch_contents);
         ++counted.batches;
     }
 
@@ -2008,9 +2531,9 @@ struct GpuGe::Impl {
             const std::scoped_lock lock(pipelines_lock);
             if (const auto it = pipelines.find(k); it != pipelines.end()) return it->second;
         }
-        if (std::ranges::find(kKnownPipelines, k) == std::end(kKnownPipelines))
+        if (k.kind < PipelineKey::kCar && std::ranges::find(kKnownPipelines, k) == std::end(kKnownPipelines))
             std::fprintf(stderr, "[gpu] not in gpu_ge_pipelines.inc: {%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n",
-                         k.ready, k.topology, k.cull, k.write_mask, k.depth_test, k.depth_write, k.depth_func, k.clamp, k.stencil_test,
+                         k.kind, k.topology, k.cull, k.write_mask, k.depth_test, k.depth_write, k.depth_func, k.clamp, k.stencil_test,
                          k.stencil_func, k.stencil_fail, k.stencil_zfail, k.stencil_pass, k.blend, k.blend_op, k.blend_src, k.blend_dst);
         const VkPipeline p = make_pipeline(k);
         const std::scoped_lock lock(pipelines_lock);
@@ -2023,21 +2546,30 @@ struct GpuGe::Impl {
             s.pName = "main";
         }
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = k.ready ? ready_vert : raw_vert;
+        stages[0].module = k.kind >= PipelineKey::kCar ? car_vert : k.kind == PipelineKey::kReady ? ready_vert : raw_vert;
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = frag;
-        const VkVertexInputBindingDescription binding{0, sizeof(ReadyVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        stages[1].module = k.kind >= PipelineKey::kCar ? car_frag : frag;
+        const uint32_t what = k.kind - PipelineKey::kCar;  // kWhat of gpu_car.frag
+        const VkSpecializationMapEntry entry{0, 0, sizeof what};
+        const VkSpecializationInfo special{1, &entry, sizeof what, &what};
+        if (k.kind >= PipelineKey::kCar) stages[1].pSpecializationInfo = &special;
+        const bool car = k.kind >= PipelineKey::kCar;
+        const VkVertexInputBindingDescription binding{0, car ? uint32_t{sizeof(gt::car::Vertex)} : uint32_t{sizeof(ReadyVertex)}, VK_VERTEX_INPUT_RATE_VERTEX};
         const VkVertexInputAttributeDescription attributes[5] = {{0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0},
                                                                  {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 16},
                                                                  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 20},
                                                                  {3, 0, VK_FORMAT_R32_UINT, 36},
                                                                  {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 40}};
+        const VkVertexInputAttributeDescription car_attributes[4] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(gt::car::Vertex, position)},
+                                                                     {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(gt::car::Vertex, normal)},
+                                                                     {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(gt::car::Vertex, tangent)},
+                                                                     {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(gt::car::Vertex, uv)}};
         VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        if (k.ready) {
+        if (k.kind != PipelineKey::kRaw) {
             vi.vertexBindingDescriptionCount = 1;
             vi.pVertexBindingDescriptions = &binding;
-            vi.vertexAttributeDescriptionCount = 5;
-            vi.pVertexAttributeDescriptions = attributes;
+            vi.vertexAttributeDescriptionCount = car ? 4 : 5;
+            vi.pVertexAttributeDescriptions = car ? car_attributes : attributes;
         }
         VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
         ia.topology = static_cast<VkPrimitiveTopology>(k.topology);
@@ -2479,10 +3011,7 @@ struct GpuGe::Impl {
             CmdClearColorImage(o.cmd, s.colour.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
             barrier(o.cmd, s.colour.image, colour, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             clear_depth(o.cmd, s.depth.image);
-            const VkDeviceSize zero = 0;
-            CmdBindIndexBuffer(o.cmd, f.indices.handle, 0, VK_INDEX_TYPE_UINT32);
-            CmdBindVertexBuffers(o.cmd, 0, 1, &f.vertices.handle, &zero);
-            record(o.cmd, f.set, s, steps, newer.scene_end, wanted, false, newer.batches.draws);
+            record(o.cmd, f, s, steps, newer.scene_end, wanted, false, newer.batches.draws);
             barrier(o.cmd, s.colour.image, colour, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             VkBufferImageCopy r{};
             r.imageSubresource = {colour, 0, 0, 1};
@@ -2624,8 +3153,13 @@ void GpuGe::draw_ge_source(ge::Primitive prim, const ge::GeVertexSource* source,
     drawn();
 }
 
+bool GpuGe::draw_car(const ge::CarMark& mark, const ge::GeVertexSource& first) { return d_->draw_car(mark, first.raw()); }
+uint32_t GpuGe::add_car(std::shared_ptr<const CarModel> model, std::string& why) { return d_->add_car(std::move(model), why); }
+void GpuGe::drop_car(uint32_t number) { d_->drop_car(number); }
+
 void GpuGe::clear(const ge::ClearDesc& desc) {
     d_->flush_batch();
+    d_->draw_glass();
     const VkRect2D area = d_->scissor();
     if (area.extent.width == 0 || area.extent.height == 0) return;
     d_->reserve(0, 0, 0, 0);

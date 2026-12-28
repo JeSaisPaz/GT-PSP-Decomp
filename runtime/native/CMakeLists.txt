@@ -154,6 +154,9 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/save_store.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sound_mixer.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sound_files.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/engine_blend.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/engine_sound.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/car_models.cpp"
   "${GT_REPO_ROOT}/runtime/hle/font/font.cpp"
   "${GT_REPO_ROOT}/runtime/core/core.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pc_natives.cpp"
@@ -163,6 +166,8 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/script_mods.cpp"
   "${GT_REPO_ROOT}/runtime/mod/menu_pages.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pictures.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/replace.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/gtcar.cpp"
   "${GT_REPO_ROOT}/runtime/mod/page_files.cpp"
   "${GT_REPO_ROOT}/runtime/mod/page_model.cpp"
   "${GT_REPO_ROOT}/runtime/mod/mod_texts.cpp"
@@ -292,7 +297,7 @@ if(GT_NATIVE_REWRITE_LINK)
     "LINKER:--wrap=FUN_001277e8" "LINKER:--wrap=FUN_00179118"
     "LINKER:--wrap=gen_callee_972eb5_0005c890" "LINKER:--wrap=gen_callee_43adab_000ddc04"
     "LINKER:--wrap=gen_tailcallee_0009d94c_00149d9c" "LINKER:--wrap=r3_fn_0013a0fc" "LINKER:--wrap=gen_tailcallee_0010a75c_0010a41c" "LINKER:--wrap=gen_callee_fad5a3_00149484" "LINKER:--wrap=FUN_00122ae0"
-    "LINKER:--wrap=r6_scene_ext_002ee2a4")
+    "LINKER:--wrap=r6_scene_ext_002ee2a4" "LINKER:--wrap=gen_callee_444d1e_000982c0" "LINKER:--wrap=gen_callee_a2c222_00097394" "LINKER:--wrap=gen_callee_bad017_00097810" "LINKER:--wrap=gen_callee_3fe9a7_002f3de8" "LINKER:--wrap=gen_callee_4447e1_002f6170" "LINKER:--wrap=gen_callee_35fcfc_0011170c")
   target_sources(gt_native PRIVATE race_hooks.c)
   if(GT_NATIVE_LINK_RSP)
     target_link_options(gt_native PRIVATE "@${GT_NATIVE_LINK_RSP}")

@@ -11,7 +11,7 @@ use gtcore::Manifest;
 use gtts_vm::cost::{CostCounts, CostModel};
 
 use crate::budget::measure_mod;
-use crate::data::run_data_entry;
+use crate::data::{check_engines, run_data_entry};
 use crate::json::{
     to_json, BudgetReport, CheckMod, CheckPatches, CheckResponse, Checks, Conflict, Diagnostic,
     PatchFile, E_API_INCOMPATIBLE, E_API_MANIFEST, E_BUDGET_OVER, E_BUDGET_VM,
@@ -407,10 +407,14 @@ fn expand_inputs(inputs: &[String], diags: &mut Vec<Diagnostic>) -> Vec<(String,
 
 fn records_from_groups(
     mod_id: &str,
+    dir: &Path,
     groups: &[crate::json::PatchGroup],
     records: &mut Vec<PatchRecord>,
     state: &mut State,
 ) {
+    for d in crate::pictures::check_cars(dir, groups) {
+        state.add(Cat::Pictures, d.with_mod(mod_id.to_string()));
+    }
     for group in groups {
         for op in &group.ops {
             let Some(record) = op.record_key() else {
@@ -424,12 +428,18 @@ fn records_from_groups(
                 );
                 continue;
             };
-            records.push(PatchRecord {
+            // Another model and another engine for one car go together.
+            let fields = op.fields.iter().flat_map(|fields| fields.keys()).filter(|name| ["model", "engine"].contains(&name.as_str()));
+            let changed: Vec<String> = match group.table.as_str() {
+                "model" => fields.map(|name| format!("{name} of {record}")).collect(),
+                _ => vec![record.to_string()],
+            };
+            records.extend(changed.into_iter().map(|record| PatchRecord {
                 mod_id: mod_id.to_string(),
                 format: group.format.clone(),
                 table: group.table.clone(),
-                record: record.to_string(),
-            });
+                record,
+            }));
         }
     }
 }
@@ -753,7 +763,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                             .with_mod(l.manifest.id.clone()),
                         );
                     } else {
-                        records_from_groups(&l.manifest.id, &pf.patches, &mut records, &mut state);
+                        records_from_groups(&l.manifest.id, &l.dir, &pf.patches, &mut records, &mut state);
                     }
                 }
                 Err(msg) => state.add(
@@ -807,7 +817,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                                     .with_mod(l.manifest.id.clone()),
                                 );
                             } else {
-                                records_from_groups(&l.manifest.id, &pf.patches, &mut records, &mut state);
+                                records_from_groups(&l.manifest.id, &l.dir, &pf.patches, &mut records, &mut state);
                             }
                         }
                         Err(e) => state.add(
@@ -822,7 +832,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                 } else {
                     match serde_json::from_value::<crate::json::PatchGroup>(value) {
                         Ok(group) => {
-                            records_from_groups(&l.manifest.id, &[group], &mut records, &mut state);
+                            records_from_groups(&l.manifest.id, &l.dir, &[group], &mut records, &mut state);
                         }
                         Err(e) => state.add(
                             Cat::Patches,
@@ -839,7 +849,10 @@ pub fn run_check(args: &[String]) -> (String, i32) {
             if let Some(bytes) = data_bytes.as_ref() {
                 match run_data_entry(entry, bytes) {
                     Ok(groups) => {
-                        records_from_groups(&l.manifest.id, &groups, &mut records, &mut state);
+                        for d in check_engines(&l.dir, entry, &groups) {
+                            state.add(Cat::Patches, d.with_mod(l.manifest.id.clone()));
+                        }
+                        records_from_groups(&l.manifest.id, &l.dir, &groups, &mut records, &mut state);
                     }
                     Err(diags) => {
                         for d in diags {
@@ -863,6 +876,20 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     let mut conflicts: Vec<Conflict> = Vec::new();
     for ((format, table, record), mods) in &by_key {
         if mods.len() <= 1 {
+            continue;
+        }
+        // As the launcher and the game have it: many mods may add cars of one brand and sell them at its dealer.
+        if format == "gt.content.v1" && table != "car" {
+            if table == "maker" && mods.iter().any(|m| m != &mods[0]) {
+                eprintln!(
+                    "warning: '{}' and others define the brand '{record}': the first of them in the preset's order gives \
+                     its name, country and logo",
+                    mods[0]
+                );
+            }
+            if table == "model" && mods.iter().any(|m| m != &mods[0]) {
+                eprintln!("warning: '{}' and others change the {record}: the last of them in the preset's order wins", mods[0]);
+            }
             continue;
         }
         let first = mods[0].clone();
@@ -1009,9 +1036,12 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     }
 
     // With all else in order: what the Workshop's server would refuse.
+    let mut warnings = Vec::new();
     if state.diagnostics.is_empty() {
         for l in &loaded {
-            for d in workshop_check(&l.dir) {
+            let (refused, noted) = workshop_check(&l.dir);
+            warnings.extend(noted.into_iter().map(|d| d.with_mod(l.manifest.id.clone())));
+            for d in refused {
                 state.add(Cat::Workshop, d.with_mod(l.manifest.id.clone()));
             }
         }
@@ -1026,30 +1056,27 @@ pub fn run_check(args: &[String]) -> (String, i32) {
         patches: CheckPatches { count: records.len(), conflicts },
         budget: budget_report,
         diagnostics: state.diagnostics,
+        warnings,
     };
     (to_json(&response), if ok { 0 } else { 1 })
 }
 
-/// The server's own scan, of the package `pack` would write, or of the folder of a mod that is not built yet.
-fn workshop_check(dir: &Path) -> Vec<Diagnostic> {
-    let known = gtcore::scan::KnownHashes::load(&repo_root().join("scan/known_hashes.json"))
-        .or_else(|_| gtcore::scan::KnownHashes::from_hashes(Vec::<String>::new()))
-        .expect("an empty list is valid");
+/// What the server's own scan refuses and what it only notes, of the package `pack` would write, or of the folder of a mod that is not built yet.
+fn workshop_check(dir: &Path) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let report = if dir.join("build/adc").is_dir() {
         let package = temp_root().with_extension("gtmod");
-        let report = gtcore::package::pack_dir(dir, &package).and_then(|_| gtcore::scan::scan_package(&package, &known));
+        let report = gtcore::package::pack_dir(dir, &package).and_then(|_| gtcore::scan::scan_package(&package));
         let _ = fs::remove_file(&package);
         report
     } else {
-        gtcore::scan::scan_mod_dir(dir, &known)
+        gtcore::scan::scan_mod_dir(dir)
+    };
+    let told = |found: Vec<gtcore::scan::ScanViolation>| {
+        found.into_iter().map(|v| Diagnostic::simple(&v.code, v.message).with_file(v.path, None, None)).collect()
     };
     match report {
-        Ok(report) => report
-            .violations
-            .into_iter()
-            .map(|v| Diagnostic::simple(&v.code, v.message).with_file(v.path, None, None))
-            .collect(),
-        Err(e) => vec![Diagnostic::simple(&e.code, e.message)],
+        Ok(report) => (told(report.violations), told(report.warnings)),
+        Err(e) => (vec![Diagnostic::simple(&e.code, e.message)], Vec::new()),
     }
 }
 
@@ -1062,6 +1089,7 @@ fn usage_error(message: &str) -> (String, i32) {
         patches: CheckPatches { count: 0, conflicts: Vec::new() },
         budget: None,
         diagnostics: vec![Diagnostic::simple(E_USAGE, message)],
+        warnings: Vec::new(),
     };
     (to_json(&response), 2)
 }

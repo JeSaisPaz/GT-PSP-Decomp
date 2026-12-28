@@ -37,6 +37,8 @@ struct MergeInput {
   // Reads the vanilla bytes of a volume-relative table path; returns false if missing.
   std::function<bool(const std::string&, std::vector<uint8_t>*)> read_base;
   std::function<bool(const std::vector<uint8_t>&, Image*)> decode_png;
+  // Numbers the launcher gave new cars and brands (content.hpp).
+  std::map<std::string, std::uint32_t> car_numbers, brand_numbers;
 };
 
 struct MergeConflict {

@@ -2,8 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use gtcore::scan::KnownHashes;
-
 use crate::config::{now_unix, Config};
 use crate::db::{Db, Quota};
 use crate::storage::Storage;
@@ -40,7 +38,6 @@ pub struct AppState {
     pub config: Config,
     pub db: Db,
     pub storage: Storage,
-    pub known_hashes: KnownHashes,
     pub http: ureq::Agent,
     pub limiter: RateLimiter,
     /// Held while a request body is received.
@@ -56,8 +53,6 @@ impl AppState {
         config.validate()?;
         let db = Db::open(&config.db_path)?;
         let storage = Storage::new(&config.storage_dir, &config.quarantine_dir)?;
-        let known_hashes = KnownHashes::load(&config.known_hashes_path)
-            .map_err(|e| format!("known hash deny-list: {e}"))?;
         let http = build_http_agent();
         let upload_semaphore = Arc::new(tokio::sync::Semaphore::new(config.max_receiving_uploads));
         let package_semaphore = Arc::new(tokio::sync::Semaphore::new(config.max_concurrent_scans));
@@ -66,7 +61,6 @@ impl AppState {
             config,
             db,
             storage,
-            known_hashes,
             http,
             limiter: RateLimiter::default(),
             upload_semaphore,
@@ -85,7 +79,7 @@ impl AppState {
         let Ok(old) = self.db.scanned_by_other_rules() else { return };
         for (mod_id, version, package) in old {
             let scan = self.storage.stored_file(&package).ok().and_then(|(path, _)| {
-                gtcore::scan::scan_package(&path, &self.known_hashes).ok().filter(|scan| scan.areas.is_some())
+                gtcore::scan::scan_package(&path).ok().filter(|scan| scan.areas.is_some())
             });
             if !scan.is_some_and(|scan| self.db.set_scanned(&mod_id, &version, &scan).is_ok()) {
                 eprintln!("repo-server: cannot list what {mod_id} {version} changes");

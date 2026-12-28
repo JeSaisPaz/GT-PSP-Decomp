@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <thread>
+#include <utility>
 
 #include "ge/hdtex.hpp"
 #include "ge/texture.hpp"
@@ -99,7 +100,7 @@ void write_zip(const fs::path& path, const std::vector<Entry>& entries) {
     std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
 }
 
-struct Backend final : GeBackend {
+struct Backend : GeBackend {
     std::map<TextureHandle, std::vector<std::pair<uint32_t, uint32_t>>> live;  // the sizes of the levels
     std::vector<uint8_t> last;  // the first level of the last upload
     TextureUpload shape;        // the last upload, without its levels
@@ -110,7 +111,9 @@ struct Backend final : GeBackend {
     void set_state(const GeState&) override {}
     void draw(Primitive, const Vertex*, uint32_t) override {}
     void clear(const ClearDesc&) override {}
+    bool originals = false;  // a TextureCache also uploads the game's own
     TextureHandle upload_texture(const TextureUpload& up) override {
+        if (!up.hd && originals) return live[next], next++;
         CHECK(up.hd);
         for (uint32_t i = 0; i < up.level_count; ++i) live[next].push_back({up.levels[i].width, up.levels[i].height});
         shape = up;
@@ -442,6 +445,80 @@ int main() {
         ram[0x1000] ^= 1;  // a mod's picture: neither knows it
         cache.next_frame();
         CHECK(settled() == 'g');
+    }
+    {  // mods' pictures for the game's: before our drawing and the pack's, the later mod's of two
+        std::vector<uint8_t> ram(0x10000);
+        gt::GuestView view{};
+        view.ram = ram.data();
+        view.ram_size = static_cast<uint32_t>(ram.size());
+        const auto pixels = padded(5);
+        std::memcpy(ram.data() + 0x1000, pixels.data(), sizeof pixels);
+        const auto put = [&](const char* name, uint8_t red) {
+            const Bytes file = solid(8, 4, red, 255);
+            std::ofstream(dir / name, std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+            return dir / name;
+        };
+        write_zip(art.drawings, {{"table.tsv", text(texture_key(picture, 3, 2) + "\ta.svg\n")}, {"a.svg", text("200")}});
+        write_zip(dir / "pack.zip", {{"mine.png", solid(8, 4, 3, 255)}});
+        const std::string key = texture_key(pixels.data(), 4, 2);
+        CommandWords cmd{};
+        cmd[0xA0] = 0x001000u;
+        cmd[0xA8] = 0x080004u;
+        cmd[0xB8] = 0x000102u;
+        cmd[0xC3] = 3;
+        cmd[0xC9] = 0x100;
+        art.replace = {{key, put("first.png", 10)}, {key, put("second.png", 20)}};
+        auto hd = HdTextures::open(dir / "pack.zip", key + " mine\n", art, &why);
+        art.replace.clear();
+        Backend backend;
+        backend.originals = true;
+        TextureCache cache(view);
+        cache.set_hd(hd.get());
+        hd->show_drawings = false;  // HD textures off changes nothing for a mod's
+        for (int i = 0; i < 200 && hd->stats().modded == 0; ++i) {
+            cache.bind(cmd, backend);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            cache.next_frame();
+        }
+        CHECK(hd->stats().modded != 0 && backend.last[0] == 20 && !backend.shape.drawing);
+        CHECK(HdTextures::mod(*hd->find(key)) && hd->find("none") == nullptr);
+        // A palette's name, also before the pack's picture of the texture itself.
+        art.replace = {{"p-0123456789abcdef-000003-4x2", dir / "first.png"}};
+        hd = HdTextures::open(dir / "pack.zip", key + " mine\n", art, &why);
+        art.replace.clear();
+        CHECK(HdTextures::mod(*hd->find(key, "p-0123456789abcdef-000003-4x2")) && !HdTextures::mod(*hd->find(key)));
+        // Read again: without the size, one file for every size of the palette; the old one is gone.
+        hd->replace({{"p-0123456789abcdef-000003", dir / "first.png"}});
+        for (const char* sized : {"p-0123456789abcdef-000003-4x2", "p-0123456789abcdef-000003-2x1"})
+            CHECK(HdTextures::mod(*hd->find("other", sized)));
+        CHECK(hd->find("other", "p-fedcba9876543210-000003-4x2") == nullptr);
+        hd->replace({});
+        CHECK(hd->find("other", "p-0123456789abcdef-000003-4x2") == nullptr && !HdTextures::mod(*hd->find(key)));
+        hd->clear(backend);
+    }
+    {  // an own picture known by its mark, added while the game runs and read when it is first shown
+        const Bytes file = solid(64, 32, 42, 255);
+        std::ofstream(dir / "own.png", std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+        HdTextures::Options options;
+        std::vector<OwnPicture> made;
+        options.later = [&] { return std::exchange(made, {}); };
+        options.scale = 1;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        std::vector<uint32_t> texture(16 * 8, 0);
+        texture[0] = kOwnMark;
+        texture[1] = 7;
+        CHECK(hd->find_drawing(texture.data(), 16, 8) == nullptr);
+        made.push_back({{}, 16, 8, nullptr, false, dir / "own.png", 7});
+        HdTextures::Item* item = hd->find_drawing(texture.data(), 16, 8);
+        CHECK(item != nullptr && HdTextures::own(*item) && hd->find_drawing(texture.data(), 8, 16) == nullptr);
+        texture[1] = 8;
+        CHECK(hd->find_drawing(texture.data(), 16, 8) == nullptr);
+        Backend backend;
+        const TextureHandle h = wait_for(*hd, *item, backend);
+        // No larger than the box it is shown in.
+        CHECK(h != kNoTexture && backend.live[h][0] == std::pair(16u, 8u) && backend.last[0] == 42);
+        hd->clear(backend);
     }
     fs::remove_all(dir);
     std::printf("%s\n", failures ? "FAILED" : "ok");

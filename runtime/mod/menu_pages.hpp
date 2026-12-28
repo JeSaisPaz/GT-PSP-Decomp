@@ -35,8 +35,8 @@ class MenuPages {
   // has easeInOutQuart in 0.6 seconds (projects/gt5m/arcade LicenseMapRoot).
   static float moved(std::uint64_t us);
 
-  // The main menu's page when it is the one on top in this MRenderContext, else 0.
-  static std::uint32_t main_menu(pc::Engine& e, std::uint32_t context);
+  // The main menu's page when it is the one on top in this MRenderContext, else 0; `moving`: also while a page comes or goes.
+  static std::uint32_t main_menu(pc::Engine& e, std::uint32_t context, bool moving = false);
 
   pc::MenuTurns turns;
 

@@ -1,14 +1,20 @@
-//! The pictures of a mod: `pictures/<name>.png`, which its scripts show on the game's menus. The
-//! game decodes them on the player's PC (`runtime/mod/pictures.cpp`), so what it refuses is
-//! refused here first.
+//! The pictures of a mod: `pictures/<name>.png`, which its scripts show on the game's menus, and
+//! `pictures/replace/<key>.png`, which the game shows in place of its own picture of that key. The
+//! game decodes them on the player's PC (`runtime/mod/pictures.cpp`, `runtime/ge/hdtex.cpp`), so
+//! what it refuses is refused here first.
 
+use flate2::{Decompress, FlushDecompress, Status};
 use png::{BitDepth, ColorType, Compression, Decoder, Encoder, Limits, Transformations};
 
 pub const FOLDER: &str = "pictures/";
 /// The same numbers as in `runtime/mod/pictures.hpp`.
 pub const MAX_BYTES: usize = 2 << 20;
 pub const MAX_SIDE: u32 = 2048;
-pub const MAX_PICTURES: usize = 32;
+/// Own pictures a mod may have, and as many replacements.
+pub const MAX_PICTURES: usize = 1000;
+/// As `kReplacePictureBytes` in `runtime/mod/replace.hpp`.
+pub const MAX_REPLACE_BYTES: usize = 8 << 20;
+pub const REPLACE_FOLDER: &str = "pictures/replace/";
 /// The chunk that marks a PNG `gtmod build` made from the SVG beside it.
 const MADE_BY: (&str, &str) = ("Software", "gtmod build");
 
@@ -33,13 +39,58 @@ fn reader(bytes: &[u8]) -> Result<png::Reader<std::io::Cursor<&[u8]>>, String> {
     decoder.read_info().map_err(|e| format!("it is no PNG file the game can read: {e}"))
 }
 
+/// `<key>` of a file the game reads in place of a picture of its own, `None` for every other path.
+pub fn replace_stem(path: &str) -> Option<&str> {
+    path.strip_prefix(REPLACE_FOLDER)?.strip_suffix(".png").filter(|key| !key.contains('/'))
+}
+
+/// A name the game gives its pictures: `<W>x<H>-<16 hex>`, or with a palette `p-<16 hex>-<6 hex>-<W>x<H>`, whose size
+/// may be left off for every size drawn with it (`texture_key`, `palette_key` and `find` in `runtime/ge/hdtex.cpp`).
+pub fn valid_key(key: &str) -> bool {
+    let hex = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    // The game's textures are at most 512 pixels a side, powers of two.
+    let size = |s: &str| {
+        s.split_once('x').is_some_and(|(w, h)| {
+            [w, h].iter().all(|n| n.parse::<u32>().is_ok_and(|n| n.is_power_of_two() && n <= 512))
+        })
+    };
+    match key.split('-').collect::<Vec<_>>()[..] {
+        [s, hash] => size(s) && hex(hash, 16),
+        ["p", hash, word] => hex(hash, 16) && hex(word, 6),
+        ["p", hash, word, s] => hex(hash, 16) && hex(word, 6) && size(s),
+        _ => false,
+    }
+}
+
 /// Whether the game takes the picture; the reason when it does not.
 pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
     if !valid_name(name) {
         return Err("its name must match [a-z0-9][a-z0-9_.-]{0,31}".to_string());
     }
-    if bytes.len() > MAX_BYTES {
-        return Err(format!("it is larger than {} MiB", MAX_BYTES >> 20));
+    check_file(bytes)
+}
+
+/// The same of a PNG a script does not name, such as a picture of a new car.
+pub fn check_file(bytes: &[u8]) -> Result<(), String> {
+    decodes(bytes, MAX_BYTES).map(drop)
+}
+
+/// Whether the game takes the picture in place of its own picture `key`; the reason when it does not.
+pub fn check_replacement(key: &str, bytes: &[u8]) -> Result<(), String> {
+    if !valid_key(key) {
+        return Err("its name is no name of a picture of the game (see `gtmod pictures`)".to_string());
+    }
+    let (width, height) = decodes(bytes, MAX_REPLACE_BYTES)?;
+    if !width.is_power_of_two() || !height.is_power_of_two() {
+        return Err("its sides must be powers of two (64, 128, 256 ...)".to_string());
+    }
+    Ok(())
+}
+
+/// The sides of a picture the game can decode, of at most `most` bytes.
+fn decodes(bytes: &[u8], most: usize) -> Result<(u32, u32), String> {
+    if bytes.len() > most {
+        return Err(format!("it is larger than {} MiB", most >> 20));
     }
     let mut reader = reader(bytes)?;
     let info = reader.info();
@@ -49,8 +100,72 @@ pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
     if info.interlaced {
         return Err("it is interlaced; save it without".to_string());
     }
-    while reader.next_row().map_err(|e| format!("it is damaged: {e}"))?.is_some() {}
-    Ok(())
+    let sides = (info.width, info.height);
+    let palette = info.color_type == ColorType::Indexed;
+    let depth = info.bit_depth as usize;
+    // Each row with the byte that names its filter.
+    let raw = info.raw_row_length() as u64 * u64::from(info.height);
+    let (colours, data) = chunks(bytes).ok_or("it is damaged: a part of it is cut off or wrong")?;
+    if palette && colours == 0 {
+        return Err("it is damaged: its palette is missing".to_string());
+    }
+    while let Some(row) = reader.next_row().map_err(|e| format!("it is damaged: {e}"))? {
+        let beyond = |x: usize| {
+            let at = x * depth;
+            (usize::from(row.data()[at / 8]) >> (8 - depth - at % 8)) & ((1 << depth) - 1) >= colours
+        };
+        if palette && colours < 1 << depth && (0..sides.0 as usize).any(beyond) {
+            return Err("it is damaged: a pixel has a colour its palette does not".to_string());
+        }
+    }
+    if !ends_after(&data, raw) {
+        return Err("it is damaged: its data does not end with its last row".to_string());
+    }
+    Ok(sides)
+}
+
+/// The colours of the palette and the data of a PNG whose chunks are whole up to its end, as the game reads them
+/// (`decode_png` in `runtime/ge/hdtex.cpp`, which asks more than the `png` crate does).
+fn chunks(bytes: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
+    let (mut rest, mut colours, mut data) = (bytes.get(8..)?, 0, Vec::new());
+    loop {
+        let n = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
+        let body = rest.get(8..)?.get(..n)?;
+        match &rest[4..8] {
+            b"PLTE" if n % 3 != 0 || n > 768 => return None,
+            b"PLTE" => colours = n / 3,
+            b"IDAT" => data.push(body),
+            _ => {}
+        }
+        let after = rest.get(12 + n..)?;
+        if &rest[4..8] == b"IEND" {
+            return Some((colours, data));
+        }
+        rest = after;
+    }
+}
+
+/// Whether the zlib stream of `data` ends, whole, after exactly `length` bytes.
+fn ends_after(data: &[&[u8]], length: u64) -> bool {
+    let mut zlib = Decompress::new(true);
+    let mut out = [0; 1 << 15];
+    for mut part in data.iter().copied() {
+        loop {
+            let (read, made) = (zlib.total_in(), zlib.total_out());
+            let Ok(status) = zlib.decompress(part, &mut out, FlushDecompress::None) else { return false };
+            part = &part[(zlib.total_in() - read) as usize..];
+            if zlib.total_out() > length {
+                return false;
+            }
+            if status == Status::StreamEnd {
+                return zlib.total_out() == length;
+            }
+            if zlib.total_in() == read && zlib.total_out() == made {
+                break;
+            }
+        }
+    }
+    false
 }
 
 /// Whether `gtmod build` made this PNG and may write it anew.
@@ -96,6 +211,76 @@ mod tests {
         assert_eq!(stem("pictures/logo.png"), Some("logo"));
         assert_eq!(stem("pictures/old/logo.png"), None);
         assert_eq!(stem("logo.png"), None);
+    }
+
+    #[test]
+    fn replacements_are_named_and_sized_as_the_games_pictures() {
+        let png = encode(&[1; 4 * 8 * 4], 8, 4).unwrap();
+        for good in ["64x32-0123456789abcdef", "p-0123456789abcdef-00ff03-8x512", "p-0123456789abcdef-00ff03"] {
+            assert_eq!(check_replacement(good, &png), Ok(()), "{good}");
+        }
+        for bad in ["logo", "64x33-0123456789abcdef", "1024x8-0123456789abcdef", "64x32-0123456789ABCDEF",
+                    "p-0123456789abcdef", "64x32-0123456789abcde"] {
+            assert!(check_replacement(bad, &png).unwrap_err().contains("name"), "{bad}");
+        }
+        let odd = encode(&[1; 3 * 4 * 4], 3, 4).unwrap();
+        assert!(check_replacement("64x32-0123456789abcdef", &odd).unwrap_err().contains("powers of two"));
+        assert_eq!(replace_stem("pictures/replace/a.png"), Some("a"));
+        assert_eq!(stem("pictures/replace/a.png"), None);
+    }
+
+    /// The game counts and limits as this crate does (the numbers are written once in each language).
+    #[test]
+    fn the_game_has_the_same_limits() {
+        let pictures = include_str!("../../../runtime/mod/pictures.hpp");
+        let replace = include_str!("../../../runtime/mod/replace.hpp");
+        assert!(pictures.contains(&format!("kModPictures = {MAX_PICTURES};")));
+        assert!(pictures.contains(&format!("kPictureBytes = std::size_t{{{}}} << 20;", MAX_BYTES >> 20)));
+        assert!(replace.contains(&format!("kReplacePictureBytes = std::size_t{{{}}} << 20;", MAX_REPLACE_BYTES >> 20)));
+    }
+
+    #[test]
+    fn damaged_pictures_the_game_refuses_are_refused() {
+        // Chunks of an 8 bit picture of 2x2, joined with right checksums.
+        let png = |kind: u8, chunks: &[(&[u8; 4], &[u8])]| {
+            let head = [0, 0, 0, 2, 0, 0, 0, 2, 8, kind, 0, 0, 0];
+            let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+            for &(name, body) in [(b"IHDR", &head[..])].iter().chain(chunks) {
+                let mut crc = flate2::Crc::new();
+                crc.update(name);
+                crc.update(body);
+                out.extend((body.len() as u32).to_be_bytes());
+                out.extend([&name[..], body, &crc.sum().to_be_bytes()].concat());
+            }
+            out
+        };
+        let zlib = |raw: &[u8]| {
+            let mut out = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            std::io::Write::write_all(&mut out, raw).unwrap();
+            out.finish().unwrap()
+        };
+        let end: (&[u8; 4], &[u8]) = (b"IEND", b"");
+        let grey = zlib(&[0; 6]);
+        let (first, second) = grey.split_at(3);
+        assert_eq!(check("a", &png(0, &[(b"IDAT", first), (b"IDAT", second), end])), Ok(()));
+        let indices = zlib(&[0, 0, 1, 0, 1, 0]);
+        assert_eq!(check("a", &png(3, &[(b"PLTE", &[9; 6]), (b"IDAT", &indices), end])), Ok(()));
+        let long = zlib(&[0; 16]);
+        let cut_off = {
+            let mut bytes = png(0, &[(b"IDAT", &grey)]);
+            bytes.extend(b"\0\0\x03\xe8tEXtabc");
+            bytes
+        };
+        for (what, bytes) in [
+            ("data too long", png(0, &[(b"IDAT", &long), end])),
+            ("data without an end", png(0, &[(b"IDAT", &grey[..grey.len() - 4]), end])),
+            ("palette of 4 bytes", png(0, &[(b"PLTE", b"abcd"), (b"IDAT", &grey), end])),
+            ("palette missing", png(3, &[(b"IDAT", &indices), end])),
+            ("colour beyond the palette", png(3, &[(b"PLTE", &[9; 3]), (b"IDAT", &indices), end])),
+            ("chunk cut off", cut_off),
+        ] {
+            assert!(check("a", &bytes).unwrap_err().contains("damaged"), "{what}");
+        }
     }
 
     #[test]

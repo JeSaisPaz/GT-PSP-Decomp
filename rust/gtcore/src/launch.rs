@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::art::Lang;
 use crate::settings::{RendererMode, Settings};
 use crate::{
-    CoreError, Manifest, ResolvedProfile, Result, resolve, sha256_hex,
+    CoreError, Manifest, ResolvedProfile, Result, car_numbers, resolve, sha256_hex,
 };
 
 pub const PROFILE_SCHEMA: &str = "gt.profile.v2";
@@ -696,7 +696,17 @@ pub fn build_launch_plan(
     settings.validate()?;
     let data_root = &paths.data_root;
     let profile_data = data_root.join("profiles").join(&profile.id).join("data");
-    let resolved = resolve_profile(profile, manifests, &profile_data)?;
+    let mut resolved = resolve_profile(profile, manifests, &profile_data)?;
+    // What was played first keeps its number.
+    let mut ids = car_numbers::NewIds::default();
+    for m in manifests.iter().filter(|m| profile.enabled.contains(&m.id)) {
+        let more = car_numbers::new_ids(m);
+        ids.cars.extend(more.cars);
+        ids.brands.extend(more.brands);
+    }
+    let moved = car_numbers::assign(data_root, &ids)
+        .map_err(|e| CoreError::new(E_LAUNCH_IO, format!("{}: {e}", data_root.join(car_numbers::FILE).display())))?;
+    (resolved.car_numbers, resolved.brand_numbers) = (moved.cars, moved.brands);
     let effective = settings.effective_for_profile(&resolved)?;
     let forced_gpu = effective.renderer == RendererMode::Gpu && settings.renderer == RendererMode::Exact;
     let badges = profile_badges(&resolved, manifests);

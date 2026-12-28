@@ -1,7 +1,10 @@
-// gt_headless --control <socket>: drive a headless run from another process, one text command per line
-// over a Unix socket (tools/recomp/ctl.py). Commands are served at vblank boundaries, so guest time
-// stands still between them and a session replays exactly from the input script it
-// writes. `fork` clones the whole machine: explore or sweep from one booted state.
+// The test connection: drive a running game from another process, one text command per line (tools/recomp/ctl.py).
+// Commands are served at vblank boundaries. Two ways to open it (the transport is app/control_link.hpp):
+//   --control <socket>   (Linux) guest time stands still between commands, so a session replays exactly from the
+//                        input script it writes. `fork` clones the whole machine.
+//   environment          GT_BEYOND_CONTROL (socket path; on Windows a pipe's name) and GT_BEYOND_CONTROL_SECRET, set
+//                        by the program that starts the game (gtmod dev, the Studio), which first sends
+//                        "auth <secret>". The game runs on while it waits. A game started otherwise opens nothing.
 //   run <us>             advance guest time              pad [buttons] [lx=N] [ly=N] [accel=N] [brake=N]
 //                                                        hold until changed
 //   shot <png>           write the displayed frame       peek <addr> <len>             guest RAM as hex
@@ -14,19 +17,27 @@
 //   key <name>           the source a waiting press-to-set takes (SDL scancode or Pad* name)
 //   gerec <file> <n>     record the GE work of the next n vblanks (tools/ge/bench.cpp)
 //   audio <file>|off     write the sound from now on: raw 44.1 kHz stereo s16
-//   fork <socket> <log>  child serves <socket>           quit
+//   reload <mod>         read the scripts, pictures, sounds and texts of one mod again; answers once it runs
+//   picture <x> <y>      which of the game's pictures is drawn at a pixel of 480x272: "none", or key=<HD key>
+//                        [palette=<HD key>] size=<W>x<H> [file=<name in the HD pack or the mod>]
+//   fork <socket> <log>  child serves <socket> (--control only)
+//   quit
 #pragma once
 
+#include "app/control_link.hpp"
 #include "core/core.hpp"
 #include "mod/menu_mouse.hpp"
 #include "mod/text_entry.hpp"
 
 #include <csignal>
-#include <fcntl.h>
+#include <cstdlib>
+#include <functional>
 #include <memory>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
+#include <optional>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#endif
 
 namespace gt::app {
 
@@ -38,76 +49,74 @@ public:
     std::function<void(bool)> art;
     std::function<void(const std::string &, std::uint32_t)> record_ge;
     std::function<void()> after_fork; // runs in the child
+    // Work the game does over its next frames: asked after each, until it gives the reply's line.
+    using Answer = std::function<std::optional<std::string>()>;
+    std::function<Answer(const std::string &)> reload;
+    std::function<Answer(int, int)> picture;
 
-    explicit HeadlessControl(const std::string &path) {
+    // --control: no secret, the game waits for each command.
+    explicit HeadlessControl(const std::string &name, const std::string &secret = {})
+        : link_(std::make_unique<ControlLink>(name, secret)), live_(!secret.empty()) {
+#ifndef _WIN32
         std::signal(SIGCHLD, SIG_IGN);
         std::signal(SIGPIPE, SIG_IGN);
-        listen_on(path);
+#endif
     }
+
+    // The connection the starting program asked for through the environment; null, with nothing opened, when it asked
+    // for none. Both variables are taken away: a program the game starts must not open it again.
+    static std::unique_ptr<HeadlessControl> from_environment() {
+        const auto take = [](const char *variable) {
+            const char *value = std::getenv(variable);
+            std::string out = value != nullptr ? value : "";
+#ifdef _WIN32
+            ::_putenv_s(variable, "");
+            ::SetEnvironmentVariableA(variable, nullptr);
+#else
+            ::unsetenv(variable);
+#endif
+            return out;
+        };
+        const std::string name = take("GT_BEYOND_CONTROL"), secret = take("GT_BEYOND_CONTROL_SECRET");
+        if (name.empty() || secret.size() < 16) return nullptr;
+        return std::make_unique<HeadlessControl>(name, secret);
+    }
+
+    bool live() const { return live_; }
 
     // Call once per vblank; returns when the guest should run on.
     void serve(Runtime &rt) {
         const std::uint64_t now = gt::core::virtual_time_us();
         if (mouse_) gt::core::g_ctrl_buttons = gt::pc::g_menu_mouse.frame(!pad_.idle());
+        if (waiting_) {
+            const std::optional<std::string> answer = waiting_();
+            if (!answer && now < give_up_us_) return;
+            waiting_ = nullptr;
+            link_->reply(answer ? *answer
+                                : "error: not done yet: the game's scripts do not run here; it happens when a menu opens");
+        }
         if (now < resume_us_) return;
         if (running_) {
             running_ = false;
             reply("ok " + std::to_string(now));
         }
-        while (!rt.stopped() && !running_) {
-            if (conn_ < 0) {
-                conn_ = ::accept4(listen_, nullptr, nullptr, SOCK_CLOEXEC);
-                pending_.clear();
-                continue;
-            }
-            const auto eol = pending_.find('\n');
-            if (eol == std::string::npos) {
-                char buf[4096];
-                const ssize_t n = ::read(conn_, buf, sizeof buf);
-                if (n <= 0) {
-                    ::close(conn_);
-                    conn_ = -1;
-                } else {
-                    pending_.append(buf, static_cast<std::size_t>(n));
-                }
-                continue;
-            }
-            const std::string line = pending_.substr(0, eol);
-            pending_.erase(0, eol + 1);
-            execute(rt, line, now);
+        while (!rt.stopped() && !running_ && !waiting_) {
+            const std::optional<std::string> line = link_->next(!live_);
+            if (!line) return;
+            execute(rt, *line, now);
         }
     }
 
 private:
-    int listen_ = -1;
-    int conn_ = -1;
+    std::unique_ptr<ControlLink> link_;
+    bool live_ = false;
     bool running_ = false;
     bool mouse_ = false;
-    std::uint64_t resume_us_ = 0;
-    std::string pending_;
+    std::uint64_t resume_us_ = 0, give_up_us_ = 0;
+    Answer waiting_;
     gt::core::ScriptedInput pad_{};
 
-    void listen_on(const std::string &path) {
-        sockaddr_un addr{};
-        addr.sun_family = AF_UNIX;
-        if (path.size() >= sizeof addr.sun_path) throw psprecomp::Error("--control path too long: " + path);
-        std::memcpy(addr.sun_path, path.c_str(), path.size() + 1u);
-        ::unlink(path.c_str());
-        listen_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (listen_ < 0 || ::bind(listen_, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0 ||
-            ::listen(listen_, 4) != 0)
-            throw psprecomp::Error("--control cannot listen on " + path);
-    }
-
-    void reply(const std::string &text) {
-        if (conn_ < 0) return;
-        const std::string line = text + "\n";
-        for (std::size_t off = 0; off < line.size();) {
-            const ssize_t n = ::write(conn_, line.data() + off, line.size() - off);
-            if (n <= 0) return;
-            off += static_cast<std::size_t>(n);
-        }
-    }
+    void reply(const std::string &text) { link_->reply(text); }
 
     // A pad state holds until the next `pad`: close the open interval and start the new one.
     void set_pad(const std::string &spec, std::uint64_t now) {
@@ -123,6 +132,7 @@ private:
         if (!pad_.idle()) inputs.push_back(pad_);
     }
 
+#ifndef _WIN32
     // Forked file descriptors share their offsets with the parent; give the child its own.
     static void reopen_files() {
         for (const auto &e : std::filesystem::directory_iterator("/proc/self/fd")) {
@@ -137,6 +147,12 @@ private:
             ::dup2(own, fd);
             ::close(own);
         }
+    }
+#endif
+
+    void wait_for(Answer answer, std::uint64_t now) {
+        waiting_ = std::move(answer);
+        give_up_us_ = now + 10'000'000;
     }
 
     void execute(Runtime &rt, const std::string &line, std::uint64_t now) {
@@ -202,6 +218,16 @@ private:
             in >> a >> frames;
             if (frames == 0) return reply("error: gerec <file> <vblanks>");
             record_ge(a, frames);
+        } else if (cmd == "reload") {
+            std::getline(in >> std::ws, a);
+            if (!reload) return reply("error: this program cannot reload");
+            return wait_for(reload(a), now);
+        } else if (cmd == "picture") {
+            int x = -1, y = -1;
+            in >> x >> y;
+            if (x < 0 || x >= 480 || y < 0 || y >= 272) return reply("error: picture <x 0..479> <y 0..271>");
+            if (!picture) return reply("error: this program cannot say");
+            return wait_for(picture(x, y), now);
         } else if (cmd == "peek") {
             std::uint32_t len = 0;
             in >> a >> len;
@@ -236,26 +262,21 @@ private:
             std::ofstream out(a);
             for (const auto &e : gt::core::g_scripted_inputs)
                 out << e.start_us << ' ' << std::min(e.end_us, now + 1u) << gt::core::format_pad(e) << '\n';
-        } else if (cmd == "fork") {
+#ifndef _WIN32
+        } else if (cmd == "fork" && !live_) {
             in >> a >> b;
-            const int old_listen = listen_;
-            listen_on(a);
+            auto child_link = std::make_unique<ControlLink>(a, std::string());
             const pid_t child = ::fork();
             if (child < 0) return reply("error: fork");
-            if (child != 0) {
-                ::close(listen_);
-                listen_ = old_listen;
-            } else {
-                ::close(old_listen);
-                ::close(conn_);
-                conn_ = -1;
-                pending_.clear();
+            if (child == 0) {
+                link_ = std::move(child_link);
                 reopen_files();
                 if (after_fork) after_fork();
                 gt::core::g_log.close();
                 gt::core::g_log.open(b, std::ios::out | std::ios::trunc);
                 return;
             }
+#endif
         } else if (cmd == "quit") {
             rt.stop("control: quit");
         } else {

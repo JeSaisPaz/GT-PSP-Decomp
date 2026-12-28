@@ -8,6 +8,7 @@
 // samples uploaded RGBA8 textures and applies GE raster state.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -98,6 +99,9 @@ struct TextureUpload {
     // GeState because filter/wrap are GE registers, not per-texture).
     uint8_t psp_format = 0;
     uint32_t psp_address = 0;
+    // The palette the levels were decoded with, as the game loaded it, for palette_key(); null without one.
+    const uint8_t* clut = nullptr;
+    uint32_t clut_bytes = 0, clut_word = 0;
     // A picture of an HD pack: a full chain of levels, sampled with the backend's own filtering; its memory is
     // given back on release.
     bool hd = false;
@@ -301,6 +305,34 @@ struct GeVertexSource {
     virtual GeRawVertices raw() const = 0;
 };
 
+// A car in one view, right before the game draws a part of it: the renderer may draw another model in its place.
+// Metres; car space is +X left, +Y up, +Z forward, its origin on the ground between the wheels while the car stands.
+struct CarMark {
+    enum Part : uint8_t {
+        kOutside,  // body and wheels
+        kInside,   // what the driver sees
+        kShadow,   // cast by the sun: `body` flattens the car onto the road
+        kUnder,    // the darkness below it, likewise
+    } part = kOutside;
+    uint32_t car = 0;     // tells the cars of a picture apart; the same one in the next picture
+    uint32_t model = 0;   // the renderer's own number for it; 0: it is still being read, and nothing is drawn
+    uint32_t colour = 0;  // the paint, as the game counts them
+    bool brake = false, reverse = false;                // lamps
+    float darkness = 1;                                 // of a shadow, 0 .. 1
+    float steering = 0, speed = 0, engine_speed = 0;    // -1 right .. 1 left; km/h; turns per minute
+    // The picture of the course a car reflects: a mirror ball seen from the camera, DXT1, `reflection_size` pixels a side.
+    const uint8_t* reflection = nullptr;
+    uint32_t reflection_size = 0;
+    std::array<float, 3> reflects{};                    // how much of it
+    std::array<float, 16> body{};   // car to camera, 4x4, columns first
+    std::array<float, 16> place{};  // car to world, likewise
+    // The wheels, front left, front right, rear left, rear right: how each is steered and tilted (3x3, columns first), how
+    // far it has rolled around its own axle, how far since the last game frame, and how much higher in the car than
+    // while it stands.
+    std::array<std::array<float, 9>, 4> turn{};
+    std::array<float, 4> roll{}, rolled{}, rise{};
+};
+
 // Backend contract. The engine calls begin_frame() before the first draw/clear
 // to a render target, set_state() before each draw (only when state changed),
 // upload_texture() when a decoded texture is created or changes, draw() for
@@ -365,6 +397,13 @@ public:
         std::vector<GeVertex> v(count);
         source->decode(v.data());
         draw_ge(prim, v.data(), count);
+    }
+
+    // Draws the model of `mark` where the game's car is; false when it cannot, and the game's is drawn. `first` is the
+    // first thing the game draws of that car: its matrices to the screen, light and fog are the car's.
+    virtual bool draw_car(const CarMark& mark, const GeVertexSource& first) {
+        (void)mark; (void)first;
+        return false;
     }
 
     // Present the display framebuffer (called by the runtime/Gfx app; the

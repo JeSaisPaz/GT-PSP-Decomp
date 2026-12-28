@@ -28,6 +28,8 @@ let opening: boolean = false;
 let stale: boolean = false;
 let ticking: boolean = false;
 let shownId: string = "";
+// The background last drawn: an update of a page may give its map another picture.
+let shownBehind: string = "";
 let live: Shown[] = [];
 let spare: Shown[] = [];
 let focused: int = -2;
@@ -190,6 +192,12 @@ function template(kind: string): string {
   if (kind == "icon") {
     return "Icon";
   }
+  if (kind == "place") {
+    return "Place";
+  }
+  if (kind == "flyer") {
+    return "Flyer";
+  }
   return "Canvas";
 }
 
@@ -199,10 +207,15 @@ function copyOf(name: string, parent: Any): Any {
   return piece;
 }
 
+// What fills the screen lies under the page's own frame; all else is a line of the list.
+function holderOf(kind: string): Any {
+  return kind == "place" || kind == "flyer" ? root.Stage : root.List;
+}
+
 function make(kind: string): Shown {
   const s: Shown = new Shown();
   s.kind = kind;
-  s.widget = copyOf(template(kind), root.List);
+  s.widget = copyOf(template(kind), holderOf(kind));
   if (kind == "choice") {
     s.field = copyOf("Choice", s.widget);
   }
@@ -377,6 +390,106 @@ function fillCells(s: Shown, l: Any): void {
   w.bg.opacity = s.kind == "head" ? 0.4 : l["odd"] ? 0.6 : 0.9;
 }
 
+// The place's name stands at its foot, on the screen even where the place is at an edge; the orange is as wide as the name.
+function fillPlace(s: Shown, l: Any): void {
+  const w: Any = s.widget;
+  const wide: float = l["w"];
+  const tall: float = l["h"];
+  const label: string = l["label"];
+  const named: float = l["labelWidth"] * 0.8;
+  const plate: float = named > 120.0 ? 128.0 : named + 8.0;
+  const x: float = l["x"];
+  let left: float = (wide - plate) * 0.5;
+  if (x + left < 1.0) {
+    left = 1.0 - x;
+  }
+  if (x + left + plate > 479.0) {
+    left = 479.0 - plate - x;
+  }
+  const middle: float = left + plate * 0.5;
+  // Written directly, as on a canvas: setText() resets a face's scale, and these are smaller than the menus' letters.
+  w.label.text = label;
+  w.shade.text = label;
+  place(w.label, middle - 60.0, tall - 9.0, 120.0, 13.0);
+  place(w.shade, middle - 59.0, tall - 8.0, 120.0, 13.0);
+  place(w.plate, left, tall - 9.0, plate, 13.0);
+  w.plate.visible = label != "";
+  const picture: string = l["picture"];
+  if (picture == "") {
+    w.mark.visible = false;
+  } else {
+    place(w.mark, 0.0, 0.0, wide, tall);
+    show(w.mark, pictureFile(l["mod"], picture, wide.toInt(), tall.toInt()));
+  }
+}
+
+// A picture the game drops again when its face shows another one.
+function showLoose(image: Any, file: string): void {
+  if (image.image_path != file) {
+    image.cache = false;
+    image.from_disk = true;
+    image.block = false;
+    image.image_path = file;
+    image.doInitialize(menu);
+  }
+  image.visible = true;
+}
+
+function fillFlyer(s: Shown, l: Any): void {
+  const w: Any = s.widget;
+  const wide: float = l["w"];
+  const tall: float = l["h"];
+  const middle: boolean = l["middle"];
+  const dull: boolean = l["dull"];
+  place(w.frame, -2.0, -2.0, wide + 4.0, tall + 4.0);
+  w.frame.visible = middle;
+  place(w.edge, -1.0, -1.0, wide + 2.0, tall + 2.0);
+  w.edge.visible = !middle;
+  place(w.picture, 0.0, 0.0, wide, tall);
+  // The middle texture size is enough, as sharp art replaces it; a row may hold 200 cards and the game has little room.
+  showLoose(w.picture, pictureFile(l["mod"], l["picture"], 240, 136));
+  place(w.veil, 0.0, 0.0, wide, tall);
+  w.veil.visible = !middle || dull;
+  const badge: string = l["badge"];
+  if (badge == "") {
+    w.badge.visible = false;
+  } else {
+    const part: float = wide / 316.0;
+    place(w.badge, wide - 68.0 * part, 3.0 * part, 64.0 * part, 38.0 * part);
+    show(w.badge, pictureFile(l["mod"], badge, 64, 38));
+  }
+}
+
+// What a map and a card row have around them: a narrower frame than other pages, and under a row the card's name, its
+// place and the marks that there are more on a side.
+function around(v: Any): void {
+  const row: boolean = v["caption"] != null;
+  const whole: boolean = row || v["map"] != null;
+  const up: float = whole ? 8.0 : 0.0;
+  root.head.visible = !whole;
+  root.Bands.visible = whole;
+  root.Title.y = 9.0 - up;
+  root.Subtitle.y = 11.0 - up;
+  root.Back.y = 11.0 - up;
+  root.Help.y = whole ? 252.0 : 247.0;
+  root.Caption.visible = row;
+  root.Count.visible = row;
+  let before: boolean = false;
+  let after: boolean = false;
+  if (row) {
+    before = v["before"];
+    after = v["after"];
+    root.Caption.text = v["caption"];
+    root.Caption.adjustScale();
+    root.Count.text = v["count"];  // a scaled face: see fillPlace()
+    // The arrows of the main menu's pages.
+    show(root.Before, "piece_gt5m/gtmod/gtts_prev_c.img");
+    show(root.After, "piece_gt5m/gtmod/gtts_next_c.img");
+  }
+  root.Before.visible = before;
+  root.After.visible = after;
+}
+
 function fill(s: Shown, l: Any): void {
   const w: Any = s.widget;
   s.revision = l["revision"];
@@ -408,6 +521,10 @@ function fill(s: Shown, l: Any): void {
     w.bgf.h = tall;
   } else if (s.kind == "segment") {
     s.dull = l["dull"];
+  } else if (s.kind == "place") {
+    fillPlace(s, l);
+  } else if (s.kind == "flyer") {
+    fillFlyer(s, l);
   } else {
     placeTexts(s, l);
     setText(w.label, l["text"]);
@@ -448,7 +565,7 @@ function ink_of(s: Shown, on: boolean): void {
       colour(w["c" + i], c);
       i = i + 1;
     }
-  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon") {
+  } else if (s.kind == "seek" || s.kind == "segment" || s.kind == "icon" || s.kind == "place" || s.kind == "flyer") {
     return;
   } else if (s.kind != "car" && template(s.kind) != "Canvas") {
     colour(w.label, c);
@@ -508,7 +625,13 @@ function free(kind: string): Shown | null {
   return null;
 }
 
-function backdrop(name: string, mod: int): void {
+function backdrop(name: string, map: Any, mod: int): void {
+  // A map is the page's own picture, over the whole screen and not dimmed.
+  if (map != null) {
+    show(root.photo, pictureFile(mod, map, 480, 272));
+    root.shade.visible = false;
+    return;
+  }
   const dark: boolean = name == "dark";
   root.photo.visible = false;
   if (!dark) {
@@ -537,7 +660,12 @@ function draw(v: Any): void {
     dropWriting();
     shownId = v["id"];
     focused = -2;
-    backdrop(v["background"], v["mod"]);
+  }
+  const map: Any = v["map"];
+  const behind: string = map != null ? "map " + map : v["background"];
+  if (other || behind != shownBehind) {
+    shownBehind = behind;
+    backdrop(v["background"], map, v["mod"]);
   }
   root.Title.text = v["title"];
   root.Title.adjustScale();
@@ -593,6 +721,7 @@ function draw(v: Any): void {
     }
     i = i + 1;
   }
+  around(v);
   setText(root.Help, writing >= 0 ? root.Help.text : helpOf(v));
   const bar: boolean = v["barPart"] != null;
   root.Bar.visible = bar;
@@ -619,12 +748,12 @@ function leave(context: Any): void {
     const page: Any = root;
     let i: int = 0;
     while (i < live.length) {
-      page.List.removeChild(context, live[i].widget);
+      holderOf(live[i].kind).removeChild(context, live[i].widget);
       i = i + 1;
     }
     i = 0;
     while (i < spare.length) {
-      page.List.removeChild(context, spare[i].widget);
+      holderOf(spare[i].kind).removeChild(context, spare[i].widget);
       i = i + 1;
     }
     clear();

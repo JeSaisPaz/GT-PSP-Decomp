@@ -22,8 +22,9 @@ fields or ids. A mod is TypeScript, but it does not run on Node or in a browser:
 - [Races, trials and challenges](#races-trials-and-challenges-gttsgameplay), [on the course](#on-the-course-gttsgameplay)
 - [Race display](#race-display-gttshud), [physics](#physics-gttsphysics), [camera](#camera-gttscamera), [scene](#scene-gttsscene)
 - [Time and chance](#time-and-chance-gttstime), [input](#input-gttsinput), [storage](#storage-gttssave-and-gttsjson), [sound](#sound-gttssound)
+- [Replacing the game's pictures and sounds](#replacing-the-games-pictures-and-sounds)
 - [Other mods](#other-mods-gttsmods), [log](#log-gttsdevtools), [game tables](#changing-the-games-tables-gttsdata)
-- [Finding faults](#finding-faults), [publishing](#publishing), [what a mod cannot do](#what-a-mod-cannot-do), [course ids](#course-ids)
+- [Finding faults](#finding-faults), [changing a mod while the game runs](#changing-a-mod-while-the-game-runs-gtmod-dev), [publishing](#publishing), [what a mod cannot do](#what-a-mod-cannot-do), [course ids](#course-ids)
 
 ## Your first mod in ten minutes
 
@@ -90,6 +91,8 @@ gtlauncher --launch
 `gtlauncher` comes with GT Beyond. `--launch` starts the game the launcher built from your disc; add
 `--game-exe <gt_native>` for a build of your own. The main menu's news line shows your message. Run `gtmod build`
 again after every change (and `--install-mod` again): the game loads what is in `build/`.
+
+Or let [`gtmod dev`](#changing-a-mod-while-the-game-runs-gtmod-dev) do both at every save, in the running game.
 
 To share it: `gtmod pack my-first-mod` writes `my-first-mod.gtmod`, which the player installs in GT Beyond under
 Workshop, "Install a mod file".
@@ -377,7 +380,7 @@ Call `drawPicture` from a `menu_open` or `tile_press` handler. The picture goes 
 
 Pictures are PNG files in the mod's `pictures/` folder: `pictures/flag.png` is the picture `flag`. You can also put
 an SVG there; `gtmod build` writes the PNG beside it (text must be outlines, images inside are left out). Names are 1
-to 32 characters of `a-z 0-9 _ . -`. At most 32 pictures, each at most 2 MiB and 2048 pixels a side, not
+to 32 characters of `a-z 0-9 _ . -`. At most 1000 pictures, each at most 2 MiB and 2048 pixels a side, not
 interlaced. Make them about four times the size you show them at; a tile is 80 x 68.
 
 <!-- file: tools/gtts/live/manual/tile/main.ts -->
@@ -443,9 +446,25 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `seek` | a bar over the whole width that left, right and the mouse move | `value`, `max`, `step`, `left`, `right`, `onChange({ value })` |
 | `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
+| `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `onPress({ place })` |
+| `cards` | a row of your cards, one in the middle | `cards`, `chosen`, `onPress({ card })` |
 
-Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes; a text 256
-bytes, a title 64, a label 1000. Pages open over menus only and close when the game goes to another menu or a race.
+A `map` is the only item of its page, such as a world map that leads to the events of a career. The page's frame covers
+the top 27 dots of your picture and the lowest 21. Each place is `{ id, x, y, width, height }` in dots of the 480 x 272
+screen, with a `label` written over its lowest 9 dots, a `picture` drawn over the map while it is chosen, and a `help`
+for the bottom line. The arrows jump to the nearest place that way, the mouse chooses the one it stands on, and up from
+the topmost place goes to the way back. `chosen` names the place to start on, and `updatePage` with another `chosen`
+moves there.
+
+A `cards` item is also the only item of its page: the events of a hall side by side. Each card is `{ id, picture }`, its
+picture 450 wide to 200 high, with a `title` written under the row, a `help` for the bottom line, a `badge` over its
+corner, such as the trophy of the best result, and `disabled` for one that cannot be opened yet. Left, right and the
+mouse's wheel bring the next card to the middle, page up and page down the fifth, and only the middle one is pressed. A
+mod that opens a map or a card row needs `api = "^1.3"`.
+
+Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32
+places, a card row 200 cards; a text 256 bytes, a title 64, a label 1000. Pages open over menus only and close when the
+game goes to another menu or a race.
 
 Write what the player reads into `texts/en.json`, and the same keys into `texts/fr.json`, `texts/es.json` and so on.
 The game has no Chinese (it runs in English then): Chinese letters cannot be shown. A file has at most 256 KiB and
@@ -1317,7 +1336,7 @@ The game's effects and music, and your own files.
 | `tracks()` | the game's music, then the player's own OGG, WAV and FLAC files (folder `music` in his data folder): `track`, `title`, `artist`, `own` (true for a file of the player's) |
 
 Your files are `sounds/<name>.wav` (PCM) or `.ogg` (Vorbis), mono or stereo, 8000 to 96000 Hz, at most 16 MiB each and
-64 in all; an effect may be 60 seconds long. 16 sounds play at once, then the oldest gives way. The player's volume
+64 in all; an effect may be 60 seconds long. Recordings for a car's engine lie in `sounds/engine/` and are counted apart ([engine sounds](#engine-sounds)). 16 sounds play at once, then the oldest gives way. The player's volume
 settings apply. There is no sound before the first menu.
 
 <!-- file: tools/gtts/live/manual/sound/main.ts -->
@@ -1423,6 +1442,77 @@ export function main(): void {
 }
 ```
 
+## Replacing the game's pictures and sounds
+
+A mod can show its own picture in place of one of the game's, and play its own file in place of a menu sound or a
+piece of music. It needs no script: a file's name says what it replaces. A mod may be nothing but this:
+
+<!-- file: tools/gtts/live/manual/replace/mod.toml -->
+```toml
+id = "my-look"
+name = "My Look"
+version = "0.1.0"
+author = "you"
+game = "UCES01245@2.00"
+api = "^1.2"
+source = "painted by me"
+```
+
+```
+my-look/
+  mod.toml
+  pictures/replace/p-b57726e77e6b4f1d-00ff03-128x512.png    the flag on the Single Player page
+  pictures/replace/256x64-0ff52e091aa720ab.png              the banner over the start at Suzuka
+  sounds/replace/ok.wav                                     the sound of OK in the menus
+```
+
+### Pictures
+
+The game knows each of its pictures by what it looks like, so you get the names from your own game:
+
+```sh
+gtmod pictures my-pictures                    # or: --launcher "<folder of GT Beyond>/gtlauncher"
+```
+
+This starts the game as the launcher does. Go to the screens whose pictures you want to change, then quit. In
+`my-pictures/` there is now a PNG of every picture that stood still on a screen for a moment (films are left out), named
+as the game knows it, and `pictures.tsv` with one line for each: the picture's name, a tab, and the name its palette gives it (`p-...`), or `-` without one.
+
+Copy a picture to `pictures/replace/` in your mod and paint over it. Which of its two names the file gets:
+
+- the **palette name** for car paint (the game has one picture for each colour of a car) and for a picture that comes
+  again under a new name each time you open its screen;
+- the picture's own name otherwise.
+
+A palette name ends in a size, such as `-256x64`. The game keeps car paint in several sizes, a large one for a car
+close by and small ones for cars far away, and they show in `pictures.tsv` as the same palette name with different
+sizes. Leave the size off (`p-33fafb81235cd3f5-00ff03.png`) and one file replaces all of them; paint it from the
+largest. In one mod, a file named with a size wins over the one without for that size.
+
+Some pictures are only used in their upper or left part; the rest is noise that is never shown.
+
+A replacement is a PNG whose sides are powers of two up to 2048 (64, 128, 256 ...), usually four times the game's,
+not interlaced and at most 8 MiB. A mod may replace 1000. They show with **Enhanced** graphics only, whether HD
+textures are on or off, and they win over the player's own HD textures.
+
+### Sounds and music
+
+`sounds/replace/<name>.wav` or `.ogg` plays in place of the game's sound of that name: `ok`, `cancel`, `cursor`,
+`start` and `coin` in the menus, `count_s` and `count_d` at the start of a race. (The game's `return` makes no
+sound, so there is nothing to replace.)
+
+Music has the names of `tracks()` in [Sound](#sound-gttssound), with `-` for `:`: `title-0` is the title screen's
+and the main menu's, `arcade-0` Single Player's, `racing-0` to `racing-27` those of races. The game uses some pieces
+in several places; a replacement is heard in all of them. It plays at its own length, and repeats where the game
+repeats the piece.
+The files are as your own sounds: at most 16 MiB, mono or stereo, 8000 to 96000 Hz, an effect at most 60 seconds.
+
+### Two mods
+
+When two mods of a preset replace the same picture or sound, the one later in the preset wins. The launcher says so
+on the two mods and under "Clashes"; the game starts all the same. `gtmod check` tells you about names the game does
+not have and files it would not take.
+
 ## Other mods (`gtts:mods`)
 
 | Function | Does |
@@ -1493,7 +1583,8 @@ library for texts, lists and objects (`split`, `map`, `Object.entries`, `Math.fl
 | `specdbUpsert(table, rowId, fields)`, `specdbDelete(table, rowId)` | a row of the car database |
 | `xmlListUpsert(table, key, fields)`, `xmlListDelete(table, key)` | a record of an XML list |
 | `textKeySet(table, key, value)` | a text of the game |
-| `addCar(carId, like, { name, makerId?, price?, year?, tables? })` | a new car: the models, sounds and colours of `like`, with your name, price and data |
+| `addCar(carId, like, { name, makerId?, price?, year?, colours?, model?, engine?, tables? })` | a new car: the models and sounds of `like` or your own, with your name, price and data, its colours or your own, and an [engine sound](#engine-sounds) of its own |
+| `setCarModel(carId, { model?, engine? })` | another 3D model or [engine sound](#engine-sounds) for a car of the game |
 | `addMaker(makerId, { name, country, logo })` | a new brand; `logo` is a PNG of the mod |
 | `addToDealer(makerId, { cars?, everyDays? })` | puts cars on sale at a brand's dealership |
 
@@ -1518,6 +1609,83 @@ export function main(): DataResult<nil> {
 A new car is a car like any other: bought, driven and tuned. A player who removes the mod keeps his car, hidden,
 until the mod is back.
 
+**Colours and pictures.** `colours` is a list of 1 to 32 colours, in place of those of `like`. Each has a `name`,
+shown as it is in every language, and a `colour` for its dot, such as `#ff6a00`. A `picture` is a PNG file of your mod,
+the car in this colour on a clear ground: the game shows it in every list of cars, small and large. Best make it 4:3,
+such as 896 x 672 pixels; another shape is kept, with clear space around it. A colour without a picture has that of
+`like`. At most 2 MiB and 2048 pixels a side.
+
+The save keeps a colour by its place in the list. In a later version of your mod, add new colours at the end. A player
+who has a colour that is no longer there sees the car in the first one.
+
+**A model of its own.** `model` names a car model of your mod, such as `cars/s2000_sunset.gtcar`. GT Beyond Studio
+makes the file, and the files of its paint designs, which stay beside it. The game then draws this model in races,
+replays and menus, with the paint and the lights your model has; its wheels steer and turn, and it casts its own
+shadow. Give the car as many `colours` as the model has: colour 1 of the car is colour 1 of the model, and colours past
+the model's last look like the last. `like` still counts for everything else: how the car drives, and the inside of a
+car whose model has none. The model is shown with Enhanced graphics; with Original graphics, or on a graphics card that
+cannot show it, a player sees `like`. A damaged model is skipped in the same way, and the log says why.
+
+The lists of cars, the starting grid and the results show flat pictures, not the model: give each colour a `picture`.
+
+`setCarModel("s2000_99", { model: "cars/s2000.gtcar" })` does the same for a car the game already has.
+One mod may give a car its model and another its engine sound: the car has both. When two mods give the same car a
+model, or both an engine sound, the one later in the preset wins; the launcher says so on the two mods and under
+"Clashes", and the log names both.
+
+Without a model of its own, the car in races and menus is drawn as `like`: in its colour with the same number, or in
+another of its colours when `like` has no such number.
+
+<!-- file: tools/gtts/live/manual/colours/data.ts -->
+```ts
+// A car with colours of its own: each has a name, its colour dot and, when you give one, a picture.
+import { addCar, addToDealer } from "gtts:data";
+import type { DataResult } from "gtts:data";
+
+export function main(): DataResult<nil> {
+  const car = addCar("s2000_sunset", "s2000_99", {
+    name: "S2000 Sunset", price: 27000,
+    colours: [
+      { name: "Sunset Orange", colour: "#ff6a00", picture: "cars/s2000_sunset.0.png" },
+      { name: "Dusk Violet", colour: "#5a2d82" },
+    ],
+  });
+  if (!car.ok) {
+    return car;
+  }
+  return addToDealer("honda", { cars: ["s2000_sunset"] });
+}
+```
+
+<!-- file: tools/gtts/live/manual/colours/main.ts -->
+```ts
+import { colours } from "gtts:cars";
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+
+export function main(): void {
+  on("menu_open", (event) => {
+    const paint = colours("s2000_sunset");
+    if (event.menuId == "GTTopRoot" && paint.ok) {
+      for (const colour of paint.value) {
+        log(`${colour.index}: ${colour.name}`);
+      }
+    }
+  });
+}
+```
+
+**Ids and numbers.** Choose ids nobody else will take, such as your name and the car's: `jane_falcon`, not `falcon`.
+
+- Two mods that add a car of one id cannot both be on. GT Beyond says so when the second one is switched on.
+- A brand is shared. Many mods may add cars of one new brand, and each should call `addMaker` for it, so that it works
+  alone. With several of them on, the one that comes first in the preset gives the name, country and logo; the cars and
+  dealer entries of all of them are at that one brand.
+- The game knows each new car by a number it works out from the id, the same on every PC, and replays keep it. Now
+  and then two different ids give the same number. Then the car that came first keeps it, and GT Beyond gives the
+  newer one a free number on that PC and remembers it. Garages and saves are not touched by this. Only a replay with
+  such a moved car may not work on another PC. You have nothing to do.
+
 <!-- file: tools/gtts/live/manual/new-car/data.ts -->
 ```ts
 // A new car: the S2000 under its own name and price, sold by Honda's dealer.
@@ -1530,6 +1698,98 @@ export function main(): DataResult<nil> {
     return car;
   }
   return addToDealer("honda", { cars: ["s2000_club"] });
+}
+```
+
+### Engine sounds
+
+`engine` says how a car sounds, for the player and for opponents: in `setCarModel` for a car of the game, in `addCar`
+for a new one. How it drives does not change, and without your mod the car sounds as before. There are two ways.
+
+**An engine of the game, changed.** `like` is the car whose engine it is. All others are optional:
+
+| Field | Does |
+| --- | --- |
+| `pitch` | how high it sounds, 0.25 to 4; 1 is as in the game |
+| `volume` | how loud engine and exhaust are, 0 to 2 |
+| `exhaust` | how loud the exhaust is beside the engine, 0 to 2 |
+| `turbo` | how loud the turbo's whistle and hiss are, 0 to 4, on a car that has a turbo |
+| `shiftRpm` | the game has one recording for about every 1000 turns a minute; this moves them, -10000 to 10000. With 1000 the car sounds at 6000 as the other one does at 5000, on its own note |
+
+**Your own recordings.** Each is a loop of the engine at one speed, `rpm`, which the game plays faster and slower and
+blends with its neighbours:
+
+| Field | Does |
+| --- | --- |
+| `on` | with the foot on the gas: a list of 1 to 16 `{ rpm, file }`; needed |
+| `off` | with the foot off the gas; without it `on` plays, quieter |
+| `gears` | other recordings for single gears, `{ 1: { on, off }, 2: { on } }`, gears 1 to 8 |
+| `shift` | a sound at every gear change |
+| `turbo` | a loop in place of the turbo's whistle: it gets louder and higher as the turbo spins up |
+| `blowOff` | a sound in place of the turbo's hiss when the gas is let go |
+| `volume` | 0 to 2 |
+
+The files lie in `sounds/engine/`, or in a folder in there: WAV (PCM) or Ogg Vorbis, at most 10 seconds and 4 MiB each,
+1024 in a mod, 300 seconds for one engine. They do not count as the sounds of [`gtts:sound`](#sound-gttssound). Tips:
+
+- `rpm` is the engine speed of the recording, 200 to 20000. Give it exactly, not rounded: a wrong one is out of tune.
+- The whole file is the loop, one to three seconds are enough. WAV is best: it ends exactly where you cut it.
+- Record them equally loud, or as loud as the engine was: the game changes the loudness only with distance and camera.
+- The car stands in the world, so stereo becomes mono.
+
+<!-- file: tools/gtts/live/manual/engine/data.ts -->
+```ts
+// Two engines: the S2000 has one of my own recordings, and the Fiat 500 that of a Viper, higher and louder at the back.
+import { setCarModel } from "gtts:data";
+import type { DataResult } from "gtts:data";
+
+export function main(): DataResult<nil> {
+  const own = setCarModel("s2000_99", {
+    engine: {
+      on: [
+        { rpm: 1000, file: "sounds/engine/s2000/on_1000.wav" },
+        { rpm: 3000, file: "sounds/engine/s2000/on_3000.wav" },
+        { rpm: 8000, file: "sounds/engine/s2000/on_8000.wav" },
+      ],
+      off: [
+        { rpm: 1000, file: "sounds/engine/s2000/off_1000.wav" },
+        { rpm: 8000, file: "sounds/engine/s2000/off_8000.wav" },
+      ],
+    },
+  });
+  if (!own.ok) {
+    return own;
+  }
+  return setCarModel("_500_f_65", { engine: { like: "viper_gts_99", pitch: 1.3, exhaust: 1.5 } });
+}
+```
+
+This script starts a race to hear them, once in the S2000 and once in a car that keeps its own engine:
+
+<!-- file: tools/gtts/live/manual/engine/main.ts -->
+```ts
+// A race to hear them: in the S2000, and after it in a car that keeps its own engine.
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { car, launchRace } from "gtts:gameplay";
+import { every } from "gtts:time";
+
+const cars: string[] = ["s2000_99", "r34_gtr_v_99"];
+let next: int = 0;
+
+export function main(): void {
+  on("menu_open", (event) => {
+    if (event.menuId == "GTTopRoot" && next < cars.length) {
+      launchRace({ courseId: "autumn_ps2", laps: 2, playerCarId: cars[next], opponents: [{ carId: "_500_f_65", aiSkill: 50 }] });
+      next += 1;
+    }
+  });
+  every(100, () => {
+    const mine = car(0);
+    if (mine.ok) {
+      log(`rpm ${mine.value.rpm}`);
+    }
+  });
 }
 ```
 
@@ -1560,6 +1820,62 @@ python3 tools/gtts/live/run.py --game <gt_native> --disc <your disc.iso> --save 
 
 The head of `tools/gtts/live/run.py` explains the lines and how to drive a race.
 
+## Changing a mod while the game runs (`gtmod dev`)
+
+```sh
+gtmod dev my-first-mod
+```
+
+This builds the mod, starts the game with it and watches the folder. Save a file and the mod is built again and the
+running game reads it again, without a new start. Close the game to end. Close GT Beyond's own window first.
+
+The mod runs in a preset of its own, `gtmod-dev`, with a copy of the save of the game without mods; your other presets
+and saves are not touched. `gtmod` finds `gtlauncher` beside itself (a build of this repository) or in GT Beyond's
+folder on Windows; else give `--launcher <path>`. `--data <folder>` names GT Beyond's data folder when it is not the
+usual one, `--game-exe <gt_native>` a build of your own, `--allow-unsafe` answers the permission question of your own
+mod, and `--all` shows the game's whole log.
+
+The terminal shows what goes wrong, with its place, and what your mod writes with `log()`:
+
+```text
+gtmod: scripts/main.ts:4:9: Cannot find name 'notfy'.
+gtmod: the game still runs the last version that built
+[mods] my-first-mod: scripts/main.ts line 7: takes an element of nil, or uses nil as an index. The mod is off until the next start.
+gtmod: error: my-first-mod: scripts/main.ts line 7: takes an element of nil, or uses nil as an index; the mod is off
+gtmod: ok reloaded my-first-mod
+```
+
+**What happens at a reload.** The old version is switched off first, like a mod that failed: its handlers, timers,
+tiles, pages, pictures on the menus, changes to the race and music are gone. Then the new scripts, pictures, sounds and
+texts are read, `main()` runs, then `game_start`, `career_ready` once a career is loaded, and `menu_open` for the menu
+that is open. What you kept with `gtts:save` stays; your variables start anew. A version that does not build is not
+sent, and one that fails leaves the mod off until you save a good one.
+
+**What needs a restart.** A change to `mod.toml`, to the game's tables, cars or prices (a data script, `patches/`,
+`GT.VOL/`, `cars/`): the answer says `restart the game to see the changes to ...`. Files in `pictures/replace/` and
+`sounds/replace/` are read again like scripts; music that is playing changes when it starts the next time.
+
+### The test connection
+
+`gtmod dev` talks to the game over its test connection, which your own tools can use too. A game opens it only when
+the program that starts it sets two environment variables: `GT_BEYOND_CONTROL`, a new socket path (on Windows, a new
+pipe's name), and `GT_BEYOND_CONTROL_SECRET`, at least 16 random characters. It listens on this PC only. A game you
+start yourself opens nothing.
+
+Send one command per line. The first is `auth <secret>`; without it the game answers nothing. Each answer is one line,
+`ok ...` or `error: ...`.
+
+| Command | What it does |
+| --- | --- |
+| `reload <mod>` | reads the mod again from the folder the game loaded it from; the answer comes once it runs |
+| `picture <x> <y>` | which picture of the game is drawn at this point of the 480x272 screen |
+| `shot <file.png>` | saves the picture on the screen |
+| `quit` | ends the game |
+
+`picture` answers `ok none`, or `ok key=<key> size=<width>x<height>`, with `palette=<key>` for a picture with a palette
+and `file=<name>` when the picture is in an HD pack's table or is one of a mod. The keys are those of HD packs. It works
+in menus and races. The head of `runtime/app/headless_control.hpp` lists the other commands (buttons, mouse, time).
+
 ## Publishing
 
 1. Give `mod.toml` a `description`, and add `icon.png` and a licence file to the folder.
@@ -1570,11 +1886,20 @@ The head of `tools/gtts/live/run.py` explains the lines and how to drive a race.
 4. A new version waits for review before others see it. Only one whose scripts, pictures, sounds, texts, tables and
    `mod.toml` (but for the `version`) are all as they were in a version already approved goes out at once.
 
+A mod that brings a car model (`.gtcar`) or replaced pictures (`pictures/replace/`) says in `mod.toml` where they come
+from, for its page in the Workshop: `source = "modelled by me"` (at most 500 characters). Without it the Workshop
+refuses the mod.
+
 Players are told what your mod changes ("changes how cars drive", "changes your credits and career") on its card,
 before they install it, and when an update changes more than before; such an update waits for their yes. The list comes
 from what the built scripts call and what the mod brings; functions that only read do not count. One that starts a race
 or defines a championship counts for all it could change: a race may set the physics, the car and prizes. `gtmod build`
 shows the list under `areas`.
+
+The id of a new car belongs to the author who brought it to the Workshop first. An upload with a car id that another
+author's mod has (public or waiting for review) is refused, and the message names that mod. Your own mods may share
+car ids, but only one of them can be on. Brand ids are for everybody. `gtmod check` can only compare the mods you give
+it.
 
 A mod has at most 256 MiB unpacked, in at most 4096 files of at most 64 MiB each. Name and author have at most 100
 characters, the description 4000, without control characters; in name and author, none that cannot be seen. The card
@@ -1593,7 +1918,6 @@ agree, and such a mod can crash the game.
 | --- | --- |
 | more than four cars in a race, damage, tyre wear, fuel, rain, time of day | the game has none of these |
 | penalties and drivers' names in a launched race | the game showed no effect of them |
-| new car models | a new car takes the models of one of the game |
 | writing records, licence medals or challenge results | they are fixed places in the save; a wrong one spoils it. Keep your own in `gtts:save` |
 | online races and ad hoc | the library reaches only single player |
 | reading memory, files or the network, changing the game's code | the library has no such functions; a mod cannot harm the PC |

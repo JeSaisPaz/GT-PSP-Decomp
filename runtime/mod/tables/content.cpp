@@ -10,6 +10,7 @@
 #include <set>
 #include <unordered_set>
 
+#include "mod/tables/safe_path.hpp"
 #include "mod/tables/strdb.hpp"
 
 namespace gt::mod::tables {
@@ -26,7 +27,8 @@ constexpr std::pair<const char*, std::uint8_t> kCountries[] = {
     {"JP", 2}, {"US", 3}, {"GB", 4}, {"DE", 5}, {"FR", 6}, {"IT", 7},
     {"AU", 8}, {"KR", 9}, {"BE", 10}, {"NL", 11}, {"SE", 12}, {"ES", 13}};
 // The program's maker list ends at 96 and its tuner list at 114; the bytes in GENERIC_CAR are unsigned.
-constexpr std::uint32_t kFirstNewMaker = 128;
+constexpr std::uint32_t kFirstNewMaker = 128, kNewMakers = 256 - kFirstNewMaker;
+constexpr std::uint32_t kFirstEngine = 90000;  // sounds of mods' engines; the game's names have five digits, all below
 constexpr std::uint32_t kPartRows = 0x100000;  // rows of a new car's own parts, past every part of the game
 
 std::uint32_t get32(const std::uint8_t* p) {
@@ -62,6 +64,35 @@ bool whole_field(const ContentOp& op, std::string_view name, double low, double 
   }
   *out = static_cast<std::uint32_t>(v->number);
   return true;
+}
+
+struct Colour {
+  std::string name, picture;
+  std::uint32_t rgb = 0;  // as VARIATION keeps it: R in the low byte
+};
+
+// The car's own colours, fields colourName0, colourRgb0 ("#rrggbb"), colourPicture0, colourName1 and so on (gtts:data
+// addCar `colours`). None without them: the donor's.
+bool read_colours(const ContentOp& op, std::vector<Colour>* out, std::string* error) {
+  for (std::size_t i = 0;; ++i) {
+    const std::string at = std::to_string(i);
+    if (field(op, "colourName" + at) == nullptr) return true;
+    Colour colour{text_field(op, "colourName" + at), text_field(op, "colourPicture" + at)};
+    const std::string rgb = text_field(op, "colourRgb" + at);
+    std::uint32_t value = 0;
+    if (i == kCarColours) *error = "colours: at most " + std::to_string(kCarColours);
+    else if (colour.name.empty() || colour.name.size() > 64 || colour.name.find('\0') != std::string::npos)
+      *error = "colours: a name of 1 to 64 bytes is needed";
+    else if (rgb.size() != 7 || rgb[0] != '#' ||
+             std::from_chars(rgb.data() + 1, rgb.data() + 7, value, 16).ptr != rgb.data() + 7)
+      *error = "colours: " + colour.name + ": colour must be #rrggbb";
+    else if (field(op, "colourPicture" + at) != nullptr &&
+             (!safe_relative_path(colour.picture) || !colour.picture.ends_with(".png")))
+      *error = "colours: " + colour.name + ": picture must be a .png file of the mod";
+    if (!error->empty()) return false;
+    colour.rgb = (value >> 16) | (value & 0xff00u) | (value & 0xffu) << 16;
+    out->push_back(std::move(colour));
+  }
 }
 
 // The tables a content op changes: each parsed once, written back once.
@@ -231,6 +262,123 @@ struct PartsInfo {
   }
 };
 
+// The engine sounds mods give to cars: files of their own under a sound number of their own, so that the game plays
+// them for that car alone.
+class Engines {
+ public:
+  Engines(const ContentFiles& files, Tables& tables, Content& result) : files_(files), tables_(tables), result_(result) {}
+
+  // The sound of a car of the game, as the game's tables had it before any mod's engine.
+  std::optional<std::uint32_t> sound_of(std::string_view car) {
+    const auto row = engine_row(car);
+    Bytes engine;
+    if (!row || !read_dbt_row(*tables_.dbt("ENGINE"), *row, &engine) || engine.size() < 4) return std::nullopt;
+    const auto it = before_.find(*row);
+    return it != before_.end() ? it->second : get32(engine.data());
+  }
+
+  // Makes the files of `op`'s engine for a car that has the parts of `car`. Its sound number, or nothing with a warning.
+  std::optional<std::uint32_t> make(const ContentOp& op, const std::string& car, const std::string& what) {
+    Engine engine;
+    std::string why;
+    if (!parse_engine(text_field(op, "engine"), &engine, &why)) return refuse(what, why);
+    const std::string from = engine.own() ? car : engine.like;
+    const auto sound = sound_of(from);
+    if (!sound) return refuse(what, "the game has no car " + from);
+    engine.mod = op.mod_id;
+    engine.id = kFirstEngine + static_cast<std::uint32_t>(result_.engines.size());
+    char number[16], name[16];
+    std::snprintf(number, sizeof number, "/%05u", *sound);
+    std::snprintf(name, sizeof name, "/%05u", engine.id);
+
+    const Bytes* file = files_.read(std::string("carsound/engine") + number);
+    Bytes made;
+    if (file == nullptr || !make_engine_file(*file, engine, false, &made)) return refuse(what, "the engine sound of " + from + " cannot be read");
+    // Not every engine has a sound for every muffler, with and without a turbo: the nearest there is stands in.
+    std::array<Bytes, 8> exhausts;
+    const auto folder = [](int kind) { return std::string("carsound/") + (kind < 4 ? "normal" : "turbo") + std::to_string(kind % 4); };
+    for (int kind = 0; kind < 8; ++kind) {
+      const Bytes* exhaust = nullptr;
+      for (int step = 0; step < 8 && exhaust == nullptr; ++step)
+        exhaust = files_.read(folder((step % 2 == 0 ? kind : kind ^ 4) / 4 * 4 + (kind % 4 + 4 - step / 2) % 4) + number);
+      if (exhaust == nullptr) exhaust = file;
+      if (!make_engine_file(*exhaust, engine, true, &exhausts[static_cast<std::size_t>(kind)]))
+        return refuse(what, "the exhaust sound of " + from + " cannot be read");
+    }
+    files_.write(std::string("carsound/engine") + name, std::move(made));
+    for (int kind = 0; kind < 8; ++kind) files_.write(folder(kind) + name, std::move(exhausts[static_cast<std::size_t>(kind)]));
+    result_.engines.push_back(std::move(engine));
+    return kFirstEngine + static_cast<std::uint32_t>(result_.engines.size()) - 1;
+  }
+
+  // Gives a car of the game another sound. Each has an engine row of its own.
+  bool set(std::string_view car, std::uint32_t sound) {
+    const auto row = engine_row(car);
+    DbtTable* engines = tables_.dbt("ENGINE");
+    if (!row) return false;
+    for (DbtRow& r : engines->rows)
+      if (r.key == *row && r.data.size() >= 4) {
+        before_.emplace(*row, get32(r.data.data()));
+        put32(r.data.data(), sound);
+        return engines->dirty = true;
+      }
+    return false;
+  }
+
+ private:
+  std::nullopt_t refuse(const std::string& what, const std::string& why) {
+    result_.warnings.push_back(what + ": engine: " + why);
+    return std::nullopt;
+  }
+  std::optional<std::uint32_t> engine_row(std::string_view car) {
+    const auto key = tables_.key_of("GENERIC_CAR", car);
+    DbtTable *cars = tables_.dbt("GENERIC_CAR"), *lists = tables_.dbt("DEFAULT_PARTS");
+    const IdiTable* names = tables_.idi("ENGINE");
+    Bytes generic, list;
+    if (!key || *key >= 0x4000 || !cars || !lists || !names || !tables_.dbt("ENGINE") || !read_dbt_row(*cars, *key, &generic) ||
+        generic.size() < 8 || !read_dbt_row(*lists, get32(generic.data()), &list))
+      return std::nullopt;
+    for (std::size_t i = 0; i + 8 <= list.size(); i += 8)
+      if (get32(list.data() + i + 4) == names->table_id && get32(list.data() + i) != 0xffffffffu) return get32(list.data() + i);
+    return std::nullopt;
+  }
+
+  const ContentFiles& files_;
+  Tables& tables_;
+  Content& result_;
+  std::map<std::uint32_t, std::uint32_t> before_;  // engine rows changed by set(): the game's sound
+};
+
+// Gives the VARIATION rows of a car with a model of its own names of its own for its files.
+void name_model(const ContentOp& op, std::uint32_t car, const std::vector<Bytes*>& rows, Tables& tables, Content& result) {
+  const std::string what = "mod " + op.mod_id + ": car " + op.id + ": model: ", file = text_field(op, "model");
+  if (!file.starts_with("cars/") || !file.ends_with(".gtcar") || file.find("..") != std::string::npos) {
+    result.warnings.push_back(what + "no .gtcar file in the folder cars: " + file);
+    return;
+  }
+  StrTable* strings = tables.strings("UnistrDB");
+  CarModelFile model{op.mod_id, op.id, file, {}};
+  std::map<std::uint32_t, std::uint32_t> named;  // string of the game's name -> of the new one
+  for (const Bytes* row : rows)
+    if (!strings || row->size() < 4 || get32(row->data()) >= strings->strings.size()) {
+      result.warnings.push_back(what + "the names of its files cannot be read");
+      return;
+    }
+  for (Bytes* row : rows) {
+    const std::uint32_t id = get32(row->data());
+    const auto [it, added] = named.emplace(id, static_cast<std::uint32_t>(strings->strings.size()));
+    if (added) {
+      char name[16];  // as long as the game's, which are 8 characters
+      std::snprintf(name, sizeof name, "gm%04x%02x", car & 0xffffu, static_cast<unsigned>((named.size() - 1) & 0xffu));
+      model.names.push_back({name, strings->strings[id]});
+      strings->strings.push_back(name);
+    }
+    put32(row->data(), it->second);
+  }
+  tables.changed_strings("UnistrDB");
+  result.models.push_back(std::move(model));
+}
+
 std::string xml_attribute(std::string_view s) {
   std::string out;
   for (char c : s) {
@@ -274,9 +422,94 @@ bool count_maker(std::string* xml, const std::string& label, int cars) {
   return true;
 }
 
-// A maker's logo as one of the game's (piece_gt5m/tunner_logo_*): the game's own picture file with its pixels and
-// palette replaced. 8 bits a pixel, swizzled; index 0 is clear.
-bool make_logo(const Bytes& like, const Image& image, Bytes* out) {
+// The colours of the visible pixels, at most 255 of them by a median cut, and each pixel changed to one. The first of
+// the palette is clear.
+std::vector<std::uint32_t> reduce(std::vector<std::uint32_t>* pixels) {
+  std::map<std::uint32_t, std::uint32_t> count;
+  for (const std::uint32_t p : *pixels)
+    if (p >> 24) ++count[p];
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> all(count.begin(), count.end());
+  struct Box {
+    std::size_t from, to;
+    std::uint32_t range = 0;
+    int shift = 0;  // of the channel with that range
+  };
+  const auto measure = [&](std::size_t from, std::size_t to) {
+    Box box{from, to};
+    for (int shift = 0; shift < 32; shift += 8) {
+      std::uint32_t low = 255, high = 0;
+      for (std::size_t i = from; i < to; ++i) {
+        const std::uint32_t v = (all[i].first >> shift) & 0xff;
+        low = std::min(low, v);
+        high = std::max(high, v);
+      }
+      if (high > low && high - low > box.range) box.range = high - low, box.shift = shift;
+    }
+    return box;
+  };
+  std::vector<Box> boxes;
+  if (!all.empty()) boxes.push_back(measure(0, all.size()));
+  while (!boxes.empty() && boxes.size() < 255) {
+    const auto widest = std::max_element(boxes.begin(), boxes.end(), [](const Box& a, const Box& b) {
+      return a.range * (a.to - a.from) < b.range * (b.to - b.from);
+    });
+    const Box box = *widest;
+    if (box.range == 0) break;  // each box is one colour
+    const auto channel = [&](const auto& c) { return (c.first >> box.shift) & 0xff; };
+    std::sort(all.begin() + static_cast<std::ptrdiff_t>(box.from), all.begin() + static_cast<std::ptrdiff_t>(box.to),
+              [&](const auto& a, const auto& b) { return channel(a) < channel(b); });
+    std::uint64_t half = 0, seen = 0;
+    for (std::size_t i = box.from; i < box.to; ++i) half += all[i].second;
+    std::size_t cut = box.from;
+    while (cut + 1 < box.to && (seen += all[cut].second) * 2 < half) ++cut;
+    *widest = measure(box.from, cut + 1 < box.to ? cut + 1 : cut);
+    boxes.push_back(measure(cut + 1 < box.to ? cut + 1 : cut, box.to));
+  }
+  std::vector<std::uint32_t> palette(1, 0);
+  std::map<std::uint32_t, std::uint32_t> made;
+  for (const Box& box : boxes) {
+    std::uint64_t sum[4] = {}, n = 0;
+    for (std::size_t i = box.from; i < box.to; ++i) {
+      for (int c = 0; c < 4; ++c) sum[c] += std::uint64_t{(all[i].first >> (c * 8)) & 0xff} * all[i].second;
+      n += all[i].second;
+    }
+    std::uint32_t mean = 0;
+    for (int c = 0; c < 4; ++c) mean |= static_cast<std::uint32_t>((sum[c] + n / 2) / n) << (c * 8);
+    palette.push_back(mean);
+    for (std::size_t i = box.from; i < box.to; ++i) made[all[i].first] = mean;
+  }
+  for (std::uint32_t& p : *pixels)
+    p = (p >> 24) ? made[p] : 0;
+  return palette;
+}
+
+struct Rt2Group {
+  std::size_t header, count, entries;
+};
+
+bool rt2_group(const Bytes& file, std::string_view group, Rt2Group* out) {
+  if (file.size() < 16 || std::memcmp(file.data(), "RT03", 4) != 0) return false;
+  const std::size_t groups = get32(file.data() + 12);
+  if (groups > (file.size() - 16) / 16) return false;
+  for (std::size_t i = 0; i < groups; ++i) {
+    const std::size_t at = 16 + i * 16, name = get32(file.data() + at);
+    if (name + group.size() >= file.size()) continue;
+    if (std::memcmp(file.data() + name, group.data(), group.size()) != 0 || file[name + group.size()] != 0) continue;
+    *out = {at, get32(file.data() + at + 4), get32(file.data() + at + 8)};
+    return out->entries <= file.size() && out->count <= (file.size() - out->entries) / 8;
+  }
+  return false;
+}
+
+std::string_view rt2_text(const Bytes& file, std::size_t at) {
+  if (at >= file.size()) return {};
+  const auto* p = reinterpret_cast<const char*>(file.data() + at);
+  return {p, strnlen(p, file.size() - at)};
+}
+
+}  // namespace
+
+bool palette_picture(const Bytes& like, const Image& image, Bytes* out, Image* shown) {
   if (like.size() < 0x40 || std::memcmp(like.data(), "3SXT", 4) != 0) return false;
   const auto word = [&](std::size_t at) { return at + 4 <= like.size() ? get32(like.data() + at) : 0u; };
   const std::size_t info = word(0x1c), data = word(info), size = word(info + 4), extent = word(info + 12),
@@ -312,23 +545,7 @@ bool make_logo(const Bytes& like, const Image& image, Bytes* out) {
           static_cast<std::uint32_t>(b / a) << 16 | static_cast<std::uint32_t>(a / n) << 24;
     }
 
-  // At most 255 colours: drop low bits until they fit.
-  std::vector<std::uint32_t> colours;
-  std::map<std::uint32_t, std::uint8_t> index;
-  for (int drop = 0; drop < 8; ++drop) {
-    const std::uint32_t keep = 0x01010101u * static_cast<std::uint8_t>(0xff << drop);
-    index.clear();
-    colours.assign(1, 0);
-    for (std::uint32_t& p : pixels) {
-      if ((p >> 24) == 0) continue;
-      p &= keep;
-      p |= (p >> (8 - drop)) & ~keep;  // so that white and opaque stay so
-      if (index.emplace(p, static_cast<std::uint8_t>(colours.size())).second) colours.push_back(p);
-      if (colours.size() > 256) break;
-    }
-    if (colours.size() <= 256) break;
-  }
-  if (colours.size() > 256) return false;
+  const std::vector<std::uint32_t> colours = reduce(&pixels);
 
   *out = like;
   std::memset(out->data() + data, 0, size);
@@ -337,36 +554,12 @@ bool make_logo(const Bytes& like, const Image& image, Bytes* out) {
   for (std::size_t y = 0; y < height; ++y)
     for (std::size_t x = 0; x < width; ++x) {
       const std::uint32_t p = pixels[y * width + x];
-      (*out)[data + (y / 8) * stride * 8 + (x / 16) * 128 + (y % 8) * 16 + x % 16] = (p >> 24) ? index[p] : 0;
+      (*out)[data + (y / 8) * stride * 8 + (x / 16) * 128 + (y % 8) * 16 + x % 16] =
+          (p >> 24) ? static_cast<std::uint8_t>(std::find(colours.begin() + 1, colours.end(), p) - colours.begin()) : 0;
     }
+  if (shown != nullptr) *shown = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), std::move(pixels)};
   return true;
 }
-
-struct Rt2Group {
-  std::size_t header, count, entries;
-};
-
-bool rt2_group(const Bytes& file, std::string_view group, Rt2Group* out) {
-  if (file.size() < 16 || std::memcmp(file.data(), "RT03", 4) != 0) return false;
-  const std::size_t groups = get32(file.data() + 12);
-  if (groups > (file.size() - 16) / 16) return false;
-  for (std::size_t i = 0; i < groups; ++i) {
-    const std::size_t at = 16 + i * 16, name = get32(file.data() + at);
-    if (name + group.size() >= file.size()) continue;
-    if (std::memcmp(file.data() + name, group.data(), group.size()) != 0 || file[name + group.size()] != 0) continue;
-    *out = {at, get32(file.data() + at + 4), get32(file.data() + at + 8)};
-    return out->entries <= file.size() && out->count <= (file.size() - out->entries) / 8;
-  }
-  return false;
-}
-
-std::string_view rt2_text(const Bytes& file, std::size_t at) {
-  if (at >= file.size()) return {};
-  const auto* p = reinterpret_cast<const char*>(file.data() + at);
-  return {p, strnlen(p, file.size() - at)};
-}
-
-}  // namespace
 
 bool rt2_get(const Bytes& file, std::string_view group, std::string_view key, std::string* value) {
   Rt2Group g;
@@ -419,18 +612,20 @@ bool rt2_set(const Bytes& file, std::string_view group,
   return true;
 }
 
-std::uint32_t mod_car_number(std::string_view id) {
+static std::uint32_t id_hash(std::string_view id) {
   std::uint32_t h = 2166136261u;
   for (unsigned char c : id) h = (h ^ c) * 16777619u;
-  return 0x4000u + h % 0xBF00u;
+  return h;
 }
+std::uint32_t mod_car_number(std::string_view id) { return 0x4000u + id_hash(id) % 0xBF00u; }
+std::uint32_t mod_brand_number(std::string_view id) { return kFirstNewMaker + id_hash(id) % kNewMakers; }
 
 bool parse_content_patch(const Json& group, std::vector<ContentOp>* out, std::vector<TableError>* errors) {
   const Json* table = group.get("table");
   const Json* ops = group.get("ops");
   if (!table || !table->is_string() || !ops || !ops->is_array() ||
-      (table->string != "car" && table->string != "maker" && table->string != "dealer")) {
-    errors->push_back({"E_PATCH_FORMAT", "gt.content.v1 needs a table car, maker or dealer and a list of ops"});
+      (table->string != "car" && table->string != "model" && table->string != "maker" && table->string != "dealer")) {
+    errors->push_back({"E_PATCH_FORMAT", "gt.content.v1 needs a table car, model, maker or dealer and a list of ops"});
     return false;
   }
   for (const auto& op : ops->array) {
@@ -445,18 +640,47 @@ bool parse_content_patch(const Json& group, std::vector<ContentOp>* out, std::ve
   return true;
 }
 
-Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& schema, const ContentFiles& files) {
+Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& schema, const ContentFiles& files,
+                      const std::map<std::string, std::uint32_t>& car_numbers,
+                      const std::map<std::string, std::uint32_t>& brand_numbers) {
   Content result;
   auto& warnings = result.warnings;
-  // The last op of an id wins; ids are taken in byte order, so nothing depends on the order of the mods.
+  // A mod's last op of an id wins; ids are taken in byte order, so only which of two mods has a car or gives a brand
+  // of one id depends on the order of the mods: the first.
+  std::set<std::pair<std::string, std::string>> twice;  // mod, car already refused
   std::map<std::string, const ContentOp*> cars, makers;
+  struct Change {
+    const ContentOp *model = nullptr, *engine = nullptr, *any = nullptr;
+  };
+  std::map<std::string, Change> changes;  // of the game's cars: who gives one its model and who its engine
   std::map<std::string, std::vector<const ContentOp*>> dealers;
   for (const auto& op : ops) {
-    if (op.kind == "car") cars[op.id] = &op;
-    else if (op.kind == "maker") makers[op.id] = &op;
+    if (op.kind == "car") {
+      const auto [first, added] = cars.emplace(op.id, &op);
+      if (added) continue;
+      if (first->second->mod_id == op.mod_id)
+        first->second = &op;
+      else if (twice.insert({op.mod_id, op.id}).second)
+        warnings.push_back("mod " + op.mod_id + ": car " + op.id + ": mod " + first->second->mod_id +
+                           " has a car of this id already; only one of the two mods can be on");
+    }
+    else if (op.kind == "model") {
+      Change& change = changes[op.id];
+      change.any = &op;
+      for (const auto& [name, last] : {std::pair{"model", &change.model}, std::pair{"engine", &change.engine}}) {
+        if (field(op, name) == nullptr) continue;
+        if (*last != nullptr && (*last)->mod_id != op.mod_id)
+          warnings.push_back("mod " + op.mod_id + ": car " + op.id + ": its " + name + " is used, not that of mod " + (*last)->mod_id + ", which comes before it");
+        *last = &op;  // the last mod wins
+      }
+    }
+    else if (op.kind == "maker") {
+      const auto [first, added] = makers.emplace(op.id, &op);
+      if (!added && first->second->mod_id == op.mod_id) first->second = &op;
+    }
     else dealers[op.id].push_back(&op);
   }
-  if (cars.empty() && makers.empty() && dealers.empty()) return result;
+  if (cars.empty() && changes.empty() && makers.empty() && dealers.empty()) return result;
 
   Tables tables(files, &warnings);
   if (!tables.idi("GENERIC_CAR") || !tables.dbt("GENERIC_CAR") || !tables.idi("TUNER") || !tables.idi("MAKER"))
@@ -469,6 +693,9 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     int cars = 0;
   };
   std::map<std::string, Maker> new_makers;
+  std::set<std::uint32_t> maker_numbers;
+  for (const auto& [label, number] : brand_numbers)
+    if (makers.count(label)) maker_numbers.insert(number);
   for (const auto& [label, op] : makers) {
     const std::string what = "mod " + op->mod_id + ": maker " + label;
     const std::string name = text_field(*op, "name"), country = text_field(*op, "country");
@@ -477,9 +704,18 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     else if (tables.key_of("TUNER", label) || tables.key_of("MAKER", label)) warnings.push_back(what + ": the game has this brand already");
     else if (name.empty() || name.size() > 40) warnings.push_back(what + ": a name of 1 to 40 bytes is needed");
     else if (c == std::end(kCountries)) warnings.push_back(what + ": unknown country " + country);
-    else if (new_makers.size() >= 256 - kFirstNewMaker) warnings.push_back(what + ": too many new brands");
-    else
-      new_makers[label] = {static_cast<std::uint8_t>(kFirstNewMaker + new_makers.size()), c->second, name};
+    else if (new_makers.size() >= kNewMakers) warnings.push_back(what + ": too many new brands");
+    else {
+      std::uint32_t number;
+      if (const auto given = brand_numbers.find(label); given != brand_numbers.end()) {
+        number = given->second;
+      } else {
+        number = mod_brand_number(label);
+        for (std::uint32_t step = 1; step < kNewMakers && !maker_numbers.insert(number).second; ++step)
+          number = kFirstNewMaker + (number + 1 - kFirstNewMaker) % kNewMakers;
+      }
+      new_makers[label] = {static_cast<std::uint8_t>(number), c->second, name};
+    }
   }
 
   // Cars.
@@ -490,6 +726,7 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
   std::map<std::string, int> more_cars;          // brand -> cars added
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> descriptions;  // language -> car, text
   PartsInfo parts;
+  Engines engines(files, tables, result);
   for (const auto& [label, op] : cars) {
     const std::string what = "mod " + op->mod_id + ": car " + label;
     const auto fail = [&](const std::string& why) { warnings.push_back(what + ": " + why); };
@@ -503,7 +740,8 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       fail("like: the game has no car " + like);
       continue;
     }
-    const std::uint32_t number = mod_car_number(label);
+    const auto given = car_numbers.find(label);
+    const std::uint32_t number = given != car_numbers.end() ? given->second : mod_car_number(label);
     if (const auto it = taken.find(number); it != taken.end()) {
       fail("its number is that of the car " + it->second + "; give one of the two another id");
       continue;
@@ -541,15 +779,44 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     if (!set_fields("GENERIC_CAR", schema, own["GENERIC_CAR"], &generic, &error)) { fail(error); continue; }
     own.erase("GENERIC_CAR");
 
-    // Colours: every row of the donor. Their model code names the donor's models.
+    // Colours: every row of the donor, or the mod's own in rows like its first. Their model code names the donor's models.
     std::vector<Bytes> variations;
     if (DbtTable* t = tables.dbt("VARIATION")) {
       for (const auto& row : t->rows)
         if (row.key == *donor) variations.push_back(row.data);
     }
+    std::vector<Colour> colours;
+    StrTable* colour_names = nullptr;
+    if (!read_colours(*op, &colours, &error)) { fail(error); continue; }
+    if (!colours.empty() && !variations.empty()) {
+      colour_names = tables.strings("UnistrDB");  // of all languages
+      if (!colour_names || variations.front().size() < 24) { fail("the game's colour names cannot be read"); continue; }
+      variations.assign(colours.size(), Bytes(variations.front()));
+      for (std::size_t i = 0; i < colours.size(); ++i) {
+        // Which colour, its name in Japanese and in the other languages, no flags, its dot.
+        std::uint8_t* row = variations[i].data();
+        const auto name_id = static_cast<std::uint32_t>(colour_names->strings.size() + i);
+        put32(row + 4, static_cast<std::uint32_t>(i + 1));
+        put32(row + 8, name_id);
+        put32(row + 12, name_id);
+        put32(row + 16, 0);
+        put32(row + 20, colours[i].rgb);
+      }
+    }
     for (auto& v : variations) sound = sound && set_fields("VARIATION", schema, own["VARIATION"], &v, &error);
     if (!sound || variations.empty() || !tables.idi("VARIATION")) { fail(sound ? "the game has no colours of " + like : error); continue; }
     own.erase("VARIATION");
+
+    // Without a sound of its own that can be made it keeps the one of the car it is like.
+    if (field(*op, "engine") != nullptr)
+      if (const auto sound = engines.make(*op, like, what)) {
+        Json number_of_it;
+        number_of_it.type = Json::Type::Number;
+        number_of_it.number_is_uint = true;
+        number_of_it.uint_value = *sound;
+        number_of_it.number = *sound;
+        own["ENGINE"].push_back({"engine_sound_id", std::move(number_of_it)});
+      }
 
     // Parts of its own: a copy of the donor's part row with the mod's values, in a copy of the donor's parts list.
     std::uint64_t parts_code;
@@ -594,6 +861,10 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     if (!parts.add(*donor, number, replaced)) { fail(parts_files() + ": no parts of " + like); continue; }
 
     // Everything is there: write.
+    if (colour_names) {  // before any other string of this car: the rows name them by place
+      for (const auto& colour : colours) colour_names->strings.push_back(colour.name);
+      tables.changed_strings("UnistrDB");
+    }
     for (auto& part : new_parts) {
       tables.add_row(part.table, kPartRows + number, std::move(part.row));
       tables.add_name(part.table, "gtm_" + label, kPartRows + number);
@@ -606,6 +877,11 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     }
     tables.add_row("GENERIC_CAR", number, generic);
     tables.add_name("GENERIC_CAR", label, number);
+    if (field(*op, "model") != nullptr) {
+      std::vector<Bytes*> rows;
+      for (auto& v : variations) rows.push_back(&v);
+      name_model(*op, number, rows, tables, result);
+    }
     for (auto& v : variations) tables.add_row("VARIATION", number, std::move(v));
     tables.add_name("VARIATION", label, number);
     for (const char* language : kNameLanguages) {
@@ -624,13 +900,10 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       tables.add_row(table, number, std::move(row));
       tables.add_name(table, label, number);
     }
-    // Pictures and description by car id: the donor's.
-    for (const char* folder : {"car/thumbnail/", "car/thumbnail_L/"})
-      for (int i = 0; i < 32; ++i) {
-        char suffix[8];
-        std::snprintf(suffix, sizeof suffix, ".%02d", i);
-        if (const Bytes* picture = files.read(folder + like + suffix)) files.write(folder + label + suffix, *picture);
-      }
+    CarPictures pictures{op->mod_id, label, like, {}, op->read_asset};
+    for (auto& colour : colours) pictures.colours.push_back(std::move(colour.picture));
+    result.pictures.push_back(std::move(pictures));
+    // Description by car id: the donor's.
     for (const char* language : kTextLanguages) {
       const std::string path = std::string("description/gt5m/") + language + ".rt2";
       const Bytes* file = files.read(path);
@@ -648,7 +921,24 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     car_maker[label] = brand;
     ++more_cars[brand];
     taken[number] = label;
-    result.cars.push_back({label, op->mod_id, number, 0});
+    result.cars.push_back({label, op->mod_id, number, 0, static_cast<std::uint32_t>(variations.size())});
+  }
+  // After the new cars: one that is like a changed car is like the game's.
+  for (const auto& [label, change] : changes) {
+    const auto number = tables.key_of("GENERIC_CAR", label);
+    if (!number || *number >= 0x4000 || !engines.sound_of(label)) {
+      warnings.push_back("mod " + change.any->mod_id + ": car " + label + ": the game has no such car");
+      continue;
+    }
+    if (change.engine != nullptr)
+      if (const auto sound = engines.make(*change.engine, label, "mod " + change.engine->mod_id + ": car " + label)) engines.set(label, *sound);
+    if (DbtTable* t = tables.dbt("VARIATION"); t && change.model != nullptr) {
+      std::vector<Bytes*> rows;
+      for (DbtRow& row : t->rows)
+        if (row.key == *number) rows.push_back(&row.data);
+      name_model(*change.model, *number, rows, tables, result);
+      t->dirty = true;
+    }
   }
   // The position in the name list is what the garage's records go by.
   for (auto& car : result.cars) {
@@ -684,10 +974,12 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       const Bytes* like = files.read(folder + std::string("ac.img"));
       Bytes out;
       if (!like) continue;
-      if (make_logo(*like, image, &out)) files.write(folder + label + ".img", std::move(out));
+      if (palette_picture(*like, image, &out)) files.write(folder + label + ".img", std::move(out));
       else warnings.push_back(files.name(folder + std::string("ac.img")) + ": no logo can be made from it for " + label);
     }
   }
+  // The program's maker and tuner lists go up by number (maker_names.cpp appends these).
+  std::sort(result.makers.begin(), result.makers.end(), [](const NewMaker& a, const NewMaker& b) { return a.id < b.id; });
   if (!names.empty())
     for (const char* language : kTextLanguages) {
       const std::string path = std::string("projects/gt5m/arcade/") + language + "/rtext.rt2";

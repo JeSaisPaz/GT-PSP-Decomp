@@ -128,6 +128,75 @@ fn clash(first: &str, second: &str, what: ClashKind) -> Clash {
 }
 
 #[test]
+fn mods_that_replace_the_same_are_named_and_the_later_one_wins() {
+    use gtcore::resolver::Replaced;
+    let root = temp_dir("overlaps");
+    for (id, files) in [
+        ("a", &["pictures/replace/8x8-00.png", "pictures/replace/8x8-01.png", "sounds/replace/ok.wav"][..]),
+        ("b", &["pictures/replace/8X8-00.PNG", "sounds/replace/menu-0.ogg"][..]),
+        ("c", &["pictures/replace/8x8-00.png", "sounds/replace/ok.ogg", "pictures/own.png"][..]),
+    ] {
+        write_mod(&root.join(id), id, "1.0.0", "");
+        for file in files {
+            write(&root.join(id).join(file), "x");
+        }
+    }
+    let mods = [load(&root, "c"), load(&root, "a"), load(&root, "b")];
+    let over = |first: &str, second: &str, what: Replaced, name: &str| gtcore::resolver::Overlap {
+        first: first.into(),
+        second: second.into(),
+        what,
+        names: vec![name.into()],
+    };
+    let order = ["a", "b", "c"].map(String::from);
+    assert_eq!(
+        gtcore::resolver::find_overlaps(&mods, &order),
+        [over("a", "c", Replaced::Picture, "8x8-00"), over("a", "c", Replaced::Sound, "ok"), over("b", "c", Replaced::Picture, "8x8-00")]
+    );
+    // The other way round, the first wins.
+    let order = ["c", "b", "a"].map(String::from);
+    assert_eq!(
+        gtcore::resolver::find_overlaps(&mods, &order),
+        [over("c", "a", Replaced::Picture, "8x8-00"), over("c", "a", Replaced::Sound, "ok"), over("b", "a", Replaced::Picture, "8x8-00")]
+    );
+    assert!(gtcore::resolve(&mods, &order, "data").is_ok(), "they play together");
+}
+
+/// Two mods may give one car a model and an engine; two models of it are an overlap.
+#[test]
+fn two_models_of_one_car_overlap_a_model_and_an_engine_do_not() {
+    let root = temp_dir("overlap-cars");
+    for (id, fields) in [("a", r#""model":"cars/a.gtcar""#), ("b", r#""engine":"{}""#), ("c", r#""model":"cars/c.gtcar""#)] {
+        write_mod(&root.join(id), id, "1.0.0", "");
+        let patch = format!(r#"{{"format":"gt.content.v1","table":"model","ops":[{{"op":"upsert","row":"s2000_99","fields":{{{fields}}}}}]}}"#);
+        write(&root.join(id).join("build/patches/patches.json"), &patch);
+    }
+    let mods = [load(&root, "a"), load(&root, "b"), load(&root, "c")];
+    let order = ["c", "b", "a"].map(String::from);
+    let found = gtcore::resolver::find_overlaps(&mods, &order);
+    let [one] = &found[..] else { panic!("{found:?}") };
+    assert_eq!((one.first.as_str(), one.second.as_str(), one.what), ("c", "a", gtcore::resolver::Replaced::CarModel));
+    assert_eq!(one.names, ["s2000_99"]);
+}
+
+/// A palette's name without a size meets another mod's file of one size.
+#[test]
+fn a_name_without_a_size_overlaps_every_size() {
+    let root = temp_dir("overlap-sizes");
+    for (id, file) in [("a", "p-0123456789abcdef-00ff03-64x16"), ("b", "p-0123456789abcdef-00ff03")] {
+        write_mod(&root.join(id), id, "1.0.0", "");
+        write(&root.join(id).join(format!("pictures/replace/{file}.png")), "x");
+    }
+    let mods = [load(&root, "a"), load(&root, "b")];
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        let found = gtcore::resolver::find_overlaps(&mods, &[first, second].map(String::from));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].first.as_str(), found[0].second.as_str()), (first, second));
+        assert_eq!(found[0].names, ["p-0123456789abcdef-00ff03-64x16"]);
+    }
+}
+
+#[test]
 fn every_clash_kind_names_both_mods() {
     let root = temp_dir("clashes");
     let pair = |name: &str, extra_a: &str, extra_b: &str| {

@@ -1,0 +1,25 @@
+[package]
+name = "gtcar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "gt.car.v1 and gt.carpaint.v1: the car models of mods, written and checked (docs/gtcar-v1.md)"
+
+[features]
+default = ["encode"]
+# Making pictures. Who only reads and checks car files (the launcher, the Workshop server) goes without.
+encode = ["dep:texture-compressor"]
+
+[dependencies]
+bevy_mikktspace = "=1.0.0"
+crc32fast = "=1.5.6"
+texture-compressor = { version = "=0.2.4", optional = true }
+
+[dev-dependencies]
+bcdec_rs = "=0.2.1"
+crc32fast = "=1.5.6"
+
+[[example]]
+name = "box_car"
+required-features = ["encode"]

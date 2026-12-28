@@ -140,6 +140,12 @@ constexpr ModSet mod_bit(int mod) { return ModSet{1} << mod; }
 inline constexpr char kFirstMark = '0';  // the first mod's character in its code's source name (script_mods.cpp)
 // Switches a mod off until the next start and tells the player; `words` say why, for the log.
 void stop_mod(int mod, std::string_view words);
+// For reading a mod again (script_mods.hpp): switches it off without telling anybody, so that all it holds is cleared
+// away at the next frame as for a stopped one; mod_back() switches it on again.
+void unload_mod(int mod);
+void mod_back(int mod);
+// What stopped mods changed is put back; answers their numbers (host_core.cpp, each frame).
+std::vector<int> settle_stops();
 bool mod_stopped(int mod);
 const std::string& mod_fault(int mod);  // what stopped it, as the log has it, or ""
 void mod_failed(int mod, std::string words);  // the guard has switched it off and logged why

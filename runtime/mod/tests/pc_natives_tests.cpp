@@ -140,7 +140,9 @@ struct Menu final : gt::pc::Engine {
                                  kPage = 0x09003000u, kFocused = 0x09004000u, kMenu = 0x09005000u,
                                  kPopup = 0x09006000u, kBox = 0x09007000u, kEntries[2] = {0x09008000u, 0x09009000u},
                                  kGrid = 0x0900a000u, kBar = 0x0900b000u, kSlider = 0x0900c000u,
-                                 kTrack = 0x0900d000u, kPinch = 0x0900e000u, kCells = 0x09100000u;
+                                 kTrack = 0x0900d000u, kPinch = 0x0900e000u, kCells = 0x09100000u,
+                                 kRow = 0x0a000000u, kRowCells = 0x0a100000u, kClip = 0x0a200000u,
+                                 kContent = 0x0a300000u;
   Fake memory;
   std::uint32_t top = kPage, picked = 0, greyed = 0, index = 9, notified = 0, focused = kFocused;
   Menu() {
@@ -164,22 +166,53 @@ struct Menu final : gt::pc::Engine {
   void read(std::uint32_t a, void* out, std::size_t n) override { memory.read(a, out, n); }
   void write(std::uint32_t a, const void* in, std::size_t n) override { memory.write(a, in, n); }
   std::uint32_t scratch(std::size_t n) override { return memory.scratch(n); }
-  std::uint32_t call(std::uint32_t code, std::uint32_t a0, std::uint32_t a1, std::uint32_t, std::uint32_t,
-                     std::uint32_t) override {
+  float real(std::uint32_t a) {
+    float v = 0;
+    read(a, &v, 4);
+    return v;
+  }
+  void real(std::uint32_t a, float v) { write(a, &v, 4); }
+  std::uint32_t call(std::uint32_t code, std::uint32_t a0, std::uint32_t a1, std::uint32_t, std::uint32_t a3,
+                     std::uint32_t t0) override {
+    if (code == 0) return 0;  // of a widget: holds no others
+    if (code - kImageBase == 0x0b001000u) return 1;  // of one that does
     switch (code - kImageBase) {
       case 0x001a6c8cu: return top;
       case 0x001a7068u: return focused;
       case 0x001b94dcu: return kPage;
       case 0x001ac8e4u: picked = a1; return 0;
       // A grid of 2 rows, its cells of 100 x 90 every 100, and their records.
-      case 0x001e183cu: return kCells + a1 * 0x100;
-      case 0x001e1814u: return kCells + 0x8000u + a1 * 0x100;
+      case 0x001e183cu: return (a0 == kRow ? kRowCells : kCells) + a1 * 0x100;
+      case 0x001e1814u: return (a0 == kRow ? memory.load32(kRow + 0x168) : kCells + 0x8000u) + a1 * 0x100;
+      case 0x001e2b00u: return a0 == kRow ? 4 : 6;
+      case 0x001a55d0u: return a0;
+      case 0x0016635cu:  // the sizes of the row of cells and of the clip
+        real(a3, a0 == kRow ? 200.0f : 0.0f);
+        real(t0, a0 == kRow ? 90.0f : 0.0f);
+        return 0;
       case 0x001e3c4cu: memory.store32(a0 + 0x19c, a1); return 0;
       case 0x001e7244u: notified = a0; CHECK(a1 == kContext); return 0;
       case 0x001620e8u: return a0 == greyed;
       case 0x0031c7a4u: CHECK(a0 == kMenu + 0x138); index = a1; return 0;
       case 0x001ab5e8u: CHECK(a0 == kContext); memory.store32(kContext + 0xfc, a1); return 0;
       case 0x00165b98u: {  // entries of 100 x 20, one below the other
+        // A row of 200 with cells of 100, as far scrolled as the box says, at 200 below.
+        if (a0 == kRow || (a0 >= kRowCells && a0 < kClip)) {
+          const float place[4] = {a0 == kRow ? 0 : real(kRow + 0x194) + 100.0f * ((a0 - kRowCells) / 0x100), 200,
+                                  a0 == kRow ? 200.0f : 100.0f, 70};
+          write(a1, place, sizeof place);
+          return 0;
+        }
+        if (a0 == 0x0b002000u) {
+          const float place[4] = {0, 0, 480, 40};
+          write(a1, place, sizeof place);
+          return 0;
+        }
+        if (a0 == kClip) {
+          const float place[4] = {0, 0, 100, 100};
+          write(a1, place, sizeof place);
+          return 0;
+        }
         if (a0 == kSlider || a0 == kTrack || a0 == kPinch) {  // at 100, 200: 110 x 30, with 100 for 11 places of the pinch
           const float place[4] = {100, 200, a0 == kSlider ? 160.0f : a0 == kTrack ? 110.0f : 10.0f, 30};
           write(a1, place, sizeof place);
@@ -307,10 +340,10 @@ void test_mouse() {
   mouse.move({{120, 210}});
   CHECK(count(play(10), 0) == 10 && value() == 100);
   mouse.wheel(1);
-  CHECK(count(play(8), kRight) == 4);
+  CHECK(count(play(8), kRight) == 6);
   mouse.wheel(-1);
   held = play(8);
-  CHECK(count(held, kLeft) == 4 && !menu.follows());
+  CHECK(count(held, kLeft) == 6 && !menu.follows());
   mouse.move({{30, 20}});
   mouse.click(false, true);
   mouse.click(false, false);
@@ -322,10 +355,25 @@ void test_mouse() {
   play(1);
   // The wheel taps, and gives the pointer back to the focus as the pad does.
   mouse.wheel(-2);
+  CHECK(play(1) == std::vector<std::uint32_t>{0});  // nothing below that scrolls: keys, from the next picture on
   held = play(18);
-  CHECK(count(held, kDown) == 8 && held[0] == kDown && held[4] == 0 && held[8] == kDown && menu.follows());
+  CHECK(count(held, kDown) == 12 && held[0] == kDown && held[6] == 0 && held[8] == kDown && menu.follows());
   mouse.wheel(1);
-  CHECK(count(play(8), kUp) == 4);
+  CHECK(count(play(9), kUp) == 6);
+  // Over a row of cards it goes sideways. It turns the main menu's pages, but not from a page that lies over that.
+  gt::pc::g_card_row = [] { return true; };
+  mouse.wheel(-1);
+  CHECK(count(play(9), kRight) == 6);
+  gt::pc::g_card_row = nullptr;
+  gt::pc::MenuTurns turns;
+  turns.open = turns.covered = true;
+  mouse.turns(&turns);
+  mouse.wheel(-1);
+  CHECK(count(play(9), kDown) == 6 && turns.steps == 0);
+  turns.covered = false;
+  mouse.wheel(-1);
+  CHECK(turns.steps == 1);
+  mouse.turns(nullptr);
   mouse.move({{20, 20}});
   play(1);
   CHECK(!menu.follows());
@@ -362,16 +410,11 @@ void test_mouse() {
   CHECK(cell_at(151, 150) == 3 && menu.notified == 0);
   CHECK(cell_at(150, 95) == 3 && cell_at(250, 150) == 3);  // between the cells; an empty one
   CHECK(cell_at(250, 50) == 4);
-  // From elsewhere the focus goes to the grid; in it, the grid passes it on.
-  CHECK(menu.focused == Menu::kFocused && cell_at(50, 50) == 0);
-  mouse.move({{51, 50}});
-  play(1);
-  CHECK(menu.picked == Menu::kGrid);
-  menu.focused = Menu::kCells;
-  menu.memory.store32(Menu::kCells + 0x4c, Menu::kGrid);
-  mouse.move({{52, 50}});
-  play(1);
-  CHECK(menu.picked == Menu::kCells);
+  // The cell itself gets the focus, at once.
+  CHECK(cell_at(50, 50) == 0);
+  mouse.move({{150, 50}});
+  play(2);
+  CHECK(menu.picked == Menu::kCells + 0x200);
   // Beside the picture, in a race (no pointer) and switched off: no buttons.
   mouse.move(std::nullopt);
   mouse.click(false, true);
@@ -396,6 +439,135 @@ void test_mouse() {
   mouse.off();
   menu.memory.store32(Menu::kContext + 0xfc, 1);
   CHECK(count(play(10), 0) == 10 && menu.follows());
+}
+
+// A row of four brands of which two show (MIconBox, 0x1e1724 keeps the selected one at its point), and a
+// page of which not all shows (MScrollClip): what the pointer selects must not move them.
+void test_scrolling() {
+  Menu menu;
+  gt::pc::MenuMouse mouse;
+  const auto play = [&](int pictures, bool pad = false) {
+    std::vector<std::uint32_t> held;
+    for (int i = 0; i < pictures; ++i) {
+      held.push_back(mouse.frame(pad));
+      mouse.tick(menu, Menu::kDevice);
+    }
+    return held;
+  };
+  const auto pressed = [](const std::vector<std::uint32_t>& held) {
+    return std::count_if(held.begin(), held.end(), [](std::uint32_t b) { return b != 0; });
+  };
+  menu.memory.store32(Menu::kRow, kImageBase + 0x004c53b0u);
+  menu.memory.store32(Menu::kRow + 4, 1);
+  for (const auto& [at, value] : {std::pair{0x154u, 4u}, {0x158u, 1u}, {0x1bcu, 3u}, {0x19cu, 0u}, {0x1a8u, 0xfffffffeu},
+                                  {0x168u, Menu::kRowCells + 0x8000u}})
+    menu.memory.store32(Menu::kRow + at, value);
+  for (const auto& [at, value] : {std::pair{0x140u, 0.5f}, {0x144u, 0.5f}, {0x160u, 100.0f}, {0x164u, 70.0f}})
+    menu.real(Menu::kRow + at, value);
+  for (std::uint32_t i = 0; i < 4; ++i) menu.memory.store32(Menu::kRowCells + 0x8000u + i * 0x100 + 0x20, 0x30000);
+  menu.below(Menu::kRow);
+  const auto selected = [&] { return menu.memory.load32(Menu::kRow + 0x19c); };
+  // Where the game scrolls the row to (0x1e1724).
+  const auto scroll_of_game = [&] {
+    const float point = menu.real(Menu::kRow + 0x140);
+    return std::clamp(200 * point - (100.0f * selected() + point * 100), -200.0f, 0.0f);
+  };
+  // The second brand, half of the view: selected, and the row stays where it is.
+  mouse.move({{150, 220}});
+  play(2);
+  CHECK(selected() == 1 && menu.picked == Menu::kRowCells + 0x100 && scroll_of_game() == 0);
+  mouse.move({{50, 220}});
+  play(5);
+  CHECK(selected() == 0 && scroll_of_game() == 0);
+  // The wheel scrolls it by one, and the brand that comes below the pointer is the selected one.
+  mouse.wheel(-1);
+  play(2);
+  CHECK(scroll_of_game() == -100);
+  menu.real(Menu::kRow + 0x194, -100);  // the game has drawn it there
+  play(5);
+  CHECK(selected() == 1 && scroll_of_game() == -100);
+  // The arrow at the end, where a part of no brand is selected by hovering: a click scrolls, nothing opens.
+  mouse.move({{190, 235}});
+  play(5);
+  CHECK(selected() == 1);
+  mouse.click(false, true);
+  mouse.click(false, false);
+  CHECK(pressed(play(10)) == 0 && scroll_of_game() == -200);
+  menu.real(Menu::kRow + 0x194, -200);
+  play(5);
+  CHECK(selected() == 3 && scroll_of_game() == -200);  // at the end there is no arrow
+  // Keys or pad: the row is the game's again.
+  play(1, true);
+  CHECK(menu.real(Menu::kRow + 0x140) == 0.5f);
+  // Filled anew while the mouse holds it: its own point, and at once where that puts it.
+  mouse.move({{40, 220}});
+  play(5);
+  CHECK(menu.real(Menu::kRow + 0x140) != 0.5f);
+  menu.memory.store32(Menu::kRow + 0x168, Menu::kRowCells + 0x9000u);
+  menu.below(0);
+  mouse.move({{10, 10}});
+  play(1);
+  CHECK(menu.real(Menu::kRow + 0x140) == 0.5f && menu.memory.load32(Menu::kRow + 0x1a8) == 0xffffffffu);
+
+  // A row without ends (the theatre) slides the selected one to its middle: pointing at one beside it
+  // moves nothing, a click brings it there and opens nothing, the wheel and the game's arrows turn it.
+  menu.memory.store32(Menu::kRow + 0x150, 4);
+  menu.memory.store32(Menu::kRow + 0x168, Menu::kRowCells + 0x8000u);
+  menu.memory.store32(Menu::kRow + 0x19c, 0);
+  menu.real(Menu::kRow + 0x194, 0);
+  menu.below(Menu::kRow);
+  play(6, true);
+  mouse.move({{150, 220}});
+  CHECK(pressed(play(8)) == 0 && selected() == 0);
+  mouse.click(false, true);
+  mouse.click(false, false);
+  CHECK(pressed(play(10)) == 0 && selected() == 1);
+  mouse.wheel(-1);
+  auto held = play(12);
+  CHECK(std::count(held.begin(), held.end(), 0x20u) == 6 && pressed(held) == 6);
+  constexpr std::uint32_t kComposite = 0x0b000000u, kYes = 0x0b001000u, kHeader = 0x0b003000u, kArrows = 0x0b002000u;
+  menu.memory.store32(Menu::kPage, kComposite);
+  menu.memory.store32(kComposite + 0x19c, kImageBase + kYes);
+  menu.memory.store32(Menu::kPage + 0xf4, kHeader);  // the arrows in a part of the page
+  menu.memory.store32(kHeader, kComposite);
+  menu.memory.store32(kHeader + 0xf4, kArrows);
+  menu.memory.store32(kArrows, kImageBase + 0x004c4c48u);
+  menu.memory.store32(kArrows + 0xe0, 0);
+  menu.memory.store32(kArrows + 0xf4, Menu::kEntries[0]);  // at 10, 10 and 10, 30
+  mouse.move({{20, 35}});
+  play(5);
+  mouse.click(false, true);
+  mouse.click(false, false);
+  held = play(12);
+  CHECK(std::count(held.begin(), held.end(), 0x80u) == 6 && pressed(held) == 6);  // the one at the left: back
+  menu.memory.store32(Menu::kPage + 0xf4, 0);
+  // A list of whole pages (the manual's topics) is not scrolled: the wheel presses down, which scrolls the text.
+  menu.memory.store32(Menu::kRow + 0x150, 0);
+  menu.real(Menu::kRow + 0x160, 200);
+  mouse.move({{150, 220}});
+  play(5);
+  mouse.wheel(-1);
+  held = play(12);
+  CHECK(std::count(held.begin(), held.end(), 0x40u) == 6 && pressed(held) == 6);
+  menu.below(0);
+
+  // A scrolling page that follows the focus is manual under the mouse; the wheel scrolls it.
+  menu.memory.store32(Menu::kPage + 0xf4, Menu::kClip);
+  menu.memory.store32(Menu::kClip, kImageBase + 0x004c7e20u);
+  menu.memory.store32(Menu::kClip + 4, 1);
+  menu.memory.store32(Menu::kClip + 0x130, Menu::kContent);
+  menu.real(Menu::kClip + 0x148, -50);
+  const auto mode = [&] { return menu.memory.load32(Menu::kClip + 0x120); };
+  mouse.move({{20, 20}});
+  play(4);
+  CHECK(mode() == 2);
+  mouse.wheel(-1);
+  CHECK(pressed(play(4)) == 0 && menu.real(Menu::kClip + 0x138) == -36);
+  mouse.wheel(-1);
+  play(4);
+  CHECK(menu.real(Menu::kClip + 0x138) == -50);
+  play(1, true);
+  CHECK(mode() == 0);
 }
 
 struct TestHost final : gt::pc::Host {
@@ -431,6 +603,7 @@ struct TestHost final : gt::pc::Host {
 
 int main() {
   test_mouse();
+  test_scrolling();
   Fake g;
   TestHost host;
   const std::uint32_t out = 0x09200000u, argv = 0x09200100u;

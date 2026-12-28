@@ -285,11 +285,10 @@ async fn scan_upload(state: &AppState, upload: &Received) -> Result<ScanReport, 
     // A scan that times out keeps running, and keeps the slot until it ends.
     let permit = Arc::clone(&upload.permit);
     let path = upload.staged.path().to_path_buf();
-    let known = state.known_hashes.clone();
     let limits = scan_limits(state);
     let join = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        gtcore::scan::scan_package_with_limits(&path, &known, &limits)
+        gtcore::scan::scan_package_with_limits(&path, &limits)
     });
     let timeout = Duration::from_secs(state.config.scan_timeout_secs);
     match tokio::time::timeout(timeout, join).await {
@@ -423,6 +422,9 @@ fn may_add_version(state: &AppState, mod_id: &str, user_id: i64) -> Result<(), A
     }
     if row.status == "removed" {
         return Err(ApiError::conflict("mod_removed", "mod is removed and cannot receive new versions"));
+    }
+    if let Some(reason) = &row.takedown {
+        return Err(crate::db::taken_down(reason));
     }
     Ok(())
 }

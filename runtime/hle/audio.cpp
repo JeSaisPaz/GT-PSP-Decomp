@@ -128,8 +128,16 @@ void register_audio(psprecomp::Runtime &rt) {
             // __sceSasSetSimpleADSR(core, voice, env1, env2)
             return v.env.set_simple(arg[0], arg[1]) ? 0u : 0x80420013u;
         });
-        voice_call(0x76F01ACAu, [](Sas::Voice &, std::uint32_t voice, const std::uint32_t *) -> std::uint32_t {
-            return g_sas.key_on(voice) ? 0u : 0x80420016u;
+        reg("sceSasCore", 0x76F01ACAu, [](Runtime &rt, AllegrexContext &ctx) {  // __sceSasSetKeyOn(core, voice)
+            const std::uint32_t voice = ctx.gpr[5];
+            if (voice >= Sas::kVoices) { ctx.set_gpr(2, kSasBadVoice); return; }
+            const bool on = g_sas.key_on(voice);
+            if (on) {
+                Sas::Voice &v = g_sas.voices[voice];
+                v.muted = g_sample_hook && rt.memory().contains(v.vag, v.size) &&
+                          g_sample_hook(rt.memory().raw_pointer(v.vag, v.size), v.size, v.volume[0], v.volume[1]);
+            }
+            ctx.set_gpr(2, on ? 0u : 0x80420016u);
         });
         voice_call(0xA0CF2FA4u, [](Sas::Voice &, std::uint32_t voice, const std::uint32_t *) -> std::uint32_t {
             return g_sas.key_off(voice) ? 0u : 0x80420016u;

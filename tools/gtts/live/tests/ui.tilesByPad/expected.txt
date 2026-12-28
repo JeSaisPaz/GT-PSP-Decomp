@@ -1,0 +1,17 @@
+tile register t0
+tile register t1
+tile register t2
+tile register t3
+tile register t4
+observed cash={cash} day={day} ac427={ac427} ...
+tiles page 1
+log pressed t3
+log pressed t2
+log pressed t1
+log pressed t0
+tiles page 2
+log pressed t4
+tiles page 1
+tiles page 0
+observed cash={cash} day={day} ac427={ac427} ...
+observed cash={cash} day={day} ac427={ac427} ...

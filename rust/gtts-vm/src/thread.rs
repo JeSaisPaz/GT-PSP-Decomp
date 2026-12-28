@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::adc::{FrameDef, Module};
+use crate::adc::{FrameDef, Module, Operands};
 use crate::error::{VmError, VmResult};
 use crate::frame::{
     CallFrame, Code, ControlEntry, LValue, ModuleId, StackVal, Thread, ThreadId, ThreadState,
@@ -23,6 +23,16 @@ pub struct VmConfig {
     pub trace_objects: bool,
 }
 
+/// A line of a script's source at which the host is told (`Host::on_breakpoint`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Breakpoint {
+    pub id: u32,
+    pub module: ModuleId,
+    /// The file as the build names it (`main.ts`, and `scripts/lib/x.ts` for one it imports).
+    pub source: String,
+    pub line: u32,
+}
+
 pub struct Vm {
     pub store: ObjectStore,
     pub modules: Vec<Module>,
@@ -38,6 +48,10 @@ pub struct Vm {
     /// Source path associated with each module/root scope, used by HModule.load
     /// to resolve relative script names (for example `scripts/gt5m/Application.ad`).
     scope_sources: HashMap<ObjId, String>,
+    breakpoints: Vec<Breakpoint>,
+    next_breakpoint: u32,
+    /// Where they stop: (frame definition allocation, instruction) to the breakpoint's id.
+    stops: HashMap<(usize, usize), u32>,
     pub trace: Trace,
     pub scheduler: Scheduler,
     pub config: VmConfig,
@@ -60,6 +74,26 @@ pub struct Vm {
     pub sync_depth: usize,
     pub max_string_bytes: u64,
     pub string_quota_used: u64,
+}
+
+/// The first instruction of each stretch of code on `line` of `source`, in `frame` and the functions in it.
+fn line_starts(frame: &Rc<FrameDef>, source: &str, line: u32, found: &mut Vec<(usize, usize)>) {
+    let mut file = frame.source.as_deref();
+    let mut inside = false;
+    for (pc, instr) in frame.instructions.iter().enumerate() {
+        if let (Opcode::SourceFile, Operands::Symbol(name)) = (instr.op, &instr.operands) {
+            file = Some(name);
+            continue;
+        }
+        let here = instr.line == line && file == Some(source);
+        if here && !inside {
+            found.push((Rc::as_ptr(frame) as usize, pc));
+        }
+        inside = here;
+        if let Some(child) = &instr.child {
+            line_starts(child, source, line, found);
+        }
+    }
 }
 
 pub(crate) enum CallOutcome {
@@ -101,6 +135,9 @@ impl Vm {
             frame_scopes: HashMap::new(),
             frame_indices: HashMap::new(),
             scope_sources: HashMap::new(),
+            breakpoints: Vec::new(),
+            next_breakpoint: 1,
+            stops: HashMap::new(),
             trace,
             scheduler: Scheduler::new(),
             config,
@@ -202,6 +239,36 @@ impl Vm {
         Ok(self.load_module(module))
     }
 
+    /// Tells the host each time a run comes to `line` of `source` in `module`, in every function that has code on it.
+    /// Answers the breakpoint's id: that of the one already there, if any.
+    pub fn set_breakpoint(&mut self, module: ModuleId, source: &str, line: u32) -> VmResult<u32> {
+        if let Some(there) = self.breakpoints.iter().find(|b| b.module == module && b.line == line && b.source == source) {
+            return Ok(there.id);
+        }
+        let mut found = Vec::new();
+        line_starts(&self.module(module)?.root, source, line, &mut found);
+        if found.is_empty() {
+            return Err(VmError::runtime("NO_CODE_ON_LINE", format!("{source}:{line} has no code to stop at")));
+        }
+        let id = self.next_breakpoint;
+        self.next_breakpoint += 1;
+        self.stops.extend(found.into_iter().map(|at| (at, id)));
+        self.breakpoints.push(Breakpoint { id, module, source: source.to_string(), line });
+        Ok(id)
+    }
+
+    /// Whether there was one with this id.
+    pub fn clear_breakpoint(&mut self, id: u32) -> bool {
+        let before = self.breakpoints.len();
+        self.breakpoints.retain(|b| b.id != id);
+        self.stops.retain(|_, stop| *stop != id);
+        self.breakpoints.len() != before
+    }
+
+    pub fn breakpoints(&self) -> &[Breakpoint] {
+        &self.breakpoints
+    }
+
     pub fn current_thread_id(&self) -> u32 {
         self.current_thread.unwrap_or(0)
     }
@@ -291,7 +358,7 @@ impl Vm {
             .threads
             .get_mut(id)
             .ok_or_else(|| VmError::runtime("BAD_THREAD", format!("no thread {}", id)))?;
-        if th.state == ThreadState::Yielded {
+        if matches!(th.state, ThreadState::Yielded | ThreadState::Breakpoint) {
             th.state = ThreadState::Running;
         }
         Ok(())
@@ -343,7 +410,7 @@ impl Vm {
                 }
                 Err(err)
             }
-            ThreadState::Yielded | ThreadState::Done | ThreadState::Returned => {
+            ThreadState::Yielded | ThreadState::Breakpoint | ThreadState::Done | ThreadState::Returned => {
                 Ok(self.thread_result(id)?)
             }
             ThreadState::Error => {
@@ -402,6 +469,15 @@ impl Vm {
                         .unwrap_or_else(|| VmError::runtime("THREAD_ERROR", "thread failed"));
                     return Err(err);
                 }
+                ThreadState::Breakpoint => {
+                    self.trace.record(TraceEvent::ThreadTransition {
+                        thread: tid,
+                        from: "running",
+                        to: "breakpoint",
+                    });
+                    self.scheduler.push_back(tid);
+                    break;
+                }
             }
         }
         let pending: Vec<ThreadId> = self.scheduler.queue().iter().copied().collect();
@@ -409,7 +485,7 @@ impl Vm {
     }
 
     pub(crate) fn run_loop(&mut self, th: &mut Thread, budget: u32, host: &mut dyn Host) -> VmResult<()> {
-        if matches!(th.state, ThreadState::Done | ThreadState::Returned | ThreadState::Error | ThreadState::Yielded) {
+        if matches!(th.state, ThreadState::Done | ThreadState::Returned | ThreadState::Error | ThreadState::Yielded | ThreadState::Breakpoint) {
             return Ok(());
         }
         self.steps += 1;
@@ -458,6 +534,14 @@ impl Vm {
             let instr = frame_rc.instructions[pc_before].clone();
             if instr.line != 0 && crate::opcodes::opcode_sets_line(instr.op) {
                 th.line = instr.line;
+            }
+            if !self.stops.is_empty()
+                && let Some(&id) = self.stops.get(&(Rc::as_ptr(&frame_rc) as usize, pc_before))
+            {
+                if host.on_breakpoint(id, th, self) {
+                    th.state = ThreadState::Breakpoint;
+                    return Ok(());
+                }
             }
             th.pc = pc_before + 1;
             self.instructions_executed += 1;
@@ -537,6 +621,7 @@ impl Vm {
                         _ => continue,
                     }
                 }
+                ThreadState::Breakpoint => return Ok(()),
                 ThreadState::Error => {
                     let err = th
                         .error
@@ -632,6 +717,10 @@ impl Vm {
         self.run_loop(&mut th, budget, host)?;
         match th.state {
             ThreadState::Returned | ThreadState::Done | ThreadState::Yielded => Ok(th.result.clone()),
+            ThreadState::Breakpoint => Err(VmError::runtime(
+                "BREAKPOINT_REENTRANT",
+                "a breakpoint cannot pause a script called inside a native",
+            )),
             ThreadState::Error => Err(th
                 .error
                 .clone()
@@ -1156,6 +1245,10 @@ impl Vm {
         self.run_loop(&mut sub, budget, host)?;
         match sub.state {
             ThreadState::Returned | ThreadState::Done => Ok(Value::Bool(true)),
+            ThreadState::Breakpoint => Err(VmError::runtime(
+                "BREAKPOINT_REENTRANT",
+                "a breakpoint cannot pause a module loaded inside a native",
+            )),
             ThreadState::Error => Err(sub
                 .error
                 .clone()

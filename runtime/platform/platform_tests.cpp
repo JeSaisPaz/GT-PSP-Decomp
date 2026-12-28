@@ -7,13 +7,16 @@
 #include "platform/gpu_ge_motion.hpp"
 #include "platform/gpu_ge_parts.hpp"
 #include "platform/window.hpp"
+#include "ge/ge.hpp"
 #include "ge/vertex.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -258,6 +261,151 @@ void test_textures_drawn_again() {
     gt::platform::GpuGe::Between b;
     const std::vector<uint32_t> again = gpu->read_between(1.0f, b);
     check(!again.empty() && (again[136 * 480 + 240] & 0xFFFFFFu) == 0xFFu, "a frame that is drawn again keeps its textures");
+}
+
+std::vector<uint8_t> test_file(const char *name) {
+    std::ifstream in(std::string(GT_REPO_ROOT "/runtime/mod/tests/data/") + name, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// The parts of a car's file as they are drawn, and its shadow, blur and damaged files.
+void test_car_model() {
+    using gt::platform::CarModel;
+    std::string why;
+    const auto car = gt::platform::make_car_model(test_file("box.gtcar"), {}, why);
+    check(car != nullptr && why.empty(), "the test car is read");
+    if (car == nullptr) return;
+    check(car->triangles[0] > car->triangles[1] && car->triangles[1] > 0 && car->triangles[2] == 0, "it has two levels of detail");
+    check(car->interior && std::fabs(car->turns[CarModel::kFrontLeft].pivot[0] - 0.75f) < 1e-4f, "its interior and its wheels are found");
+    for (uint32_t w = 0; w < 4; ++w) {
+        float far = 0, lit = 0;
+        for (uint32_t i = 0; i < car->blurs[w].indices; ++i) {
+            const auto &v = car->vertices[car->indices[car->blurs[w].first_index + i]];
+            far = std::max(far, std::hypot(v.position[1], v.position[2]));
+            lit = std::max(lit, v.tangent[0]);
+            check(v.position[0] * (w % 2 == 0 ? 1.0f : -1.0f) > 0.0f, "the blur of a wheel is on its outside");
+        }
+        check(std::fabs(far - 0.32f) < 0.01f && lit > 0.015f && lit < 0.025f, "it is as large as the wheel and has its colour");
+    }
+    // Below the car it is dark, past its ends it is not.
+    float middle = 0, edge = 0;
+    for (uint32_t i = 0; i < car->under.indices; ++i) {
+        const auto &v = car->vertices[car->indices[car->under.first_index + i]];
+        if (std::hypot(v.position[0], v.position[2]) < 0.2f) middle = std::max(middle, v.uv[0]);
+        if (std::fabs(v.position[2]) > 2.3f) edge = std::max(edge, v.uv[0]);
+    }
+    check(middle > 0.8f && edge < 0.3f, "the ground is dark under the car alone");
+    // The needle stands at the end of its dial, the steering wheel is straight, and a wheel is where the game's is.
+    gt::ge::CarMark mark;
+    mark.body = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    for (auto &turn : mark.turn) turn = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    mark.rise[1] = 0.05f;
+    mark.speed = 400;
+    float m[3][4];
+    gt::platform::place_part(mark, *car, CarModel::kSpeed, m);
+    check(std::fabs(m[0][0] - std::cos(4.5f)) < 1e-4f && std::fabs(m[1][0] - std::sin(4.5f)) < 1e-4f && std::fabs(m[1][3] - 0.92f) < 1e-4f,
+          "a needle turns around its axis and stops at its end");
+    gt::platform::place_part(mark, *car, CarModel::kSteeringWheel, m);
+    check(std::fabs(m[0][0] - 1) < 1e-3f, "the steering wheel is straight when the wheels are");
+    gt::platform::place_part(mark, *car, CarModel::kFrontRight, m);
+    check(std::fabs(m[1][3] - 0.37f) < 1e-4f, "a wheel moves up in the car");
+
+    const std::vector<uint8_t> design = test_file("box.1.gtpaint");
+    const auto painted = gt::platform::make_car_model(test_file("box.gtcar"), design, why);
+    check(painted != nullptr && painted->used[0][0] == 3 && painted->pictures[3].is.width == 64, "a paint design takes the place of the paint's picture");
+    std::vector<uint8_t> cut = test_file("box.gtcar");
+    cut.resize(cut.size() / 2);
+    check(gt::platform::make_car_model(cut, {}, why) == nullptr && !why.empty(), "a damaged car is refused, with a reason");
+    why.clear();
+    check(gt::platform::make_car_model(test_file("box.gtcar"), {design.begin(), design.end() - 100}, why) == nullptr && !why.empty(), "so is one with a damaged design");
+    // A mirror ball that is white at its top: rougher sizes keep it so, and the corners outside of it are not dark.
+    std::vector<uint8_t> ball(8 * 8 / 2);
+    for (size_t block = 0; block < 4; ++block) std::fill_n(ball.begin() + static_cast<long>(block * 8) + 4, 4, block < 2 ? uint8_t{0xFF} : uint8_t{0});
+    const auto sizes = gt::platform::reflection_sizes(ball.data(), 8);
+    check(sizes.size() == 4 && sizes[3].size() == 1 && sizes[0].size() == 64, "a reflection has every size down to one pixel");
+}
+
+// A car of the game between two marks of the list gives way to its own model, in a mirror too; without one, and after
+// the marks, the game's drawing stays.
+void test_own_car() {
+    using namespace gt::ge;
+    constexpr uint32_t kFrame = 0x04000000, kVertices = 0x08000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: cars not tested: %s\n", e.what());
+        return;
+    }
+    // The game's car is a triangle over the middle of the picture, what it draws next one over the left half.
+    const float triangles[2][9] = {{-9, -9, -8, 9, -9, -8, 0, 12, -8}, {-9, -9, -8, -0.2f, -9, -8, -0.2f, 12, -8}};
+    std::memcpy(ram.data(), triangles, sizeof triangles);
+    std::string why;
+    const auto model = gt::platform::make_car_model(test_file("box.gtcar"), {}, why);
+    CarMark mark;
+    mark.car = 1;
+    mark.model = gpu->add_car(model, why);
+    if (mark.model == 0) {
+        std::printf("platform_tests: cars not tested: %s\n", why.c_str());
+        return;
+    }
+    mark.reflects = {0.4f, 0.4f, 0.4f};
+    for (auto &turn : mark.turn) turn = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    GeEngine engine(guest);
+    engine.set_backend(gpu.get());
+    engine.car_mark = [&](uint32_t number) { return number == 1 ? &mark : nullptr; };
+    const auto word = [&](uint32_t op, uint32_t data) { engine.execute(op << 24 | (data & 0xFFFFFFu)); };
+    const auto number = [&](uint32_t op, float v) { word(op, std::bit_cast<uint32_t>(v) >> 8); };
+    const auto matrix = [&](uint32_t op, std::initializer_list<float> m) {
+        word(op, 0);
+        for (const float v : m) number(op + 1, v);
+    };
+    // A lamp beside the camera, where the nose does not mirror it: a side seen from inside is dark. The colour in the middle and in the left half, with the car's matrix scaled sideways by `side`.
+    const auto picture = [&](uint32_t marked, float side) {
+        mark.body = {side, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.45f, -5, 1};  // it looks at the camera, its nose in the middle
+        word(0x9C, kFrame), word(0x9D, 0x040200), word(0xD2, 3), word(0x9E, 0x110000), word(0x9F, 0x040200);
+        word(0xD4, 0), word(0xD5, 271 << 10 | 479), word(0x15, 0), word(0x16, 271 << 10 | 479);
+        number(0x42, 240), number(0x43, -136), number(0x44, -32767), number(0x45, 2048), number(0x46, 2048), number(0x47, 32767);
+        word(0x4C, (2048 - 240) << 4), word(0x4D, (2048 - 136) << 4), word(0xD6, 0), word(0xD7, 65535);
+        matrix(0x3A, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        matrix(0x3C, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        matrix(0x3E, {1, 0, 0, 0, 0, 1.76f, 0, 0, 0, 0, -1.02f, -1, 0, 0, -1.01f, 0});
+        word(0x18, 1), word(0x5F, 0), number(0x63, 1), number(0x64, 0), number(0x65, 1), word(0x8F, 0), word(0x90, 0x707070), word(0x23, 0), word(0xE7, 0), word(0x50, 1), word(0x58, 0xFF);
+        gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
+        gpu->clear({.color = true, .alpha = true, .depth = true});
+        word(0x10, 0x080000), word(0x01, kVertices & 0xFFFFFFu), word(0x12, 3 << 7);
+        word(0x11, marked);
+        word(0x55, 0x00FF00);
+        word(0x04, 3 << 16 | 3);
+        word(0x11, 0);
+        word(0x55, 0xFF0000);
+        word(0x04, 3 << 16 | 3);
+        engine.flush();
+        uint32_t w = 0, h = 0;
+        const std::vector<uint32_t> px = gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
+        struct Colours {
+            uint32_t car, glass, after;
+        };
+        return Colours{px[130 * w + 245] & 0xFFFFFFu, px[110 * w + 230] & 0xFFFFFFu, px[200 * w + 80] & 0xFFFFFFu};
+    };
+    const auto red = [](uint32_t c) { return (c & 255u) > 120 && (c >> 8 & 255u) < 110 && c >> 16 < 110; };
+    const auto early = picture(1, 1), own = picture(1, 1), mirrored = picture(1, -1), game = picture(2, 1);
+    check(early.car == 0 && early.after == 0xFF0000u, "until it is on the card there is no car, not the game's either");
+    check(red(own.car), "a car's own model is drawn in place of the game's");
+    check(red(mirrored.car), "a mirror shows the same sides of it");
+    check(own.after == 0xFF0000u && game.after == 0xFF0000u, "what the game draws after the car stays");
+    check(game.car == 0x00FF00u, "a car without a model of its own is the game's");
+    check(own.glass != 0xFF0000u && own.glass >> 16 > 90, "what is drawn behind it later is seen through its glass");
+    mark.colour = 1;
+    const auto blue = picture(1, 1).car;
+    check(blue >> 16 > (blue & 255u) + 40, "it has the colour that was chosen");
+    mark.colour = 200;
+    check(picture(1, 1).car == blue, "a colour it does not have is its last one");
+    gpu->drop_car(mark.model);
+    for (int i = 0; i < 12; ++i) (void)picture(1, 1);
+    check(picture(1, 1).car == 0 && picture(2, 1).car == 0x00FF00u, "a car given back is drawn no more");
 }
 
 // A drawing of four times the size that covers 10x8 of the game's 16x8 texture: red, then white at half alpha.
@@ -786,6 +934,8 @@ int main() {
     test_picture_on_display();
     test_textures_drawn_again();
     test_drawing();
+    test_car_model();
+    test_own_car();
     test_draw_parts();
     test_long_draws();
     test_swapchain_size();

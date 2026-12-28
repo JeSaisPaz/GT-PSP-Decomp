@@ -155,6 +155,124 @@ void values() {
   check(m.press(99 * 4096).nil() && m.press(-1).nil() && m.set(-1, 0).nil(), "a line that is not there");
 }
 
+Value at(const char* id, int x, int y, int w, int h) {
+  return Map{{"id", id}, {"label", id}, {"x", x}, {"y", y}, {"width", w}, {"height", h}};
+}
+// A world map as a career mod lays it out: thirteen places over the whole screen.
+List world() {
+  return {at("japan", 405, 69, 50, 65),     at("europe", 229, 51, 48, 64),  at("america", 75, 55, 67, 73),
+          at("beginner", 0, 124, 69, 71),   at("amateur", 59, 141, 71, 72), at("pro", 178, 130, 67, 78),
+          at("extreme", 254, 145, 67, 60),  at("endurance", 322, 134, 69, 64), at("rally", 124, 123, 67, 60),
+          at("special", 153, 54, 64, 73),   at("onemake", 312, 72, 64, 43), at("beyond", 3, 79, 68, 46),
+          at("bounty", 397, 150, 72, 54)};
+}
+Value map_item(List places, Map more = {}) {
+  Map out{{"kind", "map"}, {"id", "world"}, {"picture", "logo"}, {"places", std::move(places)}, {"onPress", kFunction}};
+  for (auto& field : more) out.push_back(std::move(field));
+  return out;
+}
+
+void maps() {
+  check(refused(page({map_item(world())})).empty(), "a map of thirteen places");
+  check(refused(page({map_item({})})).find("1 to 32 places") != std::string::npos, "a map needs a place");
+  check(refused(page({map_item(List(33, at("a", 0, 0, 1, 1)))})).find("1 to 32 places") != std::string::npos, "at most 32");
+  check(refused(page({map_item({at("a", 0, 0, 9, 9), at("a", 9, 9, 9, 9)})})).find("used twice") != std::string::npos, "place ids are unique");
+  check(refused(page({map_item({at("a", 470, 0, 11, 9)})})).find("on the screen") != std::string::npos, "not past the right edge");
+  check(refused(page({map_item({at("a", 0, 270, 9, 3)})})).find("on the screen") != std::string::npos, "nor past the bottom");
+  check(refused(page({map_item({at("a", -1, 0, 9, 9)})})).starts_with("invalid_page"), "nor left of it");
+  check(refused(page({map_item({Map{{"id", "a"}}})})).find("x is missing") != std::string::npos, "a place needs its rectangle");
+  check(refused(page({map_item({Map{{"id", "a"}, {"x", 0}, {"y", 0}, {"width", 9}, {"height", 9}, {"picture", "none"}}})})).starts_with("unknown_picture"),
+        "a place's picture must be the mod's");
+  check(refused(page({map_item(world(), {{"chosen", "mars"}})})).find("chosen") != std::string::npos, "the chosen place must be one of them");
+  check(refused(page({map_item(world()), button("b")})) == "invalid_page: page: a map or a card row must be the only item", "a map is alone on its page");
+
+  PageModel m = model();
+  std::string id;
+  check(!m.open(0, page({map_item(world(), {{"chosen", "japan"}})}), id), "opens");
+  Value shown = m.view();
+  check(shown["map"] == Value("logo") && shown["lines"].list()->size() == 13 && shown["barPart"].nil(), "the map and all its places, no scroll bar");
+  const auto chosen = [&] { return m.press(*m.view()["focus"].integer())["payload"]["place"]; };
+  check(chosen() == Value("japan"), "starts on the chosen place");
+  const Value first = (*shown["lines"].list())[0];
+  check(first["x"] == Value(405.0f) && first["y"] == Value(69.0f) && first["kind"] == Value("place"), "places are told where they are on the screen");
+
+  const std::pair<const char*, const char*> ways[] = {{"left", "onemake"}, {"left", "europe"},  {"left", "special"}, {"left", "america"},
+                                                      {"left", "beyond"},  {"down", "beginner"}, {"right", "amateur"}, {"right", "rally"},
+                                                      {"right", "pro"},    {"right", "extreme"}, {"right", "endurance"}, {"right", "bounty"}};
+  for (const auto& [way, place] : ways) check(m.key(way) && chosen() == Value(place), place);
+  check(!m.key("right") && !m.key("down") && !m.key("pagedown"), "nothing further that way");
+  check(m.key("up") && chosen() == Value("japan"), "up to japan");
+  check(m.key("up") && m.view()["focus"] == Value(-1), "above the topmost is the way back");
+  check(m.key("down") && chosen() == Value("japan"), "and down returns to the last place");
+
+  // The mouse stands on a place, then the mod moves the choice and changes the picture.
+  m.focus(1);
+  check(chosen() == Value("europe"), "the mouse chooses");
+  check(!m.update(0, id, Map{{"items", List{Map{{"id", "world"}, {"chosen", "rally"}}}}}), "a change of the chosen place");
+  check(chosen() == Value("rally"), "moves the choice");
+  check(!m.update(0, id, Map{{"items", List{Map{{"id", "world"}, {"disabled", true}}}}}) && m.view()["focus"] == Value(-1), "a disabled map offers only the way back");
+}
+
+Value card(const char* id, Map more = {}) {
+  Map out{{"id", id}, {"picture", "logo"}, {"title", std::string("Cup ") + id}};
+  for (auto& field : more) out.push_back(std::move(field));
+  return out;
+}
+Value card_row(List cards, Map more = {}) {
+  Map out{{"kind", "cards"}, {"id", "hall"}, {"cards", std::move(cards)}, {"onPress", kFunction}};
+  for (auto& field : more) out.push_back(std::move(field));
+  return out;
+}
+
+void card_rows() {
+  check(refused(page({card_row({card("a")})})).empty(), "a row of one card");
+  check(refused(page({card_row({})})).find("1 to 200 cards") != std::string::npos, "a row needs a card");
+  check(refused(page({card_row(List(201, card("a")))})).find("1 to 200 cards") != std::string::npos, "at most 200");
+  check(refused(page({card_row({card("a"), card("a")})})).find("used twice") != std::string::npos, "card ids are unique");
+  check(refused(page({card_row({Map{{"id", "a"}}})})).find("picture is missing") != std::string::npos, "a card needs its picture");
+  check(refused(page({card_row({card("a", {{"badge", "none"}})})})).starts_with("unknown_picture"), "a badge is a picture of the mod");
+  check(refused(page({card_row({card("a")}, {{"chosen", "z"}})})).find("chosen") != std::string::npos, "the chosen card must be one of them");
+  check(refused(page({card_row({card("a")}), button("b")})).find("only item") != std::string::npos, "a row is alone on its page");
+
+  List cards;
+  for (const char* id : {"a", "b", "c", "d", "e", "f", "g", "h"}) cards.push_back(card(id));
+  cards[2] = card("c", {{"disabled", true}, {"help", "Locked"}, {"badge", "logo"}});
+  PageModel m = model();
+  std::string id;
+  check(!m.open(0, page({card_row(cards, {{"chosen", "b"}})}), id), "opens");
+  const auto lines = [&] { return *m.view()["lines"].list(); };
+  const auto focus = [&] { return *m.view()["focus"].integer(); };
+  Value shown = m.view();
+  check(shown["caption"] == Value("Cup b") && shown["count"] == Value("2 / 8") && shown["before"] == Value(true) && shown["after"] == Value(true),
+        "the chosen card's name and place");
+  check(shown["lines"].list()->size() == 3, "only the three in view");
+  const Value middle = lines()[1];
+  check(middle["kind"] == Value("flyer") && middle["x"] == Value(82.0f) && middle["w"] == Value(316.0f) && middle["middle"] == Value(true) &&
+            middle["line"] == Value(focus()),
+        "the chosen one is in the middle and has the focus");
+  check(m.press(focus())["payload"]["card"] == Value("b"), "the middle card opens");
+
+  check(m.key("right") && m.view()["caption"] == Value("Cup c") && m.view()["help"] == Value("Locked"), "right brings the next one");
+  check(m.press(focus()).nil(), "a disabled card does not open");
+  check(lines()[1]["dull"] == Value(true) && lines()[1]["badge"] == Value("logo") && lines()[0]["dull"] == Value(false), "it is dimmed, with its badge");
+  check(m.key("pagedown") && m.view()["count"] == Value("8 / 8") && m.view()["after"] == Value(false) && lines().size() == 2, "five on, to the last");
+  check(!m.key("right"), "nothing past the last card");
+  check(m.key("pageup") && m.view()["caption"] == Value("Cup c"), "and five back");
+
+  // A card at a side comes to the middle when pressed; the mouse alone moves nothing.
+  const int side = *lines()[2]["line"].integer();
+  m.focus(side);
+  check(m.view()["caption"] == Value("Cup c") && focus() == side, "the mouse marks a side card and the row stays");
+  check(m.press(side).nil() && m.view()["caption"] == Value("Cup d"), "pressing it brings it to the middle");
+  check(m.press(focus())["payload"]["card"] == Value("d"), "then it opens");
+
+  check(m.key("up") && m.view()["focus"] == Value(-1) && !m.key("left") && m.key("down") && m.view()["caption"] == Value("Cup d"),
+        "the way back, and down to the same card");
+  check(!m.update(0, id, Map{{"items", List{Map{{"id", "hall"}, {"chosen", "h"}}}}}) && m.view()["caption"] == Value("Cup h"), "a change moves the row");
+  check(!m.update(0, id, Map{{"items", List{Map{{"id", "hall"}, {"cards", List{card("a"), card("b")}}}}}}) && m.view()["count"] == Value("1 / 2"),
+        "a shorter row starts over when its place is gone");
+}
+
 void lines_of_text() {
   check(wrapped("", 100) == std::vector<std::string>{""}, "an empty text is a line");
   check(wrapped("one two\nthree", 400) == std::vector<std::string>({"one two", "three"}), "a line break");
@@ -260,6 +378,8 @@ int main() {
   changes();
   keys();
   values();
+  maps();
+  card_rows();
   lines_of_text();
   texts_of_mods();
   writing();

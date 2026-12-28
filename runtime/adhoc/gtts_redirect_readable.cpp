@@ -3687,7 +3687,7 @@ void* gt_ctor_42() { return make_instr<0x42>(); }
 extern const GtAdhocValueVtbl gen_tbl_004b3328 = {}, gen_tbl_004b4798 = {};
 void gt_native_script_fault(const char*, u32, const char*, const char*) {}
 void gt_native_script_number(char*, u32, double, u32) {}
-u32 sceKernelTotalFreeMemSize(void) { return 0; }
+u32 gt_native_script_memory(void) { return 0; }
 void gt_value_new_element_pair(GT_PTR32(GtAdhocObject)*, GT_PTR32(GtAdhocObject)*, GT_PTR32(GtAdhocObject)*) { std::abort(); }
 }  // extern "C"
 

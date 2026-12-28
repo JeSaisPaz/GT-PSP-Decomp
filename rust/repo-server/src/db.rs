@@ -7,6 +7,8 @@ use gtcore::scan::ScanReport;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use gtcore::approval::Known;
+
 use crate::error::ApiError;
 
 #[derive(Debug, Clone)]
@@ -63,6 +65,8 @@ pub struct ModRow {
     pub permissions: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Why the owner took the whole mod down; `None` while it is not.
+    pub takedown: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -79,21 +83,25 @@ pub struct ModWithRating {
     pub publisher: String,
     /// What the version the listing shows changes, as its scan found it.
     pub areas: Option<Vec<String>>,
+    /// Where that version says its models and pictures come from.
+    pub source: Option<String>,
 }
 
 /// The columns [`with_rating`] reads.
-const RATED_COLUMNS: &str = "m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at,
+const RATED_COLUMNS: &str = "m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at, m.takedown,
     (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
     (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id),
     (SELECT json_extract(v.scan_json, '$.areas') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version),
-    (SELECT u.login FROM users u WHERE u.id = m.owner_id)";
+    (SELECT u.login FROM users u WHERE u.id = m.owner_id),
+    (SELECT json_extract(v.scan_json, '$.source') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version)";
 
 fn with_rating(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModWithRating> {
     Ok(ModWithRating {
         row: mod_from_row(row)?,
-        ratings: RatingSummary { average: row.get(12)?, count: row.get(13)? },
-        areas: parse_areas(row.get(14)?),
-        publisher: row.get(15)?,
+        ratings: RatingSummary { average: row.get(13)?, count: row.get(14)? },
+        areas: parse_areas(row.get(15)?),
+        publisher: row.get(16)?,
+        source: row.get(17)?,
     })
 }
 
@@ -113,6 +121,10 @@ pub struct VersionRow {
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
+    /// Approved without the owner: by itself or by the model.
+    pub auto: bool,
+    /// The owner's signature of this version.
+    pub signature: Option<String>,
 }
 
 impl VersionRow {
@@ -144,6 +156,7 @@ pub struct VersionInfo {
     pub review_reason: Option<String>,
     pub pulled: bool,
     pub areas: Option<Vec<String>>,
+    pub signature: Option<String>,
 }
 
 impl VersionInfo {
@@ -282,6 +295,7 @@ fn mod_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModRow> {
         permissions: parse_permissions(&permissions),
         created_at: row.get(10)?,
         updated_at: row.get(11)?,
+        takedown: row.get(12)?,
     })
 }
 
@@ -297,10 +311,27 @@ fn version_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<VersionRow> {
         review_state: row.get(7)?,
         review_reason: row.get(8)?,
         pulled: row.get::<_, i64>(9)? != 0,
+        auto: row.get(10)?,
+        signature: row.get(11)?,
     })
 }
 
-const VERSION_COLUMNS: &str = "mod_id, version, sha256, package_path, size, scan_json, created_at, review_state, review_reason, pulled";
+const VERSION_COLUMNS: &str =
+    "mod_id, version, sha256, package_path, size, scan_json, created_at, review_state, review_reason, pulled, auto, signature";
+/// The signed lists of approved contents a mod's page hands out, newest first.
+const MAX_KNOWN_LISTS: i64 = 32;
+
+fn takedown_in(conn: &Connection, mod_id: &str) -> Result<Option<String>, ApiError> {
+    conn.query_row("SELECT takedown FROM mods WHERE id = ?1", params![mod_id], |r| r.get(0))
+        .optional()
+        .map(Option::flatten)
+        .map_err(db_err)
+}
+
+/// The refusal of anything new for a mod that was taken down.
+pub fn taken_down(reason: &str) -> ApiError {
+    ApiError::conflict("mod_taken_down", format!("the Workshop's owner took this mod down: {reason}"))
+}
 
 fn version_in(conn: &Connection, mod_id: &str, version: &str) -> Result<Option<VersionRow>, ApiError> {
     conn.query_row(
@@ -369,6 +400,38 @@ fn refresh_mod(conn: &Connection, mod_id: &str, now: i64) -> Result<(), ApiError
     Ok(())
 }
 
+/// A new car's id belongs to the first author who brought it: refused while a live or waiting mod of another author
+/// has it. A mod keeps the ids it had before. Brands are for everybody.
+fn refuse_taken_ids(conn: &Connection, mod_id: &str, owner_id: i64, report: &ScanReport) -> Result<(), ApiError> {
+    if report.cars.is_empty() {
+        return Ok(());
+    }
+    let ids = serde_json::to_string(&report.cars).map_err(|_| ApiError::internal("scan"))?;
+    let taken: Option<(String, String, String)> = conn
+        .query_row(
+            "SELECT j.value, m.name, m.id FROM mod_versions v JOIN mods m ON m.id = v.mod_id,
+                    json_each(v.scan_json, '$.cars') j
+             WHERE m.owner_id != ?1 AND m.status != 'removed'
+               AND (v.review_state = 'pending' OR (v.review_state = 'approved' AND v.pulled = 0))
+               AND j.value IN (SELECT value FROM json_each(?2))
+               AND j.value NOT IN (SELECT k.value FROM mod_versions o, json_each(o.scan_json, '$.cars') k
+                                   WHERE o.mod_id = ?3 AND o.review_state != 'rejected')
+             ORDER BY v.rowid LIMIT 1",
+            params![owner_id, ids, mod_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(db_err)?;
+    match taken {
+        Some((id, name, other)) => {
+            let message =
+                format!("the car id '{id}' is in '{name}' ({other}), another author's mod; choose another id for your car");
+            Err(ApiError::conflict("car_id_taken", message))
+        }
+        None => Ok(()),
+    }
+}
+
 /// An update goes live without a person only if it is sandboxed, a version of the mod is live,
 /// the owner (not only the model) has approved a version of it, nothing of the mod was pulled,
 /// rejected or put back into review since he last did, and every file that is not plain text (compiled scripts included) or
@@ -389,7 +452,7 @@ fn needs_no_review(conn: &Connection, mod_id: &str, scan: &ScanReport) -> Result
     }
     conn.query_row(
         "SELECT o.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM moderation_audit
-                 WHERE mod_id = ?1 AND action IN ('pull', 'reject', 'reopen') AND id > o.id)
+                 WHERE mod_id = ?1 AND action IN ('pull', 'reject', 'reopen', 'takedown') AND id > o.id)
          FROM (SELECT MAX(a.id) AS id FROM moderation_audit a JOIN users u ON u.id = a.admin_user_id
                WHERE a.mod_id = ?1 AND a.action = 'approve' AND u.github_id != 'reviewer') o",
         params![mod_id],
@@ -410,7 +473,8 @@ fn recall_successors(conn: &Connection, mod_id: &str, version: &str, user_id: i6
         .map_err(db_err)?;
     for later in later {
         conn.execute(
-            "UPDATE mod_versions SET review_state = 'pending', review_reason = NULL, auto = 0, pulled = 1
+            "UPDATE mod_versions SET review_state = 'pending', review_reason = NULL, auto = 0, pulled = 1,
+                    signature = NULL, known = NULL
              WHERE mod_id = ?1 AND version = ?2",
             params![mod_id, later],
         )
@@ -505,6 +569,20 @@ impl Db {
             .map_err(|e| format!("database pragma: {e}"))?;
         conn.execute_batch(include_str!("../migrations/0001_init.sql"))
             .map_err(|e| format!("database migration: {e}"))?;
+        // Added after 0.3.2; an older server does not mind them.
+        for (table, column) in [("mod_versions", "signature"), ("mod_versions", "known"), ("mods", "takedown")] {
+            let there: bool = conn
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+                    params![table, column],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("database migration: {e}"))?;
+            if !there {
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} TEXT"))
+                    .map_err(|e| format!("database migration: {e}"))?;
+            }
+        }
         Ok(())
     }
 
@@ -752,6 +830,7 @@ impl Db {
             let message = format!("the id '{mod_id}' reads like '{other}', another author's mod; choose another id");
             return Err(ApiError::conflict("mod_id_alike", message));
         }
+        refuse_taken_ids(&tx, mod_id, owner_id, report)?;
         refuse_banned_in(&tx, owner_id)?;
         check_quota_in(&tx, owner_id, size, quota)?;
         tx.execute(
@@ -819,6 +898,9 @@ impl Db {
         if status == "removed" {
             return Err(ApiError::conflict("mod_removed", "mod is removed and cannot receive new versions"));
         }
+        if let Some(reason) = takedown_in(&tx, mod_id)? {
+            return Err(taken_down(&reason));
+        }
         let version_exists: Option<i64> = tx
             .query_row(
                 "SELECT 1 FROM mod_versions WHERE mod_id = ?1 AND version = ?2",
@@ -837,6 +919,7 @@ impl Db {
             let message = format!("a mod may have {MAX_VERSIONS} versions");
             return Err(ApiError::conflict("too_many_versions", message));
         }
+        refuse_taken_ids(&tx, mod_id, owner_id, report)?;
         refuse_banned_in(&tx, owner_id)?;
         check_quota_in(&tx, owner_id, size, quota)?;
         tx.execute(
@@ -864,7 +947,7 @@ impl Db {
     pub fn find_mod(&self, id: &str) -> Result<Option<ModRow>, ApiError> {
         let conn = self.conn.lock().expect("db mutex");
         conn.query_row(
-            "SELECT id, owner_id, name, summary, author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at
+            "SELECT id, owner_id, name, summary, author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at, takedown
              FROM mods WHERE id = ?1",
             params![id],
             mod_from_row,
@@ -896,7 +979,7 @@ impl Db {
         let pattern = format!("%{escaped}%");
         let total: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM mods m WHERE m.status = 'active'
+                "SELECT COUNT(*) FROM mods m WHERE m.status = 'active' AND m.takedown IS NULL
                  AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
                  AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
                      OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
@@ -910,7 +993,7 @@ impl Db {
             .prepare(&format!(
                 "SELECT {RATED_COLUMNS}
                  FROM mods m
-                 WHERE m.status = 'active'
+                 WHERE m.status = 'active' AND m.takedown IS NULL
                  AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
                    AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
                         OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
@@ -935,7 +1018,7 @@ impl Db {
                 "SELECT v.version, v.sha256, v.size, v.created_at, v.review_state, v.review_reason, v.pulled,
                         (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
                         (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
-                        json_extract(v.scan_json, '$.areas')
+                        json_extract(v.scan_json, '$.areas'), v.signature
                  FROM mod_versions v WHERE v.mod_id = ?1 ORDER BY v.created_at DESC, v.rowid DESC",
             )
             .map_err(db_err)?;
@@ -951,6 +1034,7 @@ impl Db {
                     pulled: row.get::<_, i64>(6)? != 0,
                     ratings: RatingSummary { average: row.get(7)?, count: row.get(8)? },
                     areas: parse_areas(row.get(9)?),
+                    signature: row.get(10)?,
                 })
             })
             .map_err(db_err)?;
@@ -988,7 +1072,8 @@ impl Db {
         let mut stmt = conn
             .prepare(
                 "SELECT mod_id, version, package_path FROM mod_versions
-                 WHERE package_path != '' AND json_extract(scan_json, '$.areas_rules') IS NOT ?1",
+                 WHERE package_path != ''
+                   AND (json_extract(scan_json, '$.areas_rules') IS NOT ?1 OR json_type(scan_json, '$.cars') IS NULL)",
             )
             .map_err(db_err)?;
         let rows = stmt.query_map([gtcore::areas::RULES], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
@@ -1000,12 +1085,14 @@ impl Db {
         let json = |list: serde_json::Result<String>| list.map_err(|_| ApiError::internal("scan"));
         let areas = json(serde_json::to_string(&scan.areas))?;
         let needs_approval = json(serde_json::to_string(&scan.needs_approval))?;
+        let cars = json(serde_json::to_string(&scan.cars))?;
         self.conn()
             .execute(
                 "UPDATE mod_versions SET scan_json =
-                     json_set(scan_json, '$.areas', json(?3), '$.areas_rules', ?4, '$.needs_approval', json(?5))
+                     json_set(scan_json, '$.areas', json(?3), '$.areas_rules', ?4, '$.needs_approval', json(?5),
+                              '$.cars', json(?6))
                  WHERE mod_id = ?1 AND version = ?2",
-                params![mod_id, version, areas, scan.areas_rules, needs_approval],
+                params![mod_id, version, areas, scan.areas_rules, needs_approval, cars],
             )
             .map_err(db_err)?;
         Ok(())
@@ -1039,9 +1126,98 @@ impl Db {
             ))
             .map_err(db_err)?;
         let rows = stmt
-            .query_map(params![after, limit as i64], |r| Ok((r.get(10)?, version_from_row(r)?)))
+            .query_map(params![after, limit as i64], |r| Ok((r.get(12)?, version_from_row(r)?)))
             .map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    /// The versions players can download after cursor `after`, oldest first, each with its cursor; owner's signing.
+    pub fn live_versions(&self, after: i64, limit: usize) -> Result<Vec<(i64, VersionRow)>, ApiError> {
+        let conn = self.conn();
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT {VERSION_COLUMNS}, rowid FROM mod_versions
+                 WHERE review_state = 'approved' AND pulled = 0 AND rowid > ?1
+                   AND mod_id IN (SELECT id FROM mods WHERE takedown IS NULL)
+                 ORDER BY rowid LIMIT ?2"
+            ))
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![after, limit as i64], |r| Ok((r.get(12)?, version_from_row(r)?)))
+            .map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    /// Keep the owner's signatures of an approved version; the caller has checked them.
+    pub fn sign(
+        &self,
+        mod_id: &str,
+        version: &str,
+        user_id: i64,
+        signature: &str,
+        known: &Known,
+        now: i64,
+    ) -> Result<(), ApiError> {
+        let known = serde_json::to_string(known).map_err(|_| ApiError::internal("signature"))?;
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db_err)?;
+        let changed = tx
+            .execute(
+                "UPDATE mod_versions SET signature = ?3, known = ?4
+                 WHERE mod_id = ?1 AND version = ?2 AND review_state = 'approved'",
+                params![mod_id, version, signature, known],
+            )
+            .map_err(db_err)?;
+        if changed == 0 {
+            return Err(ApiError::conflict("not_approved", "only an approved version is signed"));
+        }
+        audit(&tx, user_id, mod_id, Some(version), "sign", None, "signed", "", now)?;
+        tx.commit().map_err(db_err)
+    }
+
+    /// The signed lists of approved contents of the versions players can download.
+    pub fn known_lists(&self, mod_id: &str) -> Result<Vec<Known>, ApiError> {
+        let lists: Vec<String> = self
+            .conn()
+            .prepare(
+                "SELECT known FROM mod_versions
+                 WHERE mod_id = ?1 AND review_state = 'approved' AND pulled = 0 AND known IS NOT NULL
+                 ORDER BY rowid DESC LIMIT ?2",
+            )
+            .and_then(|mut stmt| stmt.query_map(params![mod_id, MAX_KNOWN_LISTS], |r| r.get(0))?.collect())
+            .map_err(db_err)?;
+        Ok(lists.iter().filter_map(|list| serde_json::from_str(list).ok()).collect())
+    }
+
+    /// Take a whole mod down (`Some(reason)`), or lift that. The versions keep their own state: lifting brings
+    /// back what was there. Returns the versions players can see.
+    pub fn set_takedown(
+        &self,
+        mod_id: &str,
+        user_id: i64,
+        reason: Option<&str>,
+        note: &str,
+        now: i64,
+    ) -> Result<Vec<String>, ApiError> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db_err)?;
+        let changed = tx
+            .execute("UPDATE mods SET takedown = ?2, updated_at = ?3 WHERE id = ?1", params![mod_id, reason, now])
+            .map_err(db_err)?;
+        if changed == 0 {
+            return Err(ApiError::not_found("mod_not_found", "mod not found"));
+        }
+        let (action, new) = if reason.is_some() { ("takedown", "down") } else { ("lift", "up") };
+        audit(&tx, user_id, mod_id, None, action, None, new, note, now)?;
+        let versions = tx
+            .prepare(
+                "SELECT version FROM mod_versions
+                 WHERE mod_id = ?1 AND (review_state = 'approved' OR pulled = 1) ORDER BY rowid",
+            )
+            .and_then(|mut stmt| stmt.query_map(params![mod_id], |r| r.get(0))?.collect())
+            .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok(versions)
     }
 
     /// Note that the model was asked about a version, so that it is asked only once; or take the
@@ -1179,6 +1355,11 @@ impl Db {
         if new_state == "approved" && row.package_path.is_empty() {
             return Err(ApiError::conflict("package_purged", "the rejected package was already deleted"));
         }
+        if new_state == "approved"
+            && let Some(reason) = takedown_in(&tx, mod_id)?
+        {
+            return Err(taken_down(&reason));
+        }
         let shown = (!reason.is_empty()).then_some(reason);
         let was_live = row.review_state == "approved";
         // Approving also gives a pulled version back.
@@ -1189,7 +1370,8 @@ impl Db {
             _ => false,
         };
         tx.execute(
-            "UPDATE mod_versions SET review_state = ?3, review_reason = ?4, pulled = ?5, auto = ?7, model_seen = 0, decided_at = ?6
+            "UPDATE mod_versions SET review_state = ?3, review_reason = ?4, pulled = ?5, auto = ?7, model_seen = 0, decided_at = ?6,
+                    signature = CASE WHEN ?3 = 'approved' THEN signature END, known = CASE WHEN ?3 = 'approved' THEN known END
              WHERE mod_id = ?1 AND version = ?2",
             params![mod_id, version, new_state, shown, pulled, now, new_state == "approved" && !is_owner],
         )

@@ -88,7 +88,18 @@ int main() {
 
     gt::mod::Profile empty;
     CHECK(gt::mod::Profile::load_json(profile_json(""), &empty, &err));
-    CHECK(empty.empty());
+    CHECK(empty.empty() && empty.car_numbers.empty());
+
+    // The numbers the launcher gives moved cars; one outside the mods' range is refused.
+    const std::string list = profile_json("");
+    const auto numbered = [&](const char* number) {
+      return list.substr(0, list.size() - 1) + ",\"car_numbers\":{\"gt_510\":" + number + "}}";
+    };
+    gt::mod::Profile moved;
+    CHECK(gt::mod::Profile::load_json(numbered("34836"), &moved, &err) && moved.car_numbers.at("gt_510") == 34836);
+    CHECK(!gt::mod::Profile::load_json(numbered("12"), &moved, &err));
+    CHECK(!gt::mod::Profile::load_json(numbered("65280"), &moved, &err));
+    CHECK(!gt::mod::Profile::load_json(list.substr(0, list.size() - 1) + ",\"brand_numbers\":{\"b\":256}}", &moved, &err));
     gt::mod::Profile bad;
     CHECK(!gt::mod::Profile::load_json("{", &bad, &err));
     CHECK(!gt::mod::Profile::load_json(

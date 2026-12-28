@@ -25,7 +25,6 @@
 namespace gt::mod {
 
 HostContext& context();  // gtts_host.cpp
-std::vector<int> settle_stops();
 void sample_input();    // host_input.cpp
 
 namespace {
@@ -93,6 +92,18 @@ std::vector<int> g_ended;  // mods whose end the scripts have not been told
 Value ended(HostContext&, std::span<const Value>) {
   const std::vector<int> mods = std::exchange(g_ended, {});
   return Value::List(mods.begin(), mods.end());
+}
+
+// The mod the test connection reads again, to run now that the old one is cleared away: [mod, slot...] or [].
+Value reload(HostContext&, std::span<const Value>) {
+  const std::vector<int> again = take_reload();
+  return Value::List(again.begin(), again.end());
+}
+
+// [mod]: it has run.
+Value reloaded(HostContext&, std::span<const Value> args) {
+  if (const std::int32_t* mod = arg(args, 0).integer()) reload_done(*mod);
+  return {};
 }
 
 // A frame begins; its length in ms, below zero by one more when core.ended has something to tell.
@@ -265,6 +276,8 @@ void register_core_host() {
   host_register("core.mod", &running);
   host_register("core.place", &place);
   host_register("core.ended", &ended);
+  host_register("core.reload", &reload);
+  host_register("core.reloaded", &reloaded);
   host_register("core.frame", &frame);
   host_register("core.most", &most);
   host_register("core.slots", &slots);

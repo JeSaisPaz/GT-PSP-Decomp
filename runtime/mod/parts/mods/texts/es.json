@@ -18,6 +18,7 @@
   "fault": "Detenido por un error, desactivado hasta el próximo inicio: {1}",
   "switch": "Activado",
   "ask_launcher": "Actívalo en el lanzador: primero te pregunta qué le permites al mod.",
+  "same_car": "Añade el mismo coche que {1}. Solo uno de los dos puede estar activado.",
   "settings": "Ajustes",
   "area_races": "Organiza sus propias carreras",
   "area_menus": "Cambia los menús",

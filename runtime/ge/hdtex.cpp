@@ -12,8 +12,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
+#include <list>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -260,6 +263,94 @@ void write_palette(const fs::path& path, uint32_t clut_word, uint32_t format, co
     f.write(reinterpret_cast<const char*>(clut), bytes);
 }
 
+struct PictureDump::Impl {
+    static constexpr size_t kMostWaiting = 64;
+    fs::path folder;
+    std::set<std::string> known, palettes;  // the names in the list, of both kinds
+    std::mutex lock;
+    std::condition_variable_any more;
+    std::deque<Job> waiting;
+    std::jthread writer;  // last: it uses all of the above
+
+    void write(const Job& job) {
+        const std::string name = texture_key(job.rgba.data(), job.width, job.height);
+        std::string palette = "-";
+        if (!job.clut.empty()) {
+            palette = palette_key(job.clut.data(), job.clut.size(), job.clut_word);
+            palette += '-' + std::to_string(job.width) + 'x' + std::to_string(job.height);
+        }
+        if (known.contains(name) || (job.changing && palettes.contains(palette))) return;
+        // Renamed when it is whole, listed after that: a game that is ended in between leaves no broken picture behind.
+        const fs::path file = folder / (name + ".png"), part = folder / (name + ".part");
+        std::error_code ec;
+        if (!write_png(part, job.rgba.data(), job.width, job.height)) {  // a full disk
+            fs::remove(part, ec);
+            return;
+        }
+        fs::rename(part, file, ec);
+        if (ec) return;
+        if (!job.clut.empty()) {
+            const std::string own = palette_key(job.clut.data(), job.clut.size(), job.clut_word);
+            write_palette(folder / (own + ".clut"), job.clut_word, job.format, job.clut.data(), static_cast<uint32_t>(job.clut.size()));
+        }
+        const std::string line = name + '\t' + palette + '\n';
+        std::ofstream list(folder / "pictures.tsv", std::ios::app | std::ios::binary);
+        if (list.write(line.data(), static_cast<std::streamsize>(line.size())).flush()) known.insert(name), palettes.insert(palette);
+    }
+
+    void run(const std::stop_token& stop) {
+        std::error_code ec;
+        fs::create_directories(folder, ec);
+        std::ifstream list(folder / "pictures.tsv", std::ios::binary);
+        for (std::string line; std::getline(list, line);) {
+            const size_t tab = line.find('\t');
+            if (tab != line.npos) known.insert(line.substr(0, tab)), palettes.insert(line.substr(tab + 1));
+        }
+        list.close();
+        for (;;) {
+            std::unique_lock held(lock);
+            if (!more.wait(held, stop, [&] { return !waiting.empty(); })) return;  // told to stop, and nothing waits
+            const Job job = std::move(waiting.front());
+            waiting.pop_front();
+            held.unlock();
+            write(job);
+        }
+    }
+};
+
+PictureDump::PictureDump(fs::path folder) : d_(std::make_unique<Impl>()) {
+    d_->folder = std::move(folder);
+    d_->writer = std::jthread([d = d_.get()](const std::stop_token& stop) { d->run(stop); });
+}
+
+PictureDump::~PictureDump() = default;
+
+bool PictureDump::add(Job job) {
+    {
+        const std::lock_guard held(d_->lock);
+        if (d_->waiting.size() >= Impl::kMostWaiting) return false;
+        d_->waiting.push_back(std::move(job));
+    }
+    d_->more.notify_one();
+    return true;
+}
+
+bool png_header(std::span<const uint8_t> file, uint32_t& width, uint32_t& height, std::string* error, bool power_of_two) {
+    if (file.size() < 8 || std::memcmp(file.data(), kSignature, 8) != 0) return fail(error, "not a PNG file");
+    if (file.size() < 33 || be32(&file[8]) != 13 || std::memcmp(&file[12], "IHDR", 4) != 0) return fail(error, "PNG without a header");
+    const uint8_t* d = &file[16];
+    const uint32_t w = be32(d), h = be32(d + 4), depth = d[8], type = d[9];
+    if (w == 0 || h == 0 || w > kMaxSide || h > kMaxSide || (power_of_two && ((w & (w - 1)) != 0 || (h & (h - 1)) != 0)))
+        return fail(error, "picture sides must be powers of two up to 2048");
+    const bool depth_ok = depth == 8 || (depth == 16 && type != 3) || ((depth == 1 || depth == 2 || depth == 4) && (type == 0 || type == 3));
+    if (!depth_ok || !(type == 0 || type == 2 || type == 3 || type == 4 || type == 6) || d[10] != 0 || d[11] != 0)
+        return fail(error, "unsupported PNG");
+    if (d[12] != 0) return fail(error, "interlaced PNG is not supported");
+    width = w;
+    height = h;
+    return true;
+}
+
 bool decode_png(std::span<const uint8_t> file, Picture& out, std::string* error, bool power_of_two) {
     if (file.size() < 8 || std::memcmp(file.data(), kSignature, 8) != 0) return fail(error, "not a PNG file");
     uint32_t w = 0, h = 0, depth = 0, type = 0, colours = 0;
@@ -274,17 +365,10 @@ bool decode_png(std::span<const uint8_t> file, Picture& out, std::string* error,
         const uint8_t* d = &file[at + 8];
         at += 12 + n;
         if (tag == "IHDR") {
-            if (w != 0 || n != 13) return fail(error, "bad PNG header");
-            w = be32(d);
-            h = be32(d + 4);
+            if (w != 0 || n != 13 || at != 33) return fail(error, "bad PNG header");
+            if (!png_header(file, w, h, error, power_of_two)) return false;
             depth = d[8];
             type = d[9];
-            if (w == 0 || h == 0 || w > kMaxSide || h > kMaxSide || (power_of_two && ((w & (w - 1)) != 0 || (h & (h - 1)) != 0)))
-                return fail(error, "picture sides must be powers of two up to 2048");
-            const bool depth_ok = depth == 8 || (depth == 16 && type != 3) || ((depth == 1 || depth == 2 || depth == 4) && (type == 0 || type == 3));
-            if (!depth_ok || !(type == 0 || type == 2 || type == 3 || type == 4 || type == 6) || d[10] != 0 || d[11] != 0)
-                return fail(error, "unsupported PNG");
-            if (d[12] != 0) return fail(error, "interlaced PNG is not supported");
         } else if (w == 0) {
             return fail(error, "PNG without a header");
         } else if (tag == "PLTE") {
@@ -380,9 +464,12 @@ struct HdTextures::Item {
     // Fixed: the loading threads read them.
     const File* file = nullptr;
     const std::string* name = nullptr;
-    std::shared_ptr<const std::vector<uint8_t>> png;  // of an own picture, which has no file
+    std::shared_ptr<const std::vector<uint8_t>> png;  // of an own picture, which has no File
+    fs::path own_file;                                // its PNG when it is not held
     Kind kind = Kind::Pack;
-    uint32_t width = 0, height = 0;      // of a drawing, as drawn
+    bool mod = false;                    // a mod's picture for the game's
+    bool pad = false;                    // OwnPicture::pad
+    uint32_t width = 0, height = 0;      // of a drawing, as drawn; of an own picture, the game's size at our scale
     float share_u = 1, share_v = 1;      // of the game's texture it covers
     std::vector<std::array<uint32_t, 4>> parts;  // x, y, width, height: only these are drawn, when there are any;
     std::vector<uint32_t> original;              // around them stays the game's own picture
@@ -408,8 +495,11 @@ struct HdTextures::Impl {
     };
     Options options;
     fs::path pack;
-    Files files, art;
-    std::unordered_map<std::string, Item> items, drawings;  // by key; the nodes of these maps do not move
+    Files files, art, replace;
+    std::unordered_map<std::string, Item> items, mods, drawings;  // by key; the nodes of these maps do not move
+    // Mods' pictures that replace() set aside: a loading thread may still hold one.
+    std::list<std::pair<Files, std::unordered_map<std::string, Item>>> old;
+    std::unordered_map<uint32_t, Item*> marked;                   // own pictures known by their mark
     std::unordered_map<uint64_t, std::vector<std::pair<uint32_t, uint32_t>>> sizes;  // of drawings, by the texture's
     struct Cell {
         WrittenLetter letter;
@@ -458,7 +548,14 @@ struct HdTextures::Impl {
                 std::vector<uint8_t> file;
                 Picture picture;
                 if (item.kind == Item::Kind::Own) {
-                    if (decode_png(*item.png, picture, &result.error, false)) premultiplied(std::move(picture), result);
+                    const bool read = item.png != nullptr || read_picture({}, File{.path = item.own_file}, file, &result.error);
+                    if (read && decode_png(item.png != nullptr ? *item.png : file, picture, &result.error, false)) {
+                        if (item.pad) pad(picture, item.width, item.height);
+                        premultiplied(std::move(picture), result);
+                        // Levels larger than what the box has on screen would only take room.
+                        while (result.levels.size() > 1 && result.levels[1].width >= item.width && result.levels[1].height >= item.height)
+                            result.levels.erase(result.levels.begin());
+                    }
                 } else if (item.kind != Item::Kind::Pack) {
                     if (read_picture(options.drawings, *item.file, file, &result.error)) draw(item, std::move(file), result);
                 } else if (read_picture(pack, *item.file, file, &result.error) && decode_png(file, picture, &result.error)) {
@@ -474,6 +571,18 @@ struct HdTextures::Impl {
             waiting += bytes;
             done.push_back(std::move(result));
         }
+    }
+
+    // Clear space around the picture until it has the shape w:h.
+    static void pad(Picture& picture, uint32_t w, uint32_t h) {
+        const uint32_t width = std::max(picture.width, (picture.height * w + h / 2) / h);
+        const uint32_t height = std::max(picture.height, (picture.width * h + w / 2) / w);
+        if (width == picture.width && height == picture.height) return;
+        Picture whole{width, height, std::vector<uint32_t>(size_t{width} * height)};
+        for (uint32_t y = 0; y < picture.height; ++y)
+            std::copy_n(&picture.rgba[size_t{y} * picture.width], picture.width,
+                        &whole.rgba[size_t{y + (height - picture.height) / 2} * width + (width - picture.width) / 2]);
+        picture = std::move(whole);
     }
 
     static void premultiplied(Picture picture, Done& result) {
@@ -592,6 +701,31 @@ struct HdTextures::Impl {
         return item;
     }
 
+    void add_own(const OwnPicture& own) {
+        if (own.width == 0 || own.height == 0 || own.width > 512 || own.height > 512) return;
+        Item* item = nullptr;
+        if (own.mark != 0) {
+            // Not among `sizes`: find_drawing knows it at a glance, however many there are.
+            const auto [it, added] = drawings.try_emplace("@" + std::to_string(own.mark));
+            if (!added) return;
+            item = &it->second;
+            item->name = &it->first;
+            item->share_u = static_cast<float>(own.width) / static_cast<float>(std::bit_ceil(own.width));
+            item->share_v = static_cast<float>(own.height) / static_cast<float>(std::bit_ceil(own.height));
+            marked[own.mark] = item;
+        } else {
+            item = &drawing(own.key, own.width, own.height);
+            if (item->name != nullptr) return;  // the same pixels as one of the game's, or added before
+            item->name = &drawings.find(own.key)->first;
+        }
+        item->kind = Item::Kind::Own;
+        item->png = own.png;
+        item->own_file = own.file;
+        item->pad = own.pad;
+        item->width = own.width * options.scale;
+        item->height = own.height * options.scale;
+    }
+
     void open_drawings() {
         std::string why;
         std::vector<uint8_t> table;
@@ -622,6 +756,16 @@ struct HdTextures::Impl {
         stats.outlines = static_cast<uint32_t>(std::count_if(art.begin(), art.end(), [](const auto& f) { return f.first.starts_with("letters/"); }));
     }
 
+    void add_replacements(const std::vector<Replacement>& list) {
+        for (const Replacement& r : list) replace.insert_or_assign(r.key, File{.path = r.file});
+        for (const auto& [key, file] : replace) {
+            Item& item = mods[key];
+            item.file = &file;
+            item.name = &key;
+            item.mod = true;
+        }
+    }
+
     void forget(size_t bytes) {
         {
             const std::scoped_lock held(lock);
@@ -650,6 +794,8 @@ struct HdTextures::Impl {
 HdTextures::HdTextures(std::unique_ptr<Impl> impl) : d_(std::move(impl)) {}
 HdTextures::~HdTextures() = default;
 
+void HdTextures::add(const OwnPicture& own) { d_->add_own(own); }
+
 std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_view table, const Options& options,
                                              std::string* error) {
     auto d = std::make_unique<Impl>();
@@ -670,14 +816,9 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
         }
     }
     d->stats.pictures = static_cast<uint32_t>(d->files.size());
-    if (d->files.empty() && d->art.empty() && options.pictures.empty()) return nullptr;
-    for (const OwnPicture& own : options.pictures) {
-        Item& item = d->drawing(own.key, own.width, own.height);
-        if (item.file != nullptr) continue;  // the same pixels as one of the game's
-        item.kind = Item::Kind::Own;
-        item.name = &d->drawings.find(own.key)->first;
-        item.png = own.png;
-    }
+    if (d->files.empty() && d->art.empty() && options.pictures.empty() && options.replace.empty() && !options.later) return nullptr;
+    for (const OwnPicture& own : options.pictures) d->add_own(own);
+    d->add_replacements(options.replace);
     std::istringstream lines{std::string(table)};
     for (std::string line; std::getline(lines, line);) {
         std::istringstream words(line);
@@ -696,12 +837,35 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
     return std::unique_ptr<HdTextures>(new HdTextures(std::move(d)));
 }
 
-HdTextures::Item* HdTextures::find(const std::string& key) {
-    const auto it = d_->items.find(key);
-    return it == d_->items.end() ? nullptr : &it->second;
+void HdTextures::replace(const std::vector<Replacement>& replacements) {
+    // shortcut: each call keeps the old names and items until the game ends; fine for an author's reloads.
+    auto& [files, mods] = d_->old.emplace_back();
+    files.swap(d_->replace);
+    mods.swap(d_->mods);
+    d_->add_replacements(replacements);
+}
+
+HdTextures::Item* HdTextures::find(const std::string& key, const std::string& palette) {
+    const std::string every_size = d_->mods.empty() ? std::string() : palette.substr(0, palette.rfind('-'));
+    for (auto* from : {&d_->mods, &d_->items}) {
+        for (const std::string* name : {&key, &palette, &every_size}) {
+            if (name->empty()) continue;
+            if (const auto it = from->find(*name); it != from->end()) return &it->second;
+        }
+    }
+    return nullptr;
 }
 
 HdTextures::Item* HdTextures::find_drawing(const uint32_t* rgba, uint32_t width, uint32_t height) {
+    if (d_->options.later)
+        for (const OwnPicture& own : d_->options.later()) d_->add_own(own);
+    if (width >= 2 && rgba[0] == kOwnMark) {
+        if (const auto it = d_->marked.find(rgba[1]); it != d_->marked.end()) {
+            Item& item = *it->second;
+            // Of this size: a mark is only two pixels.
+            if (std::bit_ceil(item.width / d_->options.scale) == width && std::bit_ceil(item.height / d_->options.scale) == height) return &item;
+        }
+    }
     const auto sizes = d_->sizes.find(uint64_t{width} << 32 | height);
     if (sizes == d_->sizes.end()) return nullptr;
     for (const auto& [w, h] : sizes->second) {
@@ -763,6 +927,7 @@ HdTextures::Item* HdTextures::find_letter(const uint8_t* bytes, uint32_t pitch, 
 
 bool HdTextures::opaque(const Item& item) { return item.opaque; }
 bool HdTextures::own(const Item& item) { return item.kind == Item::Kind::Own; }
+bool HdTextures::mod(const Item& item) { return item.mod; }
 
 TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
     Impl& d = *d_;
@@ -844,7 +1009,7 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
 void HdTextures::count(const Item* shown) {
     Stats& s = d_->stats;
     ++s.binds;
-    if (shown != nullptr) ++(shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Letter ? s.letters : s.drawn);
+    if (shown != nullptr) ++(shown->mod ? s.modded : shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Letter ? s.letters : s.drawn);
 }
 
 void HdTextures::next_frame() {

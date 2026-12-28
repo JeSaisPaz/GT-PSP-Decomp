@@ -18,6 +18,7 @@
   "fault": "Stopped by an error, off until the next start: {1}",
   "switch": "Switched on",
   "ask_launcher": "Switch it on in the launcher: it asks you first for what the mod wants to be allowed.",
+  "same_car": "It adds the same car as {1}. Only one of the two can be on.",
   "settings": "Settings",
   "area_races": "Starts races of its own",
   "area_menus": "Changes the menus",

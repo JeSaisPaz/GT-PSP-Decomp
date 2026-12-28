@@ -1,13 +1,16 @@
 //! Shared mod platform core: `mod.toml` manifest, mod resolver and the
 //! persisted `profile.resolved.json` format.
 
+pub mod approval;
 pub mod archive;
 pub mod areas;
 pub mod art;
+pub mod car_numbers;
 pub mod controls;
 pub mod converters;
 pub mod delta;
 pub mod disc;
+pub mod engine;
 pub mod installer;
 pub mod job;
 pub mod launch;
@@ -48,6 +51,8 @@ pub const E_API_INCOMPATIBLE: &str = "E_API_INCOMPATIBLE";
 pub const E_DUPLICATE_ID: &str = "E_DUPLICATE_ID";
 pub const E_DEP_MISSING: &str = "E_DEP_MISSING";
 pub const E_CONFLICT: &str = "E_CONFLICT";
+/// Two mods add a car of one id: only one of the two can be on.
+pub const E_CAR_ID: &str = "E_CAR_ID";
 pub const E_ORDER_CYCLE: &str = "E_ORDER_CYCLE";
 pub const E_PATCH_OVERLAP: &str = "E_PATCH_OVERLAP";
 pub const E_PATCH_CONFLICT: &str = "E_PATCH_CONFLICT";

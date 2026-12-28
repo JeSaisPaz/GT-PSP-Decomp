@@ -16,12 +16,20 @@ namespace gt::mod {
 struct PageLimits {
   static constexpr int kPages = 8;  // open at once, of one mod
   static constexpr std::size_t kItems = 300, kRows = 1000, kColumns = 8, kOptions = 100, kCars = 500, kShapes = 64;
+  static constexpr std::size_t kPlaces = 32;                                       // of a map
+  static constexpr std::size_t kFlyers = 200;                                      // of a card row
   static constexpr std::size_t kTitle = 64, kText = 256, kLabel = 1000, kId = 64;  // bytes
   static constexpr int kInput = 64;                                                // letters
   static constexpr int kSteps = 10000;                                             // of a slider
 };
 // Where the lines are, on the game's screen of 480x272.
 inline constexpr float kPageLeft = 20, kPageTop = 44, kPageWidth = 440, kPageHeight = 200;
+// A map and a card row fill the screen instead: what they show stands anywhere on it.
+inline constexpr int kScreenWidth = 480, kScreenHeight = 272;
+// A card row on that screen: the chosen card in the middle, a smaller one peeking in from each side. A card is as wide
+// as 450 is to 200.
+inline constexpr float kMidX = 82, kMidY = 55, kMidW = 316, kMidH = 140;
+inline constexpr float kSideLeft = -118, kSideRight = 408, kSideY = 83, kSideW = 190, kSideH = 84;
 
 struct PageError {
   std::string code, message;
@@ -48,9 +56,12 @@ class PageModel {
   Value view();
   // Left or right on a chosen seek bar moves it: what is to be told, nil when the chosen item is none.
   Value nudge(std::string_view name);
-  // "up", "down", "left", "right", "pageup", "pagedown". False when there is nowhere to go.
+  // "up", "down", "left", "right", "pageup", "pagedown". False when there is nowhere to go. On a map the arrows jump to
+  // the nearest place that way, and up from the topmost one goes to the way back. In a card row left and right bring
+  // the next card to the middle, page up and page down the fifth.
   bool key(std::string_view name);
   void focus(int line);  // the mouse stands on it
+  bool card_row() const { return !pages_.empty() && screen_of(pages_.back()) != nullptr && screen_of(pages_.back())->kind == Kind::Cards; }
   // The line was pressed: {id, call: "onPress"|"onChange", payload}, nil when nothing is to be told.
   Value press(int line);
   // A choice or a slider now stands at `index`: the same.
@@ -61,7 +72,7 @@ class PageModel {
   Value typed(int line, std::string text);
 
  private:
-  enum class Kind { Button, Toggle, Choice, Slider, Input, Label, Heading, Gap, Picture, Progress, Table, Cars, Canvas, Seek, Icons };
+  enum class Kind { Button, Toggle, Choice, Slider, Input, Label, Heading, Gap, Picture, Progress, Table, Cars, Canvas, Seek, Icons, Map, Cards };
   struct Item {
     std::string id;
     Kind kind = Kind::Label;
@@ -74,6 +85,17 @@ class PageModel {
       std::string id, picture, help;
     };
     std::vector<Button> buttons;  // of a row of icons
+    struct Place {
+      std::string id, label, help, picture;
+      int x = 0, y = 0, w = 0, h = 0;  // on the screen
+    };
+    std::vector<Place> places;  // of a map; `index` is the one last chosen
+    struct Flyer {
+      std::string id, picture, title, help, badge;
+      bool disabled = false;
+    };
+    std::vector<Flyer> flyers;  // of a card row; `index` is the one in the middle
+    bool choose = false;        // a change has named that one: the focus goes there
     std::vector<std::vector<std::string>> rows;
     Value::List draw;
     int revision = 0;
@@ -95,6 +117,11 @@ class PageModel {
   std::optional<PageError> read_item(const Value& from, Item& item, int mod, bool change);
   std::vector<Line> lines(const Page& page) const;
   void show(const std::vector<Line>& all, int number);
+  // The map or the card row on the page, or none. It fills the screen, so such a page does not scroll.
+  static const Item* screen_of(const Page& page);
+  static bool fills_screen(Kind kind) { return kind == Kind::Map || kind == Kind::Cards; }
+  // The place nearest to `from` on that side, or none.
+  static const Line* nearest(const std::vector<Line>& all, const Line& from, std::string_view way);
   Item* item_of(int line);
   const Item* item_of(int line) const { return const_cast<PageModel*>(this)->item_of(line); }
   static float height(const std::vector<Line>& all);

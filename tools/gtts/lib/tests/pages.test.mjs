@@ -19,6 +19,30 @@ test('what is no page is refused with the item and the field', () => {
   assert.match(refused({ title: 'x', items: Array.from({ length: 301 }, () => ({ kind: 'gap' })) }), /at most 300/);
 });
 
+test('a map is alone on its page and its places stay on the screen', () => {
+  const at = (id, x = 0, y = 0) => ({ id, x, y, width: 40, height: 40 });
+  const map = (places, more = {}) => ({ title: 'x', items: [{ kind: 'map', id: 'w', picture: 'logo', places, onPress: f, ...more }] });
+  assert.equal(refused(map([at('a'), at('b', 100)], { chosen: 'b' })), '');
+  assert.match(refused(map([])), /1 to 32 places/);
+  assert.match(refused(map([at('a'), at('a', 50)])), /used twice/);
+  assert.match(refused(map([at('a', 450)])), /on the screen/);
+  assert.match(refused(map([at('a')], { chosen: 'z' })), /chosen/);
+  assert.match(refused(map([{ ...at('a'), picture: 'none' }])), /^unknown_picture/);
+  assert.equal(refused({ title: 'x', items: [...map([at('a')]).items, { kind: 'gap' }] }), 'invalid_page: page: a map or a card row must be the only item');
+});
+
+test('a card row is alone on its page and its cards are the mod\'s pictures', () => {
+  const card = (id) => ({ id, picture: 'logo' });
+  const row = (cards, more = {}) => ({ title: 'x', items: [{ kind: 'cards', id: 'r', cards, onPress: f, ...more }] });
+  assert.equal(refused(row([card('a'), { ...card('b'), badge: 'logo', disabled: true }], { chosen: 'b' })), '');
+  assert.match(refused(row([])), /1 to 200 cards/);
+  assert.match(refused(row([card('a'), card('a')])), /used twice/);
+  assert.match(refused(row([{ id: 'a' }])), /picture is missing/);
+  assert.match(refused(row([{ ...card('a'), badge: 'none' }])), /^unknown_picture/);
+  assert.match(refused(row([card('a')], { chosen: 'z' })), /chosen/);
+  assert.match(refused({ title: 'x', items: [...row([card('a')]).items, { kind: 'gap' }] }), /must be the only item/);
+});
+
 test('a change sets what it names, or nothing at all', () => {
   const { module, drive } = make();
   const { value: id } = module.openPage({ title: 'One', items: [{ kind: 'toggle', id: 't', text: 'T', on: true, onChange: f }] });

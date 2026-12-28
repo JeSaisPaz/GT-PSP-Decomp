@@ -600,7 +600,8 @@ pub fn c_thread_state(state: ThreadState) -> i32 {
     match state {
         ThreadState::Done => 0,
         ThreadState::Returned => 1,
-        ThreadState::Yielded => 2,
+        // The game sets no breakpoints; to it a thread held at one is a waiting one.
+        ThreadState::Yielded | ThreadState::Breakpoint => 2,
         ThreadState::Running => 3,
         ThreadState::Ready => 4,
         ThreadState::Error => 5,

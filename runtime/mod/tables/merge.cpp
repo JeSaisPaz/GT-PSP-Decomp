@@ -170,8 +170,8 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
           for (size_t i = before; i < content_ops.size(); ++i) {
             content_ops[i].mod_id = mod.mod_id;
             content_ops[i].read_asset = mod.read_asset;
-            // A dealer adds up over the mods: only cars and makers can clash.
-            if (content_ops[i].kind != "dealer")
+            // Brands and their dealers are shared: only cars can clash.
+            if (content_ops[i].kind == "car")
               patch_refs.push_back({mod.mod_id, format_val->string, content_ops[i].kind, content_ops[i].id, {}});
           }
           continue;
@@ -329,7 +329,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
     };
     files.decode_png = input.decode_png;
     files.name = file_name;
-    result.content = apply_content(content_ops, specdb_schema, files);
+    result.content = apply_content(content_ops, specdb_schema, files, input.car_numbers, input.brand_numbers);
   }
 
   // Conflict detection: duplicate record keys across/in mods.

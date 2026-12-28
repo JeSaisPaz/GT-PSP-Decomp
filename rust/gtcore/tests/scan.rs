@@ -5,11 +5,9 @@ use gtcore::archive::{Limits, ZipInput, write_zip_atomic};
 use gtcore::scan::scan_package_with_limits;
 use gtcore::package::pack_dir;
 use gtcore::scan::{
-    E_SCAN_ADHOC, E_SCAN_ASSET_FORMAT, E_SCAN_EXECUTABLE, E_SCAN_KNOWN_HASH, E_SCAN_LIMIT,
-    E_SCAN_MANIFEST, E_SCAN_PICTURE, E_SCAN_RECIPE, E_SCAN_SOUND, KnownHashes, scan_mod_dir, scan_package,
-    detect_asset_signature,
+    E_SCAN_ADHOC, E_SCAN_CAR, E_SCAN_EXECUTABLE, E_SCAN_LIMIT, E_SCAN_MANIFEST, E_SCAN_PICTURE, E_SCAN_RECIPE,
+    E_SCAN_SOUND, game_file, scan_mod_dir, scan_package,
 };
-use gtcore::sha256_hex;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("gtcore-scan-{}-{name}", std::process::id()));
@@ -36,17 +34,11 @@ fn write_mod(root: &Path, files: &[(&str, &[u8])]) -> PathBuf {
     dir
 }
 
-fn empty_known() -> KnownHashes {
-    KnownHashes::from_hashes(Vec::<String>::new()).unwrap()
-}
-
 #[test]
 fn valid_content_and_script_mods_are_accepted_deterministically() {
-    let known = KnownHashes::load(&repo_root().join("scan/known_hashes.json")).unwrap();
-    assert!(known.len() >= 71);
     let sample = repo_root().join("mods/samples/car-price-spec");
-    let a = scan_mod_dir(&sample, &known).unwrap();
-    let b = scan_mod_dir(&sample, &known).unwrap();
+    let a = scan_mod_dir(&sample).unwrap();
+    let b = scan_mod_dir(&sample).unwrap();
     assert!(a.ok, "{:?}", a.violations);
     assert_eq!(a, b);
     assert_eq!(a.mod_id.as_deref(), Some("car-price-spec"));
@@ -55,8 +47,8 @@ fn valid_content_and_script_mods_are_accepted_deterministically() {
     let root = temp_dir("valid-package");
     let pkg = root.join("mod.gtmod");
     pack_dir(&sample, &pkg).unwrap();
-    let pa = scan_package(&pkg, &known).unwrap();
-    let pb = scan_package(&pkg, &known).unwrap();
+    let pa = scan_package(&pkg).unwrap();
+    let pb = scan_package(&pkg).unwrap();
     assert!(pa.ok, "{:?}", pa.violations);
     assert_eq!(pa, pb);
     assert_eq!(pa.mod_id.as_deref(), Some("car-price-spec"));
@@ -64,15 +56,50 @@ fn valid_content_and_script_mods_are_accepted_deterministically() {
 }
 
 #[test]
+fn the_pictures_a_new_car_names_must_be_in_the_mod_and_good() {
+    let root = temp_dir("car-pictures");
+    let png = fs::read(repo_root().join("mods/samples/trophy-room/pictures/trophy.png")).unwrap();
+    let patch = br##"{"format":"gt.patches.v1","mod":"scan-mod","patches":[{"format":"gt.content.v1","table":"car","ops":[
+        {"op":"upsert","row":"c","fields":{"like":"d","name":"C","colourName0":"a","colourRgb0":"#000000","colourPicture0":"cars/c.0.png",
+         "colourName1":"b","colourRgb1":"#000000","colourPicture1":"cars/c.1.png"}}]}]}"##;
+    let dir = write_mod(&root, &[("build/patches/patches.json", patch), ("cars/c.0.png", &png), ("cars/c.1.png", &png)]);
+    let report = scan_mod_dir(&dir).unwrap();
+    assert!(report.ok, "{:?}", report.violations);
+    fs::write(dir.join("cars/c.0.png"), &png[..png.len() / 2]).unwrap();
+    fs::remove_file(dir.join("cars/c.1.png")).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    let refused: Vec<&str> = report.violations.iter().filter(|v| v.code == E_SCAN_PICTURE).map(|v| v.path.as_str()).collect();
+    assert_eq!(refused, ["cars/c.0.png", "cars/c.1.png"]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_model_a_car_names_must_be_in_the_mod() {
+    let root = temp_dir("car-model");
+    let data = repo_root().join("runtime/mod/tests/data");
+    let (car, design) = (fs::read(data.join("box.gtcar")).unwrap(), fs::read(data.join("box.1.gtpaint")).unwrap());
+    let patch = br#"{"format":"gt.content.v1","table":"model","ops":[{"op":"upsert","row":"s2000_99","fields":{"model":"cars/box.gtcar"}}]}"#;
+    let dir = write_mod(&root, &[("build/patches/patches.json", patch), ("cars/box.gtcar", &car), ("cars/box.1.gtpaint", &design)]);
+    fs::write(dir.join("mod.toml"), format!("{MANIFEST}source = \"our own test car\"\n")).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    assert!(report.ok, "{:?}", report.violations);
+    fs::rename(dir.join("cars/box.gtcar"), dir.join("cars/other.gtcar")).unwrap();
+    fs::rename(dir.join("cars/box.1.gtpaint"), dir.join("cars/other.1.gtpaint")).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    assert!(!report.ok && report.violations.iter().any(|v| v.code == E_SCAN_CAR && v.path == "cars/box.gtcar"), "{:?}", report.violations);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn pictures_are_decoded_as_the_game_will() {
-    let sample = scan_mod_dir(&repo_root().join("mods/samples/trophy-room"), &empty_known()).unwrap();
+    let sample = scan_mod_dir(&repo_root().join("mods/samples/trophy-room")).unwrap();
     assert!(sample.ok, "{:?}", sample.violations);
 
     let root = temp_dir("pictures");
     let png = fs::read(repo_root().join("mods/samples/trophy-room/pictures/trophy.png")).unwrap();
     let cut = &png[..png.len() / 2];
     let dir = write_mod(&root, &[("pictures/good.png", &png), ("pictures/cut.png", cut), ("pictures/Bad Name.png", &png)]);
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
     let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
     assert_eq!(found, [(E_SCAN_PICTURE, "pictures/Bad Name.png"), (E_SCAN_PICTURE, "pictures/cut.png")]);
     let _ = fs::remove_dir_all(root);
@@ -93,7 +120,7 @@ fn executable_recipe_fields_are_rejected() {
     fs::create_dir_all(dir.join("recipes")).unwrap();
     fs::write(dir.join("mod.toml"), manifest).unwrap();
     fs::write(dir.join("recipes/evil.json"), recipe.to_string()).unwrap();
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
     assert!(!report.ok);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_RECIPE), "{:?}", report.violations);
 
@@ -109,75 +136,77 @@ fn executable_recipe_fields_are_rejected() {
     fs::create_dir_all(dir2.join("recipes")).unwrap();
     fs::write(dir2.join("mod.toml"), MANIFEST.replace("scan-mod", "scan-good") + "recipes = [\"good\"]\n").unwrap();
     fs::write(dir2.join("recipes/good.json"), valid.to_string()).unwrap();
-    let report2 = scan_mod_dir(&dir2, &empty_known()).unwrap();
+    let report2 = scan_mod_dir(&dir2).unwrap();
     assert!(report2.ok, "{:?}", report2.violations);
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn game_asset_containers_and_executables_are_rejected_structurally() {
-    let cases: &[(&str, Vec<u8>, &str)] = &[
-        ("GT.VOL", vec![0xF3, 0x19, 0xD3, 0x71, 0, 0, 0, 0], E_SCAN_ASSET_FORMAT),
-        ("TXS3", b"3SXT\x00\x00\x00\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("3LDM", b"3LDM\x00\x00\x00\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("SpecDB", b"GTDB\x01\x00\x08\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("GTID", b"GTID\x00\x00\x00\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("GTST", b"GTST\x00\x00\x00\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("PSMF", b"PSMF0015\x00\x00\x08\x00".to_vec(), E_SCAN_ASSET_FORMAT),
-        ("PGF", [&[0u8, 0, 0x88, 0x01][..], b"PGF0", &[0u8; 8][..]].concat(), E_SCAN_ASSET_FORMAT),
-        ("ELF", b"\x7fELF\x01\x01\x01\x00".to_vec(), E_SCAN_EXECUTABLE),
-        ("PRX", b"~SCE@\x00\x00\x00\x00".to_vec(), E_SCAN_EXECUTABLE),
-        ("PSP", b"~PSP\x00\x00\x00\x00".to_vec(), E_SCAN_EXECUTABLE),
-        ("audio", b"RIFF\x24\x00\x00\x00WAVEfmt ".to_vec(), E_SCAN_ASSET_FORMAT),
-    ];
-    for (label, bytes, code) in cases {
-        assert!(detect_asset_signature("x.bin", bytes).is_some(), "{label}");
-        let root = temp_dir(&format!("sig-{label}"));
-        let dir = write_mod(&root, &[("assets/x.bin", bytes)]);
-        let report = scan_mod_dir(&dir, &empty_known()).unwrap();
-        assert!(!report.ok, "{label}");
-        assert!(
-            report.violations.iter().any(|v| v.code == *code),
-            "{label}: {:?}",
-            report.violations
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-    // ISO9660 signature at sector 16+1.
+fn files_of_the_game_are_named_and_accepted_but_programs_are_refused() {
     let mut iso = vec![0u8; 0x8006];
     iso[0x8001..0x8006].copy_from_slice(b"CD001");
-    assert!(detect_asset_signature("disc.bin", &iso).is_some());
-    // SpecDB extension check even without a marker header.
-    assert!(detect_asset_signature("a/b.dbt", b"not a marker").is_some());
-    assert!(detect_asset_signature("src/main.ts", b"export function main(): void {}\n").is_none());
+    let game: &[(&str, &[u8])] = &[
+        ("x.bin", &[0xF3, 0x19, 0xD3, 0x71, 0, 0, 0, 0]),
+        ("x.bin", b"3SXT\x00\x00\x00\x00"),
+        ("x.bin", b"3LDM\x00\x00\x00\x00"),
+        ("x.bin", b"GTDB\x01\x00\x08\x00"),
+        ("x.bin", b"PSMF0015\x00\x00\x08\x00"),
+        ("x.bin", b"Project{ a screen of the game"),
+        ("x.dbt", b"not a marker"),
+        ("x.bin", &iso),
+    ];
+    for (name, bytes) in game {
+        let path = format!("assets/{name}");
+        assert!(game_file(&path, bytes).is_some(), "{path}");
+        let root = temp_dir("game-file");
+        let report = scan_mod_dir(&write_mod(&root, &[(&path, bytes)])).unwrap();
+        assert!(report.ok, "{path}: {:?}", report.violations);
+        let _ = fs::remove_dir_all(root);
+    }
+    let programs: &[&[u8]] = &[b"\x7fELF\x01\x01\x01\x00", b"~SCE@\x00\x00\x00\x00", b"~PSP\x00\x00\x00\x00"];
+    for bytes in programs {
+        assert!(game_file("assets/x.bin", bytes).is_none());
+        let root = temp_dir("psp-program");
+        let report = scan_mod_dir(&write_mod(&root, &[("assets/x.bin", bytes)])).unwrap();
+        assert!(report.violations.iter().any(|v| v.code == E_SCAN_EXECUTABLE), "{:?}", report.violations);
+        let _ = fs::remove_dir_all(root);
+    }
+    assert!(game_file("src/main.ts", b"export function main(): void {}\n").is_none());
 }
 
 #[test]
-fn known_hashes_and_mod_authored_adc_rules() {
-    let root = temp_dir("hash");
-    let asset = b"owner extracted asset bytes for hash test";
-    let asset_hash = sha256_hex(asset);
-    let known = KnownHashes::from_hashes([asset_hash.clone()]).unwrap();
-    let dir = write_mod(&root, &[("assets/copied.bin", asset)]);
-    let report = scan_mod_dir(&dir, &known).unwrap();
-    assert!(!report.ok);
-    assert!(report.violations.iter().any(|v| v.code == E_SCAN_KNOWN_HASH && v.path == "assets/copied.bin"));
-    let _ = fs::remove_dir_all(root);
+fn a_car_or_a_replaced_picture_needs_to_say_where_it_is_from() {
+    let png = fs::read(repo_root().join("mods/samples/trophy-room/pictures/trophy.png")).unwrap();
+    for file in [("cars/a.gtcar", &b"GTCAR\0\0"[..]), ("Cars/A.GTCAR", b"x"), ("pictures/replace/k.png", &png)] {
+        let root = temp_dir("source");
+        let dir = write_mod(&root, &[file]);
+        let refused = |report: &gtcore::scan::ScanReport| {
+            report.violations.iter().any(|v| v.code == E_SCAN_MANIFEST && v.message.contains("source = "))
+        };
+        assert!(refused(&scan_mod_dir(&dir).unwrap()), "{}", file.0);
+        let manifest = fs::read_to_string(dir.join("mod.toml")).unwrap();
+        fs::write(dir.join("mod.toml"), format!("{manifest}source = \"  \"\n")).unwrap();
+        assert!(refused(&scan_mod_dir(&dir).unwrap()), "{}", file.0);
+        fs::write(dir.join("mod.toml"), format!("{manifest}source = \"my own model\"\n")).unwrap();
+        let report = scan_mod_dir(&dir).unwrap();
+        assert!(!refused(&report));
+        assert_eq!(report.source.as_deref(), Some("my own model"));
+        let _ = fs::remove_dir_all(root);
+    }
+}
 
-    let root2 = temp_dir("adc");
-    let adc = b"ADCH012\0mod authored bytecode";
-    let dir2 = write_mod(&root2, &[("build/adc/scripts/main.adc", adc)]);
-    let accepted = scan_mod_dir(&dir2, &empty_known()).unwrap();
+#[test]
+fn mod_authored_adc_needs_its_header() {
+    let root = temp_dir("adc");
+    let dir = write_mod(&root, &[("build/adc/scripts/main.adc", b"ADCH012\0mod authored bytecode")]);
+    let accepted = scan_mod_dir(&dir).unwrap();
     assert!(accepted.ok, "{:?}", accepted.violations);
-    let blocked = scan_mod_dir(&dir2, &KnownHashes::from_hashes([sha256_hex(adc)]).unwrap()).unwrap();
-    assert!(!blocked.ok);
-    assert!(blocked.violations.iter().any(|v| v.code == E_SCAN_KNOWN_HASH));
     // Invalid Adhoc header is rejected.
     let bad_adc = write_mod(&temp_dir("badadc"), &[("build/adc/scripts/main.adc", b"NOTADHOC")]);
-    let bad = scan_mod_dir(&bad_adc, &empty_known()).unwrap();
+    let bad = scan_mod_dir(&bad_adc).unwrap();
     assert!(!bad.ok);
     assert!(bad.violations.iter().any(|v| v.code == E_SCAN_ADHOC));
-    let _ = fs::remove_dir_all(root2);
+    let _ = fs::remove_dir_all(root);
 }
 
 #[test]
@@ -187,7 +216,7 @@ fn malformed_manifest_and_archive_bomb_are_rejected() {
     let dir = root.join("mod");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("mod.toml"), manifest).unwrap();
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
     assert!(!report.ok);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_MANIFEST), "{:?}", report.violations);
 
@@ -199,7 +228,7 @@ fn malformed_manifest_and_archive_bomb_are_rejected() {
         ZipInput { name: "scripts/bomb.ts.zst".to_string(), data: bomb, deflate: true },
     ];
     write_zip_atomic(&pkg, &entries, &Limits::default()).unwrap();
-    let scan = scan_package(&pkg, &empty_known()).unwrap();
+    let scan = scan_package(&pkg).unwrap();
     assert!(!scan.ok);
     assert!(scan.violations.iter().any(|v| v.code == E_SCAN_LIMIT), "{:?}", scan.violations);
     let _ = fs::remove_dir_all(root);
@@ -223,7 +252,7 @@ fn cumulative_zstd_expansion_aborts_fast_at_total_limit() {
         max_total_size: 8 * 1024 * 1024,
         ..Limits::default()
     };
-    let report = scan_package_with_limits(&pkg, &empty_known(), &limits).unwrap();
+    let report = scan_package_with_limits(&pkg, &limits).unwrap();
     assert!(!report.ok);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_LIMIT), "{:?}", report.violations);
     // The script, the areas list and at most two assets were scanned; the third aborted before full decompression.
@@ -242,13 +271,13 @@ fn case_aliases_do_not_bypass_adc_or_recipe_checks() {
             ("Recipes/EVIL.EXE", b"not really exe"),
         ],
     );
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
     assert!(!report.ok);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_ADHOC), "{:?}", report.violations);
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_RECIPE), "{:?}", report.violations);
     let pkg = root.join("case.gtmod");
     pack_dir(&dir, &pkg).unwrap();
-    let pkg_report = scan_package(&pkg, &empty_known()).unwrap();
+    let pkg_report = scan_package(&pkg).unwrap();
     assert!(!pkg_report.ok);
     assert!(pkg_report.violations.iter().any(|v| v.code == E_SCAN_ADHOC), "{:?}", pkg_report.violations);
     assert!(pkg_report.violations.iter().any(|v| v.code == E_SCAN_RECIPE), "{:?}", pkg_report.violations);
@@ -260,7 +289,7 @@ fn a_mod_that_depends_on_another_is_accepted() {
     let root = temp_dir("depends");
     let dir = write_mod(&root, &[("scripts/main.ts", b"export function main(): void {}\n")]);
     fs::write(dir.join("mod.toml"), format!("{MANIFEST}depends = [\"library\"]\n")).unwrap();
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
     assert!(report.ok, "{:?}", report.violations);
     let _ = fs::remove_dir_all(root);
 }
@@ -273,7 +302,7 @@ fn a_compressed_file_in_the_volume_counts_as_a_game_script() {
         let root = temp_dir(&format!("wrapped-{index}"));
         let wrapped = [&mark[..], &(-8i32).to_le_bytes(), b"deflated"].concat();
         let dir = write_mod(&root, &[("gt.vol/piece/x.img", &wrapped)]);
-        assert!(scan_mod_dir(&dir, &empty_known()).unwrap().unsafe_flag, "{mark:x?}");
+        assert!(scan_mod_dir(&dir).unwrap().unsafe_flag, "{mark:x?}");
         assert!(gtcore::Manifest::load(&dir).unwrap().effective_unsafe(), "{mark:x?}");
         let _ = fs::remove_dir_all(root);
     }
@@ -293,7 +322,7 @@ fn programs_for_a_computer_are_rejected_wherever_they_are() {
     ];
     for (path, bytes) in cases {
         let root = temp_dir("programs");
-        let report = scan_mod_dir(&write_mod(&root, &[(path, bytes)]), &empty_known()).unwrap();
+        let report = scan_mod_dir(&write_mod(&root, &[(path, bytes)])).unwrap();
         assert!(report.violations.iter().any(|v| v.code == E_SCAN_EXECUTABLE), "{path}: {:?}", report.violations);
         let _ = fs::remove_dir_all(root);
     }
@@ -330,7 +359,7 @@ fn a_table_patch_the_game_would_refuse_is_rejected() {
         (false, row(&many.join(","))),
     ] {
         let root = temp_dir("patch");
-        let report = scan_mod_dir(&write_mod(&root, &[("patches/a.json", text.as_bytes())]), &empty_known()).unwrap();
+        let report = scan_mod_dir(&write_mod(&root, &[("patches/a.json", text.as_bytes())])).unwrap();
         assert_eq!(report.ok, accepted, "{:.200}: {:?}", text, report.violations);
         let _ = fs::remove_dir_all(root);
     }
@@ -354,7 +383,7 @@ fn a_file_name_the_game_refuses_is_rejected() {
         }
     }
     fs::write(&pkg, bytes).unwrap();
-    assert!(!scan_package(&pkg, &empty_known()).unwrap().ok);
+    assert!(!scan_package(&pkg).unwrap().ok);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -372,20 +401,52 @@ fn a_recipe_is_a_short_text() {
     let entries = [("mod.toml", toml.into_bytes()), ("recipes/r.json.zst", zst)]
         .map(|(name, data)| ZipInput { name: name.to_string(), data, deflate: false });
     write_zip_atomic(&pkg, &entries, &Limits::default()).unwrap();
-    let report = scan_package(&pkg, &empty_known()).unwrap();
+    let report = scan_package(&pkg).unwrap();
     assert!(report.violations.iter().any(|v| v.code == E_SCAN_LIMIT), "{:?}", report.violations);
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
-fn a_plain_wav_in_sounds_is_no_game_asset_and_a_bad_sound_is_refused() {
+fn a_plain_wav_in_sounds_is_no_game_file_and_a_bad_sound_is_refused() {
     let mut wav = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x04\0\0\0".to_vec();
     wav.extend([0; 4]);
     let root = temp_dir("sounds");
     let dir = write_mod(&root, &[("sounds/beep.wav", &wav), ("sounds/bad.ogg", b"OggS nothing"), ("copied.wav", &wav)]);
-    let report = scan_mod_dir(&dir, &empty_known()).unwrap();
+    assert!(game_file("copied.wav", &wav).is_some() && game_file("sounds/beep.wav", &wav).is_none());
+    let report = scan_mod_dir(&dir).unwrap();
     let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
-    assert_eq!(found, [(E_SCAN_ASSET_FORMAT, "copied.wav"), (E_SCAN_SOUND, "sounds/bad.ogg")]);
+    assert_eq!(found, [(E_SCAN_SOUND, "sounds/bad.ogg")]);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_car_model_is_accepted_and_a_damaged_one_refused() {
+    let data = repo_root().join("runtime/mod/tests/data");
+    let car = fs::read(data.join("box.gtcar")).unwrap();
+    let paint = fs::read(data.join("box.1.gtpaint")).unwrap();
+    let mut changed = car.clone();
+    changed[40_000] ^= 1;
+    let root = temp_dir("cars");
+    let dir = write_mod(&root, &[("cars/box.gtcar", &car), ("cars/box.1.gtpaint", &paint)]);
+    fs::write(dir.join("mod.toml"), format!("{MANIFEST}source = \"our own test car\"\n")).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    assert!(report.ok && report.warnings.is_empty() && report.areas == Some(vec!["cars".to_string()]), "{report:?}");
+    assert!(report.needs_approval.iter().any(|f| f.ends_with("cars/box.gtcar")), "{:?}", report.needs_approval);
+    // Colour 1 has a design: under another name it is missed there, and used by nobody here.
+    fs::rename(dir.join("cars/box.1.gtpaint"), dir.join("cars/box.0.gtpaint")).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    let [missing] = &report.violations[..] else { panic!("{report:?}") };
+    assert!(missing.path == "cars/box.gtcar" && missing.message.contains("cars/box.1.gtpaint is missing"), "{missing:?}");
+    let [unused] = &report.warnings[..] else { panic!("{report:?}") };
+    assert!(!report.ok && unused.path == "cars/box.0.gtpaint", "{unused:?}");
+    fs::rename(dir.join("cars/box.0.gtpaint"), dir.join("cars/box.1.gtpaint")).unwrap();
+    fs::write(dir.join("cars/changed.GTCAR"), &changed).unwrap();
+    fs::write(dir.join("cars/cut.gtpaint"), &paint[..paint.len() - 1]).unwrap();
+    fs::write(dir.join("cars/other.gtcar"), &paint).unwrap();
+    let report = scan_mod_dir(&dir).unwrap();
+    let found: Vec<_> = report.violations.iter().map(|v| (v.code.as_str(), v.path.as_str())).collect();
+    assert_eq!(found, [(E_SCAN_CAR, "cars/changed.GTCAR"), (E_SCAN_CAR, "cars/cut.gtpaint"), (E_SCAN_CAR, "cars/other.gtcar")]);
+    assert!(report.violations[0].message.contains("damaged"), "{}", report.violations[0].message);
     let _ = fs::remove_dir_all(root);
 }
 
@@ -394,7 +455,7 @@ fn scan_entries(root: &Path, entries: &[(&str, &[u8])]) -> gtcore::scan::ScanRep
     let entries: Vec<ZipInput> =
         entries.iter().map(|(name, data)| ZipInput { name: name.to_string(), data: data.to_vec(), deflate: true }).collect();
     write_zip_atomic(&pkg, &entries, &Limits::default()).unwrap();
-    scan_package(&pkg, &empty_known()).unwrap()
+    scan_package(&pkg).unwrap()
 }
 
 #[test]

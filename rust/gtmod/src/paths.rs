@@ -65,11 +65,17 @@ pub fn repo_root() -> PathBuf {
             return PathBuf::from(root);
         }
     }
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent)
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
+    // A released program must not hold its builder's folders: it looks above itself instead.
+    #[cfg(debug_assertions)]
+    let start = Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    #[cfg(not(debug_assertions))]
+    let start = std::env::current_exe().ok();
+    start
+        .iter()
+        .flat_map(|path| path.ancestors())
+        .find(|dir| dir.join("api/gtts-manifest.json").is_file())
+        .unwrap_or(Path::new("."))
+        .to_path_buf()
 }
 
 pub fn api_manifest_path() -> PathBuf {

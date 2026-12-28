@@ -22,6 +22,10 @@ const FN_TEXT_SET: NativeId = 5;
 const FN_ADD_CAR: NativeId = 6;
 const FN_ADD_MAKER: NativeId = 7;
 const FN_ADD_DEALER: NativeId = 8;
+const FN_SET_MODEL: NativeId = 9;
+
+/// The save keeps a car's colours as 32 bytes (runtime/mod/tables/content.hpp).
+const CAR_COLOURS: usize = 32;
 
 /// The countries of the program's list (runtime/mod/tables/content.cpp).
 const COUNTRIES: [&str; 12] = ["JP", "US", "GB", "DE", "FR", "IT", "AU", "KR", "BE", "NL", "SE", "ES"];
@@ -207,8 +211,84 @@ fn valid_id(value: &str, most: usize) -> bool {
     !value.is_empty() && value.len() <= most && value.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
 }
 
-/// gtts:data addCar(carId, like, change), addMaker(makerId, maker), addToDealer(makerId, change) as the row of a
-/// gt.content.v1 patch: its table, its id and flat fields ("tables" become "TABLE.field", a list of cars one text).
+/// The engine sound of a car as JSON: maps, lists, texts and numbers.
+fn engine_to_json(vm: &Vm, value: &Value, depth: usize) -> Result<serde_json::Value, String> {
+    let Value::Object(id) = value else { return data_value_to_json(value) };
+    if depth == 0 {
+        return Err("it is nested too deep".to_string());
+    }
+    match vm.store.get(*id) {
+        Ok(Object::Array(list)) => list.iter().map(|v| engine_to_json(vm, v, depth - 1)).collect(),
+        Ok(Object::Map(entries)) => entries
+            .iter()
+            .filter(|(_, v)| !matches!(v, Value::Nil))
+            .map(|(k, v)| {
+                // A gear is a number where the author wrote one.
+                let name = string_arg(k).or_else(|| data_value_to_json(k).ok().map(|k| k.to_string()));
+                Ok((name.ok_or("a name is no text")?, engine_to_json(vm, v, depth - 1)?))
+            })
+            .collect(),
+        Ok(Object::Instance(one)) => one
+            .fields
+            .iter()
+            .filter(|(_, v)| !matches!(v, Value::Nil))
+            .map(|(k, v)| Ok((k.clone(), engine_to_json(vm, v, depth - 1)?)))
+            .collect(),
+        _ => Err("it holds something that is no text, number, list or object".to_string()),
+    }
+}
+
+fn png_file(value: &Value) -> Option<String> {
+    string_arg(value).filter(|t| t.ends_with(".png") && !t.starts_with('/') && !t.contains("..") && !t.contains('\\'))
+}
+
+/// addCar's `colours` as the flat fields colourName0, colourRgb0, colourPicture0 and so on.
+fn colour_fields(vm: &Vm, value: &Value, out: &mut BTreeMap<String, serde_json::Value>) -> Result<(), FieldsError> {
+    let bad = |message: String| FieldsError::new("invalid_fields", message);
+    let list = match value {
+        Value::Object(id) => match vm.store.get(*id) {
+            Ok(Object::Array(list)) if (1..=CAR_COLOURS).contains(&list.len()) => list,
+            _ => return Err(bad(format!("colours must be a list of 1 to {CAR_COLOURS} colours"))),
+        },
+        _ => return Err(bad(format!("colours must be a list of 1 to {CAR_COLOURS} colours"))),
+    };
+    for (i, colour) in list.iter().enumerate() {
+        let fields = read_fields_of(colour, vm).ok_or_else(|| bad(format!("colours[{i}] must be an object")))?;
+        let (mut name, mut rgb) = (false, false);
+        for (key, value) in fields {
+            let (field, text) = match key.as_str() {
+                _ if matches!(value, Value::Nil) => continue,
+                "name" => match string_arg(&value) {
+                    Some(t) if !t.is_empty() && t.len() <= 64 && !t.contains('\0') => {
+                        name = true;
+                        ("colourName", t)
+                    }
+                    _ => return Err(bad(format!("colours[{i}].name: a text of 1 to 64 bytes"))),
+                },
+                "colour" => match string_arg(&value) {
+                    Some(t) if t.len() == 7 && t.starts_with('#') && t[1..].bytes().all(|b| b.is_ascii_hexdigit()) => {
+                        rgb = true;
+                        ("colourRgb", t)
+                    }
+                    _ => return Err(bad(format!("colours[{i}].colour must be #rrggbb"))),
+                },
+                "picture" => match png_file(&value) {
+                    Some(t) => ("colourPicture", t),
+                    None => return Err(bad(format!("colours[{i}].picture must be a .png file of the mod"))),
+                },
+                _ => return Err(bad(format!("colours[{i}]: unknown field {key}"))),
+            };
+            out.insert(format!("{field}{i}"), text.into());
+        }
+        if !name || !rgb {
+            return Err(bad(format!("colours[{i}] needs a name and a colour")));
+        }
+    }
+    Ok(())
+}
+
+/// gtts:data addCar(carId, like, change), setCarModel(carId, change), addMaker(makerId, maker), addToDealer(makerId,
+/// change) as the row of a gt.content.v1 patch: its table, its id and flat fields ("tables" become "TABLE.field", a list of cars one text).
 fn content_patch(
     vm: &Vm,
     id: NativeId,
@@ -217,6 +297,7 @@ fn content_patch(
     let bad = |message: &str| Err(FieldsError::new("invalid_fields", message));
     let (table, id_length, count) = match id {
         FN_ADD_CAR => ("car", 32, 3),
+        FN_SET_MODEL => ("model", 32, 2),
         FN_ADD_MAKER => ("maker", 24, 2),
         _ => ("dealer", 24, 2),
     };
@@ -259,6 +340,18 @@ fn content_patch(
                     _ => return bad(&format!("{name} must be a whole number from {low} to {high}")),
                 }
             }
+            // One text: the patch's values are flat.
+            ("car" | "model", "engine", v) => {
+                let engine = engine_to_json(vm, v, 6).map_err(|why| FieldsError::new("invalid_fields", format!("engine: {why}")))?;
+                if let Err(why) = gtcore::engine::check(&engine) {
+                    return bad(&format!("engine: {why}"));
+                }
+                engine.to_string().into()
+            }
+            ("car" | "model", "model", v) => match string_arg(v) {
+                Some(t) if t.starts_with("cars/") && t.ends_with(".gtcar") && valid_chars(&t, 128, b"_-./") && !t.contains("..") => t.into(),
+                _ => return bad("model must be a .gtcar file in the folder cars of the mod"),
+            },
             ("car", "tables", v) => {
                 let Some(tables) = read_fields_of(v, vm) else {
                     return bad("tables must be an object of tables, each an object of fields");
@@ -273,13 +366,17 @@ fn content_patch(
                 }
                 continue;
             }
+            ("car", "colours", v) => {
+                colour_fields(vm, v, &mut out)?;
+                continue;
+            }
             ("maker", "country", v) => match string_arg(v) {
                 Some(t) if COUNTRIES.contains(&t.as_str()) => t.into(),
                 _ => return bad(&format!("country must be one of {}", COUNTRIES.join(", "))),
             },
-            ("maker", "logo", v) => match string_arg(v) {
-                Some(t) if t.ends_with(".png") && !t.starts_with('/') && !t.contains("..") && !t.contains('\\') => t.into(),
-                _ => return bad("logo must be a .png file of the mod"),
+            ("maker", "logo", v) => match png_file(v) {
+                Some(t) => t.into(),
+                None => return bad("logo must be a .png file of the mod"),
             },
             ("dealer", "cars", Value::Object(list)) => match vm.store.get(*list) {
                 Ok(Object::Array(cars)) => {
@@ -308,6 +405,9 @@ fn content_patch(
     };
     if let Some(missing) = needed.iter().find(|n| !out.contains_key(**n)) {
         return bad(&format!("{missing} is missing"));
+    }
+    if table == "model" && out.is_empty() {
+        return bad("nothing is changed: give engine or model");
     }
     // A dealer entry of the brand's own cars names no field.
     if out.is_empty() {
@@ -361,6 +461,7 @@ impl Host for DataHost {
             "xmlListDelete" => Some(FN_XML_DELETE),
             "textKeySet" => Some(FN_TEXT_SET),
             "addCar" => Some(FN_ADD_CAR),
+            "setCarModel" => Some(FN_SET_MODEL),
             "addMaker" => Some(FN_ADD_MAKER),
             "addToDealer" => Some(FN_ADD_DEALER),
             _ => None,
@@ -375,7 +476,7 @@ impl Host for DataHost {
         vm: &mut Vm,
     ) -> VmResult<Value> {
         match id {
-            FN_ADD_CAR | FN_ADD_MAKER | FN_ADD_DEALER => Ok(match content_patch(vm, id, args) {
+            FN_ADD_CAR | FN_SET_MODEL | FN_ADD_MAKER | FN_ADD_DEALER => Ok(match content_patch(vm, id, args) {
                 Ok((table, row, fields)) => {
                     let op = PatchOp { op: "upsert".to_string(), row: Some(row), key: None, fields: Some(fields), element: None, value: None };
                     self.push("gt.content.v1", table.to_string(), op);
@@ -542,6 +643,19 @@ impl Host for DataHost {
             }
         }
     }
+}
+
+/// What is wrong with the recordings the engines in `patches` name.
+pub fn check_engines(mod_root: &std::path::Path, file: &str, patches: &[PatchGroup]) -> Vec<Diagnostic> {
+    let ops = patches.iter().filter(|g| g.format == "gt.content.v1").flat_map(|g| &g.ops);
+    ops.filter_map(|op| {
+        let engine = serde_json::from_str(op.fields.as_ref()?.get("engine")?.as_str()?).ok()?;
+        let recordings = gtcore::engine::check(&engine).ok()?;
+        let why = gtcore::engine::check_files(&recordings, |path| std::fs::read(mod_root.join(path)).ok()).err()?;
+        let car = op.row.as_deref().unwrap_or_default();
+        Some(Diagnostic::simple(crate::json::E_SOUND, format!("the engine of {car}: {why}")).with_file(file, None, None))
+    })
+    .collect()
 }
 
 fn vm_fault(file: &str, part: &str, e: &VmError) -> Diagnostic {

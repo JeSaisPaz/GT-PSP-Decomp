@@ -179,6 +179,8 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     out->rgba = std::move(picture.rgba);
     return true;
   };
+  input.car_numbers = profile_.car_numbers;
+  input.brand_numbers = profile_.brand_numbers;
   merge_ = tables::merge_profile(input, spec_schema, xml_schema);
   if (!merge_.errors.empty()) {
     return fail("table patch merge failed: " + merge_.errors.front().code + ": " + merge_.errors.front().message);

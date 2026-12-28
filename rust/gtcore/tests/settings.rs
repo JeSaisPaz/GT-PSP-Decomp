@@ -16,6 +16,8 @@ fn temp_path(name: &str) -> PathBuf {
 
 fn profile_with(enhancement: bool) -> ResolvedProfile {
     ResolvedProfile {
+        car_numbers: Default::default(),
+        brand_numbers: Default::default(),
         version: 1,
         game: gtcore::GAME_ID.to_string(),
         api_version: gtcore::API_VERSION.to_string(),

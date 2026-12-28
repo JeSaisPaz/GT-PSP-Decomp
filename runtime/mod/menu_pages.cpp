@@ -15,8 +15,8 @@ MenuPages& menu_pages() {
 
 // MRenderContext: 0x04 event_mask, whose bit 0 is off while a page comes or goes; 0x24 and 0x28 the list of its pages, the
 // last one with flag 0x100 at 0x138 is on top (0x1a6c8c). 0x130 of a page: its name.
-std::uint32_t MenuPages::main_menu(pc::Engine& e, std::uint32_t context) {
-  if (context == 0 || (e.load32(context + 0x04) & 1u) == 0) return 0;
+std::uint32_t MenuPages::main_menu(pc::Engine& e, std::uint32_t context, bool moving) {
+  if (context == 0 || (!moving && (e.load32(context + 0x04) & 1u) == 0)) return 0;
   const std::uint32_t first = e.load32(context + 0x24);
   for (std::uint32_t at = e.load32(context + 0x28); at > first; at -= 4) {
     const std::uint32_t page = e.load32(at - 4);
@@ -33,8 +33,10 @@ std::uint32_t MenuPages::main_menu(pc::Engine& e, std::uint32_t context) {
 
 void MenuPages::tick(pc::Engine& e, std::uint32_t device) {
   const std::uint32_t pressed = std::exchange(pc::g_ctrl_pressed, 0u);
+  const std::uint32_t context = e.load32(device + 0x180);
   age_ = 0;
-  if (asleep()) turns.open = main_menu(e, e.load32(device + 0x180)) != 0;
+  turns.covered = !asleep() && main_menu(e, context, true) == 0;
+  if (asleep()) turns.open = main_menu(e, context) != 0;
   else if (moves_ || (ended_ && pending_ != 0)) turns.steps += static_cast<int>((pressed & 0x200u) != 0) - static_cast<int>((pressed & 0x100u) != 0);
   ended_ = false;
 }

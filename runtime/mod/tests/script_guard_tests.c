@@ -115,7 +115,7 @@ const GtAdhocFrameEntryVtbl gt_frame_vtbl_004cf6c0 __attribute__((section(".data
 static GtAdhocThread *current;
 static GT_PTR32(void) running;
 void *gt_thread_shared_258b28(void) { return &running; }
-u32 sceKernelTotalFreeMemSize(void) { return (u32)(sizeof pool - used); }
+u32 gt_native_script_memory(void) { return (u32)(sizeof pool - used); }
 
 /* The game's assertion function (r4_empty_00257b7c.c): only a mod's call does not come back from it. */
 static int asserted;
@@ -139,7 +139,7 @@ void gt_native_script_number(char *text, u32 size, double value, u32 single)
 }
 
 /* ---- scripts ---- */
-enum { NIL, CALL, RETURN, JUMP, TEST, LATE };
+enum { NIL, CALL, RETURN, JUMP, TEST, LATE, TAKE };
 static u32 op_of(u32 what) { return what == CALL ? 0x06 : what == TEST ? 0x0f : 0x17; }
 
 static void run_nil(GtAdhocInstr *i, GtAdhocThread *f) { (void)i; adhoc_stack_push(f, &gt_holder_null_004f2ed8); }
@@ -172,7 +172,9 @@ static void run_late(GtAdhocInstr *i, GtAdhocThread *f)
         adhoc_stack_push(f, &gt_holder_null_004f2ed8);
 }
 
-static GtAdhocInstrVtbl vtbls[6];
+static void run_take(GtAdhocInstr *i, GtAdhocThread *f) { (void)i; (void)f; used += 0x2000u; } /* a list that grows */
+
+static GtAdhocInstrVtbl vtbls[7];
 static GtAdhocCode *script(const char *source, u32 count, const u32 (*ops)[2])
 {
     GtAdhocCode *code = gt_alloc(sizeof *code, 4);
@@ -221,7 +223,7 @@ static void run(GtAdhocCode *code, int want_faults)
 int main(void)
 {
     static const char mod0[] = "\1" "0Zero\2zero: a.ts", mod1[] = "\1" "1One\2one: b.ts", mod2[] = "\1" "2Two\2two: c.ts",
-                      mod3[] = "\1" "3Three\2three: d.ts", mod4[] = "\1" "4Four\2four: e.ts", library[] = "events.ts",
+                      mod3[] = "\1" "3Three\2three: d.ts", mod4[] = "\1" "4Four\2four: e.ts", mod5[] = "\1" "5Five\2five: f.ts", library[] = "events.ts",
                       starter[] = "\2";
     static GT_PTR32(void) control[2000];
     static GtAdhocThread thread;
@@ -238,6 +240,7 @@ int main(void)
     GT_STORE_P(vtbls[JUMP].execute, run_jump);
     GT_STORE_P(vtbls[TEST].execute, run_test);
     GT_STORE_P(vtbls[LATE].execute, run_late);
+    GT_STORE_P(vtbls[TAKE].execute, run_take);
     current = &thread;
     thread.strong_refs = 1;
     GT_STORE_P(thread.stack, gt_vstack_new_26e818(0, 0, 0, 1));
@@ -282,6 +285,16 @@ int main(void)
     GT_LOAD_P(GtAdhocInstr, GT_LOAD_P(GT_PTR32(GtAdhocInstr), GT_LOAD_P(GtAdhocInst, code->inst)->instr_begin)[0])->operands[0].u = gt_u32_from_ptr(code);
     run(code, 1);
     CHECK(strstr(fault_text, "calls itself too deeply") != 0);
+
+    /* Taking memory without end: stopped while two thirds of what was free are left, less what one look misses. */
+    {
+        const size_t before = used;
+
+        run(script(mod5, 2, (const u32[][2]){{TAKE, 0}, {JUMP, 0}}), 1);
+        CHECK(strstr(fault_text, "takes too much memory") != 0);
+        CHECK(used - before < sizeof pool / 2);
+        used = before;
+    }
 
     /* run.ts: a mod without a main() ends quietly. */
     run(script(starter, 3, (const u32[][2]){{CALL, 0}, {NIL, 0}, {RETURN, 0}}), 0);

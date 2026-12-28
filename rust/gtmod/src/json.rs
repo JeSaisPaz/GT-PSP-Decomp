@@ -304,6 +304,9 @@ pub struct CheckResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget: Option<BudgetReport>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Worth knowing, but nothing is refused for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Diagnostic>,
 }
 
 pub fn to_json<T: Serialize>(value: &T) -> String {

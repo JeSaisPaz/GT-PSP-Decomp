@@ -332,7 +332,6 @@ fn sigterm_stops_the_server_cleanly() {
         .env("GT_BIND", "127.0.0.1:0")
         .env("GT_DB_PATH", root.join("db.sqlite3"))
         .env("GT_STORAGE_DIR", root.join("storage"))
-        .env("GT_KNOWN_HASHES", concat!(env!("CARGO_MANIFEST_DIR"), "/../../scan/known_hashes.json"))
         .env("GT_GITHUB_CLIENT_ID", "x")
         .env("GT_GITHUB_CLIENT_SECRET", "y")
         .stderr(std::process::Stdio::piped())

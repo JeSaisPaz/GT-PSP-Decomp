@@ -1,0 +1,2 @@
+# The public keys of the Workshop's owner: the one in use and a spare, one a line, as `gtmod admin keygen`
+# prints them. Built into the launcher, gtmod and the server. While no key stands here, nothing is checked.

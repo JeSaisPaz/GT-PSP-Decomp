@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use gtcore::archive::{Limits, ZipInput, write_zip_atomic};
 use gtcore::package::unpack_file;
-use gtcore::scan::{KnownHashes, scan_package};
+use gtcore::scan::scan_package;
 
 struct Counting;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -41,7 +41,7 @@ fn cost(dir: &Path, files: Vec<(String, Vec<u8>)>) -> (usize, bool) {
     let _ = fs::remove_dir_all(&out);
     let before = LIVE.load(Relaxed);
     PEAK.store(before, Relaxed);
-    let ok = scan_package(&package, &KnownHashes::default()).unwrap().ok;
+    let ok = scan_package(&package).unwrap().ok;
     let unpacked = unpack_file(&package, &out).is_ok();
     assert!(unpacked || !ok, "what passes the scan unpacks");
     (PEAK.load(Relaxed) - before, ok)
@@ -56,7 +56,7 @@ fn answer_cost(dir: &Path, files: Vec<(String, Vec<u8>)>) -> (usize, usize) {
     drop(entries);
     let before = LIVE.load(Relaxed);
     PEAK.store(before, Relaxed);
-    let report = scan_package(&package, &KnownHashes::default()).unwrap();
+    let report = scan_package(&package).unwrap();
     assert!(!report.ok);
     let answer = serde_json::json!({ "scan": report }).to_string();
     let stored = report.to_json();

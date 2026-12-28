@@ -5,6 +5,7 @@ pub mod budget;
 pub mod build;
 pub mod check;
 pub mod data;
+pub mod dev;
 pub mod json;
 pub mod new;
 pub mod pack;
@@ -24,7 +25,7 @@ pub fn execute(argv: &[String]) -> (String, i32) {
             files: Vec::new(),
             diagnostics: vec![json::Diagnostic::simple(
                 json::E_USAGE,
-                "usage: gtmod <new|build|check|pack|unpack|admin> ... --json",
+                "usage: gtmod <new|build|check|pack|unpack|dev|pictures|admin> ... --json",
             )],
         };
         return (json::to_json(&response), 2);
@@ -37,9 +38,11 @@ pub fn execute(argv: &[String]) -> (String, i32) {
         "check" => check::run_check(rest),
         "pack" => pack::run_pack(rest),
         "unpack" => pack::run_unpack(rest),
+        "dev" => dev::run_dev(rest),
         "admin" => admin::run_admin(rest),
+        "pictures" => pictures::run(rest),
         "-h" | "--help" | "help" => {
-            let help = "usage: gtmod <new|build|check|pack|unpack|admin> [args] [--json]\n";
+            let help = "usage: gtmod <new|build|check|pack|unpack|dev|pictures|admin> [args] [--json]\n";
             (help.to_string(), 0)
         }
         other => {

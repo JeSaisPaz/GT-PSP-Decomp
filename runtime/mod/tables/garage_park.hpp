@@ -24,6 +24,7 @@ struct ModCar {
   std::string mod;        // the mod that added it
   std::uint32_t key = 0;  // its row in GENERIC_CAR, the number the game knows it by
   std::uint32_t index = 0;  // its position in GENERIC_CAR.idi
+  std::uint32_t colours = 32;  // how many it has: what is kept of a colour past them shows as of the first
 };
 
 // Entries whose car is not there, as they were in the save.
@@ -33,6 +34,12 @@ struct ParkedCars {
     std::vector<std::uint8_t> payload;
   };
   std::vector<Entry> entries;
+  // What was shown as of a car's first colour because the car no longer has the one kept: saving writes that one back.
+  struct Recoloured {
+    std::uint32_t key = 0;
+    std::uint8_t where = 0, colour = 0, count = 0, first = 0;  // count and first: of the two colour bytes of a record
+  };
+  std::vector<Recoloured> recoloured;
 };
 
 inline constexpr std::size_t kGarageHeader = 0x30, kGarageRecord = 0x22, kGarageList = 100, kGarageFavourites = 30,

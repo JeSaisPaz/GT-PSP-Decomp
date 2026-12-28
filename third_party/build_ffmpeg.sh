@@ -23,7 +23,8 @@ sha256="${FFMPEG_SHA256:-d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f
 mkdir -p "$root"
 if [[ ! -f "$src/configure" ]]; then
     if [[ ! -f "$tarball" ]]; then
-        curl -fL --retry 3 -o "$tarball" "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
+        curl -fL --retry 5 --retry-all-errors -o "$tarball.part" "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
+        mv "$tarball.part" "$tarball"  # a broken download is not kept
     fi
     printf '%s  %s\n' "$sha256" "$tarball" | sha256sum -c -
     rm -rf "$src"

@@ -4,6 +4,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use gtcore::approval::{Known, approval_text, known_text};
 use serde::{Deserialize, Serialize};
 
 use crate::api::package_response;
@@ -89,6 +90,10 @@ pub struct ReviewItem {
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
+    /// Approved without the owner: by itself or by the model.
+    pub auto: bool,
+    /// The owner's signature. Always sent: its absence tells an older server from an unsigned version.
+    pub signature: Option<String>,
     #[serde(rename = "unsafe")]
     pub is_unsafe: bool,
     pub reviewer_may_approve: bool,
@@ -105,7 +110,8 @@ pub struct ReviewItem {
 
 impl ReviewItem {
     fn new(state: &AppState, row: VersionRow, with_scan: bool) -> Result<Self, ApiError> {
-        let owner_id = state.db.find_mod(&row.mod_id)?.map(|m| m.owner_id).unwrap_or_default();
+        let (owner_id, down) =
+            state.db.find_mod(&row.mod_id)?.map(|m| (m.owner_id, m.takedown.is_some())).unwrap_or_default();
         let publisher = state.db.find_user_by_id(owner_id)?.map(|user| user.login).unwrap_or_default();
         let is_unsafe = row.is_unsafe();
         let scan = row.scan();
@@ -117,7 +123,9 @@ impl ReviewItem {
             publisher,
             name: text(|s| s.name),
             author: text(|s| s.author),
-            reviewer_may_approve: !is_unsafe && !row.pulled && row.review_state == "pending",
+            reviewer_may_approve: !is_unsafe && !row.pulled && !down && row.review_state == "pending",
+            auto: row.auto,
+            signature: row.signature,
             is_unsafe,
             scan: with_scan.then(|| serde_json::to_value(&scan).unwrap_or_default()),
             mod_id: row.mod_id,
@@ -146,6 +154,88 @@ pub struct PendingResponse {
 }
 
 const PAGE: usize = 200;
+
+#[derive(Debug, Serialize)]
+pub struct LiveResponse {
+    pub live: Vec<ReviewItem>,
+    pub next: Option<i64>,
+}
+
+/// `GET /admin/live?after=` — the versions players can download, for the owner to sign; owner only.
+pub async fn live(
+    State(state): State<Arc<AppState>>,
+    _admin: AdminUser,
+    query: Result<Query<Cursor>, QueryRejection>,
+) -> Result<Json<LiveResponse>, ApiError> {
+    let Query(cursor) = query.map_err(|_| ApiError::bad_request("invalid_query", "invalid cursor"))?;
+    let rows = state.db.live_versions(cursor.after, PAGE)?;
+    let next = rows.last().filter(|_| rows.len() == PAGE).map(|(seq, _)| *seq);
+    let live = rows.into_iter().map(|(_, row)| ReviewItem::new(&state, row, false)).collect::<Result<_, _>>()?;
+    Ok(Json(LiveResponse { live, next }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SignRequest {
+    /// Of `gt.approval.v1`, over this version.
+    pub signature: String,
+    /// The contents of this version that are approved, with their own signature.
+    pub known: Known,
+}
+
+/// `POST /admin/mods/{id}/{version}/signature` — owner only. Kept only when the built-in keys accept it.
+pub async fn sign(
+    State(state): State<Arc<AppState>>,
+    Path((id, version)): Path<(String, String)>,
+    admin: AdminUser,
+    body: Result<Json<SignRequest>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<ReviewItem>, ApiError> {
+    let request = json_body(body)?;
+    let row = version_row(&state, &id, &version)?;
+    let keys = &state.config.owner_keys;
+    let approval = approval_text(&id, &version, &row.sha256, row.is_unsafe());
+    if !keys.is_empty()
+        && !(keys.verify(&approval, &request.signature)
+            && keys.verify(&known_text(&id, &request.known.files), &request.known.signature))
+    {
+        let message = "not the owner's signature of this version: check the key and that gtmod and the server are one release";
+        return Err(ApiError::bad_request("bad_signature", message));
+    }
+    state.db.sign(&id, &version, admin.0.id, &request.signature, &request.known, state.now())?;
+    Ok(Json(ReviewItem::new(&state, version_row(&state, &id, &version)?, false)?))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TakedownRequest {
+    /// `false` lifts it.
+    pub down: bool,
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TakedownResponse {
+    pub mod_id: String,
+    pub taken_down: bool,
+    /// The versions players could see: all of them are pulled, or back as they were.
+    pub versions: Vec<String>,
+}
+
+/// `POST /admin/takedown/{id} {down, reason}` — a whole mod at once; owner only.
+pub async fn takedown(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    admin: AdminUser,
+    body: Result<Json<TakedownRequest>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TakedownResponse>, ApiError> {
+    let request = json_body(body)?;
+    let reason = request.reason.trim();
+    if request.down && reason.is_empty() {
+        return Err(ApiError::bad_request("reason_required", "taking a mod down needs a reason"));
+    }
+    let down = request.down.then_some(reason);
+    let versions = state.db.set_takedown(&id, admin.0.id, down, reason, state.now())?;
+    Ok(Json(TakedownResponse { mod_id: id, taken_down: request.down, versions }))
+}
 
 /// `GET /admin/pending?after=` — versions waiting for a decision, oldest first.
 pub async fn pending(

@@ -13,6 +13,7 @@ namespace gt::mod {
 inline constexpr std::size_t kTextsBytes = 256u << 10, kTexts = 2000, kTextBytes = 1000;
 
 void clear_mod_texts();
+void clear_mod_texts(int mod);
 // The texts of the mod with the number `mod`; `log` gets a line for each file that is left out.
 void load_mod_texts(int mod, const std::filesystem::path& folder, const std::function<void(const std::string&)>& log);
 // The texts of a part of the game, which are in the program.

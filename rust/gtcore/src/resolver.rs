@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::profile::mod_entry;
 use crate::table_patch::{Group, MAX_ROWS, TablePatch};
 use crate::{
-    API_VERSION, CoreError, E_CONFLICT, E_DEP_MISSING, E_DUPLICATE_ID,
+    API_VERSION, CoreError, E_CAR_ID, E_CONFLICT, E_DEP_MISSING, E_DUPLICATE_ID,
     E_MANIFEST_FIELD, E_MANIFEST_IO, E_ORDER_CYCLE, E_PATCH_CONFLICT, E_PATCH_FILE,
     E_PATCH_OVERLAP, E_PROFILE_ORDER_DUP, E_PROFILE_UNKNOWN, GAME_ID, Manifest, PROFILE_VERSION,
     PatchLevel, Result, ResolvedProfile, ScriptPatch,
@@ -45,7 +45,7 @@ struct TablePatchRef {
     path: String,
 }
 
-const BUILT_PATCHES: &str = "build/patches/patches.json";
+pub(crate) const BUILT_PATCHES: &str = "build/patches/patches.json";
 
 fn collect_whole_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
     let base = if rel.is_empty() { dir.to_path_buf() } else { dir.join(rel) };
@@ -67,6 +67,8 @@ fn collect_whole_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
 pub enum ClashKind {
     /// One of the two lists the other in `conflicts`.
     Declared,
+    /// Both add a new car of this id.
+    CarId { id: String },
     /// Both patch the same script target.
     Script { target: String },
     /// Both change the same record of a table.
@@ -88,6 +90,108 @@ pub fn find_clashes(mods: &[Manifest]) -> Result<Vec<Clash>> {
     let mut sorted: Vec<&Manifest> = mods.iter().collect();
     sorted.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(clashes(&sorted)?.into_iter().map(|(clash, _)| clash).collect())
+}
+
+/// What of the game two mods can replace and still play together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Replaced {
+    /// `pictures/replace/`
+    Picture,
+    /// `sounds/replace/`
+    Sound,
+    /// `setCarModel`, its `model` and its `engine`.
+    CarModel,
+    CarEngine,
+}
+
+/// What of the game two mods both replace. No clash: the game starts, and of the two `second`, later in the load
+/// order, wins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overlap {
+    pub first: String,
+    pub second: String,
+    pub what: Replaced,
+    /// What they share: the names of the files without their ending, or the ids of the cars.
+    pub names: Vec<String>,
+}
+
+/// The names a mod replaces, as the game reads them (`runtime/mod/replace.cpp`).
+fn replaces(manifest: &Manifest, folder: &str, endings: &[&str]) -> Vec<String> {
+    let files = fs::read_dir(Path::new(&manifest.root).join(folder)).into_iter().flatten().flatten();
+    files
+        .filter_map(|f| {
+            let name = f.file_name().to_string_lossy().into_owned();
+            let (stem, ending) = name.rsplit_once('.')?;
+            endings.contains(&ending.to_ascii_lowercase().as_str()).then(|| stem.to_ascii_lowercase())
+        })
+        .collect()
+}
+
+/// The cars of the game a mod gives another model or engine. A patch file that cannot be read shows when the game is
+/// started.
+fn changed_cars(manifest: &Manifest) -> Vec<(Replaced, String)> {
+    let root = Path::new(&manifest.root);
+    let files = manifest.patches.iter().map(String::as_str).chain([BUILT_PATCHES]);
+    files
+        .filter_map(|rel| serde_json::from_str(&fs::read_to_string(root.join(rel)).ok()?).ok())
+        .flat_map(|patch: serde_json::Value| crate::table_patch::changed_cars(&patch))
+        .map(|(what, car)| (if what == "model" { Replaced::CarModel } else { Replaced::CarEngine }, car))
+        .collect()
+}
+
+/// Every pair of `mods` of which one replaces what the other does, by the load order `resolve` gives them with
+/// `explicit_order` (the preset's).
+pub fn find_overlaps(mods: &[Manifest], explicit_order: &[String]) -> Vec<Overlap> {
+    let ids: Vec<String> = match resolve(mods, explicit_order, "") {
+        Ok(profile) => profile.mods.into_iter().map(|m| m.id).collect(),
+        // Mods that do not start together yet: as the preset lists them.
+        Err(_) => explicit_order.iter().chain(mods.iter().map(|m| &m.id).filter(|id| !explicit_order.contains(id))).cloned().collect(),
+    };
+    let ordered: Vec<&Manifest> = ids.iter().filter_map(|id| mods.iter().find(|m| m.id == *id)).collect();
+    // Who replaces each, in load order.
+    let mut by_name: BTreeMap<(Replaced, String), Vec<usize>> = BTreeMap::new();
+    for (at, manifest) in ordered.iter().enumerate() {
+        let pictures = replaces(manifest, "pictures/replace", &["png"]).into_iter().map(|n| (Replaced::Picture, n));
+        let sounds = replaces(manifest, "sounds/replace", &["ogg", "wav"]).into_iter().map(|n| (Replaced::Sound, n));
+        for name in pictures.chain(sounds).chain(changed_cars(manifest)) {
+            let who = by_name.entry(name).or_default();
+            if who.last() != Some(&at) {
+                who.push(at);
+            }
+        }
+    }
+    // A palette's name without a size stands for every size (`find_replacements` in `runtime/mod/replace.cpp`): who
+    // replaces it replaces each single size too.
+    let every_size: Vec<(String, Vec<usize>)> = by_name
+        .iter()
+        .filter(|((what, name), _)| *what == Replaced::Picture && name.starts_with("p-") && name.matches('-').count() == 2)
+        .map(|((_, name), who)| (format!("{name}-"), who.clone()))
+        .collect();
+    for (prefix, also) in every_size {
+        for ((what, name), who) in &mut by_name {
+            if *what == Replaced::Picture && name.starts_with(&prefix) {
+                who.extend(&also);
+                who.sort_unstable();
+                who.dedup();
+            }
+        }
+    }
+    let mut pairs: BTreeMap<(usize, usize, Replaced), Vec<String>> = BTreeMap::new();
+    for ((what, name), who) in by_name {
+        let Some((&winner, others)) = who.split_last() else { continue };
+        for &loser in others {
+            pairs.entry((winner, loser, what)).or_default().push(name.clone());
+        }
+    }
+    pairs
+        .into_iter()
+        .map(|((winner, loser, what), names)| Overlap {
+            first: ordered[loser].id.clone(),
+            second: ordered[winner].id.clone(),
+            what,
+            names,
+        })
+        .collect()
 }
 
 /// Each clash once, with the error `resolve` reports for it. `sorted` is in id order.
@@ -186,8 +290,9 @@ fn clashes(sorted: &[&Manifest]) -> Result<Vec<(Clash, CoreError)>> {
                     let record = op.record().ok_or_else(|| {
                         blame(E_PATCH_FILE, format!("patch op in table '{table}' is missing a record key"))
                     })?;
-                    // What mods add to one dealer adds up.
-                    if format == "gt.content.v1" && table == "dealer" {
+                    // Many mods may add cars of one new brand: the first in load order gives its name, country and
+                    // logo, and what they add to its dealer adds up. Only a car's id is one mod's alone.
+                    if format == "gt.content.v1" && table != "car" {
                         continue;
                     }
                     refs.push(TablePatchRef {
@@ -223,11 +328,25 @@ fn clashes(sorted: &[&Manifest]) -> Result<Vec<(Clash, CoreError)>> {
             mods.push(&r.mod_id);
         }
     }
+    // A new car's id is its own words, and comes before the rows the two mods share with it.
+    let car_id = |r: &TablePatchRef| r.format == "gt.content.v1";
+    for a in refs.iter().filter(|r| car_id(r)) {
+        let mods = &by_row[&(a.format.as_str(), a.table.as_str(), a.record.as_str())];
+        for &(other, _) in mods.iter().skip_while(|(id, _)| *id != a.mod_id).skip(1) {
+            let message = format!(
+                "mods '{}' and '{other}' both add the car '{}'; only one of the two can be on",
+                a.mod_id, a.record
+            );
+            add(&a.mod_id, other, ClashKind::CarId { id: a.record.clone() }, E_CAR_ID, message, other);
+        }
+    }
     for a in &refs {
         let mods = &by_row[&(a.format.as_str(), a.table.as_str(), a.record.as_str())];
         for &(other, twice) in mods.iter().skip_while(|(id, _)| *id != a.mod_id) {
             let key = format!("{}:{}:{}", a.format, a.table, a.record);
-            let message = if other != a.mod_id {
+            let message = if other != a.mod_id && car_id(a) {
+                continue;
+            } else if other != a.mod_id {
                 format!("table patch conflict on {key} between '{}' and '{other}'", a.mod_id)
             } else if twice {
                 format!("intra-mod table patch conflict on {key} in '{other}'")
@@ -408,6 +527,8 @@ pub fn resolve(
         game: GAME_ID.to_string(),
         api_version: API_VERSION.to_string(),
         mods: resolved_mods,
+        car_numbers: BTreeMap::new(),
+        brand_numbers: BTreeMap::new(),
     })
 }
 

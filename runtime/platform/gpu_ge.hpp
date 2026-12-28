@@ -5,6 +5,7 @@
 #include "platform/photo_fault.hpp"
 #include "core/guest.hpp"
 #include "ge/backend.hpp"
+#include "platform/car_model.hpp"
 #include "platform/window.hpp"
 
 #include <cstdint>
@@ -74,6 +75,11 @@ public:
     void draw(ge::Primitive, const ge::Vertex*, uint32_t) override {}
     void draw_ge(ge::Primitive prim, const ge::GeVertex* vertices, uint32_t count) override;
     void draw_ge_source(ge::Primitive prim, const ge::GeVertexSource* source, uint32_t count) override;
+    bool draw_car(const ge::CarMark& mark, const ge::GeVertexSource& first) override;
+    // CarMark::model for this one from now on; 0, and why, when the card cannot hold it. It is copied there over the next
+    // frames, and until then no car is drawn for it.
+    uint32_t add_car(std::shared_ptr<const CarModel> model, std::string& why);
+    void drop_car(uint32_t number);  // nothing is drawn with it any more
     void clear(const ge::ClearDesc& desc) override;
     void copy(const ge::CopyDesc& desc) override;
     // Submits everything drawn since the last call and shows the framebuffer at disp_addr. Does not wait for the

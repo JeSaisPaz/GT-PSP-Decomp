@@ -78,6 +78,13 @@ int main(int argc, char **argv)
     CHECK(trace.find("\"name\":\"sceKernelGetSystemTimeWide\"") != std::string::npos);
     CHECK(trace.find("\"name\":\"sceIoRead\"") != std::string::npos);
 
+    // With the PSP's memory full, a picture of 64x68 gets room above it, from the top. The renderer reads it as
+    // 64x128, which has to stay inside of RAM: past the end it would draw no picture.
+    gt::core::user_mem_init(0x08800000u, 0x0A000000u, 0x0C000000u);
+    CHECK(gt::core::user_mem_alloc(0x0A000000u - 0x08804000u, false) == 0x08804000u);
+    const std::uint32_t picture = gt::core::user_mem_alloc(0x140u + 64u * 4u * 72u, true);
+    CHECK(picture > 0x0A000000u && picture + 0x140u + 64u * 4u * 128u <= 0x0C000000u);
+
     fs::remove_all(dir);
     std::printf("native_shim_tests: %s\n", g_failures == 0 ? "ok" : "FAILED");
     return g_failures == 0 ? 0 : 1;

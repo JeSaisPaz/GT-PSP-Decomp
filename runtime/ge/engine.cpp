@@ -188,6 +188,8 @@ struct GeEngine::Impl {
     bool state_valid = false;
     GeState last_state;  // what the backend has
     GeState state;       // from the registers, before per-draw changes
+    const CarMark* car = nullptr;  // whose part of the list this is
+    bool car_drawn = false;        // by the backend: the game's own is left out
     uint32_t tint = 0;  // blue, green, red of tinted_prim(); 0: none
     uint8_t stale = 0xFF;  // WordUse bits of registers written since what they feed was rebuilt
     uint64_t texture_epoch = 0;
@@ -237,6 +239,7 @@ struct GeEngine::Impl {
         (*on_callback_ptr)(cbid, kind, arg);
     }
     std::function<void(int, int, uint32_t)>* on_callback_ptr = nullptr;
+    const std::function<const CarMark*(uint32_t)>* car_mark_ptr = nullptr;
 
     // ---- list execution -------------------------------------------------
     Stop execute_list(List& l, uint32_t& end_addr) {
@@ -408,6 +411,10 @@ struct GeEngine::Impl {
         switch (op) {
         case 0x04: ctx.cmd[op] = word; tinted_prim(data); return;
         case 0x0D: tint = data; return;
+        case 0x11:
+            car = data != 0 && car_mark_ptr && *car_mark_ptr ? (*car_mark_ptr)(data) : nullptr;
+            car_drawn = false;
+            return;
         case 0x05: case 0x06: ctx.cmd[op] = word; ++stats.patches; return;
         case 0x07: ctx.cmd[op] = word; bounding_box(data & 0xFFFFu); return;
         case 0x08: case 0x09: case 0x0A: case 0x0B: case 0x0C: case 0x0E: case 0x0F: case 0x14:
@@ -605,7 +612,7 @@ struct GeEngine::Impl {
         if (count == 0) return;
         stats.vertices += count;
         const Primitive p = static_cast<Primitive>(type);
-        const bool draw = backend != nullptr && drawing;
+        const bool draw = backend != nullptr && drawing && !car_drawn;
         GeState st;
         const bool new_state = draw && draw_state(p, ly.through, st);
         // Clear-mode through sprites are GE clear rectangles: emit clear() on every backend, including
@@ -627,6 +634,11 @@ struct GeEngine::Impl {
             return;
         }
         if (new_state) push_state(st);
+        if (car != nullptr && source != nullptr && !ly.through) {
+            car_drawn = backend->draw_car(*car, *source);
+            car = nullptr;
+            if (car_drawn) return;
+        }
         if (backend->wants_ge_vertices()) {
             if (source != nullptr) {
                 backend->draw_ge_source(p, source, count);
@@ -801,6 +813,7 @@ struct GeEngine::Impl {
 
 GeEngine::GeEngine(const GuestView& guest) : d_(std::make_unique<Impl>(guest)) {
     d_->on_callback_ptr = &on_callback;
+    d_->car_mark_ptr = &car_mark;
 }
 GeEngine::~GeEngine() = default;
 
@@ -816,6 +829,14 @@ void GeEngine::set_hd_textures(HdTextures* hd) {
     d_->tex.set_hd(hd);
 #else
     (void)hd;
+#endif
+}
+
+void GeEngine::forget_textures() {
+#ifdef GT_GE_HAVE_TEXTURE
+    if (d_->backend != nullptr) d_->tex.clear(*d_->backend);
+    d_->state_valid = false;
+    d_->stale = 0xFF;
 #endif
 }
 

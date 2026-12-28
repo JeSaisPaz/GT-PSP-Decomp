@@ -14,13 +14,11 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use gtcore::archive::{Limits, ZipInput, write_zip_atomic};
 use gtcore::package::pack_dir;
-use gtcore::scan::{KNOWN_HASHES_SCHEMA, KnownHashesFile};
 use gtcore::sha256_hex;
 use repo_server::build_router;
 use repo_server::config::Config;
 use repo_server::state::AppState;
 
-pub const KNOWN_ASSET_LEAK: &[u8] = b"owner-extracted-asset-bytes-for-deny-list-test";
 pub const VERIFIER: &str = "a-secret-only-the-launcher-has";
 pub const TEST_CLIENT_ID: &str = "mock-client";
 pub const TEST_CLIENT_SECRET: &str = "mock-secret";
@@ -143,14 +141,6 @@ pub async fn start_harness(name: &str) -> Harness {
 
 pub async fn start_harness_with<F: FnOnce(&mut Config)>(name: &str, configure: F) -> Harness {
     let root = temp_root(name);
-    let known = KnownHashesFile {
-        schema: KNOWN_HASHES_SCHEMA.to_string(),
-        algorithm: "sha256".to_string(),
-        description: "test deny-list (hashes only)".to_string(),
-        count: 1,
-        hashes: vec![sha256_hex(KNOWN_ASSET_LEAK)],
-    };
-    fs::write(root.join("known_hashes.json"), serde_json::to_string(&known).unwrap()).unwrap();
     let mock = MockGitHub::spawn().await;
     let mut config = Config::for_mock(&root, &mock.base, TEST_CLIENT_ID, TEST_CLIENT_SECRET);
     config.admin_ids.insert("42".to_string());

@@ -3,6 +3,7 @@
 // two_files.ts as `scripts/main.ts` of a mod, with a function `twice` in `scripts/lib/numbers.ts`, by `gtmod build`).
 #include "ge/texture.hpp"
 #include "mod/pictures.hpp"
+#include "mod/api/gtts_host.hpp"
 #include "mod/script_mods.hpp"
 
 #include <algorithm>
@@ -68,28 +69,177 @@ void pictures() {
   gt::mod::hd_pictures().clear();
   std::string log;
   const auto files = gt::mod::script_overrides({mod}, [&](const std::string& line) { log += line + "\n"; });
+  // The pixels of the texture file `bytes`; empty when the file is not sound.
+  const auto pixels = [](const std::vector<std::uint8_t>& bytes) {
+    const std::uint32_t image = word(bytes, 0x1c);
+    const std::uint32_t width = word(bytes, image + 12) & 0xffff, height = word(bytes, image + 12) >> 16;
+    std::vector<std::uint32_t> rgba(std::size_t{width} * height);
+    check(word(bytes, 4) == bytes.size() && word(bytes, image) + word(bytes, image + 4) == bytes.size(), "the sizes in a texture file");
+    check(gt::ge::decode_texture_level(gt::ge::TexFormat::Rgba8888, true, &bytes[word(bytes, image)], width, height,
+                                       word(bytes, 0x8c) & 0xffff, nullptr, rgba.data()),
+          "a texture file decodes");
+    return rgba;
+  };
   int made = 0;
   for (const auto& file : files) {
     if (file.path.find("gtmod/0_") == std::string::npos) continue;
     ++made;
-    const std::uint32_t image = word(file.bytes, 0x1c);
-    const std::uint32_t width = word(file.bytes, image + 12) & 0xffff, height = word(file.bytes, image + 12) >> 16;
-    std::vector<std::uint32_t> rgba(std::size_t{width} * height);
-    check(word(file.bytes, 4) == file.bytes.size() && word(file.bytes, image) + word(file.bytes, image + 4) == file.bytes.size(),
-          "the sizes in a texture file");
-    check(gt::ge::decode_texture_level(gt::ge::TexFormat::Rgba8888, true, &file.bytes[word(file.bytes, image)], width, height,
-                                       word(file.bytes, 0x8c) & 0xffff, nullptr, rgba.data()),
-          "a texture file decodes");
-    const std::string key = gt::ge::texture_key(rgba.data(), width, height);
-    bool known = false;
-    for (const auto& own : gt::mod::hd_pictures()) known = known || own.key == key;
-    check(known, "the renderer knows the picture by what the game draws");
+    check(file.aside && file.bytes.empty() && static_cast<bool>(file.make), "made when the game looks it up");
+    // Original: the picture itself. With the GPU renderer: its mark, and the renderer is told the file.
+    gt::mod::g_pictures_marked = false;
+    gt::mod::new_pictures();
+    const std::vector<std::uint8_t> own = file.make();
+    check(own.size() == file.size, "the size said before it is made");
+    const std::vector<std::uint32_t> picture = pixels(own);
+    check(std::any_of(picture.begin(), picture.end(), [](std::uint32_t p) { return p >> 24 != 0; }), "the picture is seen");
+    check(gt::mod::new_pictures().empty(), "nothing for the renderer without one");
+    gt::mod::g_pictures_marked = true;
+    const std::vector<std::uint32_t> marked = pixels(file.make());
+    const std::vector<gt::ge::OwnPicture> told = gt::mod::new_pictures();
+    check(told.size() == 1 && marked.size() == picture.size() && marked[0] == gt::ge::kOwnMark && marked[1] == told[0].mark &&
+              told[0].file == root / "pictures/trophy.png" && std::size_t{told[0].width} * told[0].height == marked.size(),
+          "the mark in the file is the one the renderer was told");
+    gt::mod::g_pictures_marked = false;
   }
   check(made == 4, "a picture has its four sizes and the refused ones have none");
   check(std::any_of(files.begin(), files.end(), [](const auto& f) { return f.path == "piece_gt5m/gtmod/gtts_tile_c.img"; }),
         "the picture of a tile without one is there, without the game's own parts");
   check(log.find("broken.png") != std::string::npos && log.find("Bad Name.png") != std::string::npos,
         "refused pictures are named");
+
+  // 1000 pictures, one more is refused.
+  for (std::size_t i = 0; i <= gt::mod::kModPictures; ++i) {
+    char name[16];
+    std::snprintf(name, sizeof name, "n%04zu.png", i);
+    fs::copy_file(sample / "pictures/trophy.png", root / "pictures" / name);
+  }
+  log.clear();
+  const auto many = gt::mod::script_overrides({mod}, [&](const std::string& line) { log += line + "\n"; });
+  check(std::count_if(many.begin(), many.end(), [](const auto& f) { return f.path.find("gtmod/0_") != std::string::npos; }) ==
+            static_cast<std::ptrdiff_t>(4 * gt::mod::kModPictures),
+        "a mod has its thousand pictures and no more");
+  check(log.find("one picture more than the 1000") != std::string::npos, "the one too many is named");
+  fs::remove_all(root);
+}
+
+// A new car's pictures: made when asked, from the mod's PNG or the donor's, the first colour for a number it has not.
+void car_pictures() {
+  using Bytes = std::vector<std::uint8_t>;
+  // A small picture of the game: 16 by 8 pixels of 8 bits, swizzled, with its palette.
+  Bytes small(0x60 + 128 * 8 + 1024, 0);
+  std::memcpy(small.data(), "3SXT", 4);
+  for (const auto& [at, value] : {std::pair<std::size_t, std::uint32_t>{0x1c, 0x40}, {0x40, 0x60}, {0x44, 128 * 8},
+                                  {0x4c, 16 | 8 << 16}, {0x2c, 0x50}, {0x54, 0x60 + 128 * 8}})
+    std::memcpy(&small[at], &value, 4);
+  const Bytes large = {'d', 'o', 'n', 'o', 'r'};
+  const std::filesystem::path png = std::string(GT_REPO_ROOT) + "/mods/samples/trophy-room/pictures/trophy.png";
+  int asked = 0;
+  gt::mod::tables::CarPictures car{"m", "painted", "donor", {"", "cars/painted.1.png", "cars/broken.png"}, {}};
+  car.read_asset = [&](const std::string& path, Bytes* out) {
+    ++asked;
+    std::ifstream in(png, std::ios::binary);
+    if (path == "cars/painted.1.png") out->assign(std::istreambuf_iterator<char>(in), {});
+    else *out = {'n', 'o'};
+    return true;
+  };
+  std::string log;
+  std::vector<gt::vfs::Vfs::ModOverride> files;
+  gt::mod::new_pictures();
+  gt::mod::add_car_pictures({&car, 1}, [&](const std::string& path, Bytes* out) {
+    if (path == "car/thumbnail/donor.00") *out = small;
+    else if (path == "car/thumbnail_L/donor.00") *out = large;
+    else return false;
+    return true;
+  }, true, files, [&](const std::string& line) { log += line + "\n"; });
+  check(files.size() == 64 && asked == 0, "two files of each of 32 colour numbers, and no PNG read yet");
+  const auto made = [&](const std::string& path) {
+    for (const auto& file : files)
+      if (file.path == path && file.make) {
+        Bytes out = file.make();
+        check(out.size() == file.size, "a picture has the size the volume was told");
+        return out;
+      }
+    check(false, "a picture's file is missing");
+    return Bytes{};
+  };
+  check(made("car/thumbnail/painted.00") == small && made("car/thumbnail_L/painted.00") == large, "without a PNG the donor's");
+  const Bytes own_small = made("car/thumbnail/painted.01"), own_large = made("car/thumbnail_L/painted.01");
+  check(own_small != small, "the small picture shows the PNG");
+  const auto shown = gt::mod::new_pictures();
+  check(shown.size() == 2 && shown[1].width == 224 && shown[1].height == 168 && shown[1].pad, "the renderer is told of both");
+  if (shown.size() == 2 && own_large.size() > 0x140) {
+    std::vector<std::uint32_t> rgba(224 * 168);
+    check(gt::ge::decode_texture_level(gt::ge::TexFormat::Rgba8888, true, &own_large[word(own_large, 0x11c)], 224, 168,
+                                       word(own_large, 0x8c) & 0xffff, nullptr, rgba.data()) &&
+              gt::ge::texture_key(rgba.data(), 224, 168) == shown[1].key,
+          "the renderer knows the large picture by what the game draws");
+  }
+  check(made("car/thumbnail/painted.02") == small && log.find("cars/broken.png") != std::string::npos,
+        "a damaged PNG: the donor's picture, and it is named");
+  check(made("car/thumbnail/painted.11") == small && made("car/thumbnail_L/painted.31") == large,
+        "a colour the car does not have shows the first");
+}
+
+// The test connection's reload: the old mod is cleared away before the new one runs, a broken one leaves it off with
+// its reason, a repaired one comes back, and a changed mod.toml is said to need a restart.
+void reading_again() {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::temp_directory_path() / "gt_script_mods_reload";
+  fs::remove_all(root);
+  fs::create_directories(root / "scripts");
+  const fs::path adc = std::string(GT_REPO_ROOT) + "/runtime/mod/tests/fixtures/script_mods/plain.adc";
+  fs::copy_file(adc, root / "scripts/main.adc");
+  std::ofstream(root / "mod.toml") << "one";
+  gt::mod::ProfileMod mod;
+  mod.id = "again";
+  mod.path = root.string();
+  mod.scripts = {"scripts/main.adc"};
+  std::vector<std::uint8_t> loaded;
+  const auto nothing = [](const std::string&) {};
+  const auto put = [&](const std::string& path, const std::vector<std::uint8_t>& bytes) {
+    if (path == "scripts/gtmod/slot0.adc") loaded = bytes;
+    return true;
+  };
+  gt::mod::g_mods_may_reload = true;
+  const auto files = gt::mod::script_overrides({mod}, nothing);
+  const auto first = std::find_if(files.begin(), files.end(), [](const auto& f) { return f.path == "scripts/gtmod/slot0.adc"; });
+
+  auto answer = gt::mod::reload_mod("again", nothing, put);
+  check(!answer() && gt::mod::mod_stopped(0) && !loaded.empty() && first != files.end() && loaded != first->bytes,
+        "the old one is off and its names are not the new one's");
+  check(gt::mod::reload_mod("again", nothing, put)().value_or("").starts_with("error: a reload"), "one at a time");
+  gt::mod::settle_stops();
+  check(gt::mod::take_reload() == std::vector<int>{0, 0} && !gt::mod::mod_stopped(0), "then the new one runs");
+  gt::mod::reload_done(0);
+  check(answer() == "ok reloaded again", "reloaded");
+
+  std::ofstream(root / "scripts/main.adc") << "junk";
+  const std::string broken = gt::mod::reload_mod("again", nothing, put)().value_or("");
+  check(broken.starts_with("error: again: scripts/main.adc: it is not a compiled script") && gt::mod::mod_stopped(0) &&
+            gt::mod::mod_fault(0).find("not a compiled script") != std::string::npos,
+        "a broken one leaves the mod off with the reason");
+
+  fs::copy_file(adc, root / "scripts/main.adc", fs::copy_options::overwrite_existing);
+  std::ofstream(root / "mod.toml") << "two";
+  answer = gt::mod::reload_mod("again", nothing, put);
+  gt::mod::settle_stops();
+  gt::mod::take_reload();
+  gt::mod::reload_done(0);
+  check(answer() == "ok reloaded again; restart the game to see the changes to mod.toml" && !gt::mod::mod_stopped(0) &&
+            gt::mod::mod_fault(0).empty(),
+        "repaired, and mod.toml needs a restart");
+  check(gt::mod::reload_mod("nobody", nothing, put)() == "error: no mod nobody is on in this game", "no such mod");
+  // A mod of pictures alone: read again only when they changed, without a script to run.
+  mod.scripts.clear();
+  gt::mod::script_overrides({mod}, nothing);
+  std::size_t read = 0;
+  const auto again = [&](const std::vector<gt::mod::ProfileMod>& mods) { read += mods.size(); };
+  check(gt::mod::reload_mod("again", nothing, put, again)() == "ok reloaded again" && read == 0, "nothing changed");
+  fs::create_directories(root / "pictures/replace");
+  std::ofstream(root / "pictures/replace/a.png") << "new";
+  check(gt::mod::reload_mod("again", nothing, put, again)() == "ok reloaded again" && read == 1, "a new picture");
+  check(gt::mod::reload_mod("again", nothing, put, again)() == "ok reloaded again" && read == 1, "read once");
+  gt::mod::g_mods_may_reload = false;
   fs::remove_all(root);
 }
 
@@ -200,7 +350,9 @@ void files_keep_their_names() {
 }  // namespace
 
 int main() {
+  reading_again();
   pictures();
+  car_pictures();
   files_keep_their_names();
   malformed();
   const std::string dir = "runtime/mod/tests/fixtures/script_mods/";

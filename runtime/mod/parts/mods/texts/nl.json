@@ -18,6 +18,7 @@
   "fault": "Gestopt door een fout, uit tot de volgende start: {1}",
   "switch": "Ingeschakeld",
   "ask_launcher": "Schakel het in de launcher in: die vraagt eerst wat de mod mag.",
+  "same_car": "Voegt dezelfde auto toe als {1}. Maar een van de twee kan aan staan.",
   "settings": "Instellingen",
   "area_races": "Start eigen races",
   "area_menus": "Wijzigt de menu's",

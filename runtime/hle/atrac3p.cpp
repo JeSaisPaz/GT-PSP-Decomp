@@ -150,6 +150,17 @@ Atrac3p::Error Atrac3p::decode(std::int16_t *out, std::uint32_t &samples, bool &
         finished = true;
         return kAllDecoded;
     }
+    if (other_) {
+        other_->read(out, samples);
+        position_ += samples;
+        if (looping() && position_ > static_cast<std::uint32_t>(loop_end_)) {
+            position_ = 0;
+            other_->rewind();
+            if (loops_ > 0) --loops_;
+        }
+        finished = next_samples() == 0;
+        return kOk;
+    }
     const std::uint32_t start = position_ + skip_, wanted = start / kFrameSamples;
     // The first call and a loop start in the middle of the file: the frames before it only warm the decoder up.
     const std::uint32_t frames = wanted + 1 - std::min(next_frame_, wanted + 1);
@@ -173,6 +184,14 @@ Atrac3p::Error Atrac3p::decode(std::int16_t *out, std::uint32_t &samples, bool &
     }
     finished = next_samples() == 0;
     return kOk;
+}
+
+void Atrac3p::replace(std::unique_ptr<Pcm> other) {
+    other_ = std::move(other);
+    total_ = other_->samples();
+    skip_ = 0;
+    if (loop_end_ >= 0) loop_start_ = 0, loop_end_ = static_cast<std::int32_t>(total_) - 1;
+    capacity_ = static_cast<std::uint32_t>(file_.size());  // not streamed()
 }
 
 Atrac3p::Error Atrac3p::set_loops(std::int32_t loops) {

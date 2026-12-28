@@ -90,7 +90,8 @@ async fn the_pages_of_the_longest_mods_stay_under_the_launchers_limit() {
              INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at, review_state)
              SELECT mod_id, printf('1.0.1-%058d', i), sha256, 'x' || i, 1000000, scan_json, created_at, 'approved'
              FROM mod_versions, n WHERE version = '1.0.0';
-             UPDATE mods SET name = '{name}', author = '{name}';"
+             UPDATE mods SET name = '{name}', author = '{name}';
+             UPDATE mod_versions SET signature = hex(zeroblob(64));"
         ))
         .unwrap();
     assert_eq!(publish(&h, &alice, "p-mod", "2.0.0", &format!("description = \"{text}\"\n"), &[]).await["review_state"], "approved");
@@ -107,7 +108,7 @@ async fn the_pages_of_the_longest_mods_stay_under_the_launchers_limit() {
         .conn()
         .execute_batch(&format!(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40)
-             INSERT INTO mods SELECT 'p-mod-' || i, owner_id, name, '{text}', author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at
+             INSERT INTO mods SELECT 'p-mod-' || i, owner_id, name, '{text}', author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at, takedown
              FROM mods, n WHERE id = 'p-mod';
              INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at, review_state)
              SELECT m.id, '1.0.0', '', m.id, 1, '{{}}', 0, 'approved' FROM mods m WHERE m.id != 'p-mod';"
@@ -267,7 +268,6 @@ impl Server {
             .env("GT_BIND", "127.0.0.1:0")
             .env("GT_DB_PATH", &h.state.config.db_path)
             .env("GT_STORAGE_DIR", &h.state.config.storage_dir)
-            .env("GT_KNOWN_HASHES", &h.state.config.known_hashes_path)
             .env("GT_GITHUB_CLIENT_ID", "x")
             .env("GT_GITHUB_CLIENT_SECRET", "y")
             .env("GT_STALL_SECS", "1")

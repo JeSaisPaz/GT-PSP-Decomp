@@ -178,7 +178,7 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       {"button", Kind::Button}, {"toggle", Kind::Toggle},   {"choice", Kind::Choice},     {"slider", Kind::Slider}, {"input", Kind::Input},
       {"label", Kind::Label},   {"heading", Kind::Heading}, {"gap", Kind::Gap},           {"picture", Kind::Picture},
       {"progress", Kind::Progress}, {"table", Kind::Table}, {"cars", Kind::Cars},         {"canvas", Kind::Canvas},
-      {"seek", Kind::Seek},     {"icons", Kind::Icons}};
+      {"seek", Kind::Seek},     {"icons", Kind::Icons},   {"map", Kind::Map},         {"cards", Kind::Cards}};
   Fields f{from, "item \"" + item.id + "\""};
   if (const Value* kind = f.get("kind")) {
     const auto known = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto& k) { return kind->text() != nullptr && *kind->text() == k.first; });
@@ -302,6 +302,91 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       handler("onPress", true);
       break;
     }
+    case Kind::Map: {
+      needs("picture");
+      needs("places");
+      picture(f.get("picture"));
+      f.text("picture", item.picture);
+      if (const Value* places = f.get("places")) {
+        const Value::List* list = places->list();
+        if (list == nullptr || list->empty() || list->size() > Limits::kPlaces) {
+          f.wrong("places", "must be a list of 1 to " + std::to_string(Limits::kPlaces) + " places");
+        } else {
+          std::vector<Item::Place> read(list->size());
+          for (std::size_t i = 0; i < list->size() && !f.error; ++i) {
+            Fields p{(*list)[i], f.where + ", place " + std::to_string(i + 1)};
+            Item::Place& place = read[i];
+            p.text("id", place.id, Limits::kId);
+            p.text("label", place.label, Limits::kTitle);
+            p.text("help", place.help);
+            p.text("picture", place.picture);
+            if (place.id.empty()) p.wrong("id", "is missing");
+            for (const char* name : {"x", "y", "width", "height"})
+              if (p.get(name) == nullptr) p.wrong(name, "is missing");
+            p.integer("x", place.x, 0, kScreenWidth - 1);
+            p.integer("y", place.y, 0, kScreenHeight - 1);
+            p.integer("width", place.w, 1, kScreenWidth);
+            p.integer("height", place.h, 1, kScreenHeight);
+            if (!p.error && (place.x + place.w > kScreenWidth || place.y + place.h > kScreenHeight))
+              p.wrong("width", "and height must keep the place on the screen");
+            if (!p.error && std::any_of(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(i), [&](const Item::Place& o) { return o.id == place.id; }))
+              p.wrong("id", "is used twice");
+            if (!p.error && !place.picture.empty()) picture(p.get("picture"));
+            if (p.error && !f.error) f.error = p.error;
+          }
+          if (!f.error) item.places = std::move(read);
+        }
+      }
+      if (f.get("chosen") != nullptr && !f.error) {
+        std::string id;
+        f.text("chosen", id, Limits::kId);
+        const auto it = std::find_if(item.places.begin(), item.places.end(), [&](const Item::Place& p) { return p.id == id; });
+        if (it == item.places.end()) f.wrong("chosen", "must be the id of a place");
+        else item.index = static_cast<int>(it - item.places.begin()), item.choose = true;
+      }
+      if (item.index >= static_cast<int>(item.places.size())) item.index = 0;
+      handler("onPress", true);
+      break;
+    }
+    case Kind::Cards: {
+      needs("cards");
+      if (const Value* cards = f.get("cards")) {
+        const Value::List* list = cards->list();
+        if (list == nullptr || list->empty() || list->size() > Limits::kFlyers) {
+          f.wrong("cards", "must be a list of 1 to " + std::to_string(Limits::kFlyers) + " cards");
+        } else {
+          std::vector<Item::Flyer> read(list->size());
+          for (std::size_t i = 0; i < list->size() && !f.error; ++i) {
+            Fields c{(*list)[i], f.where + ", card " + std::to_string(i + 1)};
+            Item::Flyer& card = read[i];
+            c.text("id", card.id, Limits::kId);
+            c.text("picture", card.picture);
+            c.text("title", card.title, Limits::kTitle);
+            c.text("help", card.help);
+            c.text("badge", card.badge);
+            c.flag("disabled", card.disabled);
+            if (card.id.empty()) c.wrong("id", "is missing");
+            if (card.picture.empty()) c.wrong("picture", "is missing");
+            if (!c.error && std::any_of(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(i), [&](const Item::Flyer& o) { return o.id == card.id; }))
+              c.wrong("id", "is used twice");
+            if (!c.error) picture(c.get("picture"));
+            if (!c.error && !card.badge.empty()) picture(c.get("badge"));
+            if (c.error && !f.error) f.error = c.error;
+          }
+          if (!f.error) item.flyers = std::move(read);
+        }
+      }
+      if (f.get("chosen") != nullptr && !f.error) {
+        std::string id;
+        f.text("chosen", id, Limits::kId);
+        const auto it = std::find_if(item.flyers.begin(), item.flyers.end(), [&](const Item::Flyer& c) { return c.id == id; });
+        if (it == item.flyers.end()) f.wrong("chosen", "must be the id of a card");
+        else item.index = static_cast<int>(it - item.flyers.begin()), item.choose = true;
+      }
+      if (item.index >= static_cast<int>(item.flyers.size())) item.index = 0;
+      handler("onPress", true);
+      break;
+    }
     case Kind::Table: {
       needs("rows");
       f.texts("head", item.head, 1, Limits::kColumns);
@@ -421,12 +506,18 @@ Error PageModel::read_page(const Value& from, Page& page, bool change) {
       }
       if (Error error = read_item(one, *known, page.mod, changes)) return error;
     }
+    if (page.items.size() > 1 && std::any_of(page.items.begin(), page.items.end(), [](const Item& i) { return fills_screen(i.kind); }))
+      return invalid("page: a map or a card row must be the only item");
   }
+  for (std::size_t i = 0; i < page.items.size() && !f.error; ++i)
+    if (std::exchange(page.items[i].choose, false)) page.focus = static_cast<int>(i) * kStride + page.items[i].index;
   if (const Value* focus = f.get("focus"); focus != nullptr && !f.error) {
     const auto it = std::find_if(page.items.begin(), page.items.end(), [&](const Item& i) { return focus->text() != nullptr && i.id == *focus->text(); });
     if (it == page.items.end()) f.wrong("focus", "must be the id of an item");
     else page.focus = static_cast<int>(it - page.items.begin()) * kStride +
-                      (it->kind == Kind::Icons && it->large ? static_cast<int>(it->buttons.size()) / 2 : 0);  // play, in a player
+                      (it->kind == Kind::Icons && it->large ? static_cast<int>(it->buttons.size()) / 2  // play, in a player
+                       : fills_screen(it->kind)             ? it->index
+                                                            : 0);
   }
   return f.error;
 }
@@ -545,6 +636,20 @@ std::vector<PageModel::Line> PageModel::lines(const Page& page) const {
           out.push_back({number + static_cast<int>(c), static_cast<float>(c % 5) * kCard, y + static_cast<float>(c / 5) * kCardHeight, kCard, kCardHeight, live});
         y += static_cast<float>((item.cars.size() + 4) / 5) * kCardHeight + kGap;
         break;
+      case Kind::Map:  // its places stand where the mod has put them on the screen
+        for (std::size_t p = 0; p < item.places.size(); ++p) {
+          const Item::Place& at = item.places[p];
+          out.push_back({number + static_cast<int>(p), static_cast<float>(at.x) - kPageLeft, static_cast<float>(at.y) - kPageTop,
+                         static_cast<float>(at.w), static_cast<float>(at.h), live});
+        }
+        break;
+      case Kind::Cards:  // only the three in view: the chosen one and its neighbours
+        for (int c = std::max(item.index - 1, 0); c <= item.index + 1 && c < static_cast<int>(item.flyers.size()); ++c) {
+          const bool middle = c == item.index;
+          const float x = middle ? kMidX : c < item.index ? kSideLeft : kSideRight;
+          out.push_back({number + c, x - kPageLeft, (middle ? kMidY : kSideY) - kPageTop, middle ? kMidW : kSideW, middle ? kMidH : kSideH, live});
+        }
+        break;
     }
   }
   end_row();
@@ -561,12 +666,33 @@ float PageModel::height(const std::vector<Line>& all) {
 void PageModel::show(const std::vector<Line>& all, int number) {
   Page& page = pages_.back();
   const auto it = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.number == number; });
-  if (it == all.end()) return;
+  if (it == all.end() || screen_of(page) != nullptr) return;
   float top = it->y;
   for (auto above = it; above != all.begin() && !std::prev(above)->focus;) top = (--above)->y;
   if (it->y + it->h - top > kPageHeight) top = it->y;
   if (it->y + it->h > page.scroll + kPageHeight) page.scroll = it->y + it->h - kPageHeight;
   if (top < page.scroll) page.scroll = top;
+}
+
+const PageModel::Item* PageModel::screen_of(const Page& page) {
+  const auto it = std::find_if(page.items.begin(), page.items.end(), [](const Item& i) { return fills_screen(i.kind) && !i.hidden; });
+  return it == page.items.end() ? nullptr : &*it;
+}
+
+// Only places within about 70 degrees of the arrow's way count; of those, straight ahead beats close by.
+const PageModel::Line* PageModel::nearest(const std::vector<Line>& all, const Line& from, std::string_view way) {
+  const float dx = way == "right" ? 1.0f : way == "left" ? -1.0f : 0.0f, dy = way == "down" ? 1.0f : way == "up" ? -1.0f : 0.0f;
+  const Line* best = nullptr;
+  float least = 0;
+  for (const Line& l : all) {
+    if (!l.focus || l.number == from.number) continue;
+    const float x = l.x + l.w / 2 - (from.x + from.w / 2), y = l.y + l.h / 2 - (from.y + from.h / 2);
+    const float along = x * dx + y * dy, across = std::fabs(x * dy - y * dx);
+    if (along <= 0 || across > 3 * along) continue;
+    const float score = along + 2 * across;
+    if (best == nullptr || score < least) best = &l, least = score;
+  }
+  return best;
 }
 
 bool PageModel::key(std::string_view name) {
@@ -578,6 +704,41 @@ bool PageModel::key(std::string_view name) {
   const float way = name == "pageup" || name == "pagedown" ? kPageHeight - 2 * kRow : 0;
   const auto now = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.number == page.focus; });
   const Line* best = nullptr;
+  const Item* screen = screen_of(page);
+  if (screen != nullptr && screen->kind == Kind::Cards) {
+    const auto at = static_cast<int>(screen - page.items.data()) * kStride;
+    Item& row = page.items[static_cast<std::size_t>(at / kStride)];
+    if (row.disabled) return false;
+    if (name == "up" || name == "down") {
+      if ((page.focus == kBack) == (name == "up")) return false;
+      page.focus = name == "up" ? kBack : at + row.index;
+      return true;
+    }
+    const int way = name == "left" ? -1 : name == "right" ? 1 : name == "pageup" ? -5 : name == "pagedown" ? 5 : 0;
+    if (way == 0 || page.focus == kBack) return false;
+    const int next = std::clamp(row.index + way, 0, static_cast<int>(row.flyers.size()) - 1);
+    if (next == row.index && page.focus == at + next) return false;
+    row.index = next;
+    page.focus = at + next;
+    return true;
+  }
+  if (const Item* map = screen) {
+    if (name != "up" && name != "down" && name != "left" && name != "right") return false;
+    if (now != all.end()) {
+      best = nearest(all, *now, name);
+    } else if (name == "down") {  // from the way back, to where the player was
+      const auto item = static_cast<int>(map - page.items.data()) * kStride;
+      const auto was = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.focus && l.number == item + map->index; });
+      best = was != all.end() ? &*was : nullptr;
+    }
+    if (best != nullptr) {
+      focus(best->number);
+      return true;
+    }
+    if (name != "up" || page.focus == kBack) return false;
+    page.focus = kBack;
+    return true;
+  }
   if (now == all.end()) {  // the way back, above the page
     if (down)
       for (const Line& l : all)
@@ -611,7 +772,9 @@ bool PageModel::key(std::string_view name) {
 }
 
 void PageModel::focus(int line) {
-  if (!pages_.empty()) pages_.back().focus = line < 0 ? kBack : line;
+  if (pages_.empty()) return;
+  pages_.back().focus = line < 0 ? kBack : line;
+  if (Item* item = item_of(line); item != nullptr && item->kind == Kind::Map) item->index = line % kStride;
 }
 
 std::string PageModel::number_text(const Item& item, float value) {
@@ -654,6 +817,16 @@ Value PageModel::press(int line) {
     case Kind::Table: return item->pressable && sub < item->rows.size() ? told(item->id, "onPress", {{"row", static_cast<std::int32_t>(sub)}}) : Value();
     case Kind::Cars: return sub < item->cars.size() ? told(item->id, "onPress", {{"carId", item->cars[sub]}}) : Value();
     case Kind::Icons: return sub < item->buttons.size() ? told(item->id, "onPress", {{"button", item->buttons[sub].id}}) : Value();
+    case Kind::Map: return sub < item->places.size() ? told(item->id, "onPress", {{"place", item->places[sub].id}}) : Value();
+    case Kind::Cards:
+      if (sub >= item->flyers.size()) return {};
+      // A card at a side comes to the middle; the one in the middle is opened.
+      if (static_cast<int>(sub) != item->index) {
+        item->index = static_cast<int>(sub);
+        pages_.back().focus = line;
+        return {};
+      }
+      return item->flyers[sub].disabled ? Value() : told(item->id, "onPress", {{"card", item->flyers[sub].id}});
     case Kind::Seek:
       if (sub >= kSegments) return {};
       item->number = item->max * (static_cast<float>(sub) + 0.5f) / kSegments;
@@ -710,24 +883,33 @@ Value PageModel::view() {
   if (pages_.empty()) return {};
   Page& page = pages_.back();
   const std::vector<Line> all = lines(page);
-  const float whole = height(all);
+  const Item* screen = screen_of(page);
+  const float whole = screen != nullptr ? 0 : height(all);
   const auto there = [&](int number) { return std::any_of(all.begin(), all.end(), [&](const Line& l) { return l.number == number && l.focus; }); };
   if (page.focus != kBack && !there(page.focus)) {
     // The chosen line is new, gone or cannot be chosen now: the first of its item, else the first of the page.
     const auto first = std::find_if(all.begin(), all.end(), [&](const Line& l) { return l.focus && l.number / kStride == page.focus / kStride; });
     const auto any = first != all.end() ? first : std::find_if(all.begin(), all.end(), [](const Line& l) { return l.focus; });
     page.focus = any != all.end() ? any->number : kBack;
+    // In a card row that is the card in the middle, not the first one in view.
+    if (screen != nullptr && screen->kind == Kind::Cards && page.focus != kBack)
+      page.focus = static_cast<int>(screen - page.items.data()) * kStride + screen->index;
     show(all, page.focus);
   }
   page.scroll = std::clamp(page.scroll, 0.0f, std::max(0.0f, whole - kPageHeight));
 
   Value::List shown;
   for (const Line& l : all) {
-    if (l.y + l.h <= page.scroll || l.y >= page.scroll + kPageHeight) continue;
+    if (screen == nullptr && (l.y + l.h <= page.scroll || l.y >= page.scroll + kPageHeight)) continue;
     const Item& item = page.items[static_cast<std::size_t>(l.number / kStride)];
     const int sub = l.number % kStride;
-    Value::Map out{{"line", l.number}, {"revision", item.revision}, {"x", l.x}, {"y", l.y - page.scroll}, {"w", l.w}, {"h", l.h},
-                   {"text", item.text}, {"value", item.value}, {"dull", item.disabled}, {"focus", l.focus}};
+    // A map's places and a row's cards are told where they are on the screen; all else, within the page. A card is drawn
+    // otherwise in the middle than at a side, so there it counts as another revision.
+    const bool placed = fills_screen(item.kind), middle = item.kind == Kind::Cards && sub == item.index;
+    const bool dull = item.disabled || (item.kind == Kind::Cards && item.flyers[static_cast<std::size_t>(sub)].disabled);
+    Value::Map out{{"line", l.number}, {"revision", item.kind == Kind::Cards ? item.revision * 2 + (middle ? 1 : 0) : item.revision},
+                   {"x", placed ? l.x + kPageLeft : l.x}, {"y", placed ? l.y + kPageTop : l.y - page.scroll}, {"w", l.w}, {"h", l.h},
+                   {"text", item.text}, {"value", item.value}, {"dull", dull}, {"focus", l.focus}};
     const auto put = [&](const char* name, Value value) { out.emplace_back(name, std::move(value)); };
     const char* kind = "";
     switch (item.kind) {
@@ -785,6 +967,22 @@ Value PageModel::view() {
         put("picture", item.buttons[static_cast<std::size_t>(sub)].picture);
         put("large", item.large);
         break;
+      case Kind::Map: {
+        kind = "place";
+        const Item::Place& at = item.places[static_cast<std::size_t>(sub)];
+        put("label", at.label);
+        put("labelWidth", width_of(at.label));
+        put("picture", at.picture);
+        break;
+      }
+      case Kind::Cards: {
+        kind = "flyer";
+        const Item::Flyer& card = item.flyers[static_cast<std::size_t>(sub)];
+        put("picture", card.picture);
+        put("badge", card.badge);
+        put("middle", middle);
+        break;
+      }
       case Kind::Table: {
         if (sub == kTextLine) {
           kind = "heading";
@@ -839,10 +1037,27 @@ Value PageModel::view() {
     const auto b = static_cast<std::size_t>(page.focus % kStride);
     if (b < chosen->buttons.size() && !chosen->buttons[b].help.empty()) help = chosen->buttons[b].help;
   }
+  if (chosen != nullptr && chosen->kind == Kind::Map) {
+    const auto p = static_cast<std::size_t>(page.focus % kStride);
+    if (p < chosen->places.size() && !chosen->places[p].help.empty()) help = chosen->places[p].help;
+  }
+  if (chosen != nullptr && chosen->kind == Kind::Cards) {
+    const std::string& own = chosen->flyers[static_cast<std::size_t>(chosen->index)].help;
+    if (!own.empty()) help = own;
+  }
   Value::Map out{{"id", page.id},       {"mod", page.mod},
                  {"title", page.title}, {"subtitle", page.subtitle},
                  {"help", help},
                  {"background", page.background}, {"focus", page.focus}, {"lines", std::move(shown)}};
+  if (screen != nullptr && screen->kind == Kind::Map) out.emplace_back("map", screen->picture);
+  // Under a card row: the middle card's name, its place in the row, and whether there are more on either side.
+  if (screen != nullptr && screen->kind == Kind::Cards) {
+    const int count = static_cast<int>(screen->flyers.size());
+    out.emplace_back("caption", screen->flyers[static_cast<std::size_t>(screen->index)].title);
+    out.emplace_back("count", std::to_string(screen->index + 1) + " / " + std::to_string(count));
+    out.emplace_back("before", screen->index > 0);
+    out.emplace_back("after", screen->index < count - 1);
+  }
   if (chosen != nullptr && chosen->kind == Kind::Cars && chosen->help.empty())
     out.emplace_back("car", chosen->cars[static_cast<std::size_t>(page.focus % kStride)]);
   if (whole > kPageHeight) {

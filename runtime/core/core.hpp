@@ -5,6 +5,7 @@
 #include "psprecomp/elf32.hpp"
 #include "psprecomp/runtime.hpp"
 #include "gt_trace.hpp"
+#include "hle/pcm.hpp"
 #include "import_names.inc"
 #include "vfs/vfs.hpp"
 
@@ -288,6 +289,11 @@ inline std::function<void(std::uint32_t top, std::uint32_t stride)> g_frame_done
 inline std::function<void(const std::int16_t *samples, std::uint32_t frames)> g_audio_output_hook;
 // Mods' own sounds are added to the game's before it is played (runtime/mod/api/host_sound.cpp).
 inline std::function<void(std::int16_t *samples, std::uint32_t frames)> g_audio_mix_hook;
+// Mods' sounds in place of the game's (runtime/mod/replace.cpp). A sound of the game's bank begins, with its sample
+// and the voice's volume (0x1000 = 1): true leaves the game's unheard.
+inline std::function<bool(const std::uint8_t *sample, std::uint32_t size, std::int32_t left, std::int32_t right)> g_sample_hook;
+// A piece of music is opened, with the first `size` bytes of its file: what to play in its place, or null.
+inline std::function<std::unique_ptr<gt::hle::Pcm>(const std::uint8_t *file, std::uint32_t size)> g_music_hook;
 // Opens a folder of the player's in the system's file manager; set where there is a window.
 inline bool (*g_open_url)(const char *url) = nullptr;
 // Writes what mods keep (runtime/mod/save_store.hpp): after the game has saved, and at the program's end.
@@ -661,8 +667,11 @@ inline void user_mem_reserve(std::uint32_t start, std::uint32_t end) {
 inline void user_mem_init(std::uint32_t base, std::uint32_t end, std::uint32_t ram_end) {
     g_user_free.clear();
     g_user_free.emplace_back(base + 0x4000u, end);
+    // The last MiB stays empty: the GE reads a texture up to sides of powers of two, at most 512x512x4 bytes, and one
+    // that would go past the end of RAM is not drawn at all. On the PSP the end is a thread's stack.
+    constexpr std::uint32_t kReadPast = 0x100000u;
     // A gap, so that the two never merge.
-    if (ram_end > end) g_user_free.emplace_back(end + 0x100u, ram_end);
+    if (ram_end > end + kReadPast) g_user_free.emplace_back(end + 0x100u, ram_end - kReadPast);
     g_user_mem_end = end;
 }
 
@@ -682,10 +691,11 @@ inline std::uint32_t user_mem_alloc_at(std::uint32_t address, std::uint32_t size
     return 0u;
 }
 
-inline std::uint32_t user_mem_free_bytes() {
+// `above`: with the room above the PSP's memory, which allocations get when that is full. The game is never told of it.
+inline std::uint32_t user_mem_free_bytes(bool above = false) {
     std::uint32_t total = 0u;
     for (const auto &r : g_user_free)
-        if (r.first < g_user_mem_end) total += r.second - r.first;
+        if (above || r.first < g_user_mem_end) total += r.second - r.first;
     return total;
 }
 

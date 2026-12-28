@@ -199,6 +199,65 @@ fn svg_pictures_are_drawn_by_the_build_and_checked() {
 }
 
 #[test]
+fn a_damaged_car_model_is_named_by_the_check() {
+    let tmp = TempDir::new("cars");
+    assert_eq!(run(&tmp.path, &["new", "cars", "--id", "cars", "--name", "Cars", "--author", "tests", "--json"]).0, 0);
+    let manifest = tmp.path.join("cars/mod.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, format!("source = \"our own test car\"\n{text}")).unwrap();
+    let models = tmp.path.join("cars/cars");
+    fs::create_dir_all(&models).unwrap();
+    let good = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/mod/tests/data/box.gtcar")).unwrap();
+    let paint = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/mod/tests/data/box.1.gtpaint");
+    fs::write(models.join("box.gtcar"), &good).unwrap();
+    fs::copy(&paint, models.join("box.1.gtpaint")).unwrap();
+    assert_eq!(run(&tmp.path, &["build", "cars", "--json"]).0, 0);
+    let (code, out) = run(&tmp.path, &["check", "cars", "--json"]);
+    assert!(code == 0 && !out.contains("warnings"), "{out}");
+    fs::copy(&paint, models.join("box.5.gtpaint")).unwrap();
+    let (code, out) = run(&tmp.path, &["check", "cars", "--json"]);
+    assert!(code == 0 && out.contains("warnings") && out.contains("cars/box.5.gtpaint"), "{out}");
+    fs::remove_file(models.join("box.1.gtpaint")).unwrap();
+    let (code, out) = run(&tmp.path, &["check", "cars", "--json"]);
+    assert!(code == 1 && out.contains("cars/box.1.gtpaint is missing"), "{out}");
+    fs::write(models.join("box.gtcar"), &good[..good.len() / 2]).unwrap();
+    let (code, out) = run(&tmp.path, &["check", "cars", "--json"]);
+    assert!(code == 1 && out.contains("cars/box.gtcar") && out.contains("cut short"), "{out}");
+}
+
+#[test]
+fn the_colours_of_a_new_car_are_checked_and_their_pictures_must_be_there() {
+    let tmp = TempDir::new("colours");
+    let script = |colours: &str| {
+        format!(
+            "import {{ addCar }} from \"gtts:data\";\nexport function main() {{\n  return addCar(\"c\", \"r34_gtr_v_99\", {{ name: \"C\", colours: {colours} }});\n}}\n"
+        )
+    };
+    let good = "[{ name: \"Sun\", colour: \"#ffcc00\", picture: \"cars/c.0.png\" }, { name: \"Sea\", colour: \"#0044AA\" }]";
+    write_mod(&tmp.path.join("paint"), "paint", "data_entry = \"scripts/data.ts\"\n", &[("scripts/data.ts", &script(good))]);
+    let (code, out) = run(&tmp.path, &["build", "paint", "--json"]);
+    assert!(code == 1 && out.contains("E_PICTURE") && out.contains("cars/c.0.png"), "{out}");
+    let (code, out) = run(&tmp.path, &["check", "paint", "--json"]);
+    assert!(code == 1 && out.contains("cars/c.0.png"), "{out}");
+
+    fs::create_dir_all(tmp.path.join("paint/cars")).unwrap();
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/samples/trophy-room/pictures/trophy.png"), tmp.path.join("paint/cars/c.0.png")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "paint", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(tmp.path.join("paint/build/patches/patches.json")).unwrap();
+    assert!(patches.contains("\"colourName1\": \"Sea\"") && patches.contains("\"colourRgb0\": \"#ffcc00\""), "{patches}");
+    assert_eq!(run(&tmp.path, &["check", "paint", "--json"]).0, 0);
+
+    let many = format!("[{}]", vec!["{ name: \"a\", colour: \"#000000\" }"; 33].join(", "));
+    for (bad, why) in [("[]", "1 to 32"), (many.as_str(), "1 to 32"), ("[{ name: \"a\", colour: \"red\" }]", "#rrggbb"),
+        ("[{ colour: \"#000000\" }]", "'name' is missing"), ("[{ name: \"a\", colour: \"#000000\", picture: \"../x.png\" }]", ".png file")] {
+        fs::write(tmp.path.join("paint/scripts/data.ts"), script(bad)).unwrap();
+        let (code, out) = run(&tmp.path, &["build", "paint", "--json"]);
+        assert!(code == 1 && out.contains(why), "{bad}: {out}");
+    }
+}
+
+#[test]
 fn texts_the_game_would_leave_out_are_named() {
     let tmp = TempDir::new("texts");
     assert_eq!(run(&tmp.path, &["new", "said", "--id", "said", "--name", "Said", "--author", "tests", "--json"]).0, 0);
@@ -695,4 +754,90 @@ fn check_says_what_the_server_would_refuse() {
     fs::write(dir.join("scripts/main.ts"), "export function main(): string { return \"new\"; }\n").unwrap();
     let (code, out) = checked();
     assert!(code == 1 && out.contains("gtmod build"), "{out}");
+}
+
+#[test]
+fn a_cars_engine_is_checked_with_its_recordings() {
+    let tmp = TempDir::new("engine");
+    let dir = tmp.path.join("v8");
+    let script = |change: &str| {
+        format!(
+            r#"import {{ setCarModel }} from "gtts:data";
+import type {{ DataResult }} from "gtts:data";
+
+export function main(): DataResult<nil> {{
+  return setCarModel("s2000_99", {{ engine: {change} }});
+}}
+"#
+        )
+    };
+    let own = r#"{ on: [{ rpm: 1000, file: "sounds/engine/v8/on_1000.wav" }], gears: { 2: { on: [{ rpm: 900, file: "sounds/engine/v8/on_1000.wav" }] } } }"#;
+    write_mod(&dir, "v8", "data_entry = \"scripts/data.ts\"\n", &[("scripts/data.ts", &script(own))]);
+    let build = || run(&tmp.path, &["build", "v8", "--json"]);
+
+    let (code, out) = build();
+    assert_eq!(code, 1);
+    assert!(out.contains("the engine of s2000_99: on[0].file: the mod has no file sounds/engine/v8/on_1000.wav"), "{out}");
+
+    let mut wave = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data".to_vec();
+    wave.extend(88200u32.to_le_bytes());
+    wave.resize(wave.len() + 88200, 0);
+    fs::create_dir_all(dir.join("sounds/engine/v8")).unwrap();
+    fs::write(dir.join("sounds/engine/v8/on_1000.wav"), &wave).unwrap();
+    let (code, out) = build();
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(dir.join("build/patches/patches.json")).unwrap();
+    let patches: serde_json::Value = serde_json::from_str(&patches).unwrap();
+    let engine = patches["patches"][0]["ops"][0]["fields"]["engine"].as_str().unwrap();
+    let engine: serde_json::Value = serde_json::from_str(engine).unwrap();
+    assert_eq!((engine["on"][0]["rpm"].as_i64(), engine["gears"]["2"]["on"][0]["rpm"].as_i64()), (Some(1000), Some(900)));
+
+    fs::write(dir.join("scripts/data.ts"), script(r#"{ like: "viper_gts_99", pitch: 40 }"#)).unwrap();
+    let (code, out) = build();
+    assert_eq!(code, 1);
+    assert!(out.contains("engine: pitch must be a number from 0.25 to 4"), "{out}");
+}
+
+#[test]
+fn a_cars_model_is_checked_with_its_paint_designs() {
+    let tmp = TempDir::new("model");
+    let dir = tmp.path.join("box");
+    let script = |change: &str| {
+        format!(
+            r#"import {{ addCar }} from "gtts:data";
+import type {{ DataResult }} from "gtts:data";
+
+export function main(): DataResult<nil> {{
+  return addCar("box", "s2000_99", {{ name: "Box", model: {change} }});
+}}
+"#
+        )
+    };
+    write_mod(&dir, "box", "data_entry = \"scripts/data.ts\"\n", &[("scripts/data.ts", &script("\"cars/box.gtcar\""))]);
+    let build = || run(&tmp.path, &["build", "box", "--json"]);
+    let refused = |why: &str| {
+        let (code, out) = build();
+        assert!(code == 1 && out.contains(why), "{why}: {out}");
+    };
+    refused("the mod has no such file");
+
+    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/mod/tests/data");
+    fs::create_dir_all(dir.join("cars")).unwrap();
+    fs::copy(files.join("box.gtcar"), dir.join("cars/box.gtcar")).unwrap();
+    refused("the mod has no file cars/box.1.gtpaint");
+    fs::copy(files.join("box.gtcar"), dir.join("cars/box.1.gtpaint")).unwrap();
+    refused("cars/box.1.gtpaint: ");
+    fs::copy(files.join("box.1.gtpaint"), dir.join("cars/box.1.gtpaint")).unwrap();
+    let (code, out) = build();
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(dir.join("build/patches/patches.json")).unwrap();
+    let patches: serde_json::Value = serde_json::from_str(&patches).unwrap();
+    assert_eq!(patches["patches"][0]["ops"][0]["fields"]["model"], "cars/box.gtcar");
+
+    let mut damaged = fs::read(files.join("box.gtcar")).unwrap();
+    damaged.truncate(1000);
+    fs::write(dir.join("cars/box.gtcar"), damaged).unwrap();
+    refused("cars/box.gtcar");
+    fs::write(dir.join("scripts/data.ts"), script("\"../box.gtcar\"")).unwrap();
+    refused("model must be a .gtcar file in the folder cars of the mod");
 }

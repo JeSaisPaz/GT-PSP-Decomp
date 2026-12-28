@@ -18,6 +18,7 @@
   "fault": "Fermato da un errore, disattivo fino al prossimo avvio: {1}",
   "switch": "Attivo",
   "ask_launcher": "Attivalo nel launcher: ti chiede prima cosa può fare il mod.",
+  "same_car": "Aggiunge la stessa auto di {1}. Solo una delle due può essere attiva.",
   "settings": "Impostazioni",
   "area_races": "Avvia gare proprie",
   "area_menus": "Cambia i menu",

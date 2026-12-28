@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.2.1",
+  "apiVersion": "1.3.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",
@@ -2229,9 +2229,278 @@
           ]
         },
         {
+          "name": "MapPlace",
+          "kind": "interface",
+          "doc": "A place on a map, in dots of the game's screen of 480x272.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The place's id, 1 to 64 bytes; onPress gets it."
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "Written at the foot of the place, over its lowest 9 dots; at most 64 bytes."
+            },
+            {
+              "name": "x",
+              "type": "int",
+              "readonly": true,
+              "doc": "Left edge, from 0."
+            },
+            {
+              "name": "y",
+              "type": "int",
+              "readonly": true,
+              "doc": "Top edge, from 0."
+            },
+            {
+              "name": "width",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its width; x + width is at most 480."
+            },
+            {
+              "name": "height",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its height; y + height is at most 272."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "A picture of the mod drawn over the map at the place while it is chosen."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while the place is chosen."
+            }
+          ]
+        },
+        {
+          "name": "MapEvent",
+          "kind": "interface",
+          "doc": "A place of a map was pressed.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The item's id."
+            },
+            {
+              "name": "place",
+              "type": "string",
+              "readonly": true,
+              "doc": "The place's id."
+            }
+          ]
+        },
+        {
+          "name": "MapItem",
+          "kind": "interface",
+          "doc": "A picture over the whole screen with places to choose among: up, down, left and right jump to the nearest place that way, and the mouse chooses the one it stands on. A map is the only item of its page. Since 1.3.0.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"map\"",
+              "readonly": true,
+              "doc": "Which kind of item this is."
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is \"item\" and its number, from 1."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says when the chosen place has no help of its own."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "No place can be chosen."
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Takes no place on the page."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "A picture of the mod drawn over the whole screen, 480x272 dots."
+            },
+            {
+              "name": "places",
+              "type": "MapPlace[]",
+              "readonly": true,
+              "doc": "1 to 32 places."
+            },
+            {
+              "name": "chosen",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The id of the place that is chosen when the page opens or changes."
+            },
+            {
+              "name": "onPress",
+              "type": "(event: MapEvent) => void",
+              "readonly": true,
+              "doc": "Called when a place is pressed."
+            }
+          ]
+        },
+        {
+          "name": "RowCard",
+          "kind": "interface",
+          "doc": "One card of a card row.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The card's id, 1 to 64 bytes; onPress gets it."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "readonly": true,
+              "doc": "A picture of the mod, as wide as 450 is to 200, such as 1080x480 pixels."
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "Written under the row while the card is in the middle, at most 64 bytes."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says while the card is in the middle."
+            },
+            {
+              "name": "badge",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "A picture of the mod drawn over the card's top right corner, 34 to 20, such as the trophy of the best result."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Shown dimmed; it can be looked at but not opened."
+            }
+          ]
+        },
+        {
+          "name": "RowCardEvent",
+          "kind": "interface",
+          "doc": "The middle card of a row was pressed.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "The item's id."
+            },
+            {
+              "name": "card",
+              "type": "string",
+              "readonly": true,
+              "doc": "The card's id."
+            }
+          ]
+        },
+        {
+          "name": "CardRowItem",
+          "kind": "interface",
+          "doc": "Cards side by side, one in the middle of the screen with its neighbours peeking in: left and right bring the next to the middle, page up and page down the fifth, and pressing a side card brings it there. A card row is the only item of its page. Since 1.3.0.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "\"cards\"",
+              "readonly": true,
+              "doc": "Which kind of item this is."
+            },
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The item's id on its page, 1 to 64 bytes; handlers get it, and updatePage() finds the item by it. Without one it is \"item\" and its number, from 1."
+            },
+            {
+              "name": "help",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "What the bottom line says when the middle card has no help of its own."
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "No card can be chosen."
+            },
+            {
+              "name": "hidden",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "Takes no place on the page."
+            },
+            {
+              "name": "cards",
+              "type": "RowCard[]",
+              "readonly": true,
+              "doc": "1 to 200 cards, the first at the left."
+            },
+            {
+              "name": "chosen",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The id of the card that is in the middle when the page opens or changes."
+            },
+            {
+              "name": "onPress",
+              "type": "(event: RowCardEvent) => void",
+              "readonly": true,
+              "doc": "Called when the middle card is pressed."
+            }
+          ]
+        },
+        {
           "name": "PageItem",
           "kind": "alias",
-          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem",
+          "type": "ButtonItem | ToggleItem | ChoiceItem | SliderItem | InputItem | LabelItem | HeadingItem | GapItem | PictureItem | ProgressItem | TableItem | CarsItem | CanvasItem | SeekItem | IconsItem | MapItem | CardRowItem",
           "doc": "One item of a page."
         },
         {
@@ -2476,7 +2745,7 @@
             },
             {
               "name": "onPress",
-              "type": "((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void) | ((event: IconEvent) => void)",
+              "type": "((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void) | ((event: IconEvent) => void) | ((event: MapEvent) => void) | ((event: RowCardEvent) => void)",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."
@@ -2504,6 +2773,27 @@
             },
             {
               "name": "right",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "places",
+              "type": "MapPlace[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "cards",
+              "type": "RowCard[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "chosen",
               "type": "string",
               "readonly": true,
               "optional": true,
@@ -7838,6 +8128,160 @@
           "doc": "Named fields of a record upsert; field names match [A-Za-z_][A-Za-z0-9_]*. Use the generated SpecDB column map names in api/gtts-docs.md; unread SpecDB spans are f_<hex offset> opaque bytes."
         },
         {
+          "name": "EngineLoop",
+          "kind": "interface",
+          "doc": "A recording of an engine that runs at one speed: a loop, whose end goes on at its beginning.",
+          "fields": [
+            {
+              "name": "rpm",
+              "type": "int",
+              "doc": "Engine speed it was recorded at, 200 to 20,000 a minute. The game plays it faster or slower from there."
+            },
+            {
+              "name": "file",
+              "type": "string",
+              "doc": "The recording: sounds/engine/<name>.wav or .ogg of the mod, or one folder deeper; mono or stereo, at most 10 seconds and 4 MiB."
+            }
+          ]
+        },
+        {
+          "name": "EngineLoops",
+          "kind": "interface",
+          "doc": "Recordings of an engine at several speeds, which the game blends.",
+          "fields": [
+            {
+              "name": "on",
+              "type": "EngineLoop[]",
+              "doc": "With the foot on the gas, 1 to 16 engine speeds."
+            },
+            {
+              "name": "off",
+              "type": "EngineLoop[]",
+              "doc": "With the foot off the gas. Without them the others play, quieter.",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "DataColour",
+          "kind": "interface",
+          "doc": "One colour of a new car.",
+          "fields": [
+            {
+              "name": "name",
+              "type": "string",
+              "doc": "Name the game shows in every language, 1 to 64 bytes."
+            },
+            {
+              "name": "colour",
+              "type": "string",
+              "doc": "Its colour dot, \"#rrggbb\"."
+            },
+            {
+              "name": "picture",
+              "type": "string",
+              "doc": "A .png file of the mod, the car in this colour on a clear ground, for every list of the game. It keeps its shape in the game's 4:3 picture. Default: the picture of the car it is like.",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "GameEngine",
+          "kind": "interface",
+          "doc": "An engine of the game, changed.",
+          "fields": [
+            {
+              "name": "like",
+              "type": "string",
+              "doc": "The car whose engine it is, by its id."
+            },
+            {
+              "name": "pitch",
+              "type": "double",
+              "doc": "How high it sounds: 0.25 to 4, 1 as in the game.",
+              "optional": true
+            },
+            {
+              "name": "volume",
+              "type": "double",
+              "doc": "How loud engine and exhaust are: 0 to 2, 1 as in the game.",
+              "optional": true
+            },
+            {
+              "name": "exhaust",
+              "type": "double",
+              "doc": "How loud the exhaust is beside the engine: 0 to 2, 1 as in the game.",
+              "optional": true
+            },
+            {
+              "name": "turbo",
+              "type": "double",
+              "doc": "How loud the whistle and the hiss of the turbo are, on a car that has one: 0 to 4, 1 as in the game.",
+              "optional": true
+            },
+            {
+              "name": "shiftRpm",
+              "type": "int",
+              "doc": "Moves the engine speeds the game's recordings belong to, -10,000 to 10,000: above 0 the car sounds at 6,000 as the other one does lower down. The note stays that of the engine speed.",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "RecordedEngine",
+          "kind": "interface",
+          "doc": "An engine out of the mod's own recordings, at most 300 seconds together.",
+          "fields": [
+            {
+              "name": "on",
+              "type": "EngineLoop[]",
+              "doc": "With the foot on the gas, 1 to 16 engine speeds."
+            },
+            {
+              "name": "off",
+              "type": "EngineLoop[]",
+              "doc": "With the foot off the gas. Without them the others play, quieter.",
+              "optional": true
+            },
+            {
+              "name": "gears",
+              "type": "{ [gear: string]: EngineLoops }",
+              "doc": "Other recordings for single gears, 1 to 8.",
+              "optional": true
+            },
+            {
+              "name": "shift",
+              "type": "string",
+              "doc": "A recording that plays once when a gear is changed.",
+              "optional": true
+            },
+            {
+              "name": "turbo",
+              "type": "string",
+              "doc": "A loop in place of the turbo's whistle, on a car that has a turbo.",
+              "optional": true
+            },
+            {
+              "name": "blowOff",
+              "type": "string",
+              "doc": "A recording that plays once in place of the turbo's hiss when the gas is let go.",
+              "optional": true
+            },
+            {
+              "name": "volume",
+              "type": "double",
+              "doc": "How loud it is, 0 to 2. Default 1.",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "EngineSound",
+          "kind": "alias",
+          "type": "GameEngine | RecordedEngine",
+          "doc": "How a car's engine sounds."
+        },
+        {
           "name": "DataCar",
           "kind": "interface",
           "doc": "What a new car is, besides the car it is like.",
@@ -7846,6 +8290,12 @@
               "name": "name",
               "type": "string",
               "doc": "Name the game shows, 1 to 64 bytes."
+            },
+            {
+              "name": "colours",
+              "type": "DataColour[]",
+              "doc": "Its colours, 1 to 32, in place of those of the car it is like. The save keeps a colour by its place in this list: add new ones at the end.",
+              "optional": true
             },
             {
               "name": "makerId",
@@ -7866,9 +8316,40 @@
               "optional": true
             },
             {
+              "name": "engine",
+              "type": "EngineSound",
+              "doc": "Its engine sound. Default: that of the car it is like.",
+              "optional": true
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "doc": "Its own 3D model: cars/<name>.gtcar of the mod, made by GT Beyond Studio, with its paint designs beside it. It needs as many colours as the car has. Default: the model of the car it is like.",
+              "optional": true
+            },
+            {
               "name": "tables",
               "type": "{ [table: string]: DataFields }",
               "doc": "Its own values in the car's tables, by the field names of api/gtts-docs.md (for example { CHASSIS: { mass: 900 } }).",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "DataCarModel",
+          "kind": "interface",
+          "doc": "What a car of the game gets.",
+          "fields": [
+            {
+              "name": "engine",
+              "type": "EngineSound",
+              "doc": "Its engine sound, for the player and for opponents.",
+              "optional": true
+            },
+            {
+              "name": "model",
+              "type": "string",
+              "doc": "Another 3D model for it: cars/<name>.gtcar of the mod, made by GT Beyond Studio, with its paint designs beside it. It needs as many colours as the car has.",
               "optional": true
             }
           ]
@@ -8114,6 +8595,35 @@
           ],
           "native": "gtts_data_addCar",
           "example": "gtts/lib/examples/data/addCar.ts"
+        },
+        {
+          "name": "setCarModel",
+          "summary": "Gives a car of the game another 3D model, another engine sound, or both.",
+          "description": "The car stays what it is: how it drives, its pictures in lists and what the save keeps do not change, and without the mod it looks and sounds as before. For a new car use the same fields of addCar.",
+          "path": "build",
+          "params": [
+            {
+              "name": "carId",
+              "type": "string",
+              "doc": "A car of the game, by its id."
+            },
+            {
+              "name": "change",
+              "type": "DataCarModel",
+              "doc": "What it gets."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when recorded; made from the player's own disc when the game starts."
+          },
+          "resultType": "DataResult<nil>",
+          "errors": [
+            "invalid_row",
+            "invalid_fields"
+          ],
+          "native": "gtts_data_setCarModel",
+          "example": "gtts/lib/examples/data/setCarModel.ts"
         },
         {
           "name": "addMaker",

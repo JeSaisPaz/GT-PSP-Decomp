@@ -27,13 +27,33 @@ const Value::List& listed() {
 std::string text_of(const Value& v) { return v.text() != nullptr ? *v.text() : std::string(); }
 bool is(const Value& v) { return v.boolean() != nullptr && *v.boolean(); }
 
+bool wanted_on(const Value& mod) {
+  const auto wanted = g_wanted.find(text_of(mod["id"]));
+  return wanted != g_wanted.end() ? wanted->second : is(mod["on"]);
+}
+
+// The name of another mod that is to be on and adds a car of an id `mod` adds too, or "": the two cannot both be on.
+std::string same_car(const Value& mod) {
+  const Value::List* cars = mod["cars"].list();
+  if (cars == nullptr) return {};
+  for (const Value& other : listed()) {
+    const Value::List* theirs = other["cars"].list();
+    if (theirs == nullptr || text_of(other["id"]) == text_of(mod["id"]) || !wanted_on(other)) continue;
+    for (const Value& car : *cars)
+      for (const Value& one : *theirs)
+        if (text_of(car) == text_of(one)) return text_of(other["name"]);
+  }
+  return {};
+}
+
 // Only a part of the game may.
 bool ours(const HostContext& c) {
   return c.mod >= 0 && static_cast<std::size_t>(c.mod) < host_mods().size() && host_mods()[static_cast<std::size_t>(c.mod)].part;
 }
 
 // []: {preset, plain, mods}, each mod as in the launcher's list, with `number` of its script, -1 for none, `fault`, what
-// stopped it, `wanted`, whether it is to be on, and `icon`, its picture's name or "".
+// stopped it, `wanted`, whether it is to be on, `same`, the mod that has a car of its id on, and `icon`, its picture's
+// name or "".
 Value page(HostContext& c, std::span<const Value>) {
   if (!ours(c)) return {};
   Value::List mods;
@@ -44,7 +64,6 @@ Value page(HostContext& c, std::span<const Value>) {
     std::int32_t number = -1;
     for (std::size_t n = 0; n < host_mods().size(); ++n)
       if (host_mods()[n].id == id && !host_mods()[n].part) number = static_cast<std::int32_t>(n);
-    const auto wanted = g_wanted.find(id);
     mods.push_back(Value::Map{{"id", id},
                               {"name", text_of(mod["name"])},
                               {"version", text_of(mod["version"])},
@@ -54,7 +73,8 @@ Value page(HostContext& c, std::span<const Value>) {
                               {"areas", mod["areas"].list() != nullptr ? Value(*mod["areas"].list()) : Value(Value::List{})},
                               {"number", number},
                               {"fault", mod_fault(number)},
-                              {"wanted", wanted != g_wanted.end() ? wanted->second : is(mod["on"])},
+                              {"wanted", wanted_on(mod)},
+                              {"same", same_car(mod)},
                               {"icon", std::find(pictures.begin(), pictures.end(), icon) != pictures.end() ? icon : std::string()}});
   }
   return Value::Map{{"preset", text_of(g_list["preset"])}, {"plain", is(g_list["plain"])}, {"known", !g_file.empty()},

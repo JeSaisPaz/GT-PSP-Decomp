@@ -4,10 +4,14 @@
 #include "core/core.hpp"
 #include "mod/api/gtts_host.hpp"
 #include "mod/api/host_cars.hpp"
+#include "mod/car_models.hpp"
+#include "mod/pictures.hpp"
+#include "mod/replace.hpp"
 #include "mod/save_store.hpp"
 #include "mod/script_mods.hpp"
 #include "mod/sound_packages.hpp"
 #include "mod/tables/content.hpp"
+#include "mod/engine_sound.hpp"
 #include "mod/tables/garage_park.hpp"
 #include "mod/tables/maker_names.hpp"
 #include "vfs/vol.hpp"
@@ -223,10 +227,17 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
             if (!mod.script_patches.empty() || !mod.raw_hooks.empty())
                 log_line("[mods] " + mod.id + ": script patches and raw hooks are not run by this host");
         }
-        host.apply_to_vfs(g_vfs, gt::mod::script_overrides(host.profile().mods, [](const std::string &line) { log_line(line); },
-                                                           host_options.read_base, options.parts));
+        const auto log = [](const std::string &line) { log_line(line); };
+        auto replaced = gt::mod::find_replacements(host.profile().mods, log);
+        gt::mod::replaced_pictures() = std::move(replaced.pictures);
+        gt::mod::replace_sounds(replaced.sounds, log);
+        auto extra = gt::mod::script_overrides(host.profile().mods, log, host_options.read_base, options.parts);
+        gt::mod::add_car_pictures(host.merge().content.pictures, host_options.read_base, options.parts, extra, log);
+        gt::mod::add_car_models(host.merge().content.models, extra);
+        host.apply_to_vfs(g_vfs, std::move(extra));
         for (const auto &warning : host.merge().content.warnings) log_line("[mods] " + warning);
         gt::mod::set_mod_cars(host.merge().content.cars);
+        gt::mod::set_engines(host.merge().content.engines);
         gt::mod::set_new_makers(host.merge().content.makers);
         gt::mod::set_car_host(disc_tables(), host.merge().content.makers);
         for (const auto &conflict : host.merge().conflicts)

@@ -1,0 +1,25 @@
+log first: main
+tile register one
+log first: tile true
+log first: career ready
+log first: timer
+observed cash={cash} day={day} ac427={ac427} ...
+picture draw badge
+log first: timer still runs
+log changed: main, saved by the first
+tile register one
+log changed: tile true
+log changed: game start
+log changed: career ready
+picture draw badge
+log broken: main
+tile register one
+told of live-testconn-reload
+log fixed: main, saved by the first
+tile register one
+log fixed: tile true
+log fixed: main, saved by the first
+tile register one
+log fixed: tile true
+observed cash={cash} day={day} ac427={ac427} ...
+observed race course=suzuka_east_ps2 laps=1 ...

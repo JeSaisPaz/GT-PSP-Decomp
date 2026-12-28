@@ -21,6 +21,8 @@ int g_changed = -2;  // the mod whose physics were set last
 void sample_input() {}
 const char* library_script(std::size_t) { return nullptr; }
 void car_placed(int, float) {}
+std::vector<int> take_reload() { return {}; }
+void reload_done(int) {}
 namespace race {
 ModSet change_physics(int mod, const Physics&) { g_changed = mod; return 0; }
 void reset_physics(int) {}

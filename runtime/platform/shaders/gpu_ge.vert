@@ -115,20 +115,6 @@ vec3 ge_screen(vec4 clip, const GeDraw d) {
     return vec3(floor(s.xy * 16.0) / 16.0 - d.fog.zw, floor(s.z));
 }
 
-GeDraw batch() {
-    GeDraw d = draws[draw_index];
-    if (between == 0u) return d;
-    const Pose from = poses[draw_index];
-    for (int i = 0; i < 3; ++i) {
-        d.world[i] = mix(from.world[i], d.world[i], time.x);
-        d.view[i] = mix(from.view[i], d.view[i], time.x);
-        d.texm[i] = mix(from.texm[i], d.texm[i], time.x);
-    }
-    for (int i = 0; i < 4; ++i) d.proj[i] = mix(from.proj[i], d.proj[i], time.x);
-    d.uv = mix(from.uv, d.uv, time.x);
-    return d;
-}
-
 void main() {
     const GeDraw d = batch();
     // The game changes the level bias between almost any two draws: it is in the index, above the vertex number.

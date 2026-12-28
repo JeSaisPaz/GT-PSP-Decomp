@@ -800,6 +800,12 @@ impl Vm {
                         self.run_loop(&mut sub, budget, host)?;
                         match sub.state {
                             ThreadState::Returned | ThreadState::Done => {}
+                            ThreadState::Breakpoint => {
+                                return Err(VmError::runtime(
+                                    "BREAKPOINT_REENTRANT",
+                                    "a breakpoint cannot pause a module required inside a native",
+                                ));
+                            }
                             ThreadState::Error => {
                                 return Err(sub.error.clone().unwrap_or_else(|| {
                                     VmError::runtime("THREAD_ERROR", "required module failed")

@@ -3,13 +3,13 @@ use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
+use gtcore::approval::Keys;
 use gtcore::archive::MAX_MOD_BYTES;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
 pub const DEFAULT_PUBLIC_URL: &str = "http://127.0.0.1:8787";
 pub const DEFAULT_DB_PATH: &str = "work/repo-server/repo.sqlite3";
 pub const DEFAULT_STORAGE_DIR: &str = "work/repo-server/storage";
-pub const DEFAULT_KNOWN_HASHES: &str = "scan/known_hashes.json";
 pub const DEFAULT_GITHUB_AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
 pub const DEFAULT_GITHUB_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 pub const DEFAULT_GITHUB_USER_URL: &str = "https://api.github.com/user";
@@ -54,7 +54,8 @@ pub struct Config {
     pub db_path: String,
     pub storage_dir: PathBuf,
     pub quarantine_dir: PathBuf,
-    pub known_hashes_path: PathBuf,
+    /// What the owner's signatures are checked against: built in, from `gtcore`'s `owner_keys.txt`.
+    pub owner_keys: Keys,
     pub public_url: String,
     pub github_client_id: String,
     pub github_client_secret: String,
@@ -106,7 +107,7 @@ impl fmt::Debug for Config {
             .field("db_path", &self.db_path)
             .field("storage_dir", &self.storage_dir)
             .field("quarantine_dir", &self.quarantine_dir)
-            .field("known_hashes_path", &self.known_hashes_path)
+            .field("signatures_checked", &!self.owner_keys.is_empty())
             .field("public_url", &self.public_url)
             .field("github_client_id", &self.github_client_id)
             .field("github_client_secret", &"[redacted]")
@@ -207,7 +208,7 @@ impl Config {
             db_path: env_string("GT_DB_PATH", DEFAULT_DB_PATH),
             storage_dir,
             quarantine_dir,
-            known_hashes_path: PathBuf::from(env_string("GT_KNOWN_HASHES", DEFAULT_KNOWN_HASHES)),
+            owner_keys: Keys::built_in(),
             public_url,
             github_client_id,
             github_client_secret,
@@ -265,7 +266,7 @@ impl Config {
             db_path: root.join("repo.sqlite3").to_string_lossy().into_owned(),
             quarantine_dir: storage_dir.join(".quarantine"),
             storage_dir,
-            known_hashes_path: root.join("known_hashes.json"),
+            owner_keys: Keys::built_in(),
             public_url: "http://127.0.0.1:8787".to_string(),
             github_client_id: client_id.to_string(),
             github_client_secret: client_secret.to_string(),

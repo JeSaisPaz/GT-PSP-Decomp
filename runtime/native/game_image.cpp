@@ -161,7 +161,7 @@ const GtGameImage &load_game_image(const std::filesystem::path &path)
                              &host_code_to_guest, &host_dot, &host_sincos, &host_exp2, &host_rcp, &host_rsq, &host_sqrt,
                              reinterpret_cast<const void *>(&gt_recomp_entry),
                              &pc_native_call, &pc_module_created, &pc_fog_scale, &pc_race_pad, &pc_menu_input,
-                             &script_fault, &race_hook, &garage_call, &script_number, &volume_file, &menu_key};
+                             &script_fault, &race_hook, &garage_call, &script_number, &volume_file, &menu_key, &script_memory};
     use_image_natives(image.pc_natives);
     gt::mod::host_off_bits(image.mods_off);
     return image;

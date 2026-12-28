@@ -1,6 +1,7 @@
 //! Host boundary: native resolution/invocation, module loading and native out-mutation.
 
 use crate::error::{VmError, VmResult};
+use crate::frame::Thread;
 use crate::thread::Vm;
 use crate::value::{NativeId, Value};
 
@@ -61,6 +62,11 @@ pub trait Host {
     fn load_module(&mut self, _path: &str) -> Option<Vec<u8>> {
         None
     }
+
+    /// `thread` is about to run the line of a breakpoint (`Vm::set_breakpoint`).
+    /// Return true to stop before that instruction, or false to continue.
+    /// A re-entrant script call reports BREAKPOINT_REENTRANT instead of losing its temporary thread.
+    fn on_breakpoint(&mut self, _id: u32, _thread: &Thread, _vm: &mut Vm) -> bool { false }
 
     /// Optional error sink callback (the VM also records its own trace).
     fn on_error(&mut self, _error: &VmError) {}

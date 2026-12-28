@@ -6,8 +6,9 @@
 
 #include <array>
 #include <cstdint>
-#include <filesystem>
+#include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "core/guest.hpp"
@@ -104,6 +105,8 @@ private:
         uint32_t checked_frame = 0;
         uint32_t checked_writes = 0;  // of writes_, in checked_frame
         uint32_t used_frame = 0;
+        uint32_t changed_frame = 0;  // since when it holds these bytes, for the dump
+        bool dumped = false;
         HdTextures::Item* drawing = nullptr;  // ours for it, when there is one
         HdTextures::Item* hd = nullptr;       // the pack's
     };
@@ -115,7 +118,8 @@ private:
 
     const GuestView& guest_;
     HdTextures* hd_ = nullptr;
-    std::filesystem::path dump_;  // GT_HD_DUMP: every decoded texture as <key>.png
+    std::unique_ptr<PictureDump> dump_;  // GT_HD_DUMP
+    std::unordered_set<uint64_t> dumped_changing_;  // palette and size of those
     std::array<uint8_t, 1024> clut_{};
     uint64_t clut_hash_ = 0;
     uint32_t clut_bytes_ = 0;  // of the last load

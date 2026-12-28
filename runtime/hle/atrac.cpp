@@ -20,7 +20,11 @@ constexpr std::uint32_t kNoAtracId = 0x80630003u;
 std::uint32_t load(psprecomp::Runtime &rt, std::uint32_t id, std::uint32_t buffer, std::uint32_t size) {
     if (!rt.memory().contains(buffer, size)) return Atrac3p::kReadTooSmall;
     g_atrac_buffer[id] = buffer;
-    return g_atrac[id]->open(rt.memory().raw_pointer(buffer, size), size);
+    const std::uint8_t *file = rt.memory().raw_pointer(buffer, size);
+    const std::uint32_t error = g_atrac[id]->open(file, size);
+    if (error == 0u && gt::core::g_music_hook)
+        if (auto pcm = gt::core::g_music_hook(file, size)) g_atrac[id]->replace(std::move(pcm));
+    return error;
 }
 
 std::uint32_t new_id() {

@@ -81,6 +81,8 @@ public:
     void set_backend(GeBackend* backend);
     // Textures of an HD pack in place of the game's (hdtex.hpp), for a backend that takes them; the caller keeps it.
     void set_hd_textures(HdTextures* hd);
+    // Every texture is read from the game's memory again, and HD ones loaded again (after HdTextures::replace).
+    void forget_textures();
 
     // sceGeListEnQueue(Head): returns the list id (0x35000000 ^ slot) or a
     // negative PSP error. `arg` is kept for the HLE layer (the PSP passes the
@@ -99,6 +101,9 @@ public:
     // the SIGNAL / FINISH data. callback_end_addr() is the address after the
     // END word (the PSP's a2 for SDK > 2.00) while the hook runs.
     std::function<void(int cbid, int kind, uint32_t arg)> on_callback;
+    // The car a mark in a list stands for (command 0x11, which the PSP does not have; race_hooks.c). None: a list without
+    // marks, and what is drawn of a car is the game's.
+    std::function<const CarMark*(uint32_t number)> car_mark;
     uint32_t callback_end_addr() const;
     uint32_t list_arg(int id) const;
 

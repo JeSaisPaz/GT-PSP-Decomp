@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -76,7 +77,16 @@ struct VolOverride {
   // over host_file when set.
   std::shared_ptr<const std::vector<uint8_t>> bytes;
   bool aside = false;  // its data is in the volume, but the table does not name it: VolView::aside()
+  // In place of the bytes: the `size` bytes of the file, made when they are first read. Stored unpacked. One that is
+  // `aside` takes no room in the volume until it is looked up and is held only while it is among the last kMadeFiles
+  // looked up, so that thousands of them cost neither memory nor the volume's 4 GiB; another is made once and kept.
+  std::function<std::vector<uint8_t>()> make;
+  uint32_t size = 0;
+  std::string same_as;  // in place of all these: this file of the volume answers to `path` too, for aside()
 };
+
+// Made files held at a time; the least recently looked up gives way. The game has at most 32 files open.
+inline constexpr size_t kMadeFiles = 128;
 
 // Synthetic GT.VOL file: same format, overridden/added entries point at
 // appended (re-encoded) data; untouched ranges map to the original file.
@@ -92,7 +102,11 @@ class VolView : public ByteFile {
 
   bool is_passthrough() const { return passthrough_; }
   size_t override_count() const { return override_count_; }
-  const VolEntry* aside(std::string_view path) const;
+  // An aside file; the entry of one of `make` stands until kMadeFiles others have been looked up.
+  const VolEntry* aside(std::string_view path);
+  // A new or changed file beside the table while the game runs (a mod read again): its data goes behind all there is,
+  // so that nothing already found moves. False for a passthrough view or past 4 GiB. The old data stays.
+  bool put_aside(std::string_view path, const std::vector<uint8_t>& data);
 
   ~VolView() override = default;
 
@@ -100,7 +114,8 @@ class VolView : public ByteFile {
   struct Segment {
     uint64_t begin = 0;
     uint64_t end = 0;
-    std::shared_ptr<std::vector<uint8_t>> buffer;  // null => original
+    std::shared_ptr<std::vector<uint8_t>> buffer;  // null => original, or not made yet
+    std::function<std::vector<uint8_t>()> make;    // what fills the buffer
     uint64_t from = 0;                             // of the original: where the segment begins in it
   };
 
@@ -112,6 +127,23 @@ class VolView : public ByteFile {
   uint64_t size_ = 0;
   bool passthrough_ = false;
   std::map<std::string, VolEntry, std::less<>> aside_;  // by the path in lower case
+  struct Lazy {
+    std::function<std::vector<uint8_t>()> make;
+    uint32_t size = 0;
+  };
+  std::map<std::string, Lazy, std::less<>> lazy_;  // the same
+  // The room behind the volume where made files are put.
+  struct Made {
+    std::string path;
+    uint64_t used = 0;
+    const Lazy* lazy = nullptr;
+    std::vector<uint8_t> data;  // as the volume holds it; empty until it is read
+    VolEntry entry;
+  };
+  std::vector<Made> made_;
+  uint64_t made_begin_ = 0, made_room_ = 0, made_offset_ = 0;  // where made file 0 lies, and its entry's offset
+  uint64_t uses_ = 0;
+  uint64_t data_start_ = 0, shift_ = 0;  // where entries count from, and how far the data moved
   size_t override_count_ = 0;
 };
 

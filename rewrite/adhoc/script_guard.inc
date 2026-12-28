@@ -35,7 +35,7 @@ u32 gt_script_mods_off[2]; /* bit: mod; the host sets them, too */
 
 void gt_native_script_fault(const char *source, u32 line, const char *words, const char *name);
 void gt_native_script_number(char *text, u32 size, double value, u32 single);
-u32 sceKernelTotalFreeMemSize(void);
+u32 gt_native_script_memory(void);
 extern const GtAdhocValueVtbl gen_tbl_004b3328; /* of a text */
 
 static const char *code_source(GtAdhocCode *code)
@@ -206,7 +206,7 @@ void gt_script_step(void *thread)
     if (g->steps > SCRIPT_STEPS)
         words = "runs without end";
     if (look != 0 && words == 0) {
-        const u32 memory = sceKernelTotalFreeMemSize();
+        const u32 memory = gt_native_script_memory();
 
         if (g->memory == 0)
             g->memory = memory;

@@ -1,12 +1,11 @@
 //! Deterministic upload/installation scanner (C20).
 //!
 //! This is a **filter, not a guarantee**: it validates the manifest/resolver/
-//! recipes, rejects archives that violate package limits, rejects known game
-//! asset containers by structural signature, and rejects files whose SHA-256 is
-//! in the local hash-only deny-list (`scan/known_hashes.json`). Re-encoded or
-//! modified assets can still pass; moderation/reports remain necessary.
+//! recipes, rejects archives that violate package limits and programs for a
+//! computer or the PSP; moderation/reports remain necessary. Files of the game
+//! are not refused: the review text names them ([`game_file`]).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +15,7 @@ use crate::archive::{self, Limits};
 use crate::manifest::{exports_main, is_game_script};
 use crate::package::{self, decode_entry};
 use crate::recipe::Recipe;
-use crate::table_patch::{MAX_ROWS, Op, TablePatch};
+use crate::table_patch::{self, MAX_ROWS, Op, TablePatch};
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_LIMIT, E_PACKAGE_PATH, E_PACKAGE_SIZE,
     E_PACKAGE_SYMLINK, Manifest, Result, areas, picture, sha256_hex, shortened, sound, texts,
@@ -26,127 +25,23 @@ use crate::{
 const MAX_VIOLATIONS: usize = 100;
 
 pub const SCAN_SCHEMA: &str = "gt.scan.v1";
-pub const KNOWN_HASHES_SCHEMA: &str = "gt.known_hashes.v1";
 
 pub const E_SCAN_MANIFEST: &str = "E_SCAN_MANIFEST";
 pub const E_SCAN_RECIPE: &str = "E_SCAN_RECIPE";
-pub const E_SCAN_ASSET_FORMAT: &str = "E_SCAN_ASSET_FORMAT";
-pub const E_SCAN_KNOWN_HASH: &str = "E_SCAN_KNOWN_HASH";
 pub const E_SCAN_ARCHIVE: &str = "E_SCAN_ARCHIVE";
 pub const E_SCAN_LIMIT: &str = "E_SCAN_LIMIT";
 pub const E_SCAN_PATH: &str = "E_SCAN_PATH";
 pub const E_SCAN_PATCH: &str = "E_SCAN_PATCH";
 pub const E_SCAN_PICTURE: &str = "E_SCAN_PICTURE";
 pub const E_SCAN_SOUND: &str = "E_SCAN_SOUND";
+/// A car model or paint design the game would not draw.
+pub const E_SCAN_CAR: &str = "E_SCAN_CAR";
 pub const E_SCAN_TEXTS: &str = "E_SCAN_TEXTS";
 pub const E_SCAN_EXECUTABLE: &str = "E_SCAN_EXECUTABLE";
 pub const E_SCAN_ADHOC: &str = "E_SCAN_ADHOC";
-pub const E_SCAN_KNOWN_HASHES: &str = "E_SCAN_KNOWN_HASHES";
 /// A script whose built file is missing: `gtmod build` was forgotten.
 pub const E_SCAN_UNBUILT: &str = "E_SCAN_UNBUILT";
 pub const E_SCAN_IO: &str = "E_SCAN_IO";
-
-/// Hash-only deny-list file. No asset bytes or asset paths are stored.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct KnownHashesFile {
-    pub schema: String,
-    pub algorithm: String,
-    pub description: String,
-    pub count: usize,
-    pub hashes: Vec<String>,
-}
-
-/// Loaded hash-only deny-list.
-#[derive(Debug, Clone, Default)]
-pub struct KnownHashes {
-    hashes: HashSet<String>,
-}
-
-impl KnownHashes {
-    pub fn load(path: &Path) -> Result<Self> {
-        let text = fs::read_to_string(path).map_err(|e| {
-            CoreError::new(
-                E_SCAN_KNOWN_HASHES,
-                format!("{}: {e}", path.display()),
-            )
-        })?;
-        Self::from_json(&text)
-    }
-
-    pub fn from_json(text: &str) -> Result<Self> {
-        let file: KnownHashesFile = serde_json::from_str(text)
-            .map_err(|e| CoreError::new(E_SCAN_KNOWN_HASHES, format!("invalid deny-list JSON: {e}")))?;
-        if file.schema != KNOWN_HASHES_SCHEMA {
-            return Err(CoreError::new(
-                E_SCAN_KNOWN_HASHES,
-                format!("unsupported deny-list schema '{}'", file.schema),
-            ));
-        }
-        if file.algorithm != "sha256" {
-            return Err(CoreError::new(
-                E_SCAN_KNOWN_HASHES,
-                format!("unsupported deny-list algorithm '{}'", file.algorithm),
-            ));
-        }
-        if file.count != file.hashes.len() {
-            return Err(CoreError::new(
-                E_SCAN_KNOWN_HASHES,
-                format!("deny-list count {} does not match hashes length {}", file.count, file.hashes.len()),
-            ));
-        }
-        let mut hashes = HashSet::with_capacity(file.hashes.len());
-        for hash in file.hashes {
-            if hash.len() != 64
-                || !hash
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            {
-                return Err(CoreError::new(
-                    E_SCAN_KNOWN_HASHES,
-                    format!("invalid SHA-256 hex in deny-list: {hash:?}"),
-                ));
-            }
-            hashes.insert(hash);
-        }
-        Ok(Self { hashes })
-    }
-
-    pub fn from_hashes<I, S>(iter: I) -> Result<Self>
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<str>,
-    {
-        let mut hashes = HashSet::new();
-        for hash in iter {
-            let hash = hash.as_ref();
-            if hash.len() != 64
-                || !hash
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-            {
-                return Err(CoreError::new(
-                    E_SCAN_KNOWN_HASHES,
-                    format!("invalid SHA-256 hex in deny-list: {hash:?}"),
-                ));
-            }
-            hashes.insert(hash.to_string());
-        }
-        Ok(Self { hashes })
-    }
-
-    pub fn contains(&self, hash: &str) -> bool {
-        self.hashes.contains(hash)
-    }
-
-    pub fn len(&self) -> usize {
-        self.hashes.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.hashes.is_empty()
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanViolation {
@@ -171,6 +66,9 @@ pub struct ScanReport {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Where the mod says its models and pictures come from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(default)]
     pub unsafe_flag: bool,
     #[serde(default)]
@@ -190,9 +88,15 @@ pub struct ScanReport {
     /// without its version. Only the owner's approval makes such a file known; an update with a new one waits.
     #[serde(default)]
     pub needs_approval: Vec<String>,
+    /// The ids of the new cars it adds; the Workshop keeps each to one author.
+    #[serde(default)]
+    pub cars: Vec<String>,
     pub files_scanned: usize,
     pub bytes_scanned: u64,
     pub violations: Vec<ScanViolation>,
+    /// What the author should know and no reason to refuse the mod.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<ScanViolation>,
 }
 
 impl ScanReport {
@@ -225,6 +129,7 @@ fn new_report() -> ScanReport {
         version: None,
         author: None,
         description: None,
+        source: None,
         unsafe_flag: false,
         enhancement: false,
         permissions: Vec::new(),
@@ -232,9 +137,11 @@ fn new_report() -> ScanReport {
         areas: None,
         areas_rules: 0,
         needs_approval: Vec::new(),
+        cars: Vec::new(),
         files_scanned: 0,
         bytes_scanned: 0,
         violations: Vec::new(),
+        warnings: Vec::new(),
     }
 }
 
@@ -258,6 +165,11 @@ pub enum AssetSignatures {
 }
 
 impl AssetSignatures {
+    /// A program for a computer or the PSP, which no mod may carry. The others are files of the game.
+    pub fn is_program(self) -> bool {
+        matches!(self, AssetSignatures::PspExecutable | AssetSignatures::Elf | AssetSignatures::HostProgram)
+    }
+
     pub fn kind(self) -> &'static str {
         match self {
             AssetSignatures::GtVol => "GT.VOL",
@@ -365,16 +277,19 @@ pub fn plain_text(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok().filter(|text| !text.contains('\0'))
 }
 
-/// Scan a dev mod folder before upload/install.
-pub fn scan_mod_dir(dir: &Path, known: &KnownHashes) -> Result<ScanReport> {
-    scan_mod_dir_with_limits(dir, known, &Limits::default())
+/// The kind of game file that the mod file `logical` has the form of, if any. A mod's own sound is none.
+pub fn game_file(logical: &str, bytes: &[u8]) -> Option<&'static str> {
+    let found = detect_asset_signature(logical, bytes).filter(|found| !found.is_program())?;
+    let own_sound = sound::file_name(&logical.to_ascii_lowercase()).is_some_and(|name| sound::check(name, bytes).is_ok());
+    (!own_sound).then(|| found.kind())
 }
 
-pub fn scan_mod_dir_with_limits(
-    dir: &Path,
-    known: &KnownHashes,
-    limits: &Limits,
-) -> Result<ScanReport> {
+/// Scan a dev mod folder before upload/install.
+pub fn scan_mod_dir(dir: &Path) -> Result<ScanReport> {
+    scan_mod_dir_with_limits(dir, &Limits::default())
+}
+
+pub fn scan_mod_dir_with_limits(dir: &Path, limits: &Limits) -> Result<ScanReport> {
     if !dir.is_dir() {
         return Err(CoreError::new(
             E_SCAN_IO,
@@ -419,7 +334,7 @@ pub fn scan_mod_dir_with_limits(
         let bytes = fs::read(&path).map_err(|e| {
             CoreError::new(E_SCAN_IO, format!("{}: {e}", path.display()))
         })?;
-        scan_bytes(&rel, &bytes, limits, known, &mut ctx, &mut report);
+        scan_bytes(&rel, &bytes, limits, &mut ctx, &mut report);
     }
     finish_scan(&mut ctx, &mut report);
     Ok(report)
@@ -483,15 +398,11 @@ fn collect_files(
 }
 
 /// Scan an uploaded `.gtmod` package (without extracting it to disk).
-pub fn scan_package(package: &Path, known: &KnownHashes) -> Result<ScanReport> {
-    scan_package_with_limits(package, known, &Limits::default())
+pub fn scan_package(package: &Path) -> Result<ScanReport> {
+    scan_package_with_limits(package, &Limits::default())
 }
 
-pub fn scan_package_with_limits(
-    package: &Path,
-    known: &KnownHashes,
-    limits: &Limits,
-) -> Result<ScanReport> {
+pub fn scan_package_with_limits(package: &Path, limits: &Limits) -> Result<ScanReport> {
     let mut report = new_report();
     let mut ctx = ScanContext::default();
     let names = match archive::validate_archive(package, limits) {
@@ -522,7 +433,7 @@ pub fn scan_package_with_limits(
                 format!("decompressed total exceeds {} bytes", limits.max_total_size),
             ));
         }
-        scan_bytes(&logical, &bytes, limits, known, &mut ctx, &mut report);
+        scan_bytes(&logical, &bytes, limits, &mut ctx, &mut report);
         Ok(())
     });
     if let Err(e) = result {
@@ -566,12 +477,27 @@ struct ScanContext {
     patch_owners: Vec<(String, String)>,
     patch_rows: usize,
     patched: HashSet<(String, String, String)>,
+    cars: BTreeSet<String>,
     pictures: usize,
+    replaced_pictures: usize,
     sounds: usize,
+    engine_sounds: usize,
     areas: BTreeSet<&'static str>,
+    /// The PNG files that new cars name as their pictures, and why a PNG outside `pictures/` cannot be one.
+    car_pictures: BTreeSet<String>,
+    car_models: BTreeSet<String>,
+    models: BTreeSet<String>,
+    pngs: BTreeMap<String, Result<(), String>>,
     /// Each `.ts` under `scripts/`, and whether the game starts it.
     scripts: Vec<(String, bool)>,
     built: HashSet<String>,
+    /// The paint designs in the mod, and those its cars ask for: the car and the number of its colour.
+    designs: BTreeSet<String>,
+    designs_asked: BTreeMap<String, (String, usize)>,
+    /// What a damaged car asks for is not known.
+    car_damaged: bool,
+    /// A car model or a replaced picture: the mod has to say where it is from.
+    needs_source: Option<String>,
 }
 
 /// Whether the file reaches the game's own parsers or the player's eyes: a table patch, a file put into its volume or
@@ -601,6 +527,11 @@ fn scan_patch(logical: &str, bytes: &[u8], ctx: &mut ScanContext) -> std::result
             }
         }
     }
+    patch.new_ids("car", &mut ctx.cars);
+    if let Ok(json) = serde_json::from_slice(bytes) {
+        ctx.car_pictures.extend(table_patch::car_pictures(&json));
+        ctx.car_models.extend(table_patch::car_models(&json));
+    }
     // Cut, it is still no mod's id if it was none.
     ctx.patch_owners.extend(patch.owner.map(|owner| (logical.to_string(), shortened(owner))));
     Ok(())
@@ -610,7 +541,6 @@ fn scan_bytes(
     logical: &str,
     bytes: &[u8],
     limits: &Limits,
-    known: &KnownHashes,
     ctx: &mut ScanContext,
     report: &mut ScanReport,
 ) {
@@ -625,15 +555,6 @@ fn scan_bytes(
         );
         return;
     }
-    let hash = sha256_hex(bytes);
-    if known.contains(&hash) {
-        report.violation(
-            logical,
-            E_SCAN_KNOWN_HASH,
-            "file matches a known game asset/script hash in the deny-list",
-            Some(hash.clone()),
-        );
-    }
     areas::add_file(logical, bytes, &mut ctx.areas);
     if logical.starts_with("scripts/") && logical.ends_with(".ts") {
         let starts = std::str::from_utf8(bytes).map_or(true, exports_main);
@@ -642,33 +563,39 @@ fn scan_bytes(
         ctx.built.insert(logical.to_string());
     }
     let logical_lower = logical.to_ascii_lowercase();
-    // The mod's own sounds (`runtime/mod/api/host_sound.cpp`). A plain WAV is one, though the game's own
-    // sound comes in the same container, so it is asked first. Windows reads `Sounds/A.OGG` as one too.
-    let sound = sound::file_name(&logical_lower).map(|name| sound::check(name, bytes));
+    if logical_lower.ends_with(".gtcar") || logical_lower.starts_with("pictures/replace/") {
+        ctx.needs_source.get_or_insert_with(|| logical.to_string());
+    }
+    // The mod's own sounds (`runtime/mod/api/host_sound.cpp`). Windows reads `Sounds/A.OGG` as one too.
+    let engine = sound::engine_name(&logical_lower).is_some();
+    let sound = if engine {
+        Some(sound::check_engine(&logical_lower, bytes).map(|_| ()))
+    } else {
+        sound::file_name(&logical_lower).map(|name| sound::check(name, bytes))
+    };
     if let Some(result) = &sound {
-        ctx.sounds += 1;
+        let (count, most, what) = if engine {
+            (&mut ctx.engine_sounds, sound::MAX_ENGINE_SOUNDS, "engine recordings")
+        } else {
+            (&mut ctx.sounds, sound::MAX_SOUNDS, "sounds")
+        };
+        *count += 1;
         if let Err(why) = result {
             report.violation(logical, E_SCAN_SOUND, format!("sound rejected: {why}"), None);
-        } else if ctx.sounds == sound::MAX_SOUNDS + 1 {
-            report.violation(logical, E_SCAN_LIMIT, format!("more than {} sounds", sound::MAX_SOUNDS), None);
+        } else if *count == most + 1 {
+            report.violation(logical, E_SCAN_LIMIT, format!("more than {most} {what}"), None);
         }
     }
-    if let Some(sig) = detect_asset_signature(logical, bytes)
-        && !matches!(sound, Some(Ok(())))
-    {
-        let (code, msg) = match sig {
-            AssetSignatures::Elf | AssetSignatures::PspExecutable | AssetSignatures::HostProgram => {
-                (E_SCAN_EXECUTABLE, format!("host/PSP executable signature rejected: {}", sig.kind()))
-            }
-            _ => (
-                E_SCAN_ASSET_FORMAT,
-                format!("known game asset container signature rejected: {}", sig.kind()),
-            ),
-        };
-        report.violation(logical, code, msg, Some(sig.kind().to_string()));
+    // Those in place of the game's (`runtime/mod/replace.cpp`); their names are the game's, so their number is too.
+    if let Some(Err(why)) = sound::replace_file_name(&logical_lower).map(|name| sound::check_replacement(name, bytes)) {
+        report.violation(logical, E_SCAN_SOUND, format!("sound rejected: {why}"), None);
+    }
+    if let Some(sig) = detect_asset_signature(logical, bytes).filter(|sig| sig.is_program()) {
+        let message = format!("host/PSP executable signature rejected: {}", sig.kind());
+        report.violation(logical, E_SCAN_EXECUTABLE, message, Some(sig.kind().to_string()));
     }
     if plain_text(bytes).is_none() || read_by_the_game(logical) {
-        report.needs_approval.push(format!("{hash}  {logical}"));
+        report.needs_approval.push(format!("{}  {logical}", sha256_hex(bytes)));
     }
     ctx.replaces_scripts |= is_game_script(logical, bytes);
     // A compiled module names what it calls; no need to believe the manifest.
@@ -696,14 +623,47 @@ fn scan_bytes(
     if logical == "mod.toml" {
         ctx.manifest_text = Some(String::from_utf8_lossy(bytes).into_owned());
     }
-    // The game decodes these (`runtime/mod/script_mods.cpp`).
-    if let Some(name) = picture::stem(&logical_lower) {
-        ctx.pictures += 1;
-        if let Err(why) = picture::check(name, bytes) {
+    // The game decodes these (`runtime/mod/script_mods.cpp`, and `replace.cpp` for those in place of its own).
+    let shown = picture::stem(&logical_lower)
+        .map(|name| (&mut ctx.pictures, picture::check(name, bytes), "pictures"))
+        .or_else(|| {
+            let key = picture::replace_stem(&logical_lower)?;
+            Some((&mut ctx.replaced_pictures, picture::check_replacement(key, bytes), "replaced pictures"))
+        });
+    if let Some((count, checked, what)) = shown {
+        *count += 1;
+        if let Err(why) = checked {
             report.violation(logical, E_SCAN_PICTURE, format!("picture rejected: {why}"), None);
-        } else if ctx.pictures == picture::MAX_PICTURES + 1 {
-            report.violation(logical, E_SCAN_LIMIT, format!("more than {} pictures", picture::MAX_PICTURES), None);
+        } else if *count == picture::MAX_PICTURES + 1 {
+            report.violation(logical, E_SCAN_LIMIT, format!("more than {} {what}", picture::MAX_PICTURES), None);
         }
+    }
+    // What a new car may name as its picture; which are is known once every patch is read.
+    if logical.ends_with(".png") && picture::stem(&logical_lower).is_none() {
+        ctx.pngs.insert(logical.to_string(), picture::check_file(bytes));
+    }
+    // The cars the game draws (`runtime/mod/gtcar.cpp`).
+    if ext_of(logical) == "gtcar" {
+        ctx.models.insert(logical.to_string());
+    }
+    let car = match ext_of(logical).as_str() {
+        "gtcar" => gtcar::designs(bytes)
+            .map(|colours| {
+                let asked = colours.into_iter().map(|n| (gtcar::design_file(logical, n), (logical.to_string(), n)));
+                ctx.designs_asked.extend(asked);
+            })
+            .map_err(|why| {
+                ctx.car_damaged = true;
+                format!("car model rejected: {why}")
+            }),
+        "gtpaint" => {
+            ctx.designs.insert(logical.to_string());
+            gtcar::check_design(bytes).map_err(|why| format!("paint design rejected: {why}"))
+        }
+        _ => Ok(()),
+    };
+    if let Err(why) = car {
+        report.violation(logical, E_SCAN_CAR, why, None);
     }
     // The game's words of the mod (`runtime/mod/mod_texts.cpp`), checked as `gtmod build` checks them.
     if logical_lower.starts_with(texts::FOLDER) {
@@ -760,8 +720,23 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
         return;
     }
     ctx.manifest_checked = true;
+    for (design, (car, colour)) in ctx.designs_asked.iter().filter(|(design, _)| !ctx.designs.contains(*design)) {
+        let why = format!("colour {colour} (counted from 0) of this car has a paint design, but its file {design} is missing");
+        report.violation(car, E_SCAN_CAR, why, None);
+    }
+    for design in ctx.designs.iter().filter(|design| !ctx.car_damaged && !ctx.designs_asked.contains_key(*design)) {
+        if report.warnings.len() < MAX_VIOLATIONS {
+            report.warnings.push(ScanViolation {
+                path: shortened(design.clone()),
+                code: E_SCAN_CAR.to_string(),
+                message: "no colour of a car asks for this paint design, so the game does not use it".to_string(),
+                detail: None,
+            });
+        }
+    }
     report.areas = Some(areas::listed(&ctx.areas));
     report.areas_rules = areas::RULES;
+    report.cars = std::mem::take(&mut ctx.cars).into_iter().collect();
     let Some(text) = ctx.manifest_text.as_deref() else {
         report.violation("mod.toml", E_SCAN_MANIFEST, "mod.toml is required", None);
         return;
@@ -773,6 +748,17 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
             return;
         }
     };
+    for path in ctx.car_models.difference(&ctx.models) {
+        report.violation(path, E_SCAN_CAR, "a car names it as its model, and there is no such file", None);
+    }
+    for path in &ctx.car_pictures {
+        let why = match ctx.pngs.get(path) {
+            Some(Ok(())) => continue,
+            Some(Err(why)) => why.as_str(),
+            None => "a car names it as its picture, and there is no such PNG file",
+        };
+        report.violation(path, E_SCAN_PICTURE, format!("picture rejected: {why}"), None);
+    }
     for (path, owner) in ctx.patch_owners.iter().filter(|(_, owner)| *owner != manifest.id) {
         report.violation(path, E_SCAN_PATCH, format!("table patch belongs to mod '{owner:.100}'"), None);
     }
@@ -781,8 +767,15 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
     report.version = Some(manifest.version.clone());
     report.author = Some(manifest.author.clone());
     report.description = manifest.description.clone();
+    report.source = manifest.source.clone();
     if let Err(e) = manifest.check_publishable() {
         report.violation("mod.toml", E_SCAN_MANIFEST, e.message, Some(e.code));
+    }
+    if let Some(file) = &ctx.needs_source
+        && manifest.source.as_deref().is_none_or(|source| source.trim().is_empty())
+    {
+        let message = format!("say in mod.toml where {file} comes from: source = \"...\"");
+        report.violation("mod.toml", E_SCAN_MANIFEST, message, None);
     }
     // Its name, author, words and dependencies are what players go by.
     let unversioned = Manifest { version: String::new(), ..manifest.clone() };

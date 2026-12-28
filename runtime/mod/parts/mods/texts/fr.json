@@ -18,6 +18,7 @@
   "fault": "Arrêté par une erreur, désactivé jusqu'au prochain démarrage : {1}",
   "switch": "Activé",
   "ask_launcher": "Activez-le dans le lanceur : il vous demande d'abord ce que vous autorisez au mod.",
+  "same_car": "Ajoute la même voiture que {1}. Un seul des deux peut être activé.",
   "settings": "Réglages",
   "area_races": "Lance ses propres courses",
   "area_menus": "Modifie les menus",

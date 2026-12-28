@@ -130,11 +130,111 @@ std::uint32_t list_length(const std::uint8_t* list) {
   return n;
 }
 
+// Where a colour is kept: the car's record, a favourite, the two lists, the car being driven.
+enum Place : std::uint8_t { InRecord, InFavourite, InRecent, InNewly, InRiding };
+
+constexpr std::size_t kBlocks = 0x30, kBlock = 0x180, kColour = 0x10;  // of a car parameter: its three cars
+
+int colour_of(const std::uint8_t* parameter) { return static_cast<std::int8_t>(code_of(parameter)[kColour]); }
+void set_colour(std::uint8_t* parameter, std::uint32_t key, std::uint8_t colour) {
+  for (std::size_t block = 0; block < 3; ++block) {
+    std::uint8_t* car = parameter + kBlocks + block * kBlock;
+    if (get32(car) == key && get32(car + 4) == 0) car[kColour] = colour;
+  }
+}
+bool names(const std::uint8_t* code, std::uint32_t key) { return get32(code) == key && get32(code + 4) == 0; }
+
+std::uint8_t* favourite_in(std::uint8_t* favourites, std::uint32_t key, int colour) {
+  for (std::size_t i = 0; i < kGarageFavourites; ++i) {
+    std::uint8_t* slot = favourites + i * kCarParameter;
+    if (names(code_of(slot), key) && colour_of(slot) == colour) return slot;
+  }
+  return nullptr;
+}
+std::uint8_t* item_in(std::uint8_t* list, std::uint32_t key, int colour) {
+  for (std::uint32_t i = 0, n = list_length(list); i < n; ++i)
+    if (get16(list + i * 4) == key && list[i * 4 + 2] == colour) return list + i * 4;
+  return nullptr;
+}
+
+// A later version of a mod may give a car fewer colours than a save knows. What is of a colour past them counts as of
+// the first, where the first has nothing of its own there already: the game shows no car in a colour it does not have.
+void first_colour(std::uint8_t* live, std::size_t records, const ModCar& car,
+                  std::vector<ParkedCars::Recoloured>& done) {
+  std::uint8_t* record = live + kGarageHeader + car.index * kGarageRecord;
+  const std::uint8_t first = record[2];
+  for (std::size_t c = std::max<std::uint32_t>(car.colours, 1); c + 2 < kGarageRecord; ++c) {
+    const std::uint8_t byte = record[2 + c];
+    const int owned = byte & 0x0f, had = record[2] & 0x0f;
+    if (owned == 0 || had + owned > 0x0f) continue;
+    record[2] = had == 0 ? byte : static_cast<std::uint8_t>(record[2] + owned);
+    record[2 + c] = 0;
+    done.push_back({car.key, InRecord, static_cast<std::uint8_t>(c), byte, first});
+  }
+  std::uint8_t* lists = live + kGarageHeader + records * kGarageRecord;
+  std::uint8_t* favourites = lists + 2 * kList;
+  for (std::size_t i = 0; i < kGarageFavourites; ++i) {
+    std::uint8_t* slot = favourites + i * kCarParameter;
+    const int colour = colour_of(slot);
+    if (!names(code_of(slot), car.key) || colour < static_cast<int>(car.colours) || favourite_in(favourites, car.key, 0))
+      continue;
+    set_colour(slot, car.key, 0);
+    done.push_back({car.key, InFavourite, static_cast<std::uint8_t>(colour)});
+  }
+  for (std::uint8_t which = 0; which < 2; ++which) {
+    std::uint8_t* list = lists + which * kList;
+    for (std::uint32_t i = 0, n = list_length(list); i < n; ++i) {
+      std::uint8_t* item = list + i * 4;
+      if (get16(item) != car.key || item[2] < car.colours || item_in(list, car.key, 0)) continue;
+      done.push_back({car.key, static_cast<std::uint8_t>(InRecent + which), item[2]});
+      item[2] = 0;
+    }
+  }
+  if (names(live + kRiding + 4, car.key) && get32(live + kRiding) >= car.colours && get32(live + kRiding) < 32) {
+    done.push_back({car.key, InRiding, live[kRiding]});
+    put32(live + kRiding, 0);
+  }
+}
+
+// The kept numbers back, into a copy of the live collection that is to be saved.
+void own_colours(std::uint8_t* live, std::size_t records, std::span<const ModCar> cars,
+                 const std::vector<ParkedCars::Recoloured>& done) {
+  std::uint8_t* lists = live + kGarageHeader + records * kGarageRecord;
+  for (const auto& was : done) {
+    const ModCar* car = by_key(cars, was.key);
+    if (car == nullptr) continue;
+    std::uint8_t* at = nullptr;
+    switch (was.where) {
+      case InRecord: {
+        std::uint8_t* record = live + kGarageHeader + car->index * kGarageRecord;
+        // What the player still has of them: what was sold while they showed as the first is gone.
+        const int now = record[2] & 0x0f, take = std::min(now, was.count & 0x0f);
+        if (take == 0) break;
+        const std::uint8_t flags = (was.first & 0x0f) != 0 ? was.count : record[2];
+        record[2 + was.colour] = static_cast<std::uint8_t>((flags & 0xf0) | take);
+        record[2] = now > take ? static_cast<std::uint8_t>((record[2] & 0xf0) | (now - take)) : was.first;
+        break;
+      }
+      case InFavourite:
+        if ((at = favourite_in(lists + 2 * kList, was.key, 0)) != nullptr) set_colour(at, was.key, was.colour);
+        break;
+      case InRecent:
+      case InNewly:
+        if ((at = item_in(lists + (was.where - InRecent) * kList, was.key, 0)) != nullptr) at[2] = was.colour;
+        break;
+      case InRiding:
+        if (names(live + kRiding + 4, was.key) && get32(live + kRiding) == 0) put32(live + kRiding, was.colour);
+        break;
+    }
+  }
+}
+
 }  // namespace
 
 bool garage_load(std::span<const std::uint8_t> saved, std::span<const ModCar> cars, ParkedCars* parked,
                  std::vector<std::uint8_t>* live) {
   parked->entries.clear();
+  parked->recoloured.clear();
   if (saved.size() < kGarageHeader) return false;
   const std::size_t count = get32(saved.data());
   if (count > 0xffff || saved.size() < body_size(count)) return false;
@@ -232,6 +332,8 @@ bool garage_load(std::span<const std::uint8_t> saved, std::span<const ModCar> ca
   }
   put32(out + 4, types);
   put32(out + 8, total);
+  for (const auto& car : cars)
+    if (car.colours < 32) first_colour(out, records, car, parked->recoloured);
   return true;
 }
 
@@ -247,6 +349,13 @@ bool garage_save(std::span<const std::uint8_t> live, std::span<const ModCar> car
     taken.assign(records, 0);
   }
   const std::size_t count = records - cars.size();
+
+  std::vector<std::uint8_t> kept_colours;
+  if (!parked.recoloured.empty()) {
+    kept_colours.assign(live.begin(), live.end());
+    own_colours(kept_colours.data(), records, cars, parked.recoloured);
+    live = kept_colours;
+  }
 
   std::vector<ParkedCars::Entry> entries;
   saved->assign(body_size(count), 0);
@@ -417,10 +526,13 @@ namespace {
 std::vector<ModCar> g_cars;
 std::map<const void*, ParkedCars> g_parked;
 
-// What a car parameter read as no car was read from.
-std::map<const void*, std::vector<std::uint8_t>> g_blanked;
+// What a car parameter read as no car was read from, and what one was read from that names a colour its car has not.
+std::map<const void*, std::vector<std::uint8_t>> g_blanked, g_recoloured;
 
-constexpr std::size_t kBlocks = 0x30, kBlock = 0x180;
+bool lost_colour(const std::uint8_t* car) {
+  const ModCar* mod = get32(car + 4) == 0 ? by_key(g_cars, get32(car)) : nullptr;
+  return mod != nullptr && static_cast<std::int8_t>(car[kColour]) >= static_cast<std::int64_t>(mod->colours);
+}
 
 // A car code of a mod that is not there. The game's own numbers end far below 0x4000, where the mods' numbers start
 // (content.hpp).
@@ -441,7 +553,21 @@ std::uint32_t parameter_hook(std::uint32_t op, const void* object, const std::ui
   }
   if (op == 4) {
     const auto found = g_blanked.find(object);
-    if (found == g_blanked.end()) return 0;
+    if (found == g_blanked.end()) {
+      // The game reads such a car in its first colour (rewrite/r2_tail_ops/r2_tail_000a2de4_op.c): the kept one is
+      // written while it is still that.
+      const auto was = g_recoloured.find(object);
+      if (was == g_recoloured.end()) return 0;
+      std::vector<std::uint8_t> copy(in, in + kCarParameter);
+      for (std::size_t block = 0; block < 3; ++block) {
+        const std::size_t at = kBlocks + block * kBlock;
+        if (lost_colour(was->second.data() + at) && std::memcmp(copy.data() + at, was->second.data() + at, 8) == 0 &&
+            copy[at + kColour] == 0)
+          copy[at + kColour] = was->second[at + kColour];
+      }
+      std::memcpy(out, copy.data(), kCarParameter);
+      return kCarParameter;
+    }
     for (std::size_t block = 0; block < 3; ++block)
       if (!vacant_code(in + kBlocks + block * kBlock)) return 0;
     std::memcpy(out, found->second.data(), kCarParameter);
@@ -449,6 +575,9 @@ std::uint32_t parameter_hook(std::uint32_t op, const void* object, const std::ui
   }
   std::vector<std::uint8_t> copy(in, in + kCarParameter);
   bool changed = false;
+  g_recoloured.erase(object);
+  for (std::size_t block = 0; block < 3; ++block)
+    if (lost_colour(in + kBlocks + block * kBlock)) g_recoloured[object] = copy;
   for (std::size_t block = 0; block < 3; ++block) {
     std::uint8_t* code = copy.data() + kBlocks + block * kBlock;
     if (!missing_car(code)) continue;

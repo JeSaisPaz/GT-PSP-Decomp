@@ -53,6 +53,9 @@ GT_GUEST_ABI void gt_native_script_fault(const char *source, uint32_t line, cons
 /* `value` as JavaScript writes it, into `text` (rewrite/adhoc/script_guard.inc): the game image has no C library. */
 GT_GUEST_ABI void gt_native_script_number(char *text, uint32_t size, double value, uint32_t single);
 
+/* The bytes a mod's function may still get (rewrite/adhoc/script_guard.inc): what is free in the PSP's memory and above. */
+GT_GUEST_ABI uint32_t gt_native_script_memory(void);
+
 /* A file the volume has beside its table: 1 with its offset in units of 0x40 bytes, stored size, whether it is packed
  * and its size in `file` (rewrite/io/volume_find.c). */
 GT_GUEST_ABI uint32_t gt_native_volume_file(const char *name, uint32_t *file);

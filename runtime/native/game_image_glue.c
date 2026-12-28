@@ -100,6 +100,7 @@ void gt_native_script_number(char *text, uint32_t size, double value, uint32_t s
 {
     g_host.script_number(text, size, value, single);
 }
+uint32_t gt_native_script_memory(void) { return g_host.script_memory(); }
 uint32_t *gt_native_k0(void) { return g_host.k0(); }
 uint32_t gt_native_sp(void) { return g_host.sp(); }
 uint32_t gt_native_code_to_guest(uint32_t code) { return g_host.code_to_guest(code); }

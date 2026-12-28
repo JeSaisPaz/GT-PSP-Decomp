@@ -18,6 +18,7 @@
   "fault": "Durch einen Fehler gestoppt, bis zum nächsten Start aus: {1}",
   "switch": "Eingeschaltet",
   "ask_launcher": "Schalten Sie ihn im Launcher ein: Er fragt Sie zuerst, was der Mod darf.",
+  "same_car": "Bringt dasselbe Auto wie {1}. Nur eine der beiden kann an sein.",
   "settings": "Einstellungen",
   "area_races": "Startet eigene Rennen",
   "area_menus": "Ändert die Menüs",

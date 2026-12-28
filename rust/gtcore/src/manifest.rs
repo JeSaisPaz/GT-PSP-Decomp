@@ -60,6 +60,9 @@ pub struct Manifest {
     /// What the mod does, for its page in the Workshop.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Where its car models and replaced pictures come from; the Workshop wants it for those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     pub game: String,
     pub api: String,
     #[serde(default)]
@@ -183,6 +186,7 @@ impl Manifest {
             ("name", self.name.as_str(), 100),
             ("author", self.author.as_str(), 100),
             ("description", self.description.as_deref().unwrap_or_default(), 4000),
+            ("source", self.source.as_deref().unwrap_or_default(), 500),
         ] {
             if text.chars().count() > most {
                 return fail(format!("{field} is longer than {most} characters"));

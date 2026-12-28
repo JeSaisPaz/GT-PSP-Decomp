@@ -1,0 +1,7 @@
+id = "my-look"
+name = "My Look"
+version = "0.1.0"
+author = "you"
+game = "UCES01245@2.00"
+api = "^1.2"
+source = "painted by me"

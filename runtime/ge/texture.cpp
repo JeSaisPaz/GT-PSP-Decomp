@@ -2,6 +2,7 @@
 #include "ge/texture.hpp"
 
 #include <algorithm>
+#include <fstream>
 #include <cstdlib>
 #include <cstring>
 
@@ -244,12 +245,12 @@ bool decode_texture_level(TexFormat format, bool swizzled, const uint8_t* src, u
 
 // ---------------------------------------------------------------------------
 
+namespace {
+constexpr uint32_t kStillFrames = 15;  // a film's buffer keeps a frame for up to six
+}
+
 TextureCache::TextureCache(const GuestView& guest) : guest_(guest) {
-    if (const char* dir = std::getenv("GT_HD_DUMP")) {
-        std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
-        dump_ = dir;
-    }
+    if (const char* dir = std::getenv("GT_HD_DUMP"); dir != nullptr && *dir != '\0') dump_ = std::make_unique<PictureDump>(dir);
 }
 
 // What a bind draws with: the drawing or the pack's picture once it is there, else the game's.
@@ -257,7 +258,8 @@ TextureHandle TextureCache::shown(const Entry& e, const CommandWords& cmd, GeBac
     if (hd_ == nullptr) return e.handle;
     HdTextures::Item* item = e.hd;
     TextureHandle hd = kNoTexture;
-    if (e.drawing != nullptr && (hd_->show_drawings || HdTextures::own(*e.drawing))) {
+    // A mod's picture goes before our drawing; while it loads, the game's own is seen.
+    if (e.drawing != nullptr && (item == nullptr || !HdTextures::mod(*item)) && (hd_->show_drawings || HdTextures::own(*e.drawing))) {
         // A draw that ignores alpha shows the colour of clear pixels, which only the original knows.
         hd = hd_->use(*e.drawing, backend);
         if (hd == kNoTexture || (cmd[0xC9] & 0x100u) != 0 || HdTextures::opaque(*e.drawing)) item = e.drawing;
@@ -359,7 +361,21 @@ TextureHandle TextureCache::bind(const CommandWords& cmd, GeBackend& backend) {
     uint64_t data_hash = 0xCBF29CE484222325ull;
     for (uint32_t n = 0; n < count; ++n) data_hash = hash_bytes(lv[n].src, lv[n].bytes, data_hash);
     e.checked_frame = frame_;
-    if (!inserted && data_hash == e.data_hash) return shown(e, cmd, backend);  // written to, often with the same bytes
+    if (!inserted && data_hash == e.data_hash) {  // written to, often with the same bytes
+        // A film's frames go through a few textures that change all the time: they are no pictures to replace. One that
+        // keeps its bytes for a moment is.
+        if (dump_ != nullptr && !e.dumped && frame_ - e.changed_frame >= kStillFrames) {
+            const Level& l = lv[0];
+            PictureDump::Job job{std::vector<uint32_t>(static_cast<size_t>(l.width) * l.height), l.width, l.height, {}, 0, 0};
+            const ClutDesc desc = ClutDesc::from_word(clut_word, clut_.data(), static_cast<uint32_t>(clut_.size()));
+            decode_texture_level(format, swizzled, l.src, l.width, l.height, l.bufw, &desc, job.rgba.data());
+            if (clut) job.clut.assign(clut_.data(), clut_.data() + clut_bytes_), job.clut_word = clut_word, job.format = static_cast<uint32_t>(format);
+            e.dumped = dump_->add(std::move(job));
+        }
+        return shown(e, cmd, backend);
+    }
+    e.changed_frame = frame_;
+    e.dumped = false;
 
     const ClutDesc clut_desc = ClutDesc::from_word(clut_word, clut_.data(), static_cast<uint32_t>(clut_.size()));
     HdTextures::Item* letter = nullptr;
@@ -396,31 +412,33 @@ TextureHandle TextureCache::bind(const CommandWords& cmd, GeBackend& backend) {
         e.addr_lo = std::min(e.addr_lo, l.addr);
         e.addr_hi = std::max(e.addr_hi, l.addr + l.bytes);
     }
+    // Some menu pictures have a part nobody sees that is new in each frame. A mod replaces them by their palette.
+    if (dump_ != nullptr && clut && !inserted && letter == nullptr) {
+        const uint32_t w = lv[0].width, h = lv[0].height;
+        const uint64_t own = mix(mix(clut_hash_, clut_word), uint64_t{w} << 32 | h);
+        if (!dumped_changing_.contains(own) &&
+            dump_->add({{scratch_.begin(), scratch_.begin() + static_cast<ptrdiff_t>(size_t{w} * h)}, w, h,
+                        {clut_.data(), clut_.data() + clut_bytes_}, clut_word, static_cast<uint32_t>(format), true}))
+            dumped_changing_.insert(own);
+    }
     if (e.handle != kNoTexture) backend.release_texture(e.handle);
     TextureUpload upload;
     upload.levels = up.data();
     upload.level_count = count;
     upload.psp_format = static_cast<uint8_t>(format);
     upload.psp_address = lv[0].addr;
+    if (clut) upload.clut = clut_.data(), upload.clut_bytes = clut_bytes_, upload.clut_word = clut_word;
     e.handle = backend.upload_texture(upload);
     e.data_hash = data_hash;
     e.drawing = e.hd = nullptr;
-    if (hd_ != nullptr || !dump_.empty()) {  // by the first level: what a pack's picture replaces
+    if (hd_ != nullptr) {  // by the first level: what a pack's picture replaces
         const std::string name = texture_key(scratch_.data(), lv[0].width, lv[0].height);
         // A picture made for this texture alone comes before one for its palette.
         const std::string palette = clut ? palette_key(clut_.data(), clut_bytes_, clut_word) : std::string();
-        if (hd_ != nullptr) {
-            const Level& l = lv[0];
-            e.drawing = letter != nullptr ? letter : hd_->find_drawing(scratch_.data(), l.width, l.height);
-            e.hd = hd_->find(name);
-            if (e.hd == nullptr && clut) e.hd = hd_->find(palette + '-' + std::to_string(lv[0].width) + 'x' + std::to_string(lv[0].height));
-        }
-        if (!dump_.empty()) {
-            const std::filesystem::path file = dump_ / (name + ".png");
-            std::error_code ec;
-            if (!std::filesystem::exists(file, ec)) write_png(file, scratch_.data(), lv[0].width, lv[0].height);
-            if (clut) write_palette(dump_ / (palette + ".clut"), clut_word, static_cast<uint32_t>(format), clut_.data(), clut_bytes_);
-        }
+        const std::string sized = clut ? palette + '-' + std::to_string(lv[0].width) + 'x' + std::to_string(lv[0].height) : std::string();
+        const Level& l = lv[0];
+        e.drawing = letter != nullptr ? letter : hd_->find_drawing(scratch_.data(), l.width, l.height);
+        e.hd = hd_->find(name, sized);
     }
     return shown(e, cmd, backend);
 }

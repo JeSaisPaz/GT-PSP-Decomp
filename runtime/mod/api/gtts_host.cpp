@@ -112,6 +112,20 @@ void stop_mod(int mod, std::string_view words) {
   mod_failed(mod, std::string(words));
 }
 
+void unload_mod(int mod) {
+  if (mod < 0 || static_cast<std::size_t>(mod) >= host_mods().size()) return;
+  word(mod) |= bit(mod);
+  g_just_stopped.push_back(mod);
+}
+
+void mod_back(int mod) {
+  if (mod < 0 || static_cast<std::size_t>(mod) >= host_mods().size()) return;
+  HostMod& known = host_mods()[static_cast<std::size_t>(mod)];
+  word(mod) &= ~bit(mod);
+  known.fault.clear();
+  std::erase(untold_stops(), known.name);
+}
+
 // What a stopped mod changed is put back once no script call is in the way (host_core.cpp, each frame).
 std::vector<int> settle_stops() {
   std::vector<int> mods = std::exchange(g_just_stopped, {});

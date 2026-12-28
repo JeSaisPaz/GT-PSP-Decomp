@@ -18,11 +18,13 @@
 #include "recomp_bridge.hpp"
 #include "pc_natives_native.hpp"
 #include "platform/pc_settings.hpp"
-#ifndef _WIN32 // both fork()
 #include "app/headless_control.hpp"
+#include "app/picture_probe.hpp"
+#ifndef _WIN32 // fork()
 #include "recomp_verify.hpp"
 #endif
 #if GT_NATIVE_WINDOW
+#include "mod/car_models.hpp"
 #include "native_window.hpp"
 #include "platform/input.hpp"
 #endif
@@ -32,6 +34,8 @@
 #include "ge/hdtex.hpp"
 #include "mod/api/gtts_host.hpp"
 #include "mod/pictures.hpp"
+#include "mod/replace.hpp"
+#include "mod/script_mods.hpp"
 #include "app/car_portrait.hpp"
 #include "app/game_lock.hpp"
 #include "app/save_list_view.hpp"
@@ -176,9 +180,7 @@ static int play(int argc, char **argv)
     std::string verify_report;
     std::string verify_only;
     bool verify_every = false;
-#ifndef _WIN32
     std::unique_ptr<gt::app::HeadlessControl> control;
-#endif
     g_stop_on_first_ge = false; // gt_headless's early exit; --stop-at-us and --max-seconds end this one
     std::filesystem::path bench_job;
     const int own_argc = argc;
@@ -274,8 +276,19 @@ static int play(int argc, char **argv)
                      "): folders and files with letters outside that page are not found");
 #endif
 
-        // The benchmark's part drives the second game from its start, not only once the second page is shown.
-        gt::mod::g_wake_parts = bench.child();
+        // The test connection: --control above, else what the starting program asked for (gtmod dev, the Studio).
+        if (!control) {
+            try {
+                control = gt::app::HeadlessControl::from_environment();
+            } catch (const std::exception &e) {
+                std::cerr << "gt_native: the test connection is not open: " << e.what() << "\n";
+            }
+        }
+        gt::mod::g_mods_may_reload = control != nullptr;
+
+        // The benchmark's part drives the second game from its start, not only once the second page is shown; a mod
+        // can only be read again where the library is loaded from the start.
+        gt::mod::g_wake_parts = bench.child() || (control && control->live());
 
         // 2. Disc, memory stick and mods.
         launch.parts = parts && !launch.builtin_dir.empty();
@@ -466,9 +479,23 @@ static int play(int argc, char **argv)
                 g_ge_backend_name == "gpu" ? &view : nullptr, gpu_options, launch.fullscreen, launch.controls, pc, !bench.child());
             // Original for this run when the GPU cannot draw; the stored setting stays.
             if (window->gpu_backend() == nullptr) pc_host.gpu = false;
+            if (window->gpu_backend() == nullptr && !gt::mod::replaced_pictures().empty())
+                log_line("[mods] their pictures replace the game's only with Enhanced graphics");
             if (auto *gpu = window->gpu_backend()) {
                 ge_engine->set_backend(gpu);
                 soft.reset();
+                ge_engine->car_mark = &gt::mod::car_mark;
+                gt::mod::set_car_renderer({
+                    .make = gt::platform::make_car_model,
+                    .add = [gpu](std::shared_ptr<const gt::platform::CarModel> model, std::string &why) { return gpu->add_car(std::move(model), why); },
+                    .drop = [gpu](std::uint32_t number) { gpu->drop_car(number); },
+                });
+                // NAME=FILE: this model in place of a car of the game, by the name of its files ("*" for all), to look at it.
+                if (const char *test = std::getenv("GT_CAR_TEST")) {
+                    const std::string_view text = test;
+                    const std::size_t equals = text.find('=');
+                    if (equals != std::string_view::npos) gt::mod::set_car_model(std::string(text.substr(0, equals)), text.substr(equals + 1));
+                }
                 // The flag wins over the settings file. A pack that cannot be read leaves the game as it is.
                 std::filesystem::path pack = launch.hd_textures;
                 if (pack.empty() && pc != nullptr) {
@@ -483,6 +510,8 @@ static int play(int argc, char **argv)
                     options.draw = gt_hdart_draw;
                     options.scale = gpu_options.scale;
                     options.pictures = gt::mod::hd_pictures();
+                    options.replace = gt::mod::replaced_pictures();
+                    options.later = gt::mod::new_pictures;  // the pictures of files made as the game shows them
                     if (const char *mib = std::getenv("GT_HD_BUDGET_MB")) options.budget = std::strtoull(mib, nullptr, 10) << 20;
                     if (const char *threads = std::getenv("GT_HD_THREADS")) options.threads = static_cast<unsigned>(std::atoi(threads));
                     std::string why;
@@ -498,6 +527,7 @@ static int play(int argc, char **argv)
                         hd->show_drawings = launch.hd_art.value_or(pc ? pc->settings().hd_art : 1) != 0;
                         hd_art_setting = pc && !launch.hd_art ? pc : nullptr;
                         ge_engine->set_hd_textures(hd.get());
+                        gt::mod::g_pictures_marked = true;
                         gt::hle::g_letter_written = [textures = hd.get()](const gt::hle::LetterWritten &l, const std::uint8_t *bytes) {
                             textures->wrote_letter({l.stride, l.height, l.font, l.code, l.x, l.y, l.width, l.rows}, bytes);
                         };
@@ -560,9 +590,13 @@ static int play(int argc, char **argv)
             return rc;
         };
         const auto word = [](int v) { return static_cast<std::uint32_t>(v); };
+        std::unique_ptr<gt::app::PictureProbe> probe; // control command picture: draws the same lists again
+        std::optional<std::string> pictured;
         g_ge_ops.enqueue = [&](std::uint32_t list, std::uint32_t stall, int cbid, std::uint32_t arg, bool head) {
-            return recorded(RecordOp::Enqueue, {list, stall, word(cbid), arg, head ? 1u : 0u},
-                            [&] { return ge_engine->enqueue(list, stall, cbid, arg, head); });
+            const int rc = recorded(RecordOp::Enqueue, {list, stall, word(cbid), arg, head ? 1u : 0u},
+                                    [&] { return ge_engine->enqueue(list, stall, cbid, arg, head); });
+            if (probe) probe->engine().enqueue(list, stall, cbid, arg, head);
+            return rc;
         };
         g_ge_ops.list_sync = [&](int id, int mode) {
             return recorded(RecordOp::ListSync, {word(id), word(mode)}, [&] { return ge_engine->list_sync(id, mode); });
@@ -572,6 +606,7 @@ static int play(int argc, char **argv)
         };
         g_ge_ops.run = [&] {
             recorded(RecordOp::Run, {}, [&] { ge_engine->run(); return 0; });
+            if (probe) probe->engine().run();
         };
         if (gt::mod::menu_pages().asleep()) {
             const std::uint32_t top = 0x08000000u + mappings.ram_size, memory = top - gt::mod::MenuPages::kMemory;
@@ -603,6 +638,9 @@ static int play(int argc, char **argv)
                 return 0;
             });
             if (!g_display_fb_valid) return;
+            if (probe) {
+                if ((pictured = probe->vblank(g_display_fb_top))) probe.reset();
+            }
 #if GT_NATIVE_WINDOW
             if (portrait) {
                 const auto end = portrait->displayed(
@@ -645,9 +683,36 @@ static int play(int argc, char **argv)
                 window->present(px, w, h);
             }
 #endif
-#ifndef _WIN32
             if (control) {
                 control->shot = write_frame;
+                control->reload = [&](const std::string &id) {
+                    const std::size_t before = gt::mod::hd_pictures().size();
+                    const auto say = [](const std::string &line) { log_line(line); };
+                    auto answer = gt::mod::reload_mod(
+                        id, say,
+                        [](const std::string &path, const std::vector<std::uint8_t> &bytes) { return g_vfs.put_aside(path, bytes); },
+                        [&](const std::vector<gt::mod::ProfileMod> &mods) {
+                            const auto now = gt::mod::find_replacements(mods, say);
+                            gt::mod::replace_sounds(now.sounds, say);
+#if GT_NATIVE_WINDOW
+                            if (hd) {
+                                hd->replace(now.pictures);
+                                ge_engine->forget_textures();
+                            }
+#endif
+                        });
+#if GT_NATIVE_WINDOW
+                    for (std::size_t i = before; hd && i < gt::mod::hd_pictures().size(); ++i) hd->add(gt::mod::hd_pictures()[i]);
+#else
+                    (void)before;
+#endif
+                    return answer;
+                };
+                control->picture = [&](int x, int y) {
+                    pictured.reset();
+                    probe = std::make_unique<gt::app::PictureProbe>(view, *ge_engine, x, y);
+                    return gt::app::HeadlessControl::Answer([&pictured] { return pictured; });
+                };
 #if GT_NATIVE_WINDOW
                 control->key = [](const std::string &name) { return gt::input_capture_press(name); };
 #endif
@@ -658,10 +723,11 @@ static int play(int argc, char **argv)
 #if GT_NATIVE_WINDOW
                 if (hd) control->art = [&](bool on) { hd->show_drawings = on; hd_art_setting = nullptr; };
 #endif
+#ifndef _WIN32
                 control->after_fork = [] { ::_exit(1); }; // guest memory is shared with the parent
+#endif
                 control->serve(*rt);
             }
-#endif
             for (auto &[at_us, path] : dump_frames) {
                 const std::uint64_t now_us = virtual_time_us();
                 if (path.empty() || now_us < at_us || !write_frame(path)) continue;
@@ -724,6 +790,7 @@ static int play(int argc, char **argv)
             const auto s = hd->stats();
             log_line("[hdtex] textures bound " + std::to_string(s.binds) + ", of them drawings " + std::to_string(s.drawn) +
                      ", letters " + std::to_string(s.letters) + ", from the pack " + std::to_string(s.replaced) +
+                     ", from mods " + std::to_string(s.modded) +
                      "; pictures loaded " + std::to_string(s.uploads) + ", thrown out " + std::to_string(s.evictions) +
                      ", unreadable " + std::to_string(s.failed) + "; memory " + std::to_string(s.resident >> 20) + " MiB, peak " +
                      std::to_string(s.peak >> 20) + " MiB; most upload time in one frame " + std::to_string(s.max_upload_ms) + " ms; the longest to make " +

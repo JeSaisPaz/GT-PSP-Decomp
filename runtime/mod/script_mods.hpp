@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -23,9 +24,11 @@ namespace gt::mod {
 inline constexpr std::size_t kScriptSlots = 32;  // of mods; the parts of the game have theirs before them
 
 // The compiled mod script `adc` as slot `slot` takes it (module "gtmod<slot>"), with `source` as the name
-// of its source file. Empty with `error` set when it cannot run. `trusted` skips the allow list.
+// of its source file. Empty with `error` set when it cannot run. `trusted` skips the allow list. A script read again
+// gets a `generation` above 0, so that its names are none of the old one's.
 std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, std::size_t slot,
-                                             bool trusted, const std::string& source, std::string& error);
+                                             bool trusted, const std::string& source, std::string& error,
+                                             unsigned generation = 0);
 
 // The gtts scripts the loader requires at the start, in order; null past the last.
 const char* library_script(std::size_t i);
@@ -36,5 +39,22 @@ const char* library_script(std::size_t i);
 std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<ProfileMod>& mods,
                                                         const std::function<void(const std::string&)>& log,
                                                         const ReadVolume& read = {}, bool parts = false);
+
+// Reading a mod again while the game runs (the test connection's `reload`). Set before script_overrides() where there
+// is a connection: it then notes what a reload cannot read again, to say when a restart is needed.
+inline bool g_mods_may_reload = false;
+
+// The answer of a reload, once the game has done it: "ok ..." or "error: ...".
+using ReloadAnswer = std::function<std::optional<std::string>()>;
+// Reads the scripts, pictures and texts of the mod `id` again (its sounds are read when next played) and hands the new
+// files to `put` (Vfs::put_aside). The old one is then cleared away as a stopped mod is, and the library runs the new one
+// (core.reload, host_core.cpp). Saved data stays. A script that cannot run leaves the mod off. When the mod's files in
+// pictures/replace or sounds/replace changed, `replaced` gets all mods of the game to read theirs again (replace.hpp).
+ReloadAnswer reload_mod(const std::string& id, const std::function<void(const std::string&)>& log,
+                        const std::function<bool(const std::string&, const std::vector<std::uint8_t>&)>& put,
+                        const std::function<void(const std::vector<ProfileMod>&)>& replaced = {});
+// For the library: [mod, slot...] to run again, empty when there is nothing; then that it ran.
+std::vector<int> take_reload();
+void reload_done(int mod);
 
 }  // namespace gt::mod

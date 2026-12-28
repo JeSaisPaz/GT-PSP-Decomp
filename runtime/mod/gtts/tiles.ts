@@ -701,6 +701,13 @@ __rawFunctionDefine("light", (widget: any, on: any) => {
   return 2 as int;
 });
 
+// Runs a script of the volume in the game's root module, as wake.ts does (gtts:events, a mod read again).
+__pushStmt(null);
+__rawFunctionDefine("loadScript", (path: any) => {
+  __varSyms(["main", "main"], 0).load(path);
+  return;
+});
+
 // Pictures of mods on the open page.
 __pushStmt(null);
 __pushStmt(null);

@@ -14,6 +14,7 @@
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
     },
     "author": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "maxLength": 500 },
     "game": { "const": "UCES01245@2.00" },
     "api": { "type": "string", "minLength": 1 },
     "depends": { "$ref": "#/$defs/modIdList" },

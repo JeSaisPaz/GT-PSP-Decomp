@@ -215,7 +215,24 @@ bool Sas::advance(Voice &v, const ReadBlock &read) {
 
 void Sas::mix(const ReadBlock &read, std::int16_t *out, std::uint32_t frames, std::int32_t mix_l, std::int32_t mix_r) {
     std::vector<std::array<std::int32_t, 4>> bus(frames);
+    ++round_;
     for (Voice &v : voices) {
+        if (const std::int16_t *other = replace && v.playing() ? replace(v.vag, v.pitch, frames, round_) : nullptr) {
+            // The volume glides: the game sets it in steps, which a clear tone would crackle with.
+            if (v.wait != 0) std::copy(std::begin(v.volume), std::end(v.volume), v.heard);
+            v.wait = 0;
+            for (std::uint32_t i = 0; i < frames && v.playing(); ++i) {
+                const std::int32_t level = (v.env.height + 0x4000) >> 15;
+                const std::int32_t sample = (other[i] * level + 0x4000) >> 15;
+                for (int c = 0; c < 4; ++c) {
+                    const std::int32_t to = v.volume[c] - v.heard[c];
+                    bus[i][c] += (sample * (v.heard[c] + to * static_cast<std::int32_t>(i) / static_cast<std::int32_t>(frames))) >> 12;
+                }
+                v.env.step();
+            }
+            std::copy(std::begin(v.volume), std::end(v.volume), v.heard);
+            continue;
+        }
         for (std::uint32_t i = 0; i < frames && v.playing(); ++i) {
             if (v.wait != 0) {  // the first sample of the voice is loaded with the last silent one
                 if (--v.wait == 0 && !advance(v, read)) v.env.phase = SasEnvelope::Off;
@@ -224,7 +241,7 @@ void Sas::mix(const ReadBlock &read, std::int16_t *out, std::uint32_t frames, st
             const std::int32_t level = (v.env.height + 0x4000) >> 15;
             const std::int32_t source = v.from - (((v.from - v.to) * static_cast<std::int32_t>(v.frac)) >> 12);
             const std::int32_t sample = (source * level + 0x4000) >> 15;
-            for (int c = 0; c < 4; ++c) bus[i][c] += (sample * v.volume[c]) >> 12;
+            for (int c = 0; c < 4 && !v.muted; ++c) bus[i][c] += (sample * v.volume[c]) >> 12;
             v.env.step();
             v.frac += v.pitch;
             for (; v.frac >= 0x1000u; v.frac -= 0x1000u)

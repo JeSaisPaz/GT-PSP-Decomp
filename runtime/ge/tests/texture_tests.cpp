@@ -1,6 +1,12 @@
 // GE texture decode/cache tests. MIT licensed.
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <vector>
 
 #include "ge/texture.hpp"
@@ -392,6 +398,79 @@ void test_cache() {
 
 } // namespace
 
+void set_dump(const std::string& folder) {
+#ifdef _WIN32
+    ::_putenv_s("GT_HD_DUMP", folder.c_str());
+#else
+    folder.empty() ? ::unsetenv("GT_HD_DUMP") : ::setenv("GT_HD_DUMP", folder.c_str(), 1);
+#endif
+}
+
+// What an author gets to replace: each picture that stays on the screen, once; no frames of a film, and one of a picture
+// with a palette whose unseen part changes in each frame.
+void test_dump() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "gt_texture_dump_test";
+    fs::remove_all(dir);
+    set_dump(dir.string());
+    std::vector<uint8_t> ram(1 << 20);
+    gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), nullptr, 0};
+    CommandWords still{}, film{};
+    still[0xA0] = 0xA0001000u, still[0xA8] = 0xA8080004u, still[0xB8] = 0xB8000202u, still[0xC3] = 0xC3000003u;
+    film = still, film[0xA0] = 0xA0002000u;
+    const uint32_t red = 0xFF0000FFu;
+    for (uint32_t i = 0; i < 16; ++i) std::memcpy(&ram[0x1000 + 4 * i], &red, 4);
+    const auto play = [&] {
+        TextureCache cache(guest);
+        FakeBackend be;
+        for (uint32_t frame = 0; frame < 60; ++frame) {
+            ram[0x2000] = static_cast<uint8_t>(frame / 6);
+            cache.bind(still, be);
+            cache.bind(film, be);
+            cache.next_frame();
+        }
+    };
+    const auto list = [&] {
+        std::ifstream in(dir / "pictures.tsv", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::vector<uint32_t> pixels(16, red);
+    const std::string name = texture_key(pixels.data(), 4, 4), line = name + "\t-\n";
+    const auto noisy = [&] {
+        CommandWords c = still;
+        c[0xA0] = 0xA0004000u, c[0xC3] = 0xC3000005u, c[0xC5] = 0xC500FF03u;
+        c[0xB0] = 0xB0005000u, c[0xB1] = 0xB1080000u, c[0xC4] = 0xC4000001u;
+        for (uint32_t i = 0; i < 32; ++i) ram[0x5000 + i] = static_cast<uint8_t>(i);
+        TextureCache cache(guest);
+        FakeBackend be;
+        for (uint32_t frame = 0; frame < 60; ++frame) {
+            ++ram[0x4000];
+            cache.load_clut(c);
+            cache.bind(c, be);
+            cache.next_frame();
+        }
+    };
+    noisy();
+    const std::string once = list();
+    CHECK(std::count(once.begin(), once.end(), '\n') == 1 && once.find("\tp-") != once.npos);
+    ram[0x4000] = 3;
+    noisy();
+    CHECK(list() == once);
+    fs::remove_all(dir);
+
+    play();
+    CHECK(list() == line);
+    CHECK(fs::is_regular_file(dir / (name + ".png")));
+    play();  // the next game finds it there
+    CHECK(list() == line);
+    // A game that was ended between the picture and its line: it is listed the next time.
+    std::ofstream(dir / "pictures.tsv", std::ios::binary | std::ios::trunc).close();
+    play();
+    CHECK(list() == line);
+    set_dump("");
+    fs::remove_all(dir);
+}
+
 void test_cache_registers() {
     std::vector<uint8_t> ram(1 << 20);
     gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), nullptr, 0};
@@ -452,6 +531,7 @@ int main() {
     test_dxt();
     test_invalid_format();
     test_cache_registers();
+    test_dump();
     test_cache();
     if (g_failures == 0) std::printf("texture_tests: all passed\n");
     return g_failures == 0 ? 0 : 1;

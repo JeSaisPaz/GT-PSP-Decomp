@@ -327,6 +327,8 @@ struct TreeNode {
   uint32_t entry_page = 0;
   std::shared_ptr<std::vector<uint8_t>> payload;
   uint64_t payload_off = 0;
+  std::function<std::vector<uint8_t>()> make;  // VolOverride::make
+  uint32_t size = 0;
   std::map<std::string, std::unique_ptr<TreeNode>> children;
 };
 
@@ -508,9 +510,15 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   auto beside = std::make_unique<TreeNode>();
   beside->is_dir = true;
   for (const VolOverride& ov : overrides) {
+    if (!ov.same_as.empty()) continue;
     bool ok = false;
     auto parts = split_volume_path(ov.path, &ok);
     if (!ok || parts.empty()) throw std::runtime_error("VolView: bad override path");
+    if (ov.make && ov.aside) {
+      if (ov.size == 0) throw std::runtime_error("VolView: a made file has a size");
+      view->lazy_[lower_ascii(ov.path)] = {ov.make, ov.size};
+      continue;
+    }
     if (ov.aside) parts = {lower_ascii(ov.path)};
     TreeNode* parent = ov.aside ? beside.get() : ensure_dirs(parts, parts.size() - 1);
     const std::string key = lower_ascii(parts.back());
@@ -532,7 +540,11 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
       if (it->second->is_dir) throw std::runtime_error("VolView: override targets a directory");
       file = it->second.get();
     }
-    if (ov.bytes) {
+    file->make = ov.make;
+    if (ov.make) {
+      file->new_data.clear();
+      file->size = ov.size;
+    } else if (ov.bytes) {
       file->new_data = *ov.bytes;
     } else {
       std::ifstream in(ov.host_file, std::ios::binary);
@@ -564,7 +576,8 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
       if (!child->overridden) continue;
       std::vector<uint8_t> payload;
       std::vector<uint8_t> deflated;
-      bool use_deflate = deflate_raw(child->new_data, deflated) &&
+      const bool later = static_cast<bool>(child->make);
+      bool use_deflate = !later && deflate_raw(child->new_data, deflated) &&
                          deflated.size() + 8 < child->new_data.size();
       if (use_deflate) {
         payload.resize(8 + deflated.size());
@@ -576,8 +589,8 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
         payload = child->new_data;
         child->entry.compressed = false;
       }
-      child->entry.usize = child->new_data.size();
-      child->entry.csize = payload.size();
+      child->entry.usize = later ? child->size : child->new_data.size();
+      child->entry.csize = later ? child->size : payload.size();
       if (append_cursor < data_offset || ((append_cursor - data_offset) % 0x40u) != 0) {
         throw std::runtime_error("VolView: bad append alignment");
       }
@@ -585,16 +598,20 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
       if (units > 0xFFFFFFFFull) throw std::runtime_error("VolView: offset overflow");
       child->entry.offset = append_cursor - data_offset;
       child->payload_off = append_cursor;
-      xor_in_place(payload, append_cursor);
-      child->payload = std::make_shared<std::vector<uint8_t>>(std::move(payload));
-      if (!child->payload->empty()) {
+      const uint64_t length = child->entry.csize;
+      if (!later) {
+        xor_in_place(payload, append_cursor);
+        child->payload = std::make_shared<std::vector<uint8_t>>(std::move(payload));
+      }
+      if (length != 0) {
         Segment seg;
         seg.begin = append_cursor;
-        seg.end = append_cursor + child->payload->size();
+        seg.end = append_cursor + length;
         seg.buffer = child->payload;
+        seg.make = child->make;
         segments.push_back(std::move(seg));
       }
-      append_cursor = align_up(append_cursor + std::max<size_t>(child->payload->size(), 1), 0x40u);
+      append_cursor = align_up(append_cursor + std::max<uint64_t>(length, 1), 0x40u);
       std::vector<uint8_t>().swap(child->new_data);
     }
   };
@@ -602,6 +619,15 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   const uint64_t listed_end = append_cursor;
   encode_overrides(beside.get());
   for (const auto& [path, node] : beside->children) view->aside_.emplace(path, node->entry);
+  for (const VolOverride& ov : overrides) {
+    bool ok = false;
+    const TreeNode* node = ov.same_as.empty() ? nullptr : root.get();
+    for (const std::string& part : split_volume_path(ov.same_as, &ok)) {
+      const auto it = node != nullptr ? node->children.find(lower_ascii(part)) : root->children.end();
+      node = node != nullptr && it != node->children.end() ? it->second.get() : nullptr;
+    }
+    if (node != nullptr && !node->is_dir) view->aside_.emplace(lower_ascii(ov.path), node->entry);
+  }
 
   std::vector<Page> pages;
   constexpr size_t kPageMax = 4096;
@@ -729,7 +755,16 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   uint64_t chunks = (data_region + 0xFFFFu) / 0x10000u;
   if (chunks < vh.total_chunks) chunks = vh.total_chunks;
   if (chunks > 0xFFFFull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
-  const uint64_t virtual_size = std::max(data_offset + shift + chunks * 0x10000u, align_up(append_cursor, 0x40u) + shift);
+  uint64_t virtual_size = std::max(data_offset + shift + chunks * 0x10000u, align_up(append_cursor, 0x40u) + shift);
+  // The XOR key repeats every 256 bytes and `shift` is a multiple of the block, so a made file is encoded with
+  // where it lies in the view.
+  if (!view->lazy_.empty()) {
+    for (const auto& [path, lazy] : view->lazy_) view->made_room_ = std::max(view->made_room_, align_up(lazy.size, 0x40u));
+    view->made_begin_ = align_up(virtual_size, kVolBlock);
+    view->made_offset_ = view->made_begin_ - shift - data_offset;
+    view->made_.resize(std::min(kMadeFiles, view->lazy_.size()));
+    virtual_size = view->made_begin_ + view->made_room_ * view->made_.size();
+  }
   if (virtual_size >= 0x100000000ull) throw std::runtime_error("VolView: volume exceeds 4 GiB");
   uint32_t fields[8] = {vh.deadbeef, vh.serial_date, vh.reserved, vh.toc_block,
                         vh.data_block + static_cast<uint32_t>(shift / kVolBlock),
@@ -783,14 +818,65 @@ std::shared_ptr<VolView> VolView::build(std::shared_ptr<ByteFile> original,
   view->segments_ = std::move(final_segs);
   view->size_ = virtual_size;
   view->passthrough_ = false;
+  view->data_start_ = data_offset + shift;
+  view->shift_ = shift;
   return view;
+}
+
+bool VolView::put_aside(std::string_view path, const std::vector<uint8_t>& data) {
+  const uint64_t at = align_up(size_, 0x40u);
+  if (passthrough_ || at < data_start_ || (at - data_start_) % 0x40u != 0 || at + data.size() + 8u >= 0x100000000ull)
+    return false;
+  VolEntry entry;
+  entry.path = lower_ascii(path);
+  std::vector<uint8_t> payload, deflated;
+  if (deflate_raw(data, deflated) && deflated.size() + 8 < data.size()) {
+    payload.resize(8 + deflated.size());
+    write_u32(payload.data(), kVolCompressedMagic);
+    write_u32(payload.data() + 4, static_cast<uint32_t>(0u - static_cast<uint32_t>(data.size())));
+    std::copy(deflated.begin(), deflated.end(), payload.begin() + 8);
+    entry.compressed = true;
+  } else {
+    payload = data;
+  }
+  entry.usize = data.size();
+  entry.csize = payload.size();
+  entry.offset = at - data_start_;
+  xor_in_place(payload, at - shift_);  // the key repeats every 256 bytes, the shift is whole blocks
+  if (!payload.empty()) {
+    Segment s;
+    s.begin = at;
+    s.end = at + payload.size();
+    s.buffer = std::make_shared<std::vector<uint8_t>>(std::move(payload));
+    segments_.push_back(std::move(s));
+  }
+  size_ = at + std::max<uint64_t>(entry.csize, 1);
+  aside_.insert_or_assign(entry.path, std::move(entry));
+  return true;
 }
 
 uint64_t VolView::size() const { return size_; }
 
-const VolEntry* VolView::aside(std::string_view path) const {
-  const auto it = aside_.find(lower_ascii(path));
-  return it != aside_.end() ? &it->second : nullptr;
+const VolEntry* VolView::aside(std::string_view path) {
+  const std::string key = lower_ascii(path);
+  if (const auto it = aside_.find(key); it != aside_.end()) return &it->second;
+  const auto lazy = lazy_.find(key);
+  if (lazy == lazy_.end()) return nullptr;
+  Made* slot = &made_.front();
+  for (Made& m : made_) {
+    if (m.path == key) {
+      m.used = ++uses_;
+      return &m.entry;
+    }
+    if (m.used < slot->used) slot = &m;
+  }
+  const size_t at = static_cast<size_t>(slot - made_.data());
+  slot->lazy = &lazy->second;
+  slot->data.clear();
+  slot->path = key;
+  slot->used = ++uses_;
+  slot->entry = {key, made_offset_ + at * made_room_, false, lazy->second.size, lazy->second.size};
+  return &slot->entry;
 }
 
 bool VolView::read_from_original(uint64_t off, void* dst, uint64_t len) const {
@@ -807,17 +893,30 @@ uint64_t VolView::read(uint64_t off, void* dst, uint64_t len) {
   uint64_t total = 0;
   while (total < len) {
     uint64_t cur = off + total;
-    const Segment* found = nullptr;
-    uint64_t next_begin = size_;
-    for (const Segment& s : segments_) {
-      if (cur < s.begin) {
-        next_begin = std::min(next_begin, s.begin);
-        break;
+    if (!made_.empty() && cur >= made_begin_ && cur < made_begin_ + made_room_ * made_.size()) {
+      const uint64_t at = (cur - made_begin_) / made_room_, in = (cur - made_begin_) % made_room_;
+      const uint64_t chunk = std::min(len - total, made_room_ - in);
+      Made& slot = made_[static_cast<size_t>(at)];
+      if (slot.data.empty() && slot.lazy != nullptr) {
+        // Vfs holds its lock while it reads.
+        slot.data = slot.lazy->make();
+        slot.data.resize(slot.lazy->size);
+        xor_in_place(slot.data, made_begin_ + at * made_room_);
       }
-      if (cur < s.end) {
-        found = &s;
-        break;
-      }
+      const uint64_t have = in < slot.data.size() ? std::min<uint64_t>(chunk, slot.data.size() - in) : 0;
+      if (have != 0) std::memcpy(out + total, slot.data.data() + in, static_cast<size_t>(have));
+      std::memset(out + total + have, 0, static_cast<size_t>(chunk - have));
+      total += chunk;
+      continue;
+    }
+    Segment* found = nullptr;
+    uint64_t next_begin = !made_.empty() && cur < made_begin_ ? made_begin_ : size_;
+    // Sorted and apart: the first that ends behind `cur`.
+    const auto s = std::upper_bound(segments_.begin(), segments_.end(), cur,
+                                    [](uint64_t at, const Segment& x) { return at < x.end; });
+    if (s != segments_.end()) {
+      if (cur < s->begin) next_begin = std::min(next_begin, s->begin);
+      else found = &*s;
     }
     if (!found) {
       uint64_t gap = std::min(len - total, next_begin - cur);
@@ -828,6 +927,14 @@ uint64_t VolView::read(uint64_t off, void* dst, uint64_t len) {
     }
     uint64_t chunk = std::min(found->end - cur, len - total);
     if (chunk == 0) break;
+    if (found->make) {
+      // Vfs holds its lock while it reads.
+      auto made = found->make();
+      made.resize(static_cast<size_t>(found->end - found->begin));
+      xor_in_place(made, found->begin);
+      found->buffer = std::make_shared<std::vector<uint8_t>>(std::move(made));
+      found->make = nullptr;
+    }
     if (found->buffer) {
       std::memcpy(out + total, found->buffer->data() + (cur - found->begin), static_cast<size_t>(chunk));
     } else {

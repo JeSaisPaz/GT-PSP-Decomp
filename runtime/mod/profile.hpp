@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,6 +49,8 @@ class Profile {
   std::string game;
   std::string api_version;
   std::vector<ProfileMod> mods;  // sorted by order (load order)
+  // New cars and brands that do not have the number their id gives (rust/gtcore car_numbers.rs).
+  std::map<std::string, std::uint32_t> car_numbers, brand_numbers;
 
   static constexpr uint32_t kProfileVersion = 1;
   static constexpr const char* kGameId = "UCES01245@2.00";

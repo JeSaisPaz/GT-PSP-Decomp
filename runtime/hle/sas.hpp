@@ -52,6 +52,10 @@ public:
     // Copies one 16-byte VAG block out of guest memory; false when it cannot be read.
     using ReadBlock = std::function<bool(std::uint32_t addr, std::uint8_t (&block)[16])>;
     static constexpr std::uint32_t kVoices = 32;
+    // What a voice plays instead of its data at `vag`: `frames` samples at 44.1 kHz, one channel; null: its data. `round`
+    // is the same for all voices mixed together (mod/engine_sound.cpp). Not set without a mod that needs it.
+    using Replace = const std::int16_t *(*)(std::uint32_t vag, std::uint32_t pitch, std::uint32_t frames, std::uint32_t round);
+    static inline Replace replace = nullptr;
 
     struct Voice {
         std::uint32_t vag = 0, size = 0;
@@ -59,6 +63,7 @@ public:
         std::uint32_t pitch = 0x1000;
         std::int32_t volume[4]{};  // left, right, reverb left, reverb right; 0x1000 = 1
         SasEnvelope env;
+        bool muted = false;  // goes its way unheard: a mod's sound plays in its place
 
         bool playing() const { return env.phase != SasEnvelope::Off; }
 
@@ -67,6 +72,7 @@ public:
         std::uint32_t wait = 0, offset = 0, loop_offset = 0, frac = 0, next = 28;
         std::int32_t hist[2]{}, from = 0, to = 0;  // decoder state; interpolation runs from -> to
         std::int16_t pcm[28]{};
+        std::int32_t heard[4]{};  // the volume a replaced voice has reached
     };
 
     std::array<Voice, kVoices> voices;
@@ -83,6 +89,8 @@ public:
 
 private:
     bool advance(Voice &v, const ReadBlock &read);
+
+    std::uint32_t round_ = 0;
 };
 
 }  // namespace gt::hle

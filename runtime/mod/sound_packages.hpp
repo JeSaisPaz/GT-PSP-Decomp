@@ -23,4 +23,6 @@ inline std::function<bool(const std::string&, std::vector<std::uint8_t>*)>& disc
   static std::function<bool(const std::string&, std::vector<std::uint8_t>*)> read;
   return read;
 }
+// The game's music by the names gtts:sound's tracks() gives it, "<group>:<number>": its file on the disc.
+const std::map<std::string, std::string>& game_tracks();
 }  // namespace gt::sound

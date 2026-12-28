@@ -1,0 +1,8 @@
+id = "live-own-car"
+name = "Own car"
+version = "0.1.0"
+author = "GT Beyond live tests"
+game = "UCES01245@2.00"
+api = "^1"
+source = "made by rust/gtcar/examples/box_car.rs"
+data_entry = "scripts/data.ts"

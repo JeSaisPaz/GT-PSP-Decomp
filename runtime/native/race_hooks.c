@@ -88,3 +88,95 @@ void HOOK(FUN_00122ae0)(void *camera, uint32_t session, uint32_t step, uint32_t 
         gen_b04_course_03_00122ae0(camera, session, step, slot);
     (void)gt_native_race_hook(GT_RACE_CAMERA, word(camera), session, slot);
 }
+
+/* A car's model ends when the last holder lets it go: the functions of its counter (0x004be3b8), the third of which
+ * takes it apart (0x003a8b64). A mod's car gets a counter that tells the host first. */
+static uint32_t counter_of_mods[4];
+static void (*take_apart)(uint32_t *counter);
+static void car_gone(uint32_t *counter)
+{
+    (void)gt_native_race_hook(GT_CAR_GONE, counter[3], 0u, 0u);
+    take_apart(counter);
+}
+
+/* A car's model, made for a race or a menu: 0x000982c0 asks its owner (+0x104) for the name of its files. */
+void p2r9g_p2r9g_b02_00_000982c0(uint32_t *model, const uint32_t *owner, void *a, void *b, uint32_t menu, void *c);
+void HOOK(gen_callee_444d1e_000982c0)(uint32_t *model, const uint32_t *owner, void *a, void *b, uint32_t menu, void *c)
+{
+    p2r9g_p2r9g_b02_00_000982c0(model, owner, a, b, menu, c);
+    uint32_t (*name)(const uint32_t *) = (uint32_t (*)(const uint32_t *))(uintptr_t)((const uint32_t *)(uintptr_t)*owner)[0x104 / 4];
+    if (gt_native_race_hook(GT_CAR_LOADED, *model, name(owner), 0u) != 0u) {
+        uint32_t *counter = (uint32_t *)(uintptr_t)model[1];
+        const uint32_t *functions = (const uint32_t *)(uintptr_t)counter[0];
+
+        for (uint32_t i = 0; i < 4u; ++i) counter_of_mods[i] = functions[i];
+        take_apart = (void (*)(uint32_t *))(uintptr_t)functions[2];
+        counter_of_mods[2] = (uint32_t)(uintptr_t)car_gone;
+        counter[0] = word(counter_of_mods);
+    }
+}
+
+/* 0x00097ab0 draws a car in one view: its shadow in two parts, then, once 0x00097394 has worked out the four wheels, its
+ * body and wheels or, for the driver's view, its inside, and last its exhaust. The parts of a mod's car are marked in the
+ * drawing list, and the renderer draws another model there: the shadows, and all from the body to the exhaust. */
+static uint32_t in_car;
+void gen_33_d_003527f4(void *matrix); /* the matrix in use, 4x4 */
+void gen_front_08_00097394(void *car, void *owner);
+void HOOK(gen_callee_a2c222_00097394)(uint8_t *car, void *owner)
+{
+    float body[16] __attribute__((aligned(16)));
+    const uint32_t inside = car[0xb70] != 0u && *(const uint32_t *)(car + 0x68) != 0u;
+
+    gen_front_08_00097394(car, owner);
+    gen_33_d_003527f4(body);
+    in_car = gt_native_race_hook(GT_CAR_BEGIN, word(car), word(body), inside);
+    if (in_car != 0u) list_word(in_car);
+}
+
+static void leave_car(void)
+{
+    if (in_car != 0u) list_word(gt_native_race_hook(GT_CAR_END, 0u, 0u, 0u));
+    in_car = 0u;
+}
+
+void gen_sg2_c5_00097810(void *car, uint32_t shadow);
+void HOOK(gen_callee_bad017_00097810)(void *car, uint32_t shadow)
+{
+    if (shadow == 0u) leave_car();
+    gen_sg2_c5_00097810(car, shadow);
+}
+
+/* The last thing of a car in every view. */
+void r6_scene_set_global_005431bc(uint32_t value);
+void HOOK(gen_callee_3fe9a7_002f3de8)(uint32_t value)
+{
+    leave_car();
+    r6_scene_set_global_005431bc(value);
+}
+
+/* A part of a car's model: 1 the shadow the sun casts, 2 the one below the car, the others from its body on. */
+void gen_2c_g_002f6170(uint32_t model, int32_t part, uint32_t files, uint32_t c);
+void HOOK(gen_callee_4447e1_002f6170)(uint32_t model, int32_t part, void *files, uint32_t c)
+{
+    if (part == 1 || part == 2) {
+        float body[16] __attribute__((aligned(16)));
+
+        gen_33_d_003527f4(body);
+        in_car = gt_native_race_hook(GT_CAR_SHADOW, word(files), word(body), (uint32_t)part);
+        if (in_car != 0u) list_word(in_car);
+        gen_2c_g_002f6170(model, part, word(files), c);
+        leave_car();
+        return;
+    }
+    gen_2c_g_002f6170(model, part, word(files), c);
+}
+
+/* 0x0011170c works out the sound of a car for the next moment: its engine, exhaust, turbo and tyres. */
+void FUN_0011170c(const uint32_t *sound, uint32_t listener, void *car, uint32_t unused);
+void HOOK(gen_callee_35fcfc_0011170c)(const uint32_t *sound, uint32_t listener, void *car)
+{
+    uint32_t (*gear)(void *) = (uint32_t (*)(void *))(uintptr_t)((const uint32_t *)(uintptr_t)*(const uint32_t *)car)[0xb4 / 4];
+
+    FUN_0011170c(sound, listener, car, 0u);
+    (void)gt_native_race_hook(GT_CAR_SOUND, *sound, gear(car), 0u);
+}

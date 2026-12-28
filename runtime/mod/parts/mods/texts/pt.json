@@ -18,6 +18,7 @@
   "fault": "Parado por um erro, inativo até ao próximo arranque: {1}",
   "switch": "Ativado",
   "ask_launcher": "Ative-o no iniciador: ele pergunta primeiro o que o mod pode fazer.",
+  "same_car": "Adiciona o mesmo carro que {1}. Só um dos dois pode estar ligado.",
   "settings": "Definições",
   "area_races": "Inicia corridas próprias",
   "area_menus": "Muda os menus",

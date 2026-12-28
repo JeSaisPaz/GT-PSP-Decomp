@@ -1,5 +1,6 @@
 // The pages of gtts:ui (page_model.hpp), their questions, the texts of the mods and the PC's keyboard in a field.
 #include "mod/api/gtts_host.hpp"
+#include "mod/menu_mouse.hpp"
 #include "mod/menu_pages.hpp"
 #include "mod/mod_texts.hpp"
 #include "mod/page_files.hpp"
@@ -166,6 +167,7 @@ Value language(HostContext&, std::span<const Value> args) { return language_code
 }  // namespace
 
 void register_ui_host() {
+  gt::pc::g_card_row = [] { return g_pages.card_row(); };
   host_register("ui.pages", &pages);
   host_register("ui.turns", &turns);
   host_register("ui.moved", &moved);

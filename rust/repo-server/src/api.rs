@@ -32,6 +32,9 @@ pub struct ModSummary {
     /// What the mod changes, as the server's scan found it (`gtcore::areas`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub areas: Option<Vec<String>>,
+    /// Where the mod says its models and pictures come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     pub ratings: RatingSummary,
     pub created_at: i64,
     pub updated_at: i64,
@@ -51,6 +54,7 @@ impl From<&ModWithRating> for ModSummary {
             enhancement: value.row.enhancement,
             permissions: value.row.permissions.clone(),
             areas: value.areas.clone(),
+            source: value.source.clone(),
             ratings: value.ratings.clone(),
             created_at: value.row.created_at,
             updated_at: value.row.updated_at,
@@ -106,7 +110,8 @@ pub struct ModDetailResponse {
 }
 
 /// `GET /mods/{id}` — what players may see: approved and pulled versions of an active mod.
-/// A hidden mod's page is visible to the owner of the server.
+/// A hidden mod's page is visible to the owner of the server. A mod that was taken down stays
+/// readable with every version pulled, so that launchers switch it off.
 pub async fn get_mod(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
@@ -117,7 +122,8 @@ pub async fn get_mod(
     let Some(mod_row) = state.db.find_mod_with_rating(&id)? else {
         return Err(ApiError::not_found("mod_not_found", "mod not found"));
     };
-    if mod_row.row.status != "active" || !state.db.has_listed_version(&id)? {
+    let down = mod_row.row.takedown.is_some();
+    if (mod_row.row.status != "active" && !down) || !state.db.has_listed_version(&id)? {
         // Never leak existence/status via a 401/404 oracle: malformed tokens
         // are treated as non-admin and get the same 404 as missing mods.
         let admin_visible = match authenticate(&state, &headers) {
@@ -131,8 +137,27 @@ pub async fn get_mod(
     let mut versions = state.db.list_versions(&id)?;
     versions.retain(VersionInfo::listed);
     // A reason may be a fooled reviewer's words: only the author reads it, in `/me/mods`.
-    versions.iter_mut().for_each(|v| v.review_reason = None);
+    versions.iter_mut().for_each(|v| {
+        v.review_reason = None;
+        v.pulled |= down;
+    });
     Ok(no_store(Json(detail(&mod_row, versions))))
+}
+
+#[derive(Debug, Serialize)]
+pub struct KnownResponse {
+    pub known: Vec<gtcore::approval::Known>,
+}
+
+/// `GET /mods/{id}/known` — the contents the owner approved and signed, for an update he did not sign itself.
+pub async fn known(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    connect: ClientIp,
+) -> Result<Response, ApiError> {
+    limit_reads(&state, &connect)?;
+    require_public_mod(&state, &id)?;
+    Ok(no_store(Json(KnownResponse { known: state.db.known_lists(&id)? })))
 }
 
 fn limit_reads(state: &AppState, connect: &ClientIp) -> Result<(), ApiError> {
@@ -166,7 +191,10 @@ pub async fn my_mods(State(state): State<Arc<AppState>>, user: AuthUser) -> Resu
     let mut mods = Vec::new();
     for id in state.db.mods_of(user.0.id)? {
         if let Some(mod_row) = state.db.find_mod_with_rating(&id)? {
-            mods.push(detail(&mod_row, state.db.list_versions(&id)?));
+            let mut versions = state.db.list_versions(&id)?;
+            let down = mod_row.row.takedown.is_some();
+            versions.iter_mut().for_each(|v| v.pulled |= down);
+            mods.push(detail(&mod_row, versions));
         }
     }
     Ok(no_store(Json(MyModsResponse { mods })))
@@ -175,7 +203,7 @@ pub async fn my_mods(State(state): State<Arc<AppState>>, user: AuthUser) -> Resu
 /// The mod as players see it: active, with something approved.
 pub fn require_public_mod(state: &AppState, id: &str) -> Result<(), ApiError> {
     match state.db.find_mod(id)? {
-        Some(row) if row.status == "active" && state.db.has_listed_version(id)? => Ok(()),
+        Some(row) if row.status == "active" && row.takedown.is_none() && state.db.has_listed_version(id)? => Ok(()),
         _ => Err(ApiError::not_found("mod_not_found", "mod not found")),
     }
 }

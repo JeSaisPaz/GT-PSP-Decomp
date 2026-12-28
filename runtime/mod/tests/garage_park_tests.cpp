@@ -193,6 +193,71 @@ int main() {
     CHECK(garage_hook(7, &collection, nullptr, 0, nullptr, nullptr) == 0);
   }
 
+  // The mod's next version has one colour of this car: what was kept of another shows as of the first, in the garage,
+  // the favourites, the lists and the car driven, and every number is saved as it was.
+  {
+    constexpr int kOwned = 3;
+    std::vector<ModCar> all = kCars, one = kCars;
+    one[0].colours = 1;
+    Blob had = live_with_mod(2);
+    record(had, 1)[2] = 0, record(had, 1)[2 + kOwned] = 0x02;
+    favourite(had, 2)[0x30 + 0x10] = kOwned;
+    list(had, 0)[4 + 2] = kOwned;
+    put32(had.data() + 0x0c, kOwned);
+    const Blob stored = save(had, all, {});
+
+    ParkedCars aside;
+    Blob shown = load(stored, one, &aside);
+    CHECK(record(shown, 1)[2] == 0x02 && record(shown, 1)[2 + kOwned] == 0 && get32(shown.data() + 8) == get32(had.data() + 8));
+    CHECK(favourite(shown, 2)[0x30 + 0x10] == 0 && list(shown, 0)[4 + 2] == 0 && get32(shown.data() + 0x0c) == 0);
+    CHECK(save(shown, one, aside) == stored);
+    ParkedCars back;
+    CHECK(load(save(shown, one, aside), all, &back) == had);  // the colours come back
+
+    // Meanwhile one is sold and one of the first colour bought: that many are of each.
+    record(shown, 1)[2] = 0x03;
+    Blob kept = load(save(shown, one, aside), all, &back);
+    CHECK(record(kept, 1)[2] == 0x01 && record(kept, 1)[2 + kOwned] == 0x02);
+    record(shown, 1)[2] = 0x01;
+    kept = load(save(shown, one, aside), all, &back);
+    CHECK(record(kept, 1)[2] == 0 && record(kept, 1)[2 + kOwned] == 0x01);
+
+    // A car parameter outside the garage: the game reads it in the first colour, the kept number is saved.
+    set_mod_cars(one);
+    const int object = 0;
+    Blob current = parameter(kModKey);
+    current[0x30 + 0x10] = kOwned;
+    Blob out(kCarParameter);
+    CHECK(garage_hook(3, &object, current.data(), current.size(), nullptr, out.data()) == 0);
+    Blob read = current;
+    read[0x30 + 0x10] = 0;
+    CHECK(garage_hook(4, &object, read.data(), read.size(), nullptr, out.data()) == kCarParameter && out == current);
+    set_mod_cars({});
+  }
+
+  // Saved, the mod removed, played on, put back with another number (the launcher moved it: a newer car of another
+  // mod had its own, or the numbers were made anew). The car is where it was, under the number it has now; a replay
+  // driven with it is played only while that car is there.
+  {
+    constexpr std::uint32_t kMoved = 0x9999;
+    const std::vector<ModCar> moved = {{"my_car", "my.mod", kMoved, 1}};
+    ParkedCars aside;
+    const Blob without = load(saved, {}, &aside);
+    Blob again = load(save(without, {}, aside), moved, &aside);
+    CHECK(aside.entries.empty() && record(again, 1)[0] == 0x99 && record(again, 1)[1] == 0x99 && record(again, 1)[2] == 1);
+    CHECK(get32(favourite(again, 2) + 0x30) == kMoved && get32(again.data() + 0x10) == kMoved);
+    for (std::size_t which = 0; which < 2; ++which) {
+      std::uint16_t id;
+      std::memcpy(&id, list(again, which) + 4, 2);
+      CHECK(id == kMoved);
+    }
+    const Blob replay = parameter(kMoved);
+    set_mod_cars(moved);
+    CHECK(garage_hook(5, &aside, replay.data(), replay.size(), nullptr, nullptr) == 0);
+    set_mod_cars({});
+    CHECK(garage_hook(5, &aside, replay.data(), replay.size(), nullptr, nullptr) == 1);
+  }
+
   // No mod, no trailer: the blob is the game's own.
   Blob plain = empty(kVanilla), out;
   CHECK(!garage_load(plain, {}, &parked, &out));

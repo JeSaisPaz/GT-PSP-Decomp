@@ -64,6 +64,27 @@ bool get_string_array(const Json& obj, const char* key, std::vector<std::string>
   return true;
 }
 
+// The optional object `key` of ids and their numbers, each in [low, end).
+bool get_numbers(const Json& root, const char* key, uint64_t low, uint64_t end,
+                 std::map<std::string, uint32_t>* out, std::string* err) {
+  const Json* numbers = root.get(key);
+  if (!numbers) return true;
+  if (!numbers->is_object()) {
+    if (err) *err = std::string("profile '") + key + "' must be an object";
+    return false;
+  }
+  for (const auto& [id, value] : numbers->object) {
+    bool whole = false;
+    const uint64_t number = gt::mod::tables::json_uint(value, &whole);
+    if (!whole || number < low || number >= end) {
+      if (err) *err = std::string("profile ") + key + ": '" + id + "' has no number of a mod";
+      return false;
+    }
+    (*out)[id] = static_cast<uint32_t>(number);
+  }
+  return true;
+}
+
 bool parse_mod(const Json& jm, ProfileMod* m, std::string* err) {
   if (!jm.is_object()) {
     if (err) *err = "profile mods entries must be objects";
@@ -237,6 +258,9 @@ bool Profile::load_json(std::string_view json, Profile* out, std::string* error)
     }
     p.mods.push_back(std::move(m));
   }
+  if (!get_numbers(root, "car_numbers", 0x4000, 0x4000 + 0xBF00, &p.car_numbers, error) ||
+      !get_numbers(root, "brand_numbers", 128, 256, &p.brand_numbers, error))
+    return false;
   std::stable_sort(p.mods.begin(), p.mods.end(), [](const ProfileMod& a, const ProfileMod& b) {
     if (a.order != b.order) return a.order < b.order;
     return a.id < b.id;

@@ -25,10 +25,14 @@ class Ctl:
                 time.sleep(0.05)
         self.f = self.s.makefile("rw")
 
-    def cmd(self, line):
+    def ask(self, line):
+        """The game's reply to `line`, whatever it says; empty when the game ended."""
         self.f.write(line + "\n")
         self.f.flush()
-        r = self.f.readline().rstrip("\n")
+        return self.f.readline().rstrip("\n")
+
+    def cmd(self, line):
+        r = self.ask(line)
         if not r.startswith("ok"):
             raise RuntimeError(f"{line!r}: {r or 'the game process ended'}")
         return r[3:]

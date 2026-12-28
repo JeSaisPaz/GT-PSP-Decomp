@@ -12,6 +12,11 @@ pub struct ResolvedProfile {
     pub game: String,
     pub api_version: String,
     pub mods: Vec<ResolvedMod>,
+    /// New cars and brands that do not have the number their id gives ([`crate::car_numbers`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub car_numbers: std::collections::BTreeMap<String, u32>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub brand_numbers: std::collections::BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

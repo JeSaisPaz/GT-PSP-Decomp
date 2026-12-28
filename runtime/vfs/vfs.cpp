@@ -433,9 +433,10 @@ struct Vfs::Impl {
       if (path.rfind("GT.VOL/", 0) == 0) path.erase(0, 7);
       else if (path.rfind("gt.vol/", 0) == 0) path.erase(0, 7);
       if (path.empty() || path.find("..") != std::string::npos) continue;
-      auto bytes = std::make_shared<const std::vector<uint8_t>>(ov.bytes);
+      auto bytes = ov.make ? nullptr : std::make_shared<const std::vector<uint8_t>>(ov.bytes);
       std::string lower = lower_str(path);
       if (lower.rfind("psp_game/", 0) == 0) {
+        if (ov.make || !ov.same_as.empty()) continue;  // only files of the volume are made later
         ModFile mf;
         mf.display = path;
         mf.bytes = bytes;
@@ -445,6 +446,9 @@ struct Vfs::Impl {
         vo.path = path;
         vo.bytes = bytes;
         vo.aside = ov.aside;
+        vo.make = ov.make;
+        vo.size = ov.size;
+        vo.same_as = ov.same_as;
         vol_map[lower] = std::move(vo);
       }
     }
@@ -847,7 +851,17 @@ void Vfs::set_builtin_dir(std::filesystem::path dir) {
   impl_->set_builtin(std::move(dir));
 }
 
-const VolEntry* Vfs::volume_aside(std::string_view path) const {
+bool Vfs::put_aside(std::string_view path, const std::vector<uint8_t>& data) {
+  std::lock_guard<std::mutex> lock(impl_->mu);
+  // disc0: and umd0: each have a view of their own, built alike: the same file goes to the same place in both.
+  bool put = false;
+  for (const auto& [device, mount] : impl_->mounts)
+    if (!mount->is_ms0 && mount->vol_view != nullptr) put = mount->vol_view->put_aside(path, data);
+  return put;
+}
+
+const VolEntry* Vfs::volume_aside(std::string_view path) {
+  std::lock_guard<std::mutex> lock(impl_->mu);
   const auto* disc = impl_->find_mount("disc0:");
   if (disc == nullptr || disc->vol_view == nullptr) return nullptr;
   while (path.starts_with('/')) path.remove_prefix(1);

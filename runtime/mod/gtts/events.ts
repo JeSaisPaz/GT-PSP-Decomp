@@ -295,6 +295,8 @@ export function current(): Page | nil {
 // The main menu while it is open, nil elsewhere; its language is the game's own code.
 let mainMenu: Page | nil = null;
 let language: string = "";
+// The page of the menu that is open, for a mod that is read again meanwhile.
+let openPage: Page | nil = null;
 
 export function home(): Page | nil {
   return opened == "GTTopRoot" ? mainMenu : null;
@@ -391,11 +393,70 @@ function ended(): void {
       everyStop[k](mods[i]);
       k = k + 1;
     }
+    forget(mods[i]);
     i = i + 1;
   }
+  (__var("gtts:tiles::refresh") as Any)();
   if (home() != null) {
     __var("gtts:ui::stopped")(mainMenu, language);
   }
+  again(host("core.reload", nothing));
+}
+
+// What other modules hold of a mod that is off: its tiles, its pictures on the open page and its changes to races.
+function forget(mod: int): void {
+  (__var("gtts:ui_state::dropTiles") as Any)(mod);
+  const drawn: Any = __var("gtts:tiles::drawn");
+  let i: int = drawn.size - 1;
+  while (i >= 0) {
+    if (drawn[i][0] == mod) {
+      (__var("gtts:tiles::clear") as Any)(mod, drawn[i][1]);
+    }
+    i = i - 1;
+  }
+  (__var("gtts:gameplay::changes") as Any)[mod] = null;
+  (__var("gtts:launch::forget") as Any)(mod);
+}
+
+// A mod the test connection has read again (core.reload): its scripts run as at the start of the game, and it hears
+// what it has missed since then.
+function again(what: Any): void {
+  if (what.size == 0) {
+    return;
+  }
+  const mod: int = what[0];
+  let i: int = 1;
+  while (i < what.size) {
+    // Off once one of them has failed.
+    if (own(mod)) {
+      (__var("gtts:tiles::loadScript") as Any)("/scripts/gtmod/slot" + what[i]);
+      (__var("gtts:run::run") as Any)(what[i]);
+    }
+    i = i + 1;
+  }
+  own(-1);
+  send("game_start", (to: int): Any => {
+    const payload: Payload = new Payload();
+    payload.kind = "game_start";
+    return payload;
+  }, mod);
+  if (career) {
+    send("career_ready", (to: int): Any => new Ready(), mod);
+  }
+  // The menu that is open, so that what the mod puts on it is seen at once.
+  if (opened != "" && openPage != null) {
+    page = openPage;
+    send("menu_open", (to: int): Any => {
+      const payload: Payload = new Payload();
+      payload.kind = "menu_open";
+      payload.menuId = opened;
+      payload.language = language == "FR" ? "fr" : language == "ES" ? "es" : "en";
+      return payload;
+    }, mod);
+    page = null;
+  }
+  (__var("gtts:tiles::refresh") as Any)();
+  host("core.reloaded", [mod]);
 }
 
 class Grid {
@@ -676,6 +737,7 @@ export function closing(): void {
     return payload;
   }, -1);
   opened = "";
+  openPage = null;
   mainMenu = null;
 }
 
@@ -763,6 +825,7 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
   const opens: boolean = kind == "menu_open";
   if (opens) {
     opened = detail;
+    openPage = menu;
     if (detail == "GTTopRoot") {
       mainMenu = menu;
       language = locale;

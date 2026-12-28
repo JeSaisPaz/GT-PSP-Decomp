@@ -1,6 +1,7 @@
 // gtts:sound's host functions: mods' own sounds and all music through the mixer (mod/sound_mixer.hpp), and which
 // music the mods want. The game's effects are played by the library's script (gtts/sound.ts).
 #include "mod/api/gtts_host.hpp"
+#include "mod/replace.hpp"
 #include "mod/sound_files.hpp"
 #include "mod/sound_mixer.hpp"
 #include "mod/sound_packages.hpp"
@@ -16,6 +17,41 @@
 #include <numbers>
 #include <thread>
 
+namespace gt::sound {
+
+// Its library of music on the disc, sound_gt/library/bgm.lib, has 48-byte entries with the file of each and a table
+// of groups that list entries.
+const std::map<std::string, std::string>& game_tracks() {
+  static const std::map<std::string, std::string> all = [] {
+    std::map<std::string, std::string> found;
+    std::vector<std::uint8_t> lib;
+    if (!gt::sound::disc() || !gt::sound::disc()("sound_gt/library/bgm.lib", &lib)) return found;
+    const auto word = [&](std::size_t at) {
+      std::uint32_t v = 0;
+      if (at + 4 <= lib.size()) std::memcpy(&v, lib.data() + at, 4);
+      return v;
+    };
+    const auto text = [&](std::size_t at) {
+      std::string out;
+      while (at < lib.size() && lib[at] != 0) out.push_back(static_cast<char>(lib[at++]));
+      return out;
+    };
+    const std::uint32_t entries = word(16), groups = word(20), table = word(28);
+    for (std::uint32_t g = 0; g < std::min(groups, 256u); ++g) {
+      const std::size_t at = word(table + 4 * g);
+      const std::string name = text(word(at));
+      for (std::uint32_t k = 0; k < std::min(word(at + 16), entries); ++k) {
+        const std::uint32_t entry = word(at + 20 + 4 * k);
+        if (entry < entries) found[name + ":" + std::to_string(k)] = "sound_gt/track/" + text(word(0x20 + 48 * entry + 24));
+      }
+    }
+    return found;
+  }();
+  return all;
+}
+
+}  // namespace gt::sound
+
 namespace gt::mod {
 namespace {
 
@@ -26,8 +62,13 @@ constexpr std::size_t kCacheBytes = 64u << 20;  // of decoded sounds
 
 Mixer& mixer() {
   static Mixer m;
-  if (!gt::core::g_audio_mix_hook)
-    gt::core::g_audio_mix_hook = [](std::int16_t* out, std::uint32_t frames) { m.mix(out, frames); };
+  static const bool mixed = [] {  // beside what is mixed already (mod/replace.cpp)
+    gt::core::g_audio_mix_hook = [before = gt::core::g_audio_mix_hook](std::int16_t* out, std::uint32_t frames) {
+      if (before) before(out, frames);
+      m.mix(out, frames);
+    };
+    return true;
+  }();
   return m;
 }
 
@@ -48,6 +89,10 @@ std::shared_ptr<Loading> load(std::filesystem::path path) {
   }).detach();
   return loading;
 }
+
+// Decoded sounds of mods, and how much they take.
+std::map<std::pair<int, std::string>, std::shared_ptr<const gt::sound::Clip>> clips;
+std::size_t clip_bytes = 0;
 
 // What each mod asked to hear, the latest last; the last one plays, and when it goes the one before comes back.
 struct Music {
@@ -126,40 +171,11 @@ gt::sound::File read_sound(int mod, const std::string& name, Value& refused) {
   return bytes;
 }
 
-// The game's tracks by the names tracks() gives them, "<group>:<number>": its library of music on the disc,
-// sound_gt/library/bgm.lib, has 48-byte entries with the file of each and a table of groups that list entries.
-const std::map<std::string, std::string>& game_tracks() {
-  static const std::map<std::string, std::string> all = [] {
-    std::map<std::string, std::string> found;
-    std::vector<std::uint8_t> lib;
-    if (!gt::sound::disc() || !gt::sound::disc()("sound_gt/library/bgm.lib", &lib)) return found;
-    const auto word = [&](std::size_t at) {
-      std::uint32_t v = 0;
-      if (at + 4 <= lib.size()) std::memcpy(&v, lib.data() + at, 4);
-      return v;
-    };
-    const auto text = [&](std::size_t at) {
-      std::string out;
-      while (at < lib.size() && lib[at] != 0) out.push_back(static_cast<char>(lib[at++]));
-      return out;
-    };
-    const std::uint32_t entries = word(16), groups = word(20), table = word(28);
-    for (std::uint32_t g = 0; g < std::min(groups, 256u); ++g) {
-      const std::size_t at = word(table + 4 * g);
-      const std::string name = text(word(at));
-      for (std::uint32_t k = 0; k < std::min(word(at + 16), entries); ++k) {
-        const std::uint32_t entry = word(at + 20 + 4 * k);
-        if (entry < entries) found[name + ":" + std::to_string(k)] = "sound_gt/track/" + text(word(0x20 + 48 * entry + 24));
-      }
-    }
-    return found;
-  }();
-  return all;
-}
-
 gt::sound::File game_track(const std::string& track) {
-  const auto known = game_tracks().find(track);
-  if (known == game_tracks().end()) return nullptr;
+  const auto known = gt::sound::game_tracks().find(track);
+  if (known == gt::sound::game_tracks().end()) return nullptr;
+  if (const auto* own = replaced_track(known->second))  // a mod's in its place
+    if (auto bytes = gt::sound::read_file(*own, gt::sound::kMaxFileBytes)) return bytes;
   auto bytes = std::make_shared<std::vector<std::uint8_t>>();
   if (!gt::sound::disc()(known->second, bytes.get())) return nullptr;
   return bytes;
@@ -195,8 +211,6 @@ Value play(HostContext& c, std::span<const Value> args) {
     return success(0);  // the script plays it
   }
   if (c.mod < 0) return failure("unavailable", "only for a mod");
-  static std::map<std::pair<int, std::string>, std::shared_ptr<const gt::sound::Clip>> clips;
-  static std::size_t bytes = 0;
   std::shared_ptr<const gt::sound::Clip>& cached = clips[{c.mod, *name}];
   std::shared_ptr<const gt::sound::Clip> clip = cached;
   if (!clip) {
@@ -209,10 +223,10 @@ Value play(HostContext& c, std::span<const Value> args) {
       return refused.nil() ? failure("bad_sound", *name + ": " + why) : refused;
     }
     cached = clip;
-    bytes += clip->pcm.size() * sizeof(std::int16_t);
-    if (bytes > kCacheBytes) {  // voices keep what they are playing
+    clip_bytes += clip->pcm.size() * sizeof(std::int16_t);
+    if (clip_bytes > kCacheBytes) {  // voices keep what they are playing
       clips.clear();
-      bytes = 0;
+      clip_bytes = 0;
     }
   }
   return success(mixer().play(std::move(clip), volume, c.mod));
@@ -376,6 +390,12 @@ Value frame(HostContext& c, std::span<const Value> args) {
 void stopped(int mod) {
   mixer().stop_owner(mod);
   drop([mod](const Music& m) { return m.mod == mod; }, 0);
+  // Its files may be others when it is read again (the test connection's reload).
+  std::erase_if(clips, [mod](const auto& c) {
+    if (c.first.first != mod) return false;
+    if (c.second) clip_bytes -= c.second->pcm.size() * sizeof(std::int16_t);
+    return true;
+  });
 }
 
 }  // namespace

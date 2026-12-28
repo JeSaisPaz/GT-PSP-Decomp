@@ -18,11 +18,16 @@ solution, as the launcher does (the lesson's script alone): the solution has to 
 Where a lesson asks for a finished race, finisher/ drives the car to its end.
 
 The manual's examples in manual/<name>/ are tests too, named manual.<name>: a mod folder (main.ts, data.ts,
-mod.toml, pictures/, texts/, sounds/), expected.txt, and optionally `drive`, words that say what is done:
+mod.toml, pictures/, texts/, sounds/, cars/), expected.txt, and optionally `drive`, words that say what is done:
 settings (press Settings of the test's mod on the page Mods), race (open a race page and leave it), run (some seconds on the course), leave (then leave the race page),
-track (a race and its replay), tile (press the first tile of the mods), taps=a,b (buttons on the main menu),
+track (a race and its replay), cars (the mod launches four races, one from each main menu, drawn by the
+graphics card's renderer), engine (the mod launches a race from each main menu: in the first the car sounds as its
+recordings say, half its engine speed in Hz on the gas and 0.65 of it off, in the second it does not; what the mod logs as
+"rpm <n>" is the engine speed), tile (press the first tile of the mods), taps=a,b (buttons on the main menu),
 tiletaps=a,b (after the tile),
-cup (the mod opened a championship's page: its next round, and back).
+cup (the mod opened a championship's page: its next round, and back), reload (the test connection: versions/<name>.ts
+and .png of the test take the place of main.ts and pictures/ in the running game, and `picture` is asked in a menu and
+a race).
 
 For each test the game starts with a copy of the save and two mods installed by gtlauncher: the test
 mod, and observer/, which reads the game's own status. The run goes to the main menu, to Single
@@ -30,7 +35,7 @@ Player, back to the main menu; the tests of gtts:gameplay and gtts:hud also open
 race the mod launched or the one of Single Player; that of openChampionship starts a round on its page and leaves it; those of gtts:physics, gtts:camera and gtts:scene also
 drive that race for 20 s and watch its replay; and those of tiles turn the main menu's page and press the
 first tile. On a page or a question a test opens over the first main menu, `cross`, `down`, `cross`, `circle` are
-pressed. The folders pictures/, texts/ and sounds/ of a test go into its mod. It compares the log's `[gtts]` lines (without the `event` ones) with
+pressed. The folders pictures/, texts/, sounds/ and cars/ of a test go into its mod. It compares the log's `[gtts]` lines (without the `event` ones) with
 expected.txt, line by line; what the test mod said with log() stands there as `log ...`. There, {name} stands for a value: the first use takes it from the log,
 later ones must match it, and {name+5} is that number plus 5. A line ending in ` ...` may go on;
 one ending in ` *` stands for any number of that line, none included.
@@ -41,6 +46,9 @@ gtlauncher is built from rust/launcher when the checkout has it; otherwise build
 (cargo build -p launcher --bin gtlauncher) and pass --launcher. Building gtlauncher needs
 `npm ci --prefix rust/launcher/ui`, gtmod `npm ci --prefix tools/adhoc`."""
 import argparse
+import array
+import cmath
+import functools
 import json
 import os
 import re
@@ -192,7 +200,7 @@ def cargo_binary(package, binary):
 def package(folder, mod_id, source, unsafe):
     """A mod folder at `folder` of the scripts and files in `source`; a mod.toml there is used as it is."""
     (folder / 'scripts').mkdir(parents=True)
-    for assets in ('pictures', 'texts', 'sounds'):
+    for assets in ('pictures', 'texts', 'sounds', 'cars'):
         if (source / assets).is_dir():
             shutil.copytree(source / assets, folder / assets)
     for script in source.glob('*.ts'):
@@ -252,8 +260,12 @@ def leave_race_page(game, singles):
 
 
 def leave_launched(game):
-    """From wherever a launched race, trial or challenge stands back to the main menu, by the game's own buttons."""
+    """From wherever a launched race, trial or challenge stands back to the main menu, by the game's own buttons, or
+    until the mod has launched another one from there."""
+    starts = gtts_lines(game.log).count('event race_start')
     for _ in range(10):
+        if gtts_lines(game.log).count('event race_start') > starts:
+            return
         page = [line for line in gtts_lines(game.log) if line.startswith('event menu_open ')][-1].split()[-1]
         if page == 'GTTopRoot':
             return
@@ -344,7 +356,150 @@ def exit_race_page(game, singles):
     game.ctl.run(3_000_000)
 
 
-def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False, settings=False):
+def cars_again(game):
+    """The mod launches a race from each main menu, with other cars every time. The first is begun anew, the second
+    ends in its replay; each is left for the main menu. The game asks for the cars' own models all along; for a moment they are drawn."""
+    track = 'event menu_open OnboardMeterRoot'
+    for race, seconds in ((1, 25), (2, 45), (3, 15), (4, 15)):
+        game.wait('event race_start', race)
+        game.ctl.run(20_000_000)
+        seen = gtts_lines(game.log).count(track)
+        game.tap('cross')
+        game.wait(track, seen + 1)
+        game.ctl.run(seconds * 1_000_000)
+        game.ctl.cmd('render on')
+        game.ctl.run(300_000)
+        game.ctl.cmd('render off')
+        leave_launched(game)
+    if game.log.read_text(errors='replace').count(': box.gtcar\n') < 2:
+        raise Failed('the cars had no models of their own: is there a graphics card, or software Vulkan?')
+
+
+def spectrum(samples):
+    """How strong each frequency is, by the fast Fourier transform of 2^n samples."""
+    if len(samples) == 1:
+        return samples
+    even, odd = spectrum(samples[::2]), spectrum(samples[1::2])
+    turned = [cmath.exp(-2j * cmath.pi * k / len(samples)) * value for k, value in enumerate(odd)]
+    return [a + b for a, b in zip(even, turned)] + [a - b for a, b in zip(even, turned)]
+
+
+def loudest(pcm):
+    """The strongest frequency from 250 to 4000 Hz in stereo samples at 44.1 kHz."""
+    size = 4096
+    ends = range(len(pcm) - 2 * size, len(pcm), 2)
+    mono = [(pcm[at] + pcm[at + 1]) * (1 - cmath.cos(2 * cmath.pi * i / size).real) for i, at in enumerate(ends)]
+    levels = [abs(value) for value in spectrum(mono)]
+    first, last = round(250 * size / 44100), round(4000 * size / 44100)
+    return max(range(first, last), key=levels.__getitem__) * 44100 / size
+
+
+def hear_engines(game, folder):
+    """Two races, a little gas in each: whether what is heard follows the engine speed as the recordings do."""
+    for race, ours in ((1, True), (2, False)):
+        game.wait('event race_start', race)
+        game.ctl.run(20_000_000)
+        track = 'event menu_open OnboardMeterRoot'  # a replay has it too
+        seen = gtts_lines(game.log).count(track)
+        game.tap('cross')
+        game.wait(track, seen + 1)
+        sound = folder / f'race{race}.raw'
+        game.ctl.cmd(f'audio {sound}')
+        game.ctl.run(9_000_000)
+        game.ctl.cmd('pad accel=26')
+        heard = []
+        for _ in range(20):
+            game.ctl.run(400_000)
+            pcm = array.array('h', sound.read_bytes()[-4 * 4096:])
+            told = [int(line.split()[-1]) for line in gtts_lines(game.log, 'live-manual-engine') if line.startswith('log rpm ')]
+            rpm = sum(told[-2:]) // 2  # in the middle of what is listened to
+            heard.append((rpm, round(loudest(pcm))))
+        game.ctl.cmd('pad')
+        game.ctl.cmd('audio off')
+        hits = sum(any(abs(hz / (rpm * part) - 1) < 0.05 for part in (0.5, 0.65)) for rpm, hz in heard)
+        speeds = [rpm for rpm, _ in heard]
+        if max(speeds) < 1.5 * min(speeds) or (hits < 16 if ours else hits > 6):
+            raise Failed(f'race {race}: {hits} of 20 moments sound as the recordings do: (engine speed, Hz) {heard}')
+        leave_launched(game)
+
+
+def reloads(game, picture, source, installed, gtmod):
+    """What `gtmod dev` does, and a broken and a repaired version: build the mod where the game loaded it from, then
+    `reload`. The mod's own lines are compared as in every test; here the replies and the pictures."""
+    mod_id = installed.parent.name
+    own = f'file={mod_id}/pictures/badge.png'
+
+    def check(line, wanted):
+        reply = game.ctl.ask(line)
+        if not re.search(wanted, reply):
+            raise Failed(f'{line}: {reply!r}, wanted {wanted}')
+        return reply
+
+    def seconds(n):
+        game.ctl.run(n * 1_000_000)
+
+    def version(name):
+        shutil.copy(source / 'versions' / f'{name}.ts', installed / 'scripts/main.ts')
+        run([gtmod, 'build', installed], 'gtmod build')
+
+    def shot(name):
+        game.ctl.cmd(f'shot {picture.with_name(name)}')
+
+    seconds(6)
+    shot('first.png')
+    check('picture 172 50', own)  # the middle of the mod's picture
+    check('picture 240 180', r'^ok key=\d+x\d+-[0-9a-f]{16} ')  # a tile of the game
+    check('picture 500 0', '^error: picture')
+
+    version('changed')
+    shutil.copy(source / 'versions/badge.png', installed / 'pictures/badge.png')
+    check(f'reload {mod_id}', f'^ok reloaded {mod_id}$')
+    seconds(6)
+    shot('changed.png')
+    check('picture 172 50', own)
+
+    version('broken')
+    check(f'reload {mod_id}', r'^error: .*scripts/main\.ts line \d+.*the mod is off')
+    seconds(3)
+    shot('broken.png')
+    if own in game.ctl.cmd('picture 172 50'):
+        raise Failed('the broken mod\'s picture is still drawn')
+    (installed / 'build/adc/scripts/main.adc').write_bytes(b'ADCH012\0junk')
+    check(f'reload {mod_id}', r'^error: .*main\.ts: it .*the mod is off')
+    check('reload no-such-mod', '^error: no mod no-such-mod')
+
+    version('fixed')
+    check(f'reload {mod_id}', f'^ok reloaded {mod_id}$')
+    seconds(3)
+    shot('fixed.png')
+
+    with open(installed / 'mod.toml', 'a') as manifest:
+        manifest.write('description = "changed"\n')
+    check(f'reload {mod_id}', f'^ok reloaded {mod_id}; restart the game to see the changes to mod.toml$')
+    seconds(3)
+
+    # A race: the question is answered there too. From the main menu to Single Player, its race, onto the course.
+    game.ctl.cmd('render off')
+    for button in ('left', 'left', 'cross'):
+        game.tap(button)
+    game.wait('event menu_open TopRoot')
+    seconds(5)
+    game.tap('cross')
+    game.wait('event menu_open QuickArcadeRoot')
+    seconds(5)
+    game.tap('cross')
+    game.wait('event menu_open OnboardMeterRoot')
+    seconds(15)
+    game.ctl.cmd('render on')
+    seconds(2)
+    shot('race.png')
+    answers = [game.ctl.cmd(f'picture {x} {y}') for x, y in ((430, 240), (45, 225), (30, 20), (240, 100))]
+    (picture.parent / 'race.txt').write_text('\n'.join(answers) + '\n')
+    if not any(answer.startswith('key=') for answer in answers):
+        raise Failed(f'no picture found in the race: {answers}')
+
+
+def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False, settings=False, engine=False, cars=False, reload=None):
     """Main menu, Single Player, its exit button, main menu again; with `races` a race page on the way,
     with `starts` the race itself and, without `leave` or `tiles`, no way back, with `tiles` the main menu's next
     page and a press of its first tile at the end, where `starts` runs the race the tile launched."""
@@ -352,7 +507,14 @@ def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), ti
     game.wait('event menu_open MovieRoot', seconds=90)
     game.wait(MENU, press='start')
     game.ctl.run(7_000_000)  # the game may save as the menu opens: a mod changed the career before it
+    if reload:
+        game.ctl.cmd('render on')
+        return reload(game, picture)
     press(game, taps)
+    if engine:
+        return hear_engines(game, picture.parent)
+    if cars:
+        return cars_again(game)
     if cup:  # its page is open: the next round, left again; the page comes back over Single Player
         game.tap('cross')
         leave_race_page(game, 1)
@@ -457,7 +619,8 @@ def words_plan(words):
     lists = dict(word.split('=', 1) for word in words if '=' in word)
     starts = 'run' in words
     return dict(races=starts or 'race' in words, tiles='tile' in words, starts=starts,
-                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words, settings='settings' in words,
+                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words, settings='settings' in words, engine='engine' in words, cars='cars' in words,
+                reload='reload' in words,
                 taps=lists.get('taps', '').split(',') if 'taps' in lists else (),
                 tile_taps=lists.get('tiletaps', '').split(',') if 'tiletaps' in lists else ())
 
@@ -508,6 +671,9 @@ def play(folder, source, how, mod_id, mods, options, tools):
     for stick in (Path(plan['save_dir']), folder / 'vanilla'):
         shutil.copytree(options.save, stick, dirs_exist_ok=True)
 
+    if how.get('reload'):  # the launcher's copy of the mod is what the game loads
+        how = dict(how, reload=functools.partial(reloads, source=source, installed=folder / 'mods' / mod_id / '0.1.0',
+                                                 gtmod=tools['gtmod']))
     log = folder / 'game.log'
     command = [a for a in plan['argv'] if a != '--window'] + ['--no-pace']
     if '--builtin' not in command:  # a game out of the build tree: as in a built one, with the game's own parts
@@ -516,6 +682,11 @@ def play(folder, source, how, mod_id, mods, options, tools):
     if options.code:
         command += ['--code', str(options.code)]
     env = dict(os.environ, **plan['env'], SDL_AUDIODRIVER='dummy')
+    if how.get('cars'):  # only the graphics card's renderer draws them; software Vulkan will do
+        command.append('--window')
+        env['SDL_VIDEODRIVER'] = 'offscreen'
+        if (ROOT / 'work/vulkan/root').is_dir():
+            command = [str(ROOT / 'tools/ge/vulkan_env.sh'), 'lavapipe', *command, '--gpu', 'llvmpipe']
     with tempfile.TemporaryDirectory(prefix='gtlive') as short:  # a socket path has 107 bytes at most
         socket = Path(short) / 'sock'
         with open(log, 'w') as out:
@@ -556,7 +727,7 @@ def test(name, options, tools):
     log = play(folder, source, how, mod_id,
                [('live-observer', HERE / 'observer', True), (mod_id, source, False)], options, tools)
     expected = (source / 'expected.txt').read_text().splitlines()
-    compare(expected, [line for line in gtts_lines(log, mod_id) if not line.startswith('event ')])
+    compare(expected, [line for line in gtts_lines(log, mod_id) if not line.startswith(('event ', 'log rpm '))])
 
 
 # How each lesson is played; the others open the main menu twice.
@@ -641,7 +812,8 @@ def main():
         names = options.tests or [f"{e['id']}.{which}" for e in lesson_tool('list') for which in ('starter', 'solution')]
     else:
         names = options.tests or (sorted(p.name for p in (HERE / 'tests').iterdir() if (p / 'main.ts').is_file())
-                                  + sorted('manual.' + p.name for p in (HERE / 'manual').iterdir()))
+                                  # an example without a script says nothing to compare
+                                  + sorted('manual.' + p.name for p in (HERE / 'manual').iterdir() if any(p.glob('*.ts'))))
     if options.launcher:
         launcher = options.launcher
     elif (ROOT / 'rust/launcher').is_dir():

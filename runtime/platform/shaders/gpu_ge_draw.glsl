@@ -29,7 +29,7 @@ struct GeDraw {
                              // drawing: the share of the texture it covers, two floats
 };
 layout(std430, set = 0, binding = 0) readonly buffer Draws { GeDraw draws[]; };
-layout(push_constant) uniform Push { uint draw_index; uint scale; uint anisotropy; uint between; uint upscale; };  // upscale: GpuGe::Options
+layout(push_constant) uniform Push { uint draw_index; uint scale; uint anisotropy; uint between; uint upscale; uint material; };  // upscale: GpuGe::Options; material: gpu_car.frag
 
 // Pictures between two game frames: where each batch was in the frame before, and how far the time has got from there.
 struct Pose {  // gpu_ge_motion.hpp
@@ -39,6 +39,19 @@ struct Pose {  // gpu_ge_motion.hpp
     vec4 uv;
 };
 layout(std430, set = 0, binding = 2) readonly buffer Between { vec4 time; Pose poses[]; };
+GeDraw batch() {
+    GeDraw d = draws[draw_index];
+    if (between == 0u) return d;
+    const Pose from = poses[draw_index];
+    for (int i = 0; i < 3; ++i) {
+        d.world[i] = mix(from.world[i], d.world[i], time.x);
+        d.view[i] = mix(from.view[i], d.view[i], time.x);
+        d.texm[i] = mix(from.texm[i], d.texm[i], time.x);
+    }
+    for (int i = 0; i < 4; ++i) d.proj[i] = mix(from.proj[i], d.proj[i], time.x);
+    d.uv = mix(from.uv, d.uv, time.x);
+    return d;
+}
 
 const uint kVertexLighting = 1u, kVertexReverseNormal = 2u, kVertexFog = 4u, kVertexNoDepthClamp = 1u << 15;  // texgen mode << 4, source << 6,
                                                                                // shade lights << 8, << 10, material update << 12

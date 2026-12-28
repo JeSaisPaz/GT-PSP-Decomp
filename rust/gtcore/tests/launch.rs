@@ -291,3 +291,90 @@ fn vanilla_profile_and_native_build_plan() {
     assert!(!plan.argv.iter().any(|a| a == "--scale" || a == "--fullscreen"), "the settings file says those");
     let _ = fs::remove_dir_all("work/launcher-vanilla");
 }
+
+/// A mod folder that adds the new car `car`, as `gtmod build` writes it.
+fn car_mod(root: &Path, id: &str, car: &str) -> Manifest {
+    content_mod(root, id, "car", car)
+}
+
+/// The same for the row `row` of `table`, "car" or "maker".
+fn content_mod(root: &Path, id: &str, table: &str, row: &str) -> Manifest {
+    let dir = root.join("mods").join(id);
+    fs::create_dir_all(dir.join("build/patches")).unwrap();
+    let toml = format!(
+        "id = \"{id}\"\nname = \"{id} name\"\nversion = \"0.1.0\"\nauthor = \"t\"\ngame = \"{}\"\napi = \"^1\"\n",
+        gtcore::GAME_ID
+    );
+    fs::write(dir.join("mod.toml"), toml).unwrap();
+    let patch = format!(
+        r#"{{"format":"gt.patches.v1","mod":"{id}","patches":[{{"format":"gt.content.v1","table":"{table}","ops":[{{"op":"upsert","row":"{row}","fields":{{"name":"X"}}}}]}}]}}"#
+    );
+    fs::write(dir.join("build/patches/patches.json"), patch).unwrap();
+    Manifest::load(&dir).unwrap()
+}
+
+#[test]
+fn a_car_that_comes_later_is_moved_for_good_and_the_first_keeps_its_number() {
+    use gtcore::car_numbers::{FILE, natural_car};
+
+    let number = natural_car("gt_288");
+    assert_eq!(number, natural_car("gt_510"), "the pair of runtime/mod/tests/merge_tests.cpp");
+    let root = temp_dir("numbers");
+    // The first one played is the one whose id sorts later: not the order of the ids decides.
+    let (first, later) = (car_mod(&root, "first", "gt_510"), car_mod(&root, "later", "gt_288"));
+    let data = root.join("data");
+    let start = |data: &Path, mods: &[&Manifest]| {
+        let mut profile = ProfileConfig::new("p", "P");
+        mods.iter().for_each(|m| profile.enable(&m.id));
+        let all = [first.clone(), later.clone()];
+        let settings = Settings::default();
+        let plan = build_launch_plan(&profile, &all, &settings, &paths(data.to_str().unwrap())).unwrap();
+        let resolved: serde_json::Value =
+            serde_json::from_slice(&fs::read(plan.profile_resolved_path).unwrap()).unwrap();
+        resolved.get("car_numbers").cloned()
+    };
+    assert_eq!(start(&data, &[&first]), None, "no clash, nothing to tell the game");
+    let both = start(&data, &[&first, &later]).unwrap();
+    let moved = both["gt_288"].as_u64().unwrap() as u32;
+    assert!(moved != number && (0x4000..0xff00).contains(&moved) && both.get("gt_510").is_none());
+    // The first mod removed, and the data folder moved: the later car keeps the number its replays know.
+    let elsewhere = root.join("elsewhere");
+    fs::rename(&data, &elsewhere).unwrap();
+    assert_eq!(start(&elsewhere, &[&later]).unwrap()["gt_288"].as_u64(), Some(u64::from(moved)));
+    // A damaged file is made anew, and the game still starts with two numbers.
+    fs::write(elsewhere.join(FILE), b"{\"schema\":\"gt.car_numbers.v1\",\"cars\":{\"gt_2").unwrap();
+    let anew = start(&elsewhere, &[&first, &later]).unwrap();
+    assert!(anew["gt_510"].as_u64().is_some() && anew.get("gt_288").is_none(), "{anew}");
+    assert_eq!(start(&elsewhere, &[&first, &later]).unwrap(), anew);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn brands_are_shared_and_one_that_clashes_keeps_its_number_for_good() {
+    use gtcore::car_numbers::natural_brand;
+
+    let number = natural_brand("brand_35");
+    assert_eq!(number, natural_brand("brand_40"), "the pair of runtime/mod/tests/merge_tests.cpp");
+    let root = temp_dir("brands");
+    let first = content_mod(&root, "first", "maker", "brand_40");
+    let same = content_mod(&root, "same", "maker", "brand_40");
+    let later = content_mod(&root, "later", "maker", "brand_35");
+    let data = root.join("data");
+    let start = |mods: &[&Manifest]| {
+        let mut profile = ProfileConfig::new("p", "P");
+        mods.iter().for_each(|m| profile.enable(&m.id));
+        let all = [first.clone(), same.clone(), later.clone()];
+        let settings = Settings::default();
+        let plan = build_launch_plan(&profile, &all, &settings, &paths(data.to_str().unwrap())).unwrap();
+        let resolved: serde_json::Value =
+            serde_json::from_slice(&fs::read(plan.profile_resolved_path).unwrap()).unwrap();
+        resolved.get("brand_numbers").cloned()
+    };
+    // Two mods with one brand are no clash and need no number told.
+    assert_eq!(start(&[&first, &same]), None);
+    let moved = start(&[&later, &first]).unwrap();
+    let moved_to = moved["brand_35"].as_u64().unwrap() as u32;
+    assert!(moved_to != number && (128..256).contains(&moved_to) && moved.get("brand_40").is_none(), "{moved}");
+    assert_eq!(start(&[&later]).unwrap()["brand_35"].as_u64(), Some(u64::from(moved_to)));
+    let _ = fs::remove_dir_all(root);
+}

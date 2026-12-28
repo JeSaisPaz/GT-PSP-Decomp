@@ -3,6 +3,7 @@
 #include "mod/api/race_camera.hpp"
 #include "mod/api/race_memory.hpp"
 #include "mod/api/race_scene.hpp"
+#include "mod/engine_sound.hpp"
 #include "native/race_hooks.h"
 
 #include <algorithm>
@@ -434,6 +435,7 @@ std::uint32_t hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::u
         at<float>(state + kVelocity + 8) += at<float>(state + kPeriod) * (kFall * (1.0f - g_gravity));
       }
       break;
+    case GT_CAR_SOUND: car_sound(a, static_cast<int>(b)); break;
     default: break;
   }
   return 0;

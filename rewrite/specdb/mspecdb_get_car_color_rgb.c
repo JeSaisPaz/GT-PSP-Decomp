@@ -20,7 +20,13 @@ void mspecdb_get_car_color_rgb(void *ret, s32 argc, void *argv)
             return;
         }
         index = SPEC_HV_TO_INT(obj);
+#if GT_GUEST_LAYOUT
         (void)spec_car_spec_select_index(ctx, index);
+#else
+        /* A colour a car of a mod no longer has, after an update of the mod, is its first (the save keeps the number). */
+        if (!spec_car_spec_select_index(ctx, index) && (u32)code >= 0x4000u)
+            (void)spec_car_spec_select_index(ctx, 0);
+#endif
         color = spec_car_spec_get_prop(ctx);
         rgba[0] = 0x3f800000u;
         rgba[1] = 0x3f800000u;

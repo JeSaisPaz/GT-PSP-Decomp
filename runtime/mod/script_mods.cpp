@@ -8,6 +8,7 @@
 #include "mod/tables/safe_path.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <map>
 #include <set>
@@ -499,8 +500,10 @@ std::vector<std::uint8_t> with_symbols(const std::vector<std::uint8_t>& adc,
 }
 
 // `script` as slot `name` takes it: its module renamed, its source file called `source` (code that the build took
-// from another file of the mod keeps that file's name behind the mod's own), and every name it declares made its own, so that none is found in the game before the declaration has run.
-std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const std::string& source) {
+// from another file of the mod keeps that file's name behind the mod's own), and every name it declares made its own
+// by `prefix`, so that none is found in the game before the declaration has run.
+std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const std::string& prefix,
+                                  const std::string& source) {
   const auto at = [&](std::size_t pos) { return script.bytes.begin() + static_cast<std::ptrdiff_t>(pos); };
   std::vector<std::string> symbols = script.symbols;
   std::map<std::string, std::uint32_t> added;
@@ -519,7 +522,7 @@ std::vector<std::uint8_t> renamed(Script& script, const std::string& name, const
   if (!script.trusted)
     for (const Script::Use& use : script.uses)
       if (use.name != "main" && script.names.contains(use.name))
-        patches[use.pos] = {use.size, index_of(name + "_" + use.name)};
+        patches[use.pos] = {use.size, index_of(prefix + "_" + use.name)};
 
   std::vector<std::uint8_t> out(at(0), at(script.symbols_begin));
   put_symbols(out, symbols);
@@ -588,22 +591,85 @@ void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs
   for (const std::filesystem::path& file : files) {
     const std::u8string stem = file.stem().u8string();
     const std::string name(stem.begin(), stem.end());
-    std::vector<std::uint8_t> bytes;
     std::string error;
-    std::error_code size_error;
     if (!picture_name(name)) {
       error = "has a name other than [a-z0-9][a-z0-9_.-]{0,31}";
     } else if (known.size() == kModPictures) {
       error = "is one picture more than the " + std::to_string(kModPictures) + " a mod may have";
-    } else if (std::filesystem::file_size(file, size_error) > kPictureBytes || size_error || !read_file(file, bytes)) {
-      error = "cannot be read or is larger than " + std::to_string(kPictureBytes >> 20) + " MiB";
-    } else if (add_picture(std::to_string(number) + "_" + name, bytes, out, error)) {
+    } else if (add_picture_file(std::to_string(number) + "_" + name, file, out, error)) {
       known.push_back(name);
       continue;
     }
     log("[mods] " + mod.id + ": pictures/" + name + ".png skipped: it " + error);
   }
 }
+
+// One script that `mod`, the `number`th with one, lists, as `slot` takes it. Empty with `error` set: kBuildOnly for
+// the data entry.
+std::vector<std::uint8_t> read_script(const ProfileMod& mod, const std::string& listed, std::size_t number,
+                                      std::size_t slot, unsigned generation, std::string& error) {
+  // A profile may name the source; the build put its script under build/adc.
+  std::filesystem::path relative = listed;
+  if (relative.extension() == ".ts") relative = "build/adc" / relative.replace_extension(".adc");
+  // What the game's script_guard.inc knows a mod's code by, and pc_natives.cpp reads for the log.
+  const std::string source =
+      std::string("\1") + static_cast<char>(kFirstMark + number) + mod.name + "\2" + mod.id + ": " + listed;
+  std::vector<std::uint8_t> bytes;
+  if (!read_file(std::filesystem::path(mod.path) / relative, bytes)) {
+    error = "has no " + relative.string() + "; run `gtmod build`";
+    return {};
+  }
+  return prepare_mod_script(bytes, slot, mod.is_unsafe, source, error, generation);
+}
+
+std::string slot_file(std::size_t slot) { return "scripts/gtmod/slot" + std::to_string(slot) + ".adc"; }
+
+// ---- Reading a mod again (reload_mod).
+
+// What a reload does not read again, in two kinds; a change to one needs a new start of the game. The hash after them
+// is of the pictures and sounds that replace the game's, which are read again when it differs.
+constexpr const char* kKept[] = {"mod.toml", "the tables, cars or prices"};
+using Stamp = std::array<std::uint64_t, std::size(kKept) + 1>;
+
+Stamp stamp(const ProfileMod& mod) {
+  Stamp out{};
+  const std::filesystem::path root(mod.path);
+  const auto add = [&](std::size_t kind, const std::string& relative) {
+    std::ifstream in(root / relative, std::ios::binary);
+    if (!in) return;
+    std::uint64_t& hash = out[kind];
+    const auto mix = [&hash](const char* at, std::streamsize n) {  // FNV-1a
+      for (std::streamsize i = 0; i < n; ++i) hash = (hash ^ static_cast<unsigned char>(at[i])) * 0x100000001b3ull;
+    };
+    mix(relative.data(), static_cast<std::streamsize>(relative.size()));
+    for (char buf[1 << 16]; in.read(buf, sizeof buf) || in.gcount() > 0;) mix(buf, in.gcount());
+  };
+  add(0, "mod.toml");
+  std::set<std::string> tables(mod.patches.begin(), mod.patches.end()), replaced;
+  const auto list = [&](const char* folder, std::set<std::string>& into) {
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(root / folder, ec), end; !ec && it != end; it.increment(ec))
+      if (std::error_code gone; it->is_regular_file(gone))
+        into.insert(it->path().lexically_relative(root).generic_string());
+  };
+  for (const char* folder : {"patches", "build/patches", "GT.VOL", "psp_game", "cars"}) list(folder, tables);
+  for (const char* folder : {"pictures/replace", "sounds/replace"}) list(folder, replaced);
+  for (const std::string& file : tables) add(1, file);
+  for (const std::string& file : replaced) add(2, file);
+  return out;
+}
+
+struct Reload {
+  int mod = -1;
+  std::vector<int> slots;
+  std::string id, note;
+  bool taken = false;
+  std::optional<std::string> answer;
+};
+std::optional<Reload> g_reload;
+std::vector<ProfileMod> g_profile_mods;
+std::map<std::string, Stamp> g_stamps;
+bool g_library = false;  // the game loads the library, which can run a mod again
 
 }  // namespace
 
@@ -618,7 +684,8 @@ const char* library_script(std::size_t i) {
 }
 
 std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, std::size_t slot,
-                                             bool trusted, const std::string& source, std::string& error) {
+                                             bool trusted, const std::string& source, std::string& error,
+                                             unsigned generation) {
   Script script;
   script.bytes = adc;
   script.trusted = trusted;
@@ -628,7 +695,8 @@ std::vector<std::uint8_t> prepare_mod_script(std::span<const std::uint8_t> adc, 
     error = bad.what();
     return {};
   }
-  return renamed(script, "gtmod" + std::to_string(slot), source);
+  const std::string module = "gtmod" + std::to_string(slot);
+  return renamed(script, module, generation == 0 ? module : module + "r" + std::to_string(generation), source);
 }
 
 std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<ProfileMod>& mods,
@@ -640,34 +708,28 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
   loaded.clear();
   clear_mod_texts();
   slots.clear();
+  g_profile_mods = mods;
+  g_reload.reset();
+  g_stamps.clear();
+  if (g_mods_may_reload)
+    for (const ProfileMod& mod : mods) g_stamps[mod.id] = stamp(mod);
   if (parts) add_parts(out, log);
   const std::size_t most = slots.size() + kScriptSlots;
   for (const ProfileMod& mod : mods) {
     const std::size_t before = slots.size();
-    const char mark = static_cast<char>(kFirstMark + loaded.size());  // the mod, for the VM
     for (const std::string& listed : mod.scripts) {
-      // A profile may name the source; the build put its script under build/adc.
-      std::filesystem::path relative = listed;
-      if (relative.extension() == ".ts") relative = "build/adc" / relative.replace_extension(".adc");
       const std::string what = "[mods] " + mod.id + ": " + listed;
-      // What the game's script_guard.inc knows a mod's code by, and pc_natives.cpp reads for the log.
-      const std::string source = std::string("\1") + mark + mod.name + "\2" + mod.id + ": " + listed;
-      std::vector<std::uint8_t> bytes;
       std::string error;
-      if (!read_file(std::filesystem::path(mod.path) / relative, bytes)) {
-        error = "has no " + relative.string() + "; run `gtmod build`";
-      } else if (slots.size() == most) {
+      std::vector<std::uint8_t> bytes = read_script(mod, listed, loaded.size(), slots.size(), 0, error);
+      if (error.empty() && slots.size() == most)
         error = "is one script more than the " + std::to_string(kScriptSlots) + " this version loads";
-      } else {
-        bytes = prepare_mod_script(bytes, slots.size(), mod.is_unsafe, source, error);
-      }
       if (error == kBuildOnly) continue;  // the data entry: the build turned it into patches
       if (!error.empty()) {
         log(what + " skipped: it " + error);
         continue;
       }
       log(what + (mod.is_unsafe ? " loaded unchecked (unsafe mod)" : " loaded"));
-      out.push_back({"scripts/gtmod/slot" + std::to_string(slots.size()) + ".adc", std::move(bytes)});
+      out.push_back({slot_file(slots.size()), std::move(bytes)});
       slots.push_back(static_cast<int>(loaded.size()));
     }
     if (slots.size() == before) continue;
@@ -677,6 +739,7 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
                    [&](const std::string& line) { log("[mods] " + mod.id + ": " + line); });
     loaded.push_back(std::move(known));
   }
+  g_library = !slots.empty();
   if (slots.empty()) return out;
   std::string error;
   add_picture("gtts_prev", kPrev, out, error);
@@ -698,8 +761,112 @@ std::vector<gt::vfs::Vfs::ModOverride> script_overrides(const std::vector<Profil
   out.push_back({"projects/gt5m/gtmod/gtmod.mproject", std::vector<std::uint8_t>(std::begin(kPageProject), std::end(kPageProject))});
   if (!add_page_files(read, out)) log("[mods] the game's pictures for the pages of mods are missing; none opens");
   // The native game finds these beside the volume's own table, which stays as it is: a longer one costs its lookups time.
-  for (auto& file : out) file.aside = parts;
+  for (auto& file : out) file.aside = parts || file.make != nullptr;
   return out;
+}
+
+ReloadAnswer reload_mod(const std::string& id, const std::function<void(const std::string&)>& log,
+                        const std::function<bool(const std::string&, const std::vector<std::uint8_t>&)>& put,
+                        const std::function<void(const std::vector<ProfileMod>&)>& replaced) {
+  const auto say = [](std::string text) -> ReloadAnswer {
+    return [text = std::move(text)] { return std::optional<std::string>(text); };
+  };
+  if (g_reload && !g_reload->answer) return say("error: a reload is still waiting for the game");
+  g_reload.reset();
+  const auto mod = std::find_if(g_profile_mods.begin(), g_profile_mods.end(), [&](const ProfileMod& m) { return m.id == id; });
+  if (mod == g_profile_mods.end()) return say("error: no mod " + id + " is on in this game");
+  std::string note;  // what only a new start shows
+  if (const auto before = g_stamps.find(id); before != g_stamps.end()) {
+    const Stamp now = stamp(*mod);
+    for (std::size_t kind = 0; kind < std::size(kKept); ++kind)
+      if (now[kind] != before->second[kind])
+        note += (note.empty() ? "; restart the game to see the changes to " : " and ") + std::string(kKept[kind]);
+    // Of every mod, not this one's alone: of two the later one still wins.
+    if (now.back() != before->second.back() && replaced) {
+      before->second.back() = now.back();
+      replaced(g_profile_mods);
+    }
+  }
+  if (mod->scripts.empty()) return say("ok reloaded " + id + note);
+  if (!g_library) return say("error: the game started without any script; restart it");
+
+  std::vector<HostMod>& loaded = host_mods();
+  std::vector<int>& slots = script_slots();
+  int number = -1;
+  for (std::size_t i = 0; i < loaded.size(); ++i)
+    if (loaded[i].id == id && !loaded[i].part) number = static_cast<int>(i);
+  // Its slots, then free ones: a script that could not run at the start has none yet.
+  std::vector<int> mine;
+  for (std::size_t k = 0; k < slots.size(); ++k)
+    if (slots[k] == number) mine.push_back(static_cast<int>(k));
+  const std::size_t parts = static_cast<std::size_t>(std::count_if(slots.begin(), slots.end(), [&](int m) {
+    return loaded[static_cast<std::size_t>(m)].part;
+  }));
+  const std::size_t as = number >= 0 ? static_cast<std::size_t>(number) : loaded.size();
+
+  // Everything is read and checked before the old mod is touched.
+  static unsigned generation = 0;
+  ++generation;
+  std::vector<std::pair<std::size_t, std::vector<std::uint8_t>>> scripts;  // by slot
+  std::size_t next = slots.size();
+  for (const std::string& listed : mod->scripts) {
+    const std::size_t slot = scripts.size() < mine.size() ? static_cast<std::size_t>(mine[scripts.size()]) : next;
+    std::string error;
+    std::vector<std::uint8_t> bytes;
+    if (as >= kMaxMods || slot >= parts + kScriptSlots)
+      error = "is one script more than this version loads";
+    else
+      bytes = read_script(*mod, listed, as, slot, generation, error);
+    if (error == kBuildOnly) continue;
+    if (!error.empty()) {
+      const std::string why = listed + ": it " + error;
+      if (number < 0 || mod_stopped(number)) log("[mods] " + id + ": " + why);
+      else stop_mod(number, why);
+      return say("error: " + id + ": " + why + "; the mod is off");
+    }
+    if (slot == next) ++next;
+    scripts.emplace_back(slot, std::move(bytes));
+  }
+  if (scripts.empty()) return say("error: " + id + " has no script to run");
+
+  if (number < 0) {
+    number = static_cast<int>(loaded.size());
+    loaded.push_back({mod->id, mod->name, mod->version, mod->is_unsafe, {}, false});
+  }
+  std::vector<gt::vfs::Vfs::ModOverride> files;
+  Reload reload{number, {}, id, std::move(note), false, {}};
+  for (auto& [slot, bytes] : scripts) {
+    if (slot >= slots.size()) slots.push_back(number);
+    reload.slots.push_back(static_cast<int>(slot));
+    files.push_back({slot_file(slot), std::move(bytes)});
+  }
+  std::vector<std::string>& pictures = loaded[static_cast<std::size_t>(number)].pictures;
+  pictures.clear();
+  add_pictures(*mod, static_cast<std::size_t>(number), files, pictures, log);
+  // shortcut: each reload adds the files anew and keeps the old ones in memory until the game ends.
+  for (const gt::vfs::Vfs::ModOverride& file : files)
+    if (!put(file.path, file.make ? file.make() : file.bytes)) return say("error: this game cannot take new files; restart it");
+  clear_mod_texts(number);
+  load_mod_texts(number, std::filesystem::path(mod->path) / "texts",
+                 [&](const std::string& line) { log("[mods] " + id + ": " + line); });
+  unload_mod(number);
+  g_reload = std::move(reload);
+  return [] { return g_reload ? g_reload->answer : std::nullopt; };
+}
+
+std::vector<int> take_reload() {
+  if (!g_reload || g_reload->taken) return {};
+  g_reload->taken = true;
+  mod_back(g_reload->mod);
+  std::vector<int> out{g_reload->mod};
+  out.insert(out.end(), g_reload->slots.begin(), g_reload->slots.end());
+  return out;
+}
+
+void reload_done(int mod) {
+  if (!g_reload || g_reload->mod != mod) return;
+  g_reload->answer = mod_stopped(mod) ? "error: " + mod_fault(mod) + "; the mod is off" + g_reload->note
+                                      : "ok reloaded " + g_reload->id + g_reload->note;
 }
 
 }  // namespace gt::mod

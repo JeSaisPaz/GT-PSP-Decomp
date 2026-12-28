@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -106,12 +107,20 @@ class Vfs {
     std::string path;
     std::vector<uint8_t> bytes;
     bool aside = false;  // not in the volume's table: volume_aside() answers for it
+    // In place of `bytes`, for a file of the volume that is not packed: `make` gives its `size` bytes when the game first
+    // reads them.
+    std::function<std::vector<uint8_t>()> make = {};
+    uint32_t size = 0;
+    std::string same_as = {};  // in place of both: volume_aside(path) answers with this file of the volume
   };
   void set_mods(const std::vector<std::filesystem::path>& ordered_mod_dirs,
                 const std::vector<ModOverride>& generated_overrides);
 
-  // Where the data of a file `aside` is in the volume, null when `path` is none.
-  const VolEntry* volume_aside(std::string_view path) const;
+  // Where the data of a file `aside` is in the volume, null when `path` is none. The entry of a made file stands
+  // until kMadeFiles others have been looked up.
+  const VolEntry* volume_aside(std::string_view path);
+  // Puts or replaces a file `aside` while the game runs (VolView::put_aside). False without a modded volume.
+  bool put_aside(std::string_view path, const std::vector<uint8_t>& data);
 
   int open(std::string_view path, int flags, int mode);
   int close(int fd);

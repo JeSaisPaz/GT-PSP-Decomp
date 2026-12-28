@@ -24,6 +24,7 @@ GT_GUEST_ABI void pc_race_pad(std::uint32_t state);
 GT_GUEST_ABI void pc_menu_input(std::uint32_t device);
 GT_GUEST_ABI void script_fault(const char *source, std::uint32_t line, const char *words, const char *name);
 GT_GUEST_ABI void script_number(char *text, std::uint32_t size, double value, std::uint32_t single);
+GT_GUEST_ABI std::uint32_t script_memory();
 GT_GUEST_ABI std::uint32_t volume_file(const char *name, std::uint32_t *file);
 GT_GUEST_ABI void menu_key(void *widget, std::uint32_t context, std::uint32_t event);
 GT_GUEST_ABI std::uint32_t race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c); // race_hooks.h

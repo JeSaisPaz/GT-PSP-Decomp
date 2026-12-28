@@ -30,6 +30,6 @@ pub use native::{Host, NoopHost};
 pub use object::{Object, ObjectStore, ScopeKind};
 pub use opcodes::{Opcode, ALL_OPCODES, OPCODE_COUNT};
 pub use scheduler::{GroupOutcome, Scheduler};
-pub use thread::{Vm, VmConfig};
+pub use thread::{Breakpoint, Vm, VmConfig};
 pub use trace::{canonical_graph, canonical_value, Trace, TraceEvent};
 pub use value::{binary_operator, step_value, unary_operator, NativeId, ObjId, Value};

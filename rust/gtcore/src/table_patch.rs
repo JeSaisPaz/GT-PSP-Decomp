@@ -2,6 +2,7 @@
 //! judged without the game's tables: the rules of `runtime/mod/tables`, which refuses to start the
 //! game over a patch that breaks one. The values themselves are not kept.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -221,6 +222,68 @@ impl TablePatch {
     pub fn rows(&self) -> usize {
         self.groups.iter().filter_map(|group| group.ops.as_ref()).map(Vec::len).sum()
     }
+
+    /// The ids of what it adds to the `gt.content.v1` table `table` ("car" or "maker"): those the game takes.
+    pub fn new_ids(&self, table: &str, into: &mut BTreeSet<String>) {
+        let longest = if table == "car" { 32 } else { 24 };
+        let taken = |id: &String| {
+            (1..=longest).contains(&id.len())
+                && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
+        let groups = self.groups.iter().filter(|group| group.format == "gt.content.v1" && group.table == table);
+        into.extend(groups.flat_map(|group| group.ops.iter().flatten()).filter_map(Op::record).filter(taken));
+    }
+}
+
+/// The PNG files of the mod that the new cars of a patch file name as pictures of their colours (`gt.content.v1`,
+/// fields colourPicture0 and so on). `patch`: the file's JSON, a group or a list of groups.
+pub fn car_pictures(patch: &serde_json::Value) -> BTreeSet<String> {
+    car_files(patch, &["car"], |field| field.starts_with("colourPicture"))
+}
+
+/// The models its new cars name, and those it gives to cars of the game: `cars/<name>.gtcar`.
+pub fn car_models(patch: &serde_json::Value) -> BTreeSet<String> {
+    car_files(patch, &["car", "model"], |field| field == "model")
+}
+
+/// The cars of the game a patch file gives another model or engine (`setCarModel`), and which of the two.
+pub fn changed_cars(patch: &serde_json::Value) -> BTreeSet<(&'static str, String)> {
+    let ops = groups_of(patch, &["model"]).filter_map(|group| group["ops"].as_array()).flatten();
+    ops.filter_map(|op| Some((op["row"].as_str()?, op["fields"].as_object()?)))
+        .flat_map(|(car, fields)| ["model", "engine"].into_iter().filter(|name| fields.contains_key(*name)).map(move |name| (name, car.to_string())))
+        .collect()
+}
+
+/// What is wrong with a car model of a mod and the paint designs that belong to it; `read` gives a file of the mod.
+pub fn check_car_model(model: &str, read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
+    let file = read(model).ok_or("the mod has no such file")?;
+    for colour in gtcar::designs(&file).map_err(|why| why.to_string())? {
+        let design = gtcar::design_file(model, colour);
+        let file = read(&design).ok_or_else(|| format!("the mod has no file {design}, a paint design of this car"))?;
+        gtcar::check_design(&file).map_err(|why| format!("{design}: {why}"))?;
+    }
+    Ok(())
+}
+
+fn groups_of<'a>(patch: &'a serde_json::Value, tables: &'a [&str]) -> impl Iterator<Item = &'a serde_json::Value> {
+    let groups = match patch.get("patches").and_then(serde_json::Value::as_array) {
+        Some(groups) => groups.iter().collect(),
+        None => vec![patch],
+    };
+    groups
+        .into_iter()
+        .filter(move |group| group["format"] == "gt.content.v1" && group["table"].as_str().is_some_and(|table| tables.contains(&table)))
+}
+
+fn car_files(patch: &serde_json::Value, tables: &[&str], named: impl Fn(&str) -> bool) -> BTreeSet<String> {
+    groups_of(patch, tables)
+        .filter_map(|group| group["ops"].as_array())
+        .flatten()
+        .filter_map(|op| op["fields"].as_object())
+        .flatten()
+        .filter(|(name, _)| named(name))
+        .filter_map(|(_, path)| path.as_str().map(str::to_string))
+        .collect()
 }
 
 fn flatten(raw: RawGroup, out: &mut Vec<Group>) {

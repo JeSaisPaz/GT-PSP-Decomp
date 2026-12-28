@@ -371,6 +371,47 @@ int main() {
     }
     const VolEntry* last = listed->find(many.back().path);
     CHECK(last && listed->read_entry(*last, *grown, after) && after == *many.back().bytes);
+    // Files put beside the table while the game runs (a mod read again): new, then replaced, packed or not, and the
+    // table's files stay where they are.
+    const std::vector<uint8_t> packed(5000, 7), plain{1, 2, 3};
+    for (const auto* data : {&packed, &plain}) {
+      CHECK(grown->put_aside("Scripts/gtmod/slot0.adc", *data));
+      const VolEntry* aside = grown->aside("scripts/gtmod/slot0.adc");
+      CHECK(aside && listed->read_entry(*aside, *grown, after) && after == *data);
+    }
+    CHECK(listed->read_entry(*last, *grown, after) && after == *many.back().bytes);
+  }
+
+  // Files made when looked up: each reads back as made, also after others have taken its place.
+  {
+    std::vector<VolOverride> lazy(kMadeFiles + 40);
+    int made = 0;
+    for (size_t i = 0; i < lazy.size(); ++i) {
+      lazy[i].path = "piece_gt5m/gtmod/lazy_" + std::to_string(i) + ".img";
+      lazy[i].aside = true;
+      lazy[i].size = static_cast<uint32_t>(100 + i);
+      lazy[i].make = [i, &made] {
+        ++made;
+        return std::vector<uint8_t>(100 + i, static_cast<uint8_t>(i * 7 + 1));
+      };
+    }
+    auto view = VolView::build(volunteer_orig, lazy);
+    CHECK(made == 0);
+    const auto volume_of = Volume::load(*view);
+    const auto reads = [&](size_t i) {
+      const VolEntry* entry = view->aside("Piece_gt5m/gtmod/LAZY_" + std::to_string(i) + ".img");
+      std::vector<uint8_t> out;
+      return entry != nullptr && volume_of->read_entry(*entry, *view, out) && out == lazy[i].make();
+    };
+    for (size_t i = 0; i < lazy.size(); ++i) CHECK(reads(i));
+    CHECK(reads(0) && reads(lazy.size() - 1) && reads(1));
+    made = 0;
+    CHECK(view->aside(lazy[1].path) != nullptr && view->aside(lazy[1].path) != nullptr && made == 0);
+    CHECK(view->aside("piece_gt5m/gtmod/none.img") == nullptr);
+    CHECK(volume_of->entries().size() == volume->entries().size());
+    std::vector<uint8_t> before, after;
+    CHECK(volume->read_entry(volume->entries().back(), *volunteer_orig, before) &&
+          volume_of->read_entry(*volume_of->find(volume->entries().back().path), *view, after) && before == after);
   }
 
   const fs::path temp = fs::temp_directory_path();
@@ -409,6 +450,41 @@ int main() {
       ov.host_file = page_override;
       auto view1 = VolView::build(volunteer_orig, {ov});
       CHECK(same_pages(orig_pages, parse_toc_pages(*view1)));
+
+      // A file made when it is first read: the game gets its bytes, and it is made once.
+      int makes = 0;
+      VolOverride later;
+      later.path = "car/thumbnail/made.00";
+      later.aside = true;
+      later.size = 5000;
+      later.make = [&makes] {
+        ++makes;
+        return std::vector<uint8_t>(5000, 7);
+      };
+      // A file under a second name: the same bytes, as the volume has them after every other change.
+      VolOverride second = {}, lost = {};
+      second.path = "car/race/second";
+      second.same_as = ov.path;
+      lost.path = "car/race/lost";
+      lost.same_as = "car/race/nothing";
+      auto named = VolView::build(volunteer_orig, {second, lost, ov});
+      const auto twice = named->aside("CAR/race/second");
+      CHECK(twice != nullptr && named->aside("car/race/lost") == nullptr);
+      if (twice != nullptr) {
+        const auto volume = Volume::load(*named);
+        std::vector<uint8_t> one, other;
+        CHECK(volume->find(ov.path) != nullptr && volume->read_entry(*volume->find(ov.path), *named, one));
+        CHECK(volume->read_entry(*twice, *named, other) && !one.empty() && one == other);
+      }
+      auto view2 = VolView::build(volunteer_orig, {later});
+      const auto made = view2->aside("car/thumbnail/made.00");
+      CHECK(made != nullptr && made->usize == 5000 && makes == 0);
+      if (made != nullptr) {
+        const auto volume = Volume::load(*view2);
+        std::vector<uint8_t> first, again;
+        CHECK(volume->read_entry(*made, *view2, first) && volume->read_entry(*made, *view2, again));
+        CHECK(first == std::vector<uint8_t>(5000, 7) && again == first && makes == 1);
+      }
     }
   }
   const std::string target = "textdata/gt5m/buy_car/cardata/amuse000.xml";

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -134,6 +135,28 @@ static Bytes make_img() {
   return b;
 }
 
+// An engine sound of the game: loops at 1000, 2000 and 3000 a minute, each a wave of two blocks behind a header.
+static Bytes make_engine() {
+  Bytes b(0x60, 0);
+  std::memcpy(b.data(), "ESGX", 4);
+  set32(b, 8, 0x60);
+  set32(b, 12, 3);
+  set32(b, 16, 0x24);
+  for (uint32_t i = 0; i < 3; ++i) {
+    const uint32_t rpm = 1000 * (i + 1), at = 0x24 + 16 * i;
+    set32(b, at, rpm | (i == 0 ? 0 : rpm) << 16);
+    set32(b, at + 4, (i == 2 ? 0x7fff : rpm) | 0x3000u << 16);
+    set32(b, at + 8, 0x800);
+    set32(b, at + 12, static_cast<uint32_t>(b.size()));
+    Bytes wave(0x60, 0x55);
+    std::memcpy(wave.data(), "SGXD", 4);
+    set32(wave, 8, 0x40);
+    wave[0x51] = 3;
+    b.insert(b.end(), wave.begin(), wave.end());
+  }
+  return b;
+}
+
 static std::map<std::string, Bytes> game() {
   std::map<std::string, Bytes> g;
   Bytes car(25, 0);
@@ -145,7 +168,9 @@ static std::map<std::string, Bytes> game() {
   g[kDb + "GENERIC_CAR.idi"] = make_idi(10, "donor", 1);
   g[kDb + "TUNER.idi"] = make_idi(11, "acme", 3);
   g[kDb + "MAKER.idi"] = make_idi(12, "acme", 3);
-  g[kDb + "VARIATION.dbt"] = make_dbt(8, {{1, Bytes(8, 9)}});
+  Bytes variation(24, 9);
+  set32(variation, 0, 0);  // the name of its files: the first string
+  g[kDb + "VARIATION.dbt"] = make_dbt(24, {{1, variation}});
   g[kDb + "VARIATION.idi"] = make_idi(13, "donor", 1);
   g[kDb + "ENGINE.dbt"] = make_dbt(8, {{7, Bytes(8, 0)}});
   g[kDb + "ENGINE.idi"] = make_idi(kEngineTable, "donor_engine", 7);
@@ -158,6 +183,7 @@ static std::map<std::string, Bytes> game() {
     g[kDb + "CAR_NAME_" + language + ".idi"] = make_idi(14, "donor", 1);
   }
   g[kDb + "american_StrDB.sdb"] = make_sdb({"Donor"});
+  g[kDb + "UnistrDB.sdb"] = make_sdb({"Blue"});
   Bytes tbi(0x30, 0);
   std::memcpy(tbi.data(), "GTST", 4);
   set32(tbi, 8, 2);
@@ -170,17 +196,20 @@ static std::map<std::string, Bytes> game() {
   g["description/gt5m/GB.rt2"] = make_rt2("CarDescription", {{"donor", "A donor."}});
   g["projects/gt5m/arcade/GB/rtext.rt2"] = make_rt2("TunerName", {{"acme", "Acme"}});
   g["textdata/gt5m/makerlist.xml"] = bytes_of("<MakerData>\n\t<maker code=\"acme\" car_count=\"2\"/>\n</MakerData>\n");
+  g["carsound/engine/00000"] = g["carsound/normal0/00000"] = g["carsound/turbo2/00000"] = make_engine();
   g["piece_gt5m/tunner_logo_S/ac.img"] = make_img();
   g["piece_gt5m/tunner_logo_M/ac.img"] = make_img();
   g["textdata/gt5m/buy_car/carsetlist000.xml"] = bytes_of("<list>\n<carsets>\n\t</carsets>\n<carsets>\n\t</carsets>\n</list>\n");
   return g;
 }
 
-static MergeResult run(const std::map<std::string, Bytes>& files, const std::vector<PatchModInput>& more = {}) {
+static MergeResult run(const std::map<std::string, Bytes>& files, const std::vector<PatchModInput>& more = {},
+                       const std::map<std::string, uint32_t>& numbers = {},
+                       const std::map<std::string, uint32_t>& brand_numbers = {}) {
   SpecdbSchema schema;
   schema.tables["GENERIC_CAR"].row_size = 25;
-  schema.tables["VARIATION"].row_size = 8;
-  schema.tables["ENGINE"] = {8, {FieldSpec{"power", 0, "u16", ""}}};
+  schema.tables["VARIATION"].row_size = 24;
+  schema.tables["ENGINE"] = {8, {FieldSpec{"power", 0, "u16", ""}, FieldSpec{"engine_sound_id", 0, "u32", ""}}};
   MergeInput input;
   input.read_base = [&](const std::string& path, Bytes* out) {
     const auto it = files.find(path);
@@ -206,6 +235,8 @@ static MergeResult run(const std::map<std::string, Bytes>& files, const std::vec
     {"format":"gt.content.v1","table":"dealer","ops":[{"row":"newco","fields":{"everyDays":4}}]}]})"});
   input.mods = more;
   input.mods.push_back(mod);
+  input.car_numbers = numbers;
+  input.brand_numbers = brand_numbers;
   return merge_profile(input, schema, XmlSchema{});
 }
 
@@ -233,25 +264,28 @@ static void test() {
     const MergeResult r = run(files);
     for (const auto& w : r.content.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
     CHECK(r.errors.empty() && r.content.warnings.empty());
-    CHECK(r.content.cars.size() == 2 && r.content.makers.size() == 1 && r.content.makers[0].id == 128);
+    CHECK(r.content.cars.size() == 2 && r.content.makers.size() == 1 && r.content.makers[0].id == mod_brand_number("newco"));
     const uint32_t number = mod_car_number("my_car");
     const Bytes car = row_of(r, "GENERIC_CAR", number);
     CHECK(car.size() == 25);
     if (car.size() == 25) {
       CHECK(get32(car, 0) == kPartRows + number && get32(car, 4) == kPartsTable);
       CHECK(get32(car, 8) == 5000 && car[12] == (2001 & 0xff) && car[13] == 2001 >> 8);
-      CHECK(car[18] == 2 && car[19] == 128 && car[20] == 128);
+      CHECK(car[18] == 2 && car[19] == mod_brand_number("newco") && car[20] == car[19]);
     }
     const Bytes engine = row_of(r, "ENGINE", kPartRows + number);
     CHECK(engine.size() == 8 && engine[0] == (300 & 0xff) && engine[1] == 300 >> 8);
     const Bytes list = row_of(r, "DEFAULT_PARTS", kPartRows + number);
     CHECK(list.size() == 16 && get32(list, 0) == kPartRows + number && get32(list, 4) == kEngineTable);
-    CHECK(row_of(r, "VARIATION", number) == Bytes(8, 9));
+    Bytes colour(24, 9);
+    set32(colour, 0, 0);
+    CHECK(row_of(r, "VARIATION", number) == colour && row_of(r, "VARIATION", 1) == colour);  // the donor's
     CHECK(row_of(r, "CAR_NAME_american", number).size() == 12);
     CHECK(text_of(r, kDb + "american_StrDB.sdb").find("My Car") != std::string::npos);
     const TableOverride* index = find_override(r, kDb + "PartsInfo.tbi");
     CHECK(index && get32(index->bytes, 0x14) == 3);
-    CHECK(text_of(r, "car/thumbnail/my_car.00") == "picture");
+    CHECK(r.content.pictures.size() == 2 && r.content.pictures[1].label == "my_car" && r.content.pictures[1].like == "donor" &&
+          r.content.pictures[1].colours.empty());
     const TableOverride* texts = find_override(r, "projects/gt5m/arcade/GB/rtext.rt2");
     std::string name;
     CHECK(texts && rt2_get(texts->bytes, "TunerName", "newco", &name) && name == "NewCo");
@@ -264,6 +298,138 @@ static void test() {
     // Every fourth day is every second block of two days.
     const std::string days = text_of(r, "textdata/gt5m/buy_car/carsetlist000.xml");
     CHECK(days.find("code=\"newco\"") != std::string::npos && days.find("code=\"newco\"") == days.rfind("code=\"newco\""));
+  }
+  const auto adds = [](const std::string& mod_id, const std::string& car) {
+    PatchModInput in;
+    in.mod_id = mod_id;
+    in.patch_files.push_back({"cars.json", "{\"format\":\"gt.content.v1\",\"table\":\"car\",\"ops\":[{\"row\":\"" + car +
+                                              "\",\"fields\":{\"like\":\"donor\",\"name\":\"Car\"}}]}"});
+    return in;
+  };
+  // Two ids that give one number: without the launcher the later id is left out; with the launcher's number both are there.
+  {
+    const uint32_t number = mod_car_number("gt_288");
+    CHECK(number == mod_car_number("gt_510"));
+    const std::vector<PatchModInput> pair = {adds("one", "gt_510"), adds("two", "gt_288")};
+    const MergeResult alone = run(files, pair);
+    CHECK(alone.content.cars.size() == 3 && warned(alone, "mod one", "gt_288"));
+    const MergeResult moved = run(files, pair, {{"gt_288", number + 1}});
+    CHECK(moved.content.warnings.empty() && moved.content.cars.size() == 4);
+    CHECK(row_of(moved, "GENERIC_CAR", number).size() == 25 && row_of(moved, "GENERIC_CAR", number + 1).size() == 25);
+    for (const auto& car : moved.content.cars)
+      if (car.label == "gt_288") CHECK(car.key == number + 1);
+  }
+  // Two mods with one car id: the second is refused and both are named.
+  {
+    const MergeResult r = run(files, {adds("first", "twin"), adds("second", "twin")});
+    CHECK(warned(r, "mod second", "mod first") && r.content.cars.size() == 3);
+    for (const auto& car : r.content.cars)
+      if (car.label == "twin") CHECK(car.mod == "first");
+  }
+  // Two mods with the same new brand, one car each: one brand, as the first of the two in load order names it, with that
+  // one's logo and both cars at its dealer. With the first off, the second's definition counts.
+  {
+    std::string logos;  // whose logo was read
+    const auto brand = [&](const std::string& mod_id, const std::string& label) {
+      PatchModInput in;
+      in.mod_id = mod_id;
+      in.patch_files.push_back({"cars.json", "{\"format\":\"gt.patches.v1\",\"patches\":["
+          "{\"format\":\"gt.content.v1\",\"table\":\"maker\",\"ops\":[{\"row\":\"" + label + "\",\"fields\":{\"name\":\"Of " + mod_id +
+          "\",\"country\":\"DE\",\"logo\":\"logo.png\"}}]},"
+          "{\"format\":\"gt.content.v1\",\"table\":\"car\",\"ops\":[{\"row\":\"car_" + mod_id +
+          "\",\"fields\":{\"like\":\"donor\",\"name\":\"Car\",\"makerId\":\"" + label + "\"}}]},"
+          "{\"format\":\"gt.content.v1\",\"table\":\"dealer\",\"ops\":[{\"row\":\"" + label + "\",\"fields\":{\"everyDays\":2}}]}]}"});
+      in.read_asset = [&logos, mod_id](const std::string&, Bytes* out) {
+        logos += mod_id + ";";
+        *out = bytes_of("png");
+        return true;
+      };
+      return in;
+    };
+    const auto name_of = [](const MergeResult& r, const std::string& label) {
+      for (const auto& maker : r.content.makers)
+        if (maker.label == label) return maker.name;
+      return std::string();
+    };
+    const MergeResult both = run(files, {brand("zz", "porsche"), brand("aa", "porsche")});
+    CHECK(both.content.warnings.empty() && both.content.makers.size() == 2 && both.conflicts.empty());
+    CHECK(name_of(both, "porsche") == "Of zz" && logos == "zz;");
+    const std::string sold = text_of(both, "textdata/gt5m/buy_car/cardata/porsche_gtmod.xml");
+    CHECK(sold.find("car_zz") != std::string::npos && sold.find("car_aa") != std::string::npos);
+    CHECK(text_of(both, "textdata/gt5m/makerlist.xml").find("<maker code=\"porsche\" car_count=\"2\"/>") != std::string::npos);
+    CHECK(name_of(run(files, {brand("aa", "porsche")}), "porsche") == "Of aa");
+
+    // A brand's number is in saved cars: it comes from its id, whatever other brands are there, and the launcher's counts.
+    const auto id_of = [](const MergeResult& r, const std::string& label) {
+      for (const auto& maker : r.content.makers)
+        if (maker.label == label) return int{maker.id};
+      return 0;
+    };
+    CHECK(id_of(both, "porsche") == int(mod_brand_number("porsche")));
+    CHECK(mod_brand_number("brand_35") == mod_brand_number("brand_40"));
+    const std::vector<PatchModInput> pair = {brand("x", "brand_40"), brand("y", "brand_35")};
+    const MergeResult alone = run(files, pair);
+    CHECK(id_of(alone, "brand_35") == int(mod_brand_number("brand_35")) && id_of(alone, "brand_40") == id_of(alone, "brand_35") + 1);
+    // The launcher's: brand_40 was there first and keeps the number, whatever the ids' order.
+    const uint32_t shared = mod_brand_number("brand_40");
+    const MergeResult told = run(files, pair, {}, {{"brand_35", shared + 9}});
+    CHECK(id_of(told, "brand_40") == int(shared) && id_of(told, "brand_35") == int(shared) + 9);
+  }
+  // A car's own colours: more than the donor's one, numbered from 1, with their names and dots; a bad list leaves the
+  // car out.
+  {
+    const auto painted = [](const std::string& car, const std::string& fields) {
+      PatchModInput in;
+      in.mod_id = "paint";
+      in.patch_files.push_back({"cars.json", "{\"format\":\"gt.content.v1\",\"table\":\"car\",\"ops\":[{\"row\":\"" + car +
+                                                "\",\"fields\":{\"like\":\"donor\",\"name\":\"Car\"," + fields + "}}]}"});
+      return in;
+    };
+    const MergeResult r = run(files, {painted("painted", R"("colourName0":"Red","colourRgb0":"#ff8001",
+      "colourName1":"Green","colourRgb1":"#00ff00","colourPicture1":"cars/painted.1.png","colourName2":"Black","colourRgb2":"#000000")")});
+    CHECK(r.content.warnings.empty() && r.content.cars.size() == 3);
+    const TableOverride* table = find_override(r, kDb + "VARIATION.dbt");
+    DbtTable t;
+    std::vector<TableError> e;
+    CHECK(table && parse_dbt(table->bytes, &t, &e));
+    std::vector<Bytes> rows;
+    for (const auto& row : t.rows)
+      if (row.key == mod_car_number("painted")) rows.push_back(row.data);
+    CHECK(rows.size() == 3);
+    StrTable names;
+    const TableOverride* strings = find_override(r, kDb + "UnistrDB.sdb");
+    CHECK(strings && parse_sdb(strings->bytes, &names, &e) && names.strings.size() == 4);
+    if (rows.size() == 3 && names.strings.size() == 4) {
+      CHECK(get32(rows[0], 4) == 1 && get32(rows[2], 4) == 3);
+      CHECK(names.strings[get32(rows[0], 12)] == "Red" && names.strings[get32(rows[2], 12)] == "Black");
+      CHECK(get32(rows[1], 8) == get32(rows[1], 12) && get32(rows[1], 16) == 0);
+      CHECK(get32(rows[0], 20) == 0x0180ffu && get32(rows[1], 20) == 0x00ff00u);
+    }
+    for (const auto& p : r.content.pictures)
+      if (p.label == "painted") CHECK((p.colours == std::vector<std::string>{"", "cars/painted.1.png", ""}));
+
+    std::string many;
+    for (int i = 0; i <= 32; ++i)
+      many += (i ? "," : "") + ("\"colourName" + std::to_string(i) + "\":\"c\",\"colourRgb" + std::to_string(i) + "\":\"#000000\"");
+    for (const std::string& bad : {many, std::string(R"("colourName0":"Red","colourRgb0":"#ff00")"),
+                                   std::string(R"("colourName0":"Red","colourRgb0":"#ff000g")"),
+                                   std::string(R"("colourName0":"Red","colourRgb0":"#ff0000","colourPicture0":"../x.png")")}) {
+      const MergeResult refused = run(files, {painted("painted", bad)});
+      CHECK(refused.content.cars.size() == 2 && warned(refused, "car painted", "colour"));
+    }
+  }
+  // A picture file of the game from a mod's PNG: what it shows is in the file, with a clear ground around it.
+  {
+    Image wide{4, 2, std::vector<uint32_t>(8, 0xff0000ffu)};
+    for (uint32_t x = 0; x < 4; ++x) wide.rgba[4 + x] = 0xff00ff00u;
+    Bytes out;
+    Image shown;
+    CHECK(palette_picture(make_img(), wide, &out, &shown));
+    CHECK(out.size() == make_img().size() && shown.width == 16 && shown.height == 8);
+    if (shown.rgba.size() == 128) CHECK(shown.rgba[0] == 0xff0000ffu && shown.rgba[127] == 0xff00ff00u);
+    Image many{16, 8, {}};  // more colours than a palette holds would need 256: 128 are all kept
+    for (uint32_t i = 0; i < 128; ++i) many.rgba.push_back(0xff000000u | i);
+    CHECK(palette_picture(make_img(), many, &out, &shown) && shown.rgba == many.rgba);
   }
   // A damaged brand list of a mod: a warning with the mod and the file, and that brand's entry as it was.
   for (const char* entry : {"<maker code=\"acme\" car_count=\"x\"/>", "<maker code=\"acme\" car_count=\"99999999999999999999\"/>",
@@ -283,6 +449,137 @@ static void test() {
     bad.whole_file_overrides.push_back({kDb + table, bytes_of("not a table")});
     const MergeResult r = run(files, {bad});
     CHECK(warned(r, "mod broken", table));
+  }
+  // Models: each car's files have a name no other car has, and what that name stands for is told; the donor's stays.
+  {
+    PatchModInput models;
+    models.mod_id = "models";
+    models.patch_files.push_back({"cars.json", R"({"format":"gt.patches.v1","patches":[
+      {"format":"gt.content.v1","table":"car","ops":[
+        {"row":"sleek","fields":{"like":"donor","name":"S","model":"cars/sleek.gtcar","colourName0":"a","colourRgb0":"#000000","colourName1":"b","colourRgb1":"#ffffff"}},
+        {"row":"astray","fields":{"like":"donor","name":"A","model":"cars/../x.gtcar"}}]},
+      {"format":"gt.content.v1","table":"model","ops":[{"row":"nobody","fields":{"model":"cars/n.gtcar"}}]}]})"});
+    PatchModInput change = models;
+    change.patch_files = {{"cars.json", R"({"format":"gt.content.v1","table":"model","ops":[{"row":"donor","fields":{"model":"cars/d.gtcar"}}]})"}};
+    const auto name_in = [](const MergeResult& r, uint32_t key) {
+      DbtTable t;
+      StrTable names;
+      std::vector<TableError> e;
+      const TableOverride *table = find_override(r, kDb + "VARIATION.dbt"), *strings = find_override(r, kDb + "UnistrDB.sdb");
+      std::set<std::string> found;
+      if (table && strings && parse_dbt(table->bytes, &t, &e) && parse_sdb(strings->bytes, &names, &e))
+        for (const auto& row : t.rows)
+          if (row.key == key && get32(row.data, 0) < names.strings.size()) found.insert(names.strings[get32(row.data, 0)]);
+      return found;
+    };
+    const MergeResult r = run(files, {models});
+    CHECK(warned(r, "astray", "model: no .gtcar file in the folder cars") && warned(r, "car nobody", "no such car"));
+    CHECK(r.content.models.size() == 1);
+    if (r.content.models.size() == 1) {
+      const CarModelFile& m = r.content.models[0];
+      char name[16];
+      std::snprintf(name, sizeof name, "gm%04x00", mod_car_number("sleek"));
+      CHECK(m.mod == "models" && m.label == "sleek" && m.file == "cars/sleek.gtcar");
+      CHECK((m.names == std::vector<std::pair<std::string, std::string>>{{name, "Blue"}}));
+      CHECK(name_in(r, mod_car_number("sleek")) == std::set<std::string>{name});
+      CHECK(name_in(r, 1) == std::set<std::string>{"Blue"} && name_in(r, mod_car_number("astray")) == std::set<std::string>{"Blue"});
+    }
+    const MergeResult changed = run(files, {change});
+    CHECK(changed.content.models.size() == 1 && name_in(changed, 1) == std::set<std::string>{"gm000100"});
+  }
+  // One mod gives a car of the game a model, another an engine, or one mod does both one after the other: it has both.
+  {
+    const auto mod = [](const std::string& id, const std::string& fields) {
+      PatchModInput m;
+      m.mod_id = id;
+      m.patch_files.push_back({"p.json", R"({"format":"gt.patches.v1","patches":[)" + fields + "]}"});
+      return m;
+    };
+    const auto set = [](const std::string& fields) { return R"({"format":"gt.content.v1","table":"model","ops":[{"row":"donor","fields":{)" + fields + "}}]}"; };
+    const std::string shape = set(R"("model":"cars/d.gtcar")"), other = set(R"("model":"cars/e.gtcar")"), sound = set(R"("engine":"{\"like\":\"donor\",\"pitch\":1.5}")");
+    const auto both = [&](const std::vector<PatchModInput>& mods, const std::string& model_of, const std::string& file) {
+      const MergeResult r = run(files, mods);
+      CHECK(r.content.engines.size() == 1 && r.content.models.size() == 1);
+      if (r.content.models.size() == 1) CHECK(r.content.models[0].mod == model_of && r.content.models[0].file == file);
+      return r;
+    };
+    CHECK(both({mod("shape", shape), mod("sound", sound)}, "shape", "cars/d.gtcar").content.warnings.empty());
+    CHECK(both({mod("sound", sound), mod("shape", shape)}, "shape", "cars/d.gtcar").content.warnings.empty());
+    CHECK(both({mod("one", shape + "," + sound)}, "one", "cars/d.gtcar").content.warnings.empty());
+    const MergeResult two = both({mod("shape", shape), mod("sound", sound), mod("later", other)}, "later", "cars/e.gtcar");
+    CHECK(two.content.warnings.size() == 1 && warned(two, "mod later: car donor: its model is used", "of mod shape"));
+  }
+  // Engine sounds: of a new car and of a car of the game, in files of their own; the donor's stay.
+  {
+    PatchModInput loud;
+    loud.mod_id = "loud";
+    loud.patch_files.push_back({"p.json", R"({"format":"gt.patches.v1","patches":[
+      {"format":"gt.content.v1","table":"car","ops":[
+        {"row":"howler","fields":{"like":"donor","name":"H","engine":"{\"like\":\"donor\",\"pitch\":1.5,\"volume\":0.5,\"exhaust\":0,\"shiftRpm\":500}"}},
+        {"row":"silent","fields":{"like":"donor","name":"S","engine":"{\"like\":\"nobody\"}"}}]},
+      {"format":"gt.content.v1","table":"model","ops":[
+        {"row":"nobody","fields":{"engine":"{\"like\":\"donor\"}"}},
+        {"row":"donor","fields":{"engine":"{\"on\":[{\"rpm\":3000,\"file\":\"sounds/engine/b.wav\"},{\"rpm\":900,\"file\":\"sounds/engine/v/a.ogg\"}],\"volume\":2}"}}]}]})"});
+    const MergeResult r = run(files, {loud});
+    CHECK(warned(r, "silent", "engine: the game has no car nobody") && warned(r, "car nobody", "no such car"));
+    CHECK(r.content.cars.size() == 4 && r.content.engines.size() == 2);
+    if (r.content.engines.size() == 2) {
+      const Engine &howler = r.content.engines[0], &own = r.content.engines[1];
+      CHECK(!howler.own() && own.own() && own.mod == "loud" && own.loops.on[0].rpm == 900 && own.volume == 2.0f);
+      CHECK(get32(row_of(r, "ENGINE", kPartRows + mod_car_number("howler")), 0) == howler.id);
+      CHECK(get32(row_of(r, "ENGINE", 7), 0) == own.id);
+      char name[8];
+      std::snprintf(name, sizeof name, "%05u", howler.id);
+      const TableOverride* engine = find_override(r, std::string("carsound/engine/") + name);
+      const Bytes old = make_engine();
+      CHECK(engine && engine->bytes.size() == old.size() + sizeof(EngineTag));
+      if (engine && engine->bytes.size() == old.size() + sizeof(EngineTag)) {
+        const Bytes& b = engine->bytes;
+        CHECK(get32(b, 0x24) == 1500 && get32(b, 0x34) == (2500 | 2500u << 16) && (get32(b, 0x48) & 0xffff) == 0x7fff);
+        CHECK(get32(b, 0x2c) == 0x800 * 3 / 2 * 3 / 2);  // the note at 1500 is the one it had there, and a half more
+        CHECK(get32(b, 0x28) >> 16 == 0x1800);
+        CHECK(std::memcmp(b.data() + get32(b, 0x50), "SGXD", 4) == 0);
+        CHECK(Bytes(b.end() - 0x60, b.end()) == Bytes(old.end() - 0x60, old.end()));
+      }
+      // Every muffler has a file, and "exhaust": 0 is silence there.
+      for (const char* folder : {"normal0/", "normal3/", "turbo0/", "turbo3/"}) {
+        const TableOverride* exhaust = find_override(r, std::string("carsound/") + folder + name);
+        CHECK(exhaust && get32(exhaust->bytes, 0x28) >> 16 == 0);
+      }
+      std::snprintf(name, sizeof name, "%05u", own.id);
+      const TableOverride* silent = find_override(r, std::string("carsound/engine/") + name);
+      CHECK(silent && get32(silent->bytes, 0x0c) == 1);
+      if (silent) {
+        const uint32_t wave = get32(silent->bytes, 0x30);
+        CHECK(std::memcmp(silent->bytes.data() + engine_tag_at(1), "GTBE", 4) == 0);
+        CHECK(Bytes(silent->bytes.begin() + wave + 0x40, silent->bytes.begin() + wave + 0x50)[2] == 0 && silent->bytes[wave + 0x51] == 3);
+      }
+    }
+    CHECK(find_override(r, "carsound/engine/00000") == nullptr);
+  }
+  // Engines from strangers: nothing odd is taken, and a damaged sound file is not read past its end.
+  {
+    Engine e;
+    std::string why;
+    for (const char* text : {"", "[]", "{}", R"({"on":[]})", R"({"on":[{"rpm":1000}]})", R"({"on":[{"rpm":1000,"file":"sounds/engine/../../x.wav"}]})",
+                             R"({"on":[{"rpm":1000,"file":"sounds/engine/x.wav"},{"rpm":1000,"file":"sounds/engine/y.wav"}]})",
+                             R"({"on":[{"rpm":1e9,"file":"sounds/engine/x.wav"}]})", R"({"like":"a","pitch":-1})", R"({"like":"a","pitch":"1"})",
+                             R"({"like":"a","more":1})", R"({"on":[{"rpm":1000,"file":"sounds/engine/x.wav"}],"gears":{"0":{}}})"})
+      CHECK(!parse_engine(text, &e, &why));
+    CHECK(parse_engine(R"({"like":"a","shiftRpm":-10000})", &e, &why));
+    const Bytes good = make_engine();
+    Bytes out;
+    CHECK(make_engine_file(good, e, false, &out));
+    for (size_t cut = 0; cut < good.size() - 0x40; cut += 5) make_engine_file(Bytes(good.begin(), good.begin() + cut), e, false, &out);
+    for (size_t at = 0; at < 0x60; ++at)
+      for (const uint8_t odd : {0x00, 0x7f, 0x80, 0xff}) {
+        Bytes bad = good;
+        bad[at] = odd;
+        make_engine_file(bad, e, true, &out);
+        Engine own = e;
+        own.loops.on.push_back({1000, "sounds/engine/x.wav"});
+        make_engine_file(bad, own, true, &out);
+      }
   }
   // A damaged table under a patch: the error names the patch's mod and file, and the table's.
   {

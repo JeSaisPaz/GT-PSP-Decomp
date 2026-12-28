@@ -22,6 +22,14 @@ enum {
     GT_RACE_CAMERA,       /* a = camera, b = its controller: it has been moved */
     GT_RACE_LIGHT,        /* a = the light, fog and clear colour of the course, about to be used for a picture */
     GT_RACE_SKY,          /* a = something the depth is cleared behind, the sky: the list word for its colour, or 0 */
+    GT_CAR_LOADED,        /* a = a car's model, b = the name of its files: just made, for a race or a menu. 1: a mod's */
+    GT_CAR_GONE,          /* a = the model of a mod's car: the game is about to free it */
+    GT_CAR_SHADOW,        /* a = the files of a car's model, b = as in the next, flat on the road, c = 1 the sun's, 2 below
+                             the car: its shadow is next. The list word, or 0 */
+    GT_CAR_BEGIN,         /* a = a car's model, b = view times body, 4x4, c = 1 seen by its driver: its body and wheels, or
+                             its inside, are next. The list word, or 0 */
+    GT_CAR_END,           /* they are done: the list word */
+    GT_CAR_SOUND,         /* a = a car's CarSound, b = its gear: it has been worked out for this picture */
 };
 uint32_t GT_GUEST_ABI gt_native_race_hook(uint32_t point, uint32_t a, uint32_t b, uint32_t c);
 

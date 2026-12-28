@@ -26,6 +26,7 @@ interface Mod {
   number: int;
   fault: string;
   wanted: boolean;
+  same: string;
   icon: string;
 }
 interface Listed {
@@ -149,7 +150,8 @@ function openMod(id: string): void {
   const name: string = mod.id;
   // Only the launcher asks for a mod's permissions.
   const locked: boolean = !mod.on && !mod.allowed;
-  items.push({ kind: "toggle", id: "switch", text: text("switch"), on: mod.wanted, disabled: locked, onChange: (event: ToggleEvent) => {
+  const taken: boolean = !mod.wanted && mod.same != "";
+  items.push({ kind: "toggle", id: "switch", text: text("switch"), on: mod.wanted, disabled: locked || taken, onChange: (event: ToggleEvent) => {
     if (!host("mods.set", [name, event.on])) {
       updatePage(modPage, { items: [{ id: "switch", on: !event.on }] });
       return;
@@ -158,6 +160,9 @@ function openMod(id: string): void {
   } });
   if (locked) {
     items.push({ kind: "label", text: text("ask_launcher") });
+  }
+  if (taken) {
+    items.push({ kind: "label", text: text("same_car", [mod.same]) });
   }
   const number: int = mod.number;
   if (number >= 0 && mod.fault == "" && __var("gtts:events::hasSettings")(number)) {

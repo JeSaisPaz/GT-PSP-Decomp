@@ -9,6 +9,8 @@
 #include <memory>
 #include <vector>
 
+#include "hle/pcm.hpp"
+
 struct AVCodecContext;
 struct AVPacket;
 struct AVFrame;
@@ -69,6 +71,9 @@ public:
     // Decodes up to one frame of interleaved stereo (kFrameSamples * 2 values) into out.
     Error decode(std::int16_t *out, std::uint32_t &samples, bool &finished);
     Error set_loops(std::int32_t loops);  // -1 = forever
+    // Right after open(): `other` plays in the file's place, at its own length, looped as a whole where the file
+    // loops. The game is told all of it is in memory, so it reads no more of the file.
+    void replace(std::unique_ptr<Pcm> other);
 
     std::uint32_t next_samples() const;         // length of the next decode, 0 at the end
     std::int32_t end_sample() const { return static_cast<std::int32_t>(total_) - 1; }
@@ -100,6 +105,7 @@ private:
 
     Atrac3pDecoder decoder_;
     std::int16_t pcm_[2 * kFrameSamples]{};  // the frame before next_frame_
+    std::unique_ptr<Pcm> other_;
 };
 
 }  // namespace gt::hle

@@ -5,6 +5,8 @@
 #include "mod/api/gtts_host.hpp"
 #include "mod/api/race_physics.hpp"
 #include "mod/api/race_scene.hpp"
+#include "mod/car_models.hpp"
+#include "native/race_hooks.h"
 #include "mod/menu_mouse.hpp"
 #include "mod/save_store.hpp"
 #include "mod/tables/garage_park.hpp"
@@ -232,6 +234,8 @@ void script_fault(const char *source, std::uint32_t line, const char *words, con
     pc::script_fault(source, line, words, name);
 }
 
+std::uint32_t script_memory() { return gt::core::user_mem_free_bytes(true); }
+
 void script_number(char *text, std::uint32_t size, double value, std::uint32_t single)
 {
     const double magnitude = std::fabs(value);
@@ -250,6 +254,7 @@ void script_number(char *text, std::uint32_t size, double value, std::uint32_t s
 
 std::uint32_t race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
 {
+    if (point >= GT_CAR_LOADED && point <= GT_CAR_END) return gt::mod::car_hook(point, a, b, c);
     return gt::mod::race::hook(point, a, b, c);
 }
 
@@ -349,6 +354,8 @@ extern "C" void gt_native_script_number(char *text, std::uint32_t size, double v
 {
     gt::native::script_number(text, size, value, single);
 }
+
+extern "C" std::uint32_t gt_native_script_memory() { return gt::native::script_memory(); }
 
 extern "C" std::uint32_t gt_native_race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
 {

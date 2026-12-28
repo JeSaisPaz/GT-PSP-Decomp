@@ -171,6 +171,22 @@ export function removeTile(owner: int, id: string): Result {
   return success(null);
 }
 
+// The mod is off (gtts:events).
+export function dropTiles(owner: int): void {
+  const left: Tile[] = [];
+  let i: int = 0;
+  while (i < tiles.length) {
+    if (tiles[i].owner != owner) {
+      left.push(tiles[i]);
+    }
+    i = i + 1;
+  }
+  if (left.length != tiles.length) {
+    tiles = left;
+    changes = changes + 1;
+  }
+}
+
 // Copies: a mod that changes one changes nothing here.
 export function ownTiles(owner: int): Result {
   const own: MenuTile[] = [];

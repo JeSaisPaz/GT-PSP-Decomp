@@ -1309,6 +1309,13 @@ export function holder(): string {
   return __var("gtts:events::host")("launch.owner", [plan.mod] as Any);
 }
 
+// The mod `mod` is off (gtts:events): a race of its own that is still on ends without telling it.
+export function forget(mod: int): void {
+  if (plan != null && plan.mod == mod) {
+    plan.onEnd = null;
+  }
+}
+
 // The race on the race screen when a mod has a hand in it.
 export function running(): Any {
   return plan;

@@ -27,6 +27,7 @@ add_library(gtmod_tables STATIC
   tables/xml_list.cpp
   tables/merge.cpp
   tables/content.cpp
+  tables/engine_files.cpp
   tables/garage_park.cpp
   tables/maker_names.cpp
 )
@@ -105,6 +106,11 @@ if(GT_AVFORMAT_LIBRARY)
     "${GT_FFMPEG_ROOT}/lib/libavutil.so")
   add_test(NAME sound_mixer COMMAND sound_mixer_tests)
 
+  add_executable(engine_blend_tests tests/engine_blend_tests.cpp engine_blend.cpp)
+  target_compile_features(engine_blend_tests PRIVATE cxx_std_20)
+  target_include_directories(engine_blend_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+  add_test(NAME engine_blend COMMAND engine_blend_tests)
+
   add_executable(music_fuzz_tests tests/music_fuzz_tests.cpp sound_mixer.cpp sound_files.cpp)
   target_compile_features(music_fuzz_tests PRIVATE cxx_std_20)
   target_include_directories(music_fuzz_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. "${GT_FFMPEG_ROOT}/include")
@@ -114,6 +120,14 @@ if(GT_AVFORMAT_LIBRARY)
   add_test(NAME music_fuzz COMMAND music_fuzz_tests)
   set_tests_properties(music_fuzz PROPERTIES TIMEOUT 20)
 endif()
+
+# The models of mods' cars (docs/gtcar-v1.md).
+add_executable(gtcar_tests tests/gtcar_tests.cpp gtcar.cpp)
+target_compile_features(gtcar_tests PRIVATE cxx_std_20)
+target_include_directories(gtcar_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_definitions(gtcar_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(gtcar_tests PRIVATE ZLIB::ZLIB)
+add_test(NAME gtcar COMMAND gtcar_tests)
 
 # B2: resolved profile loader + per-mod sandbox (runtime mod host tests).
 add_library(gt_mod_host STATIC
@@ -150,6 +164,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_6
   target_link_options(script_guard_tests PRIVATE -no-pie)
   add_test(NAME script_guard COMMAND script_guard_tests)
 endif()
+
+# The test connection's transport, a socket here and a named pipe on Windows.
+find_package(Threads REQUIRED)
+add_executable(control_link_tests tests/control_link_tests.cpp)
+target_compile_features(control_link_tests PRIVATE cxx_std_20)
+target_include_directories(control_link_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(control_link_tests PRIVATE Threads::Threads)
+add_test(NAME control_link COMMAND control_link_tests)
 
 add_executable(pages_tests tests/pages_tests.cpp)
 target_link_libraries(pages_tests PRIVATE gt_mod_host)

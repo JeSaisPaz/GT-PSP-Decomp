@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use gtcore::scan::{E_SCAN_ASSET_FORMAT, E_SCAN_LIMIT, E_SCAN_RECIPE};
+use gtcore::scan::{E_SCAN_LIMIT, E_SCAN_RECIPE};
 
 async fn assert_rejected(h: &Harness, token: &str, pkg: Vec<u8>, expected_code: &str) {
     let resp = http(&h.base, "POST", "/mods", Some(token), Some(pkg), Some("application/octet-stream")).await;
@@ -59,16 +59,10 @@ async fn recipe_executable_fields_are_rejected_by_upload_scan() {
 }
 
 #[tokio::test]
-async fn owned_asset_containers_and_executables_are_rejected_structurally() {
+async fn executables_are_rejected_structurally() {
     let h = start_harness("upload-struct").await;
     let alice = h.login("upload-struct-code", "100", "alice").await;
     let cases: &[(&str, &[u8], &str)] = &[
-        ("gtvol", &[0xF3, 0x19, 0xD3, 0x71, 0, 0, 0, 0], E_SCAN_ASSET_FORMAT),
-        ("txs3", b"3SXT\x00\x00\x00\x00", E_SCAN_ASSET_FORMAT),
-        ("ldm", b"3LDM\x00\x00\x00\x00", E_SCAN_ASSET_FORMAT),
-        ("specdb", b"GTDB\x01\x00\x08\x00", E_SCAN_ASSET_FORMAT),
-        ("psmf", b"PSMF0015\x00\x00\x08\x00", E_SCAN_ASSET_FORMAT),
-        ("pgf", b"\x00\x00\x88\x01PGF0\x00\x00\x00\x00", E_SCAN_ASSET_FORMAT),
         ("elf", b"\x7fELF\x01\x01\x01\x00", "E_SCAN_EXECUTABLE"),
         ("prx", b"~SCE@\x00\x00\x00\x00", "E_SCAN_EXECUTABLE"),
     ];
@@ -87,19 +81,9 @@ async fn owned_asset_containers_and_executables_are_rejected_structurally() {
 }
 
 #[tokio::test]
-async fn known_hash_and_archive_bomb_are_rejected_without_storage() {
+async fn an_archive_bomb_is_rejected_without_storage() {
     let h = start_harness("upload-known").await;
     let alice = h.login("upload-known-code", "100", "alice").await;
-    let known_pkg = make_package(
-        &h.root,
-        "known",
-        "known-mod",
-        "0.1.0",
-        "",
-        &[("assets/copied.bin", KNOWN_ASSET_LEAK)],
-    );
-    assert_rejected(&h, &alice, known_pkg, "E_SCAN_KNOWN_HASH").await;
-
     let bomb = make_bomb_package(&h.root, "bomb-mod", "0.1.0");
     assert_rejected(&h, &alice, bomb, E_SCAN_LIMIT).await;
     assert_eq!(count_stored_packages(&h.root), 0);
@@ -172,4 +156,45 @@ async fn uppercase_adc_and_recipe_paths_are_rejected_by_server_scan() {
     assert!(codes.contains(&"E_SCAN_ADHOC"), "{codes:?}");
     assert!(codes.contains(&"E_SCAN_RECIPE"), "{codes:?}");
     assert_eq!(count_stored_packages(&h.root), 0);
+}
+
+#[tokio::test]
+async fn a_car_id_stays_with_the_author_who_brought_it_and_a_brand_is_for_everybody() {
+    let h = start_harness("upload-ids").await;
+    let alice = h.login("ids-alice", "100", "alice").await;
+    let bob = h.login("ids-bob", "200", "bob").await;
+    let package = |id: &str, version: &str, table: &str, row: &str| {
+        let patch = format!(
+            r#"{{"format":"gt.content.v1","table":"{table}","ops":[{{"op":"upsert","row":"{row}","fields":{{"name":"X"}}}}]}}"#
+        );
+        make_package(&h.root, id, id, version, "", &[("patches/new.json", patch.as_bytes())])
+    };
+    let send = async |token: &str, path: &str, package: Vec<u8>| {
+        http(&h.base, "POST", path, Some(token), Some(package), Some("application/octet-stream")).await
+    };
+    let code = |response: &HttpResponse| response.json()["error"]["code"].as_str().unwrap_or_default().to_string();
+
+    assert_eq!(send(&alice, "/mods", package("alice-car", "1.0.0", "car", "falcon")).await.status, 201);
+    // Many authors add cars of one new brand.
+    assert_eq!(send(&alice, "/mods", package("alice-brand", "1.0.0", "maker", "acme_works")).await.status, 201);
+    assert_eq!(send(&bob, "/mods", package("bob-brand", "1.0.0", "maker", "acme_works")).await.status, 201);
+    // Waiting for review already counts, and the message names the mod.
+    let taken = send(&bob, "/mods", package("bob-car", "1.0.0", "car", "falcon")).await;
+    assert_eq!((taken.status, code(&taken)), (409, "car_id_taken".to_string()));
+    let message = taken.json()["error"]["message"].as_str().unwrap().to_string();
+    assert!(message.contains("alice-car") && message.contains("'falcon'"), "{message}");
+    // Nor by an update of a mod that had another car.
+    assert_eq!(send(&bob, "/mods", package("bob-car", "1.0.0", "car", "eagle")).await.status, 201);
+    let taken = send(&bob, "/mods/bob-car/versions", package("bob-car", "1.1.0", "car", "falcon")).await;
+    assert_eq!(code(&taken), "car_id_taken");
+    // Its own author may use it again, and two mods that have one id from before keep being updated.
+    assert_eq!(send(&alice, "/mods", package("alice-two", "1.0.0", "car", "falcon")).await.status, 201);
+    let stored = rusqlite::Connection::open(&h.state.config.db_path).unwrap();
+    stored.execute("UPDATE mod_versions SET scan_json = json_set(scan_json, '$.cars', json('[\"falcon\"]')) WHERE mod_id = 'bob-car'", []).unwrap();
+    assert_eq!(send(&bob, "/mods/bob-car/versions", package("bob-car", "1.2.0", "car", "falcon")).await.status, 201);
+    // A mod that was rejected holds nothing.
+    let owner = h.state.db.upsert_user("42", "admin", true, 0).unwrap();
+    assert_eq!(send(&alice, "/mods", package("alice-gone", "1.0.0", "car", "heron")).await.status, 201);
+    h.state.db.review("alice-gone", "1.0.0", owner.id, true, "reject", "no", 0).unwrap();
+    assert_eq!(send(&bob, "/mods", package("bob-heron", "1.0.0", "car", "heron")).await.status, 201);
 }

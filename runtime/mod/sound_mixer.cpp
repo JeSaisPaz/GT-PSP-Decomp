@@ -379,11 +379,16 @@ struct Stream::State {
     format->max_probe_packets = kProbePackets;
     format->format_probesize = 1 << 16;
     // On failure avformat_open_input frees the context and nulls the pointer.
-    if (avformat_open_input(&format, nullptr, nullptr, nullptr) < 0 || avformat_find_stream_info(format, nullptr) < 0)
-      return "it is not a WAV, Ogg Vorbis or FLAC file";
+    constexpr const char* kNoSound = "it holds no sound GT Beyond can play (WAV PCM, Ogg Vorbis or FLAC)";
+    if (avformat_open_input(&format, nullptr, nullptr, nullptr) < 0) return "it is not a WAV, Ogg Vorbis or FLAC file";
+    // Before FFmpeg reads on to find out: of a WAV of no known format it keeps packets of a few bytes, hundreds of MB.
+    if (std::all_of(format->streams, format->streams + format->nb_streams,
+                    [](const AVStream* s) { return s->codecpar->codec_id == AV_CODEC_ID_NONE; }))
+      return kNoSound;
+    if (avformat_find_stream_info(format, nullptr) < 0) return "it is not a WAV, Ogg Vorbis or FLAC file";
     const AVCodec* decoder = nullptr;
     stream = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, &decoder, 0);
-    if (stream < 0 || !decoder) return "it holds no sound GT Beyond can play (WAV PCM, Ogg Vorbis or FLAC)";
+    if (stream < 0 || !decoder) return kNoSound;
     codec = avcodec_alloc_context3(decoder);
     packet = av_packet_alloc();
     frame = av_frame_alloc();

@@ -1,5 +1,6 @@
 observed cash={cash} day={day} ac427={ac427} riding=[] ...
 car add ac_427_sc_66
+car remove integra_r_98 *
 car give integra_r_98
 car give integra_r_98
 car select integra_r_98

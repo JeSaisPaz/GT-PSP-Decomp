@@ -124,6 +124,9 @@ fn a_database_of_an_older_server_keeps_its_mods() {
             "ALTER TABLE mod_versions DROP COLUMN signature;
              ALTER TABLE mod_versions DROP COLUMN known;
              ALTER TABLE mods DROP COLUMN takedown;
+             ALTER TABLE users DROP COLUMN always_check;
+             DROP TABLE mod_pages;
+             DROP TABLE pictures;
              INSERT INTO users (github_id, login, created_at, updated_at) VALUES ('1', 'a', 0, 0);
              INSERT INTO mods (id, owner_id, name, author, latest_version, created_at, updated_at)
                  VALUES ('m', 1, 'M', 'a', '1.0.0', 0, 0);
@@ -135,5 +138,8 @@ fn a_database_of_an_older_server_keeps_its_mods() {
     let db = Db::open(path).unwrap();
     assert!(db.find_mod("m").unwrap().unwrap().takedown.is_none());
     assert!(db.find_version("m", "1.0.0").unwrap().unwrap().signature.is_none());
+    let always_check: i64 = db.conn().query_row("SELECT always_check FROM users", [], |r| r.get(0)).unwrap();
+    assert_eq!(always_check, 0);
+    assert_eq!(repo_server::pages::live_page(&db, "m").unwrap_err().code, "page_not_found");
     let _ = std::fs::remove_dir_all(root);
 }

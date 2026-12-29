@@ -113,14 +113,17 @@ int main(void) {
             frame->nb_samples != FRAME)
             die("bad frame");
         av_packet_unref(packet);
+        int16_t pcm[FRAME * 2];  // little-endian, as every PC this runs on
+        size_t used = 0;
         for (uint64_t s = 0; s < FRAME; ++s) {
             if (position + s < skip || position + s >= skip + total) continue;
             for (uint32_t c = 0; c < channels; ++c) {
                 const float *plane = (const float *)frame->extended_data[c];
                 long v = lrintf(plane[s] * 32768.0f);
-                put((uint32_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v), 2);
+                pcm[used++] = (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
             }
         }
+        fwrite(pcm, sizeof pcm[0], used, stdout);
     }
     if (fflush(stdout) != 0 || ferror(stdout)) die("cannot write");
 

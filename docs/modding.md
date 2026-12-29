@@ -442,12 +442,17 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `picture` | a picture of the mod | `picture`, `width`, `height` |
 | `progress` | a bar | `value`, `max` |
 | `table` | rows of texts | `rows`, `head`, `marked`, `onPress({ row })` |
-| `cars` | the game's car pictures | `cars` (ids), `onPress({ carId })` |
+| `cars` | the game's car pictures | `cars` (ids, or `{ carId, colour }`), `onPress({ carId, colour })` |
 | `seek` | a bar over the whole width that left, right and the mouse move | `value`, `max`, `step`, `left`, `right`, `onChange({ value })` |
 | `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
 | `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `draw`, `frame`, `onPress({ place })`, `onChoose({ place })` |
 | `cards` | a row of your cards, one in the middle | `cards`, `chosen`, `onPress({ card })` |
+
+A car of a `cars` item is shown in its first colour. `{ carId, colour }` in place of its id shows that colour, a
+number as `colours(carId)` of `gtts:cars` lists them, and `onPress` gets the `colour` back (0 for an id alone); a
+colour the car does not have shows as the first. Both need `api = "^1.5"`. The types give `CarsItem.cars` as
+`(string | ListedCar)[]`: code that reads it back as texts has to look at each entry.
 
 A `map` is the only item of its page, such as a world map that leads to the events of a career. The page's frame covers
 the top 27 dots of your picture and the lowest 21. Each place is `{ id, x, y, width, height }` in dots of the 480 x 272
@@ -1117,6 +1122,11 @@ and no time of day.
 
 A `fogStart` below 0 puts even near things into the fog: with black fog that looks like night.
 
+Cars with a [model of their own](#changing-the-games-tables-gttsdata) turn on their head and tail lights when `sun` and
+`ambient` together are dark, as in this example, and dimly at dusk (`"#666666"` with `"#262626"`). By the game's own
+light they are off on every course. Fog and `sky` do not count. The game's own cars have no such lights and stay dark,
+and no lamp lights the road.
+
 <!-- file: tools/gtts/live/manual/scene/main.ts -->
 ```ts
 import { log } from "gtts:devtools";
@@ -1484,7 +1494,24 @@ my-look/
 
 ### Pictures
 
-The game knows each of its pictures by what it looks like, so you get the names from your own game:
+The game knows each of its pictures by what it looks like, so you get the names from your own game. For one picture,
+click it: run [`gtmod dev`](#changing-a-mod-while-the-game-runs-gtmod-dev), type `find` in its terminal, press Enter and
+click the picture in the game's window. The game does not get this click.
+
+```text
+find
+gtmod: click the picture in the game's window
+gtmod: pictures/replace/p-1e7d6627f9db442b-00ff03-128x128.png  (the game's is 128 x 128)
+gtmod:   under it: pictures/replace/p-30dd14b5aa3a5a02-00ff03-128x64.png  (the game's is 128 x 64)
+```
+
+That is the file to make. The first line is the topmost picture there; what else was drawn at that place follows. A car's
+paint gets the name for all its sizes. It says so when a mod cannot replace a picture: the letters of texts, films, copies
+of the screen (the blurred page behind another one) and the few pictures without a lasting name, the models of mods' cars,
+and pictures that are a mod's own. Where the game only fills with a colour there is no picture. Tracks work too: what is
+under the pointer there is the road, a wall or the sky, as the course draws it.
+
+To have the pictures themselves, to paint over them:
 
 ```sh
 gtmod pictures my-pictures                    # or: --launcher "<folder of GT Beyond>/gtlauncher"
@@ -1494,7 +1521,8 @@ This starts the game as the launcher does. Go to the screens whose pictures you 
 `my-pictures/` there is now a PNG of every picture that stood still on a screen for a moment (films are left out), named
 as the game knows it, and `pictures.tsv` with one line for each: the picture's name, a tab, and the name its palette gives it (`p-...`), or `-` without one.
 
-Copy a picture to `pictures/replace/` in your mod and paint over it. Which of its two names the file gets:
+Copy a picture to `pictures/replace/` in your mod and paint over it. Which of its two names the file gets (`find` gives you
+the right one):
 
 - the **palette name** for car paint (the game has one picture for each colour of a car) and for a picture that comes
   again under a new name each time you open its screen;
@@ -1641,6 +1669,12 @@ shadow. Give the car as many `colours` as the model has: colour 1 of the car is 
 the model's last look like the last. `like` still counts for everything else: how the car drives, and the inside of a
 car whose model has none. The model is shown with Enhanced graphics; with Original graphics, or on a graphics card that
 cannot show it, a player sees `like`. A damaged model is skipped in the same way, and the log says why.
+
+Its lights shine by the glow of their material: brake and reversing lights when they are used, head and tail lights in
+the dark that a mod makes with [`setScene`](#scene-gttsscene). A tail light then shines with at most a third of
+its glow, and never brighter than a third of white, so that braking is seen; a model without brake lights brakes with its
+tail lights. Where brake and tail lights have different materials, give the brake light a glow of 1 or more. Models made
+before 0.5.0 do this too, as they are.
 
 The lists of cars, the starting grid and the results show flat pictures, not the model: give each colour a `picture`.
 
@@ -1851,6 +1885,8 @@ folder on Windows; else give `--launcher <path>`. `--data <folder>` names GT Bey
 usual one, `--game-exe <gt_native>` a build of your own, `--allow-unsafe` answers the permission question of your own
 mod, and `--all` shows the game's whole log.
 
+Type `find` and press Enter to learn [which picture of the game](#pictures) you click next; `find off` gives that up.
+
 The terminal shows what goes wrong, with its place, and what your mod writes with `log()`:
 
 ```text
@@ -1884,9 +1920,18 @@ Send one command per line. The first is `auth <secret>`; without it the game ans
 | Command | What it does |
 | --- | --- |
 | `reload <mod>` | reads the mod again from the folder the game loaded it from; the answer comes once it runs |
-| `picture <x> <y>` | which picture of the game is drawn at this point of the 480x272 screen |
+| `find <x> <y>` | the pictures drawn at this point of the 480x272 screen, the topmost first |
+| `find click` | takes the player's next left click in the game's window for that; the game does not get it |
+| `find` | `ok waiting` until that click, then once what it found; `ok off` when nothing is asked for |
+| `find off` | the next click is the game's again |
+| `picture <x> <y>` | the topmost picture there, in one line of words |
 | `shot <file.png>` | saves the picture on the screen |
 | `quit` | ends the game |
+
+`find` answers with a JSON list, `ok []` where there is only a colour, and an error while the game draws nothing. Each picture has `name`, the name of a file in
+`pictures/replace/` that takes its place, without `.png`; `key` and `palette`, its two names in `pictures.tsv`; and its
+`width` and `height`. Where a mod cannot replace a picture, `why` stands in place of `name`: `text` (a letter), `made` (the
+game makes it while it runs, under another name each time), `mod` (a picture of a mod, named by `file`) or `mod_car`.
 
 `picture` answers `ok none`, or `ok key=<key> size=<width>x<height>`, with `palette=<key>` for a picture with a palette
 and `file=<name>` when the picture is in an HD pack's table or is one of a mod. The keys are those of HD packs. It works

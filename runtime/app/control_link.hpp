@@ -70,6 +70,9 @@ public:
         }
     }
 
+    // A client that has given the secret is there.
+    bool trusted() const { return trusted_; }
+
     // One line to the client; nothing without one that has given the secret.
     void reply(std::string_view text) {
         if (!trusted_) return;

@@ -16,6 +16,9 @@ tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "net", "
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
 ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
+base64 = "=0.22.1"
 getrandom = "=0.4.4"
 subtle = "=2.6.1"
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }

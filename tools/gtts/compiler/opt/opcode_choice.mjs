@@ -12,9 +12,6 @@ import {
 } from './helpers.mjs';
 
 function chooseFrame(frame) {
-  for (const ins of frame.instructions) {
-    if (ins.child) chooseFrame(ins.child);
-  }
   let changed = true;
   let guard = 0;
   while (changed && guard++ < 10000) {

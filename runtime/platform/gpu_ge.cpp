@@ -2188,7 +2188,7 @@ struct GpuGe::Impl {
         // A model without brake lights brakes with its tail lights.
         const float brake = mark.brake ? 1.0f : 0.0f;
         const bool own_brake = std::ranges::any_of(m.draws, [](const CarModel::Draw& d) { return d.lamp == CarModel::kBrake; });
-        const float lamps[4] = {0.0f, own_brake ? 0.0f : brake, brake, mark.reverse ? 1.0f : 0.0f};
+        const float lamps[4] = {mark.night, own_brake ? 0.0f : brake, brake, mark.reverse ? 1.0f : 0.0f};
         std::copy_n(lamps, 4, draw.mat_amb);
         std::copy_n(mark.reflects.data(), 3, draw.ambient);
         draw.ambient[3] = mark.part == Mark::kInside ? 1.0f : 0.0f;

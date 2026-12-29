@@ -36,9 +36,6 @@ function reachable(ins) {
 }
 
 function cleanFrame(frame) {
-  for (const ins of frame.instructions) {
-    if (ins.child) cleanFrame(ins.child);
-  }
   const ins = frame.instructions;
   if (ins.length === 0) return;
   const mark = reachable(ins);

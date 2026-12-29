@@ -284,6 +284,15 @@ fn case_aliases_do_not_bypass_adc_or_recipe_checks() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// The game on Windows finds this folder as `patches`. No package can hold it.
+#[test]
+fn a_patch_in_a_folder_of_another_case_is_checked() {
+    let root = temp_dir("patch-case");
+    let report = scan_mod_dir(&write_mod(&root, &[("Patches/a.JSON", b"not JSON")])).unwrap();
+    assert!(report.violations.iter().any(|v| v.code == "E_SCAN_PATCH"), "{:?}", report.violations);
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn a_mod_that_depends_on_another_is_accepted() {
     let root = temp_dir("depends");
@@ -354,6 +363,8 @@ fn a_table_patch_the_game_would_refuse_is_rejected() {
         (false, row(r#"{"op":"upsert","row":1,"fields":{}}"#)),
         (false, row(r#"{"op":"replace","row":1,"fields":{"a":1}}"#)),
         (false, row(r#"{"op":"delete","row":4294967296}"#)),
+        (false, r#"{"format":"gt.xmllist.v1","table":"..\\..\\x","ops":[{"op":"delete","key":"a"}]}"#.to_string()),
+        (true, r#"{"format":"gt.xmllist.v1","table":"buy_car/carsetlist","ops":[{"op":"delete","key":"a"}]}"#.to_string()),
         (false, twice),
         (false, foreign),
         (false, row(&many.join(","))),

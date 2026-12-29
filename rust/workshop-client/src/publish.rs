@@ -1,6 +1,7 @@
-//! Publishing: sign in with GitHub through the mod server, then send a mod folder. The sign-in is
-//! the loopback flow (the system's browser comes back to a port of ours). The session holds the
-//! token; whether it is written down is the caller's choice (the launcher keeps it in memory).
+//! Publishing: sign in to the mod server, then send a mod folder. The sign-in is the loopback flow
+//! (the system's browser signs in on the Workshop's site, by password or GitHub, and comes back to a
+//! port of ours). The session holds the token; whether it is written down is the caller's choice (the
+//! launcher keeps it in memory).
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -23,14 +24,18 @@ pub const E_PUBLISH: &str = "E_PUBLISH";
 pub const E_VERSION_SENT: &str = "E_VERSION_SENT";
 /// Another author's mod has the id.
 pub const E_ID_TAKEN: &str = "E_ID_TAKEN";
+/// The account has no GitHub account linked, which sending a mod needs; the message is [`ACCOUNT_PAGE`].
+pub const E_GITHUB_NEEDED: &str = "E_GITHUB_NEEDED";
+/// Where an account of the Workshop links GitHub.
+pub const ACCOUNT_PAGE: &str = "https://gtbeyond.android-dev-network.win/account";
 /// How long the player has to finish signing in in the browser.
-const SIGN_IN_TIME: Duration = Duration::from_secs(5 * 60);
+const SIGN_IN_TIME: Duration = Duration::from_secs(15 * 60);
 
 /// A sign-in at one server. Its token gives the account's rights: keep it as such.
 #[derive(Serialize, Deserialize)]
 pub struct Session {
     token: String,
-    /// The GitHub name signed in with.
+    /// The account's name, as everybody sees it: what a mod's `publisher` is compared with.
     pub login: String,
     /// Seconds since 1970 when the server forgets it; 0 when the server does not say.
     #[serde(default)]
@@ -55,6 +60,11 @@ impl Refusal {
         let text = |key: &str| value["error"][key].as_str().unwrap_or_default().to_string();
         let violations = serde_json::from_value(value["scan"]["violations"].clone()).unwrap_or_default();
         Refusal { status, code: text("code"), message: text("message"), violations }
+    }
+
+    /// The server wants the account to link GitHub first.
+    pub fn needs_github(&self) -> bool {
+        self.status == 403 && self.code == "github_needed"
     }
 
     /// One sentence: what the scan found, with the files, else the server's message.
@@ -93,6 +103,74 @@ pub struct Submission {
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
+    /// Why the server last took nothing from the mod's GitHub repository; `None` when all is well or it has none.
+    pub github_error: Option<String>,
+    /// What became of the mod's page: `none`, `pending`, `live`, `rejected` or `hidden`; `None` from an older server.
+    pub page_state: Option<String>,
+    /// The owner's words about a page he refused or took off.
+    pub page_reason: Option<String>,
+}
+
+/// A mod's page on the Workshop, as `PUT /mods/{id}/page` takes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Page {
+    pub bio: String,
+    /// `#rrggbb`.
+    pub accent: Option<String>,
+    /// YouTube links or ids.
+    pub videos: Vec<String>,
+    /// The SHA-256 of each picture: [`send_page`] writes them from the pictures it is given.
+    pub shots: Vec<String>,
+    /// `owner/name` or its address on github.com.
+    pub repository: Option<String>,
+}
+
+/// Sends the page of our mod `id`, whose pictures are `shots` (PNG) in this order; only those the server does not have
+/// go over the wire. The answer is `live`, or `pending` while the owner has not approved the page.
+pub fn send_page(
+    server: &str,
+    session: &Session,
+    id: &str,
+    page: &Page,
+    shots: &[Vec<u8>],
+    job: &Job,
+) -> Result<std::result::Result<String, Refusal>> {
+    #[derive(Deserialize)]
+    struct Kept {
+        state: String,
+    }
+    let failed = |why: String| CoreError::new(E_PUBLISH, why);
+    let source = HttpSource::new(server, same_job(job))?;
+    let at = format!("mods/{}/page", percent_encode(id));
+    let total = shots.iter().map(|shot| shot.len() as u64).sum();
+    let mut done = 0;
+    let mut page = Page { shots: Vec::with_capacity(shots.len()), ..page.clone() };
+    for shot in shots {
+        job.check()?;
+        let hash = sha256_hex(shot);
+        let address = format!("{at}/shots/{hash}");
+        match source.head_signed(&address, &session.token)? {
+            200 => {}
+            404 => {
+                let (status, answer) = source.put(&address, &session.token, "image/png", shot)?;
+                if !matches!(status, 200 | 201) {
+                    return Ok(Err(Refusal::new(status, &answer)));
+                }
+            }
+            status => return Ok(Err(Refusal::new(status, &[]))),
+        }
+        done += shot.len() as u64;
+        job.report(done, total);
+        page.shots.push(hash);
+    }
+    job.check()?;
+    let body = serde_json::to_vec(&page).expect("serializes");
+    let (status, answer) = source.put(&at, &session.token, "application/json", &body)?;
+    if status != 200 {
+        return Ok(Err(Refusal::new(status, &answer)));
+    }
+    let kept: Kept = serde_json::from_slice(&answer).map_err(|e| failed(e.to_string()))?;
+    Ok(Ok(kept.state))
 }
 
 /// What the server says about a version's review.
@@ -127,6 +205,12 @@ pub fn submissions(server: &str, session: &Session, job: &Job) -> Result<std::re
     struct Own {
         mod_data: RemoteMod,
         versions: Vec<Review>,
+        #[serde(default)]
+        github_error: Option<String>,
+        #[serde(default)]
+        page_state: Option<String>,
+        #[serde(default)]
+        page_reason: Option<String>,
     }
     let failed = |why: String| CoreError::new(E_PUBLISH, why);
     let source = HttpSource::new(server, same_job(job))?;
@@ -140,6 +224,7 @@ pub fn submissions(server: &str, session: &Session, job: &Job) -> Result<std::re
         .into_iter()
         .flat_map(|own| {
             let (id, name) = (own.mod_data.id, own.mod_data.name);
+            let (github_error, page_state, page_reason) = (own.github_error, own.page_state, own.page_reason);
             own.versions.into_iter().map(move |v| Submission {
                 id: id.clone(),
                 name: name.clone(),
@@ -147,6 +232,9 @@ pub fn submissions(server: &str, session: &Session, job: &Job) -> Result<std::re
                 review_state: v.review_state,
                 review_reason: v.review_reason,
                 pulled: v.pulled,
+                github_error: github_error.clone(),
+                page_state: page_state.clone(),
+                page_reason: page_reason.clone(),
             })
         })
         .collect()))
@@ -202,8 +290,11 @@ pub fn sign_in(server: &str, job: &Job, open: impl FnOnce(&str) -> Result<()>) -
     // PKCE: only whoever knows the verifier can trade the code the browser brings back.
     let verifier = format!("{}{}", nonce(), nonce());
     let back = format!("http://127.0.0.1:{port}/cb");
+    // A server from before accounts has no such address: it knows GitHub's way alone. Asked without
+    // parameters, the address counts against no limit.
+    let start = if source.status("auth/start")? == 404 { "auth/github/start" } else { "auth/start" };
     open(&format!(
-        "{}/auth/github/start?redirect_uri={}&state={state}&code_challenge={}",
+        "{}/{start}?redirect_uri={}&state={state}&code_challenge={}",
         server.trim_end_matches('/'),
         percent_encode(&back),
         sha256_hex(verifier.as_bytes())
@@ -314,6 +405,7 @@ const PART: usize = 64 << 20;
 pub fn publish(server: &str, session: &Session, folder: &Path, job: &Job) -> Result<Published> {
     match send(server, session, folder, job)? {
         Sent::Taken(published) => Ok(published),
+        Sent::Refused(refused) if refused.needs_github() => Err(CoreError::new(E_GITHUB_NEEDED, ACCOUNT_PAGE)),
         Sent::Refused(refused) => Err(CoreError::new(E_PUBLISH, refused.reason())),
     }
 }
@@ -396,6 +488,30 @@ mod tests {
         assert_eq!(wait_for_code(&listener, "mine", &Job::default()).unwrap(), "ab.cd");
         assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
         drop(browser.join().unwrap());
+    }
+
+    #[test]
+    fn signing_in_goes_by_the_site_unless_the_server_is_older() {
+        for (status, path) in [("400 Bad Request", "/auth/start?"), ("404 Not Found", "/auth/github/start?")] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let server = format!("http://{}", listener.local_addr().unwrap());
+            let served = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut head = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while head.read_line(&mut line).unwrap() > 0 && !line.ends_with("\r\n\r\n") {}
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                line
+            });
+            let mut opened = String::new();
+            let ended = sign_in(&server, &Job::default(), |address| {
+                opened = address.to_string();
+                Err(CoreError::new(E_SIGN_IN, "enough"))
+            });
+            assert!(ended.is_err());
+            assert!(opened.starts_with(&format!("{server}{path}redirect_uri=http%3A%2F%2F127.0.0.1")), "{opened}");
+            assert!(served.join().unwrap().starts_with("GET /auth/start HTTP/1.1\r\n"));
+        }
     }
 
     #[test]

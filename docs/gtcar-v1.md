@@ -89,6 +89,8 @@ Indices count from the mesh's first vertex.
 | 48 | u32 | normal picture (format 1), or none: x and y of the normal as 0 to 1 for -1 to 1, along the tangent and the bitangent |
 | 52 | u32 | surface picture (format 1), or none: roughness, metal |
 
+Glow shines all the time, but on parts of kind 6 to 10 only while that light is on: 6 and 7 at night, 7 with at most a third of its glow and of white; 8 while braking, and 7 instead in a car without any 8 that glows; 9 in reverse gear; 10 never.
+
 Pictures multiply the numbers. Paint takes the chosen colour instead of its own; its colour picture lies over that by its alpha, and a paint design takes that picture's place.
 
 ### Picture

@@ -4,8 +4,8 @@
 // bool/nil equality). Floating point, division by zero, shifts and mixed-kind
 // coercions are intentionally left to the VM.
 import {
-  cloneModule, constTruthy, constantInfo, getTarget, hasTarget, opCode, opName,
-  spliceInstructions, targetSet, toI32, toI32Bits, walkFrames,
+  cloneModule, constTruthy, constantInfo, getTarget, opCode, opName,
+  remapInstructionTargets, targetSet, toI32, toI32Bits, walkFrames,
 } from './helpers.mjs';
 
 function intBinary(op, a, b) {
@@ -91,90 +91,69 @@ function makeConstIns(info, line) {
   return null;
 }
 
-function foldFrame(frame) {
-  for (const ins of frame.instructions) {
-    if (ins.child) foldFrame(ins.child);
+// What the end of `out` folds to: [how many of its instructions, what stands for them], or null.
+function foldEnd(out, targets) {
+  const last = out[out.length - 1];
+  const left = out[out.length - 2];
+  if (!left || targets.has(last.at)) return null;  // jumped to: something else may be on the stack
+  const name = opName(last.ins);
+  const line = last.ins.line || left.ins.line;
+  const value = constantInfo(left.ins);
+  if (!value) return null;
+  // const A ; const B ; BINARY_OPERATOR op
+  if (name === 'BINARY_OPERATOR') {
+    const first = out[out.length - 3];
+    const folded = first && !targets.has(left.at) && binaryFold(String(last.ins.operands.op ?? ''), constantInfo(first.ins), value);
+    return folded ? [3, [makeConstIns(folded, last.ins.line || first.ins.line || left.ins.line)]] : null;
   }
-  let changed = true;
-  let guard = 0;
-  while (changed && guard++ < 10000) {
-    changed = false;
-    const ins = frame.instructions;
-    const targets = targetSet(frame);
-    const n = ins.length;
-    for (let i = 0; i < n; i++) {
-      const name = opName(ins[i]);
-      // const A ; const B ; BINARY_OPERATOR op
-      if (i + 2 < n && opName(ins[i + 2]) === 'BINARY_OPERATOR' &&
-          !targets.has(i + 1) && !targets.has(i + 2)) {
-        const left = constantInfo(ins[i]);
-        const right = constantInfo(ins[i + 1]);
-        const folded = left && right ? binaryFold(String(ins[i + 2].operands.op ?? ''), left, right) : null;
-        if (folded) {
-          const line = ins[i + 2].line || ins[i].line || ins[i + 1].line;
-          spliceInstructions(frame, i, 3, [makeConstIns(folded, line)]);
-          changed = true;
-          break;
-        }
-      }
-      // const A ; UNARY_OPERATOR op
-      if (i + 1 < n && opName(ins[i + 1]) === 'UNARY_OPERATOR' && !targets.has(i + 1)) {
-        const value = constantInfo(ins[i]);
-        const folded = value ? unaryFold(String(ins[i + 1].operands.op ?? ''), value) : null;
-        if (folded) {
-          const line = ins[i + 1].line || ins[i].line;
-          spliceInstructions(frame, i, 2, [makeConstIns(folded, line)]);
-          changed = true;
-          break;
-        }
-      }
-      // const cond ; JUMP_IF_FALSE/TRUE target  (AND/OR short-circuit forms)
-      if (i + 1 < n && !targets.has(i + 1)) {
-        const jumpName = opName(ins[i + 1]);
-        const value = constantInfo(ins[i]);
-        if (value && (jumpName === 'JUMP_IF_FALSE' || jumpName === 'JUMP_IF_TRUE')) {
-          const truthy = constTruthy(value);
-          if (truthy !== null) {
-            const jumpIns = ins[i + 1];
-            const target = getTarget(jumpIns);
-            const jumpTarget = jumpName === 'JUMP_IF_FALSE' ? !truthy : truthy;
-            if (jumpTarget) {
-              // Branch always taken: fold to an unconditional JUMP (old target coordinate).
-              const replacement = { line: jumpIns.line || ins[i].line, op: opCode('JUMP'), operands: { target } };
-              spliceInstructions(frame, i, 2, [replacement]);
-            } else {
-              // Branch never taken: condition has no side effects; remove both.
-              spliceInstructions(frame, i, 2, []);
-            }
-            changed = true;
-            break;
-          }
-        }
-        if (value && (jumpName === 'LOGICAL_AND' || jumpName === 'LOGICAL_OR')) {
-          const truthy = constTruthy(value);
-          if (truthy !== null) {
-            const jumpIns = ins[i + 1];
-            const target = getTarget(jumpIns);
-            const shortCircuits = jumpName === 'LOGICAL_AND' ? !truthy : truthy;
-            if (!shortCircuits) {
-              spliceInstructions(frame, i, 2, []);
-            } else {
-              const boolIns = {
-                line: ins[i].line,
-                op: opCode('BOOL_CONST'),
-                operands: { val: jumpName === 'LOGICAL_OR' ? 1 : 0 },
-              };
-              const jumpRepl = { line: jumpIns.line || ins[i].line, op: opCode('JUMP'), operands: { target } };
-              spliceInstructions(frame, i, 2, [boolIns, jumpRepl]);
-            }
-            changed = true;
-            break;
-          }
-        }
-      }
-      void name;
+  // const A ; UNARY_OPERATOR op
+  if (name === 'UNARY_OPERATOR') {
+    const folded = unaryFold(String(last.ins.operands.op ?? ''), value);
+    return folded ? [2, [makeConstIns(folded, line)]] : null;
+  }
+  // const cond ; JUMP_IF_FALSE/TRUE target  (AND/OR short-circuit forms)
+  const truthy = constTruthy(value);
+  if (truthy === null || !['JUMP_IF_FALSE', 'JUMP_IF_TRUE', 'LOGICAL_AND', 'LOGICAL_OR'].includes(name)) return null;
+  // Never taken: the condition has no side effects, so both go.
+  if (truthy === (name === 'JUMP_IF_FALSE' || name === 'LOGICAL_AND')) return [2, []];
+  const jump = { line, op: opCode('JUMP'), operands: { target: getTarget(last.ins) } };
+  if (name.startsWith('JUMP')) return [2, [jump]];
+  return [2, [{ line: left.ins.line, op: opCode('BOOL_CONST'), operands: { val: name === 'LOGICAL_OR' ? 1 : 0 } }, jump]];
+}
+
+// One pass from the start to the end; what a fold gives is looked at again with what stands before it. True when
+// something was folded: a jump that is gone may free more.
+function foldOnce(frame) {
+  const old = frame.instructions;
+  const targets = targetSet(frame);
+  const out = [];  // each with the index of the first instruction it stands for
+  let changed = false;
+  for (let i = 0; i < old.length; i++) {
+    out.push({ ins: old[i], at: i });
+    for (let folded; (folded = foldEnd(out, targets));) {
+      const [count, made] = folded;
+      const { at } = out[out.length - count];
+      out.length -= count;
+      // The last one keeps its own place, so that two never share one.
+      made.forEach((ins, k) => out.push({ ins, at: k ? i : at }));
+      // Who jumped to what is gone arrives at the next one.
+      if (!made.length && targets.has(at)) targets.add(i + 1);
+      changed = true;
     }
   }
+  if (!changed) return false;
+  frame.instructions = out.map(({ ins }) => ins);
+  const place = [];
+  for (let k = 0, n = 0; k <= old.length; k++) {
+    while (n < out.length && out[n].at < k) n++;
+    place[k] = n;
+  }
+  for (const ins of frame.instructions) remapInstructionTargets(ins, (target) => place[Math.min(target, old.length)]);
+  return true;
+}
+
+function foldFrame(frame) {
+  while (foldOnce(frame));
 }
 
 export default function constFold(ir) {

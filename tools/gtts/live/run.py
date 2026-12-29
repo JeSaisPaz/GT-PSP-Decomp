@@ -26,7 +26,7 @@ recordings say, half its engine speed in Hz on the gas and 0.65 of it off, in th
 "rpm <n>" is the engine speed), tile (press the first tile of the mods), taps=a,b (buttons on the main menu),
 tiletaps=a,b (after the tile),
 cup (the mod opened a championship's page: its next round, and back), reload (the test connection: versions/<name>.ts
-and .png of the test take the place of main.ts and pictures/ in the running game, and `picture` is asked in a menu and
+and .png of the test take the place of main.ts and pictures/ in the running game, and `picture` and `find` are asked in a menu and
 a race).
 
 For each test the game starts with a copy of the save and two mods installed by gtlauncher: the test
@@ -450,6 +450,11 @@ def reloads(game, picture, source, installed, gtmod):
     check('picture 172 50', own)  # the middle of the mod's picture
     check('picture 240 180', r'^ok key=\d+x\d+-[0-9a-f]{16} ')  # a tile of the game
     check('picture 500 0', '^error: picture')
+    check('find 172 50', rf'^ok \[{{"why":"mod","file":"{mod_id}/pictures/badge.png",')
+    check('find 240 180', r'^ok \[{"name":"(p-[0-9a-f]{16}-00ff03-)?\d+x\d+')
+    check('find 500 0', '^error: find')
+    check('find', '^ok off$')
+    check('find click', '^error: this program has no window')
 
     version('changed')
     shutil.copy(source / 'versions/badge.png', installed / 'pictures/badge.png')

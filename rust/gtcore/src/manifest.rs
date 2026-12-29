@@ -300,7 +300,7 @@ impl Manifest {
 }
 
 /// Whether `c` steers a terminal or turns the direction of the text around it.
-fn steers_text(c: char) -> bool {
+pub fn steers_text(c: char) -> bool {
     c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 

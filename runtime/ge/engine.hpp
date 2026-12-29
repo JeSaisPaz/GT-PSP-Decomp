@@ -83,6 +83,8 @@ public:
     void set_hd_textures(HdTextures* hd);
     // Every texture is read from the game's memory again, and HD ones loaded again (after HdTextures::replace).
     void forget_textures();
+    // What this engine reads is not written for GT_HD_DUMP: another one does that.
+    void no_dump();
 
     // sceGeListEnQueue(Head): returns the list id (0x35000000 ^ slot) or a
     // negative PSP error. `arg` is kept for the HLE layer (the PSP passes the

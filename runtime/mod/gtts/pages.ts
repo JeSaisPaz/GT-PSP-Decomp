@@ -94,8 +94,17 @@ function unloadProject(): void {
 
 // ---- drawing
 
-function carPicture(carId: string): string {
-  return "car/thumbnail/" + carId + ".00";
+// A colour the car does not have is never asked for: its first is shown. So is it for a name that is no car, such as
+// "", about which the game is not asked.
+function shownColour(carId: string, colour: int): int {
+  const found: Any = __var("gtts:cars::find")(carId);
+  return found.ok && colour < __var("main::gtengine::MSpecDB::getCarVariation")(found.value) ? colour : 0;
+}
+
+// The game's own small picture of the car in that colour.
+function carPicture(carId: string, colour: int): string {
+  const n: int = shownColour(carId, colour);
+  return "car/thumbnail/" + carId + (n < 10 ? ".0" : ".") + n;
 }
 
 function writingHelp(refused: boolean): string {
@@ -515,7 +524,7 @@ function fill(s: Shown, l: Any): void {
   if (s.kind == "row" || s.kind == "head") {
     fillCells(s, l);
   } else if (s.kind == "car") {
-    show(w.picture, carPicture(l["carId"]));
+    show(w.picture, carPicture(l["carId"], l["colour"]));
     w.picture.opacity = l["dull"] ? 0.3 : 1.0;
   } else if (template(s.kind) == "Canvas") {
     shape(s, l);
@@ -670,12 +679,7 @@ function aimPodium(): void {
 }
 
 function paintPodium(): void {
-  let colour: int = podiumCar["colour"];
-  // A colour the car does not have is never asked for.
-  if (colour >= __var("main::gtengine::MSpecDB::getCarVariation")(__var("gtts:cars::find")(podiumCar["carId"]).value)) {
-    colour = 0;
-  }
-  podium.execCommand("setCarVariation " + colour + " car");
+  podium.execCommand("setCarVariation " + shownColour(podiumCar["carId"], podiumCar["colour"]) + " car");
 }
 
 // The camera, the light and what the paint reflects are the dealership's.
@@ -1153,7 +1157,8 @@ function unknownCar(spec: Any): string {
   const cars: Any = host("ui.cars", [spec]);
   let i: int = 0;
   while (i < cars.size) {
-    if (!__var("gtts:cars::find")(cars[i]).ok) {
+    // "" stands for no car: its place stays blank.
+    if (cars[i] != "" && !__var("gtts:cars::find")(cars[i]).ok) {
       return cars[i];
     }
     i = i + 1;

@@ -1,3 +1,4 @@
+#include "mod/menu_mouse.hpp"
 #include "mod/text_entry.hpp"
 #include "platform/input.hpp"
 #include "platform/audio.hpp"
@@ -23,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -363,8 +365,11 @@ void test_own_car() {
         for (const float v : m) number(op + 1, v);
     };
     // A lamp beside the camera, where the nose does not mirror it: a side seen from inside is dark. The colour in the middle and in the left half, with the car's matrix scaled sideways by `side`.
+    float ahead = 1;     // -1: it is seen from behind
+    uint32_t depth = 0;  // 1: what is near hides what is far, by the depth
+    uint32_t sky = 0x707070;
     const auto picture = [&](uint32_t marked, float side) {
-        mark.body = {side, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.45f, -5, 1};  // it looks at the camera, its nose in the middle
+        mark.body = {side * ahead, 0, 0, 0, 0, 1, 0, 0, 0, 0, ahead, 0, 0, -0.45f, -5, 1};  // it looks at the camera, its nose in the middle
         word(0x9C, kFrame), word(0x9D, 0x040200), word(0xD2, 3), word(0x9E, 0x110000), word(0x9F, 0x040200);
         word(0xD4, 0), word(0xD5, 271 << 10 | 479), word(0x15, 0), word(0x16, 271 << 10 | 479);
         number(0x42, 240), number(0x43, -136), number(0x44, -32767), number(0x45, 2048), number(0x46, 2048), number(0x47, 32767);
@@ -372,7 +377,7 @@ void test_own_car() {
         matrix(0x3A, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
         matrix(0x3C, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
         matrix(0x3E, {1, 0, 0, 0, 0, 1.76f, 0, 0, 0, 0, -1.02f, -1, 0, 0, -1.01f, 0});
-        word(0x18, 1), word(0x5F, 0), number(0x63, 1), number(0x64, 0), number(0x65, 1), word(0x8F, 0), word(0x90, 0x707070), word(0x23, 0), word(0xE7, 0), word(0x50, 1), word(0x58, 0xFF);
+        word(0x18, 1), word(0x5F, 0), number(0x63, 1), number(0x64, 0), number(0x65, 1), word(0x8F, 0), word(0x90, sky), word(0x23, depth), word(0xDE, 7), word(0xE7, 0), word(0x50, 1), word(0x58, 0xFF);
         gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
         gpu->clear({.color = true, .alpha = true, .depth = true});
         word(0x10, 0x080000), word(0x01, kVertices & 0xFFFFFFu), word(0x12, 3 << 7);
@@ -386,9 +391,10 @@ void test_own_car() {
         uint32_t w = 0, h = 0;
         const std::vector<uint32_t> px = gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
         struct Colours {
-            uint32_t car, glass, after;
+            uint32_t car, glass, after, head, tail, brake;  // the lamps: head from ahead, the two others from behind
         };
-        return Colours{px[130 * w + 245] & 0xFFFFFFu, px[110 * w + 230] & 0xFFFFFFu, px[200 * w + 80] & 0xFFFFFFu};
+        const auto at = [&](uint32_t x, uint32_t y) { return px[y * w + x] & 0xFFFFFFu; };
+        return Colours{at(245, 130), at(230, 110), at(80, 200), at(288, 124), at(288, 120), at(288, 128)};
     };
     const auto red = [](uint32_t c) { return (c & 255u) > 120 && (c >> 8 & 255u) < 110 && c >> 16 < 110; };
     const auto early = picture(1, 1), own = picture(1, 1), mirrored = picture(1, -1), game = picture(2, 1);
@@ -403,6 +409,42 @@ void test_own_car() {
     check(blue >> 16 > (blue & 255u) + 40, "it has the colour that was chosen");
     mark.colour = 200;
     check(picture(1, 1).car == blue, "a colour it does not have is its last one");
+
+    // Its lamps. All of this car's have the same glow, so what tells them apart is what is on.
+    depth = 1;
+    sky = 0x202020;
+    const auto bright = [](uint32_t c) { return static_cast<int>((c & 255u) + (c >> 8 & 255u) + (c >> 16)); };
+    const auto lit = [&](float night, bool brake) {
+        mark.night = night;
+        mark.brake = brake;
+        return picture(1, 1);
+    };
+    const int day_head = bright(lit(0, false).head), dusk_head = bright(lit(0.1f, false).head), night_head = bright(lit(1, false).head);
+    check(night_head > 700 && dusk_head > day_head + 20 && night_head > dusk_head + 20, "head lights come on as it gets dark");
+    ahead = -1;
+    const auto day = lit(0, false), night = lit(1, false), day_brake = lit(0, true), night_brake = lit(1, true);
+    check(bright(night.tail) > bright(day.tail) + 60 && bright(night.tail) + 100 < bright(night_brake.brake), "tail lights shine at night, less than a brake light");
+    check(night.brake == day.brake && day_brake.tail == day.tail, "a brake light is out until the car brakes, and a tail light by day");
+    check(bright(day_brake.brake) > 700 && night_brake.brake == day_brake.brake && night_brake.tail == night.tail, "it brakes at night as by day");
+    // A model without brake lights brakes with its tail lights.
+    auto plain = std::make_shared<gt::platform::CarModel>(*model);
+    std::erase_if(plain->draws, [](const auto &d) { return d.lamp == gt::platform::CarModel::kBrake; });
+    const uint32_t whole = mark.model;
+    // With a weak glow the brake light is still the one that is seen.
+    auto weak = std::make_shared<gt::platform::CarModel>(*model);
+    for (auto &material : weak->materials)
+        for (float &glow : material.glow) glow *= 0.025f;  // 4 to 0.1
+    mark.model = gpu->add_car(weak, why);
+    (void)picture(1, 1);
+    const auto out = lit(0, false), faint = lit(1, true);
+    check(bright(faint.tail) > bright(out.tail) + 6 && 2 * (bright(faint.tail) - bright(out.tail)) < bright(faint.brake) - bright(out.brake),
+          "a weak tail light stays far behind a brake light that is as weak");
+    gpu->drop_car(std::exchange(mark.model, gpu->add_car(plain, why)));
+    (void)picture(1, 1);
+    check(lit(0, true).tail == day_brake.brake && lit(1, true).tail == day_brake.brake && lit(1, false).tail == night.tail,
+          "one without brake lights brakes with its tail lights, at night too");
+    gpu->drop_car(std::exchange(mark.model, whole));
+    ahead = 1;
     gpu->drop_car(mark.model);
     for (int i = 0; i < 12; ++i) (void)picture(1, 1);
     check(picture(1, 1).car == 0 && picture(2, 1).car == 0x00FF00u, "a car given back is drawn no more");
@@ -852,6 +894,58 @@ static void test_writing() {
     check(entry.end() == gt::pc::TextEntry::End::Dropped && !window.quit_requested(), "Escape drops it");
 }
 
+// The next click goes to who asked for it (`find click` of the test connection), and the one after it to the game.
+void test_next_click() {
+    gt::platform::Window window;
+    if (!window.create("test", {.internal_scale = 1})) {
+        std::printf("platform_tests: the next click not tested: %s\n", SDL_GetError());
+        return;
+    }
+    auto &mouse = gt::pc::g_menu_mouse;
+    mouse.movie(true); // a page on which the game takes any click
+    const auto size = window.drawable_size();
+    const float x = static_cast<float>(size.width) / 2, y = static_cast<float>(size.height) / 2;
+    const auto press = [&](float at_x, float at_y, bool moved = true, std::uint8_t button = SDL_BUTTON_LEFT) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_MOTION;
+        e.motion.x = at_x, e.motion.y = at_y;
+        if (moved) SDL_PushEvent(&e);
+        for (const bool down : {true, false}) {
+            e = {};
+            e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.button = button;
+            e.button.down = down;
+            e.button.x = at_x, e.button.y = at_y;
+            SDL_PushEvent(&e);
+        }
+        window.pump_events();
+        bool heard = false;
+        for (int frame = 0; frame < 10; ++frame) heard |= mouse.frame(false) != 0;
+        return heard;
+    };
+    std::vector<std::pair<int, int>> taken;
+    check(press(x, y), "the game hears a click");
+    mouse = {};
+    mouse.movie(true);
+    window.next_click([&](int at_x, int at_y) { taken.emplace_back(at_x, at_y); });
+    check(!press(-5, y) && taken.empty(), "one beside the picture is nobody's, and it waits on");
+    check(!press(x, y, true, SDL_BUTTON_RIGHT) && taken.empty(), "nor is the right button the game's meanwhile");
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.integer_y = 1;
+    SDL_PushEvent(&wheel);
+    window.pump_events();
+    check(window.take_mouse().wheel == 0, "nor the wheel");
+    check(!press(x, y) && taken == std::vector{std::pair{240, 136}}, "the game does not hear the one asked for");
+    check(press(x, y, false) && taken.size() == 1, "the next is the game's again, also where the mouse has not moved since");
+    const auto now = window.take_mouse();
+    check(now.inside && now.x == 240 && now.left_pressed == 1, "photo mode hears it there too");
+    window.next_click([&](int, int) { taken.clear(); });
+    window.next_click(nullptr);
+    check(press(x, y) && taken.size() == 1, "taken back");
+    mouse = {};
+}
+
 int main() {
     using namespace gt::platform;
 
@@ -895,6 +989,7 @@ int main() {
     check(window.options().internal_scale == 2, "window options");
     window.destroy();
     test_writing();
+    test_next_click();
 
     const std::string defaults = gt::input_default_controls();
     check(defaults.find("cross = Return, Z, PadA") != std::string::npos, "default controls text");

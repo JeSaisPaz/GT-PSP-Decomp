@@ -476,10 +476,14 @@ fn walk_other_files(root: &Path, out_abs: &Path) -> Result<Vec<(String, Vec<u8>)
         Ok(())
     })?;
     out.sort_by(|a, b| a.0.cmp(&b.0));
+    // Beside `page.toml`, `page/` holds the pictures of the mod's page on the Workshop, which the Studio sends there
+    // by itself; without it the folder is the mod's own. Windows does not tell upper from lower case.
+    let page = out.iter().any(|(rel, _)| rel.eq_ignore_ascii_case("page.toml"));
     out.retain(|(rel, _)| {
         let top = rel.split('/').next().unwrap_or(rel);
         !matches!(top, "scripts" | "patches" | "build" | ".git" | "node_modules" | "target")
             && rel != "mod.toml"
+            && !(page && (top.eq_ignore_ascii_case("page") || top.eq_ignore_ascii_case("page.toml")))
             // Written anew; an unpacked package has the old one.
             && !rel.eq_ignore_ascii_case(AREAS_FILE)
             // The editor's files, which `gtmod new` writes (gtmod/src/new.rs).
@@ -524,13 +528,13 @@ where
                     format!("cannot derive package path for {}", path.display()),
                 )
             })?;
-            let data = fs::read(&path).map_err(|e| archive::io_err(&path, e))?;
-            if data.len() as u64 > Limits::default().max_entry_size {
+            if meta.len() > Limits::default().max_entry_size {
                 return Err(CoreError::new(
                     E_PACKAGE_SIZE,
                     format!("file {rel:?} exceeds entry size limit"),
                 ));
             }
+            let data = fs::read(&path).map_err(|e| archive::io_err(&path, e))?;
             f(rel, data)?;
         } else {
             return Err(CoreError::new(

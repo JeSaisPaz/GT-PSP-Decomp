@@ -252,11 +252,11 @@ fn the_reviewers_token_goes_to_no_other_address() {
     assert!(!ok && refused.contains("only to https://gt.android-dev-network.win"), "{refused}");
 }
 
-#[test]
-fn a_decision_needs_no_pipe_and_output_cannot_steer_the_terminal() {
-    let item = json!({"pending": [{"mod_id": "m", "version": "1.0.0", "name": "a\u{9b}2J\u{202e}b\u{7f}é"}], "mod_id": "m"});
+/// Answers every request with `item`; the bodies of the requests come out of the receiver.
+fn answers(item: Value) -> (String, std::sync::mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
+    let (sent, bodies) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
@@ -269,11 +269,79 @@ fn a_decision_needs_no_pipe_and_output_cannot_steer_the_terminal() {
                 }
                 header.clear();
             }
-            std::io::Read::read_exact(&mut lines, &mut vec![0; length]).unwrap();
+            let mut request = vec![0; length];
+            std::io::Read::read_exact(&mut lines, &mut request).unwrap();
+            let _ = sent.send(String::from_utf8(request).unwrap());
             let body = item.to_string();
             let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         }
     });
+    (address, bodies)
+}
+
+#[test]
+fn a_decision_about_a_page_is_of_the_one_shown_last() {
+    let home = temp("pages-home");
+    let (address, bodies) = answers(json!({"pages": [{"mod_id": "m", "sha256": "abc", "pending": {"bio": "hi"}}]}));
+    let run = |words: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_gtmod"))
+            .arg("admin")
+            .args(words)
+            .args(["--server", &address])
+            .env("HOME", &home)
+            .env_remove("GT_REVIEWER_TOKEN")
+            .env("GT_OWNER_TOKEN", "secret-owner-token")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+        bodies.recv().unwrap()
+    };
+    let sent = |words: &[&str]| serde_json::from_str::<Value>(&run(words)).unwrap();
+    assert_eq!(sent(&["page", "m", "approve"])["sha256"], Value::Null, "nothing was shown");
+    run(&["pages"]);
+    let decided = sent(&["page", "m", "approve", "looks", "fine"]);
+    assert_eq!(decided, json!({"decision": "approve", "reason": "looks fine", "sha256": "abc"}));
+    assert_eq!(sent(&["page", "m", "reject"])["sha256"], Value::Null, "decided: it has to be shown again");
+    run(&["pages"]);
+    assert_eq!(sent(&["page", "m", "hide"])["decision"], "hide");
+    assert_eq!(sent(&["page", "m", "approve"])["sha256"], "abc", "what waits was not decided about");
+    assert_eq!(sent(&["page", "other", "reject"])["sha256"], Value::Null);
+    assert_eq!(sent(&["page", "m", "reject", "--sha256", "def"])["sha256"], "def");
+    assert_eq!(sent(&["page", "m", "always-check"])["decision"], "always_check");
+    assert_eq!(sent(&["page", "m", "trust"])["decision"], "trust");
+}
+
+#[test]
+fn a_decision_about_a_post_is_of_the_one_shown_last() {
+    let home = temp("posts-home");
+    let (address, bodies) = answers(json!({"posts": [{"id": 7, "sha256": "abc", "title": "hi", "video": "v"}]}));
+    let run = |words: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_gtmod"))
+            .arg("admin")
+            .args(words)
+            .args(["--server", &address])
+            .env("HOME", &home)
+            .env_remove("GT_REVIEWER_TOKEN")
+            .env("GT_OWNER_TOKEN", "secret-owner-token")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+        (String::from_utf8(out.stdout).unwrap(), bodies.recv().unwrap())
+    };
+    let sent = |words: &[&str]| serde_json::from_str::<Value>(&run(words).1).unwrap();
+    assert_eq!(sent(&["post", "7", "approve"])["sha256"], Value::Null, "nothing was shown");
+    let shown: Value = serde_json::from_str(&run(&["posts"]).0).unwrap();
+    assert_eq!(shown["posts"][0]["untrusted_mod_data"], json!({"title": "hi", "video": "v"}));
+    assert_eq!(sent(&["post", "7", "approve"]), json!({"decision": "approve", "reason": "", "sha256": "abc"}));
+    assert_eq!(sent(&["post", "7", "hide", "not", "yours"])["reason"], "not yours");
+    let (said, body) = run(&["post", "7", "delete"]);
+    assert_eq!((serde_json::from_str::<Value>(&said).unwrap()["deleted"].clone(), body.as_str()), (json!(true), ""));
+}
+
+#[test]
+fn a_decision_needs_no_pipe_and_output_cannot_steer_the_terminal() {
+    let item = json!({"pending": [{"mod_id": "m", "version": "1.0.0", "name": "a\u{9b}2J\u{202e}b\u{7f}é"}], "mod_id": "m"});
+    let (address, _bodies) = answers(item);
     let (ok, listed) = admin(&["pending", "--server", &address]);
     assert!(ok, "{listed}");
     assert!(!listed.contains(['\u{9b}', '\u{202e}', '\u{7f}']) && listed.contains('é'), "{listed}");

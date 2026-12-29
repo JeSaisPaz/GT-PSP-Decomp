@@ -72,7 +72,7 @@ Value cars(HostContext&, std::span<const Value> args) {
     for (const Value& item : *items)
       if (const Value::List* list = item["cars"].list(); list != nullptr && list->size() <= PageLimits::kCars)
         for (const Value& car : *list)
-          if (car.text() != nullptr) out.push_back(car);
+          if (const Value& id = car.map() != nullptr ? car["carId"] : car; id.text() != nullptr) out.push_back(id);
   return out;
 }
 

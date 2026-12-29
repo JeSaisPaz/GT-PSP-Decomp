@@ -240,34 +240,50 @@ void Window::pump_events() {
     if (entry.active() != SDL_TextInputActive(window_))
         entry.active() ? SDL_StartTextInput(window_) : SDL_StopTextInput(window_);
     if (entry.active()) gt::input_mute();
+    const float density = SDL_GetWindowPixelDensity(window_);
+    const auto in_game = [&](float x, float y) {
+        const WindowSize size = drawable_size();
+        return window_to_game(static_cast<int>(x * density), static_cast<int>(y * density), static_cast<int>(size.width),
+                              static_cast<int>(size.height), options_.integer_scale, options_.internal_scale);
+    };
+    const auto point = [&](float x, float y, float dx, float dy) {
+        const Rect shown = present_rect(480 * options_.internal_scale, 272 * options_.internal_scale);
+        if (shown.w > 0 && shown.h > 0) {
+            const float per_x = 480.0f / static_cast<float>(shown.w), per_y = 272.0f / static_cast<float>(shown.h);
+            mouse_.x = (x * density - static_cast<float>(shown.x)) * per_x;
+            mouse_.y = (y * density - static_cast<float>(shown.y)) * per_y;
+            mouse_.dx += dx * density * per_x;
+            mouse_.dy += dy * density * per_y;
+            mouse_.inside = mouse_.x >= 0 && mouse_.y >= 0 && mouse_.x < 480 && mouse_.y < 272;
+        }
+        mouse.move(in_game(x, y));
+    };
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (entry.active() && write_text(event, entry)) continue;
+        if (next_click_ && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            const auto at = in_game(event.button.x, event.button.y);
+            if (at && event.button.button == SDL_BUTTON_LEFT) {
+                const auto taker = std::exchange(next_click_, nullptr);
+                next_click(nullptr);
+                taker(at->first, at->second);
+            }
+            continue;
+        }
+        if (next_click_ && (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL)) continue;
         if (event.type == SDL_EVENT_QUIT) quit_ = true;
         else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit_ = true;
         else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                  event.key.scancode == SDL_SCANCODE_F11) {
             set_fullscreen(!fullscreen());
         } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
-            const WindowSize size = drawable_size();
-            const float density = SDL_GetWindowPixelDensity(window_);
-            const Rect shown = present_rect(480 * options_.internal_scale, 272 * options_.internal_scale);
-            if (shown.w > 0 && shown.h > 0) {
-                const float per_x = 480.0f / static_cast<float>(shown.w), per_y = 272.0f / static_cast<float>(shown.h);
-                mouse_.x = (event.motion.x * density - static_cast<float>(shown.x)) * per_x;
-                mouse_.y = (event.motion.y * density - static_cast<float>(shown.y)) * per_y;
-                mouse_.dx += event.motion.xrel * density * per_x;
-                mouse_.dy += event.motion.yrel * density * per_y;
-                mouse_.inside = mouse_.x >= 0 && mouse_.y >= 0 && mouse_.x < 480 && mouse_.y < 272;
-            }
-            mouse.move(window_to_game(static_cast<int>(event.motion.x * density), static_cast<int>(event.motion.y * density),
-                                      static_cast<int>(size.width), static_cast<int>(size.height),
-                                      options_.integer_scale, options_.internal_scale));
+            point(event.motion.x, event.motion.y, event.motion.xrel, event.motion.yrel);
         } else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
             mouse.move(std::nullopt);
             mouse_.inside = false;
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
             if (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT) {
+                if (event.button.down) point(event.button.x, event.button.y, 0, 0); // no motion came while next_click_ waited
                 mouse.click(event.button.button == SDL_BUTTON_RIGHT, event.button.down);
                 (event.button.button == SDL_BUTTON_RIGHT ? mouse_.right : mouse_.left) = event.button.down;
                 if (event.button.button == SDL_BUTTON_LEFT && event.button.down) ++mouse_.left_pressed;
@@ -278,8 +294,17 @@ void Window::pump_events() {
         }
     }
     if (!g_mouse_menu || gt::input_capture_state() == gt::CaptureState::Waiting) mouse.off();
-    const bool system_pointer = !mouse.in_menu();
+    const bool system_pointer = next_click_ || !mouse.in_menu();
     if (SDL_CursorVisible() != system_pointer) system_pointer ? SDL_ShowCursor() : SDL_HideCursor();
+}
+
+void Window::next_click(std::function<void(int, int)> taker) {
+    static SDL_Cursor *const cross = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+    next_click_ = std::move(taker);
+    SDL_SetCursor(next_click_ ? cross : SDL_GetDefaultCursor());
+    // A press that brings the window to the front is not told otherwise, and this one often is.
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, next_click_ ? "1" : "0");
+    if (next_click_ && window_ != nullptr) SDL_RaiseWindow(window_);
 }
 
 Window::Mouse Window::take_mouse() {

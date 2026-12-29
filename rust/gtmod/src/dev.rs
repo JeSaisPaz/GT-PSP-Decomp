@@ -1,11 +1,13 @@
 //! `gtmod dev <folder>`: builds the mod, starts the game with it, and at every save builds it again and has the
-//! running game read it anew (the game's test connection, runtime/app/headless_control.hpp).
+//! running game read it anew (the game's test connection, runtime/app/headless_control.hpp). `find`, typed into its
+//! terminal, names the picture of the game that is clicked next.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -138,8 +140,21 @@ fn watch(
     // The socket's folder has done its work: gone now, it cannot stay behind when this program is killed.
     name.remove();
     println!("gtmod: the game runs with {id}; save a file and it is read again");
+    println!("gtmod: type find and press Enter, then click a picture in the game: you get the name to replace it by");
+    let (line, typed) = channel();
+    // In the background of a shell (`gtmod dev my-mod &`) reading the terminal would stop this program.
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGTTIN, libc::SIG_IGN);
+    }
+    thread::spawn(move || std::io::stdin().lines().map_while(Result::ok).all(|text| line.send(text).is_ok()));
+    let mut awaited = false;
     loop {
-        match changed(folder, seen, &mut running) {
+        let alive = || {
+            running()?;
+            find(&typed, &mut awaited, |line| control.command(line)).map_err(|e| format!("the game does not answer: {e}"))
+        };
+        match changed(folder, seen, alive) {
             Ok(now) => seen = now,
             // Closing the game is how this ends.
             Err(end) => {
@@ -155,6 +170,60 @@ fn watch(
         let answer = control.command(&format!("reload {id}")).map_err(|e| format!("the game does not answer: {e}"))?;
         println!("gtmod: {answer}");
     }
+}
+
+/// Has the game wait for a click when the author asked for one, and shows what it found.
+fn find(typed: &Receiver<String>, awaited: &mut bool, mut ask: impl FnMut(&str) -> std::io::Result<String>) -> std::io::Result<()> {
+    for line in typed.try_iter() {
+        match line.trim() {
+            "" => {}
+            "find" => {
+                let answer = ask("find click")?;
+                *awaited = answer.starts_with("ok");
+                println!("gtmod: {}", if *awaited { "click the picture in the game's window, or type find off" } else { &answer });
+            }
+            "find off" => {
+                *awaited = false;
+                println!("gtmod: {}", if ask("find off")?.starts_with("ok") { "the next click is the game's" } else { "no click was asked for" });
+            }
+            other => println!("gtmod: {other}? Type find, or save a file of the mod"),
+        }
+    }
+    if *awaited {
+        let answer = ask("find")?;
+        if answer != "ok waiting" {
+            *awaited = false;
+            found(&answer).iter().for_each(|line| println!("gtmod: {line}"));
+        }
+    }
+    Ok(())
+}
+
+/// The game's answer about a place of the screen for people, the topmost picture first.
+fn found(answer: &str) -> Vec<String> {
+    let Some(pictures) = answer.strip_prefix("ok ").and_then(|json| serde_json::from_str::<Vec<Value>>(json).ok()) else {
+        return vec![answer.to_string()];
+    };
+    let said = pictures.iter().map(|picture| {
+        let text = |field: &str| picture[field].as_str().unwrap_or_default();
+        let size = format!("the game's is {} x {}", picture["width"], picture["height"]);
+        match text("why") {
+            "" if text("name").starts_with("p-") && text("name") != text("palette") => {
+                format!("pictures/replace/{}.png  (a car's paint, in every size; {size})", text("name"))
+            }
+            "" => format!("pictures/replace/{}.png  ({size})", text("name")),
+            "text" => "a letter of a text: a mod cannot replace it".into(),
+            "mod" => format!("{}: not the game's", text("file")),
+            "mod_car" => "a mod's car: its pictures are in its model".into(),
+            _ => "made by the game while it runs (a film, a copy of the screen), with another name each time: a mod cannot replace it".into(),
+        }
+    });
+    let mut lines: Vec<String> =
+        said.enumerate().map(|(n, line)| if n == 0 { line } else { format!("  under it: {line}") }).collect();
+    if lines.is_empty() {
+        lines.push("no picture there, only colour".into());
+    }
+    lines
 }
 
 /// `gtmod build`, its errors as `file:line:column: what`.
@@ -467,6 +536,50 @@ mod tests {
         fs::write(dir.join("scripts/main.ts"), "ab").unwrap();
         assert!(changed(&dir, seen, || Ok(())).unwrap().values().any(|(_, len)| *len == 2));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_click_is_asked_for_once_and_its_pictures_are_named() {
+        let (line, typed) = channel();
+        let mut awaited = false;
+        let mut asked = Vec::new();
+        let mut game = |answers: &[&str], awaited: &mut bool| {
+            let mut answers = answers.iter();
+            asked.clear();
+            find(&typed, awaited, |line| {
+                asked.push(line.to_string());
+                Ok(answers.next().expect("one more question").to_string())
+            })
+            .unwrap();
+            asked.clone()
+        };
+        assert!(game(&[], &mut awaited).is_empty(), "nobody asked for anything");
+        line.send(" find ".into()).unwrap();
+        assert_eq!(game(&["ok 5", "ok waiting"], &mut awaited), ["find click", "find"]);
+        assert_eq!(game(&["ok []"], &mut awaited), ["find"]);
+        line.send("find".into()).unwrap();
+        line.send("find off".into()).unwrap();
+        assert_eq!(game(&["ok 5", "ok 6"], &mut awaited), ["find click", "find off"], "given up");
+        assert!(game(&[], &mut awaited).is_empty(), "one click, one answer");
+        line.send("find".into()).unwrap();
+        assert_eq!(game(&["error: this program has no window to click in"], &mut awaited), ["find click"]);
+        assert!(!awaited);
+    }
+
+    #[test]
+    fn found_pictures_are_the_files_a_mod_needs() {
+        let answer = r#"ok [{"why":"text","key":"32x32-0123456789abcdef","width":32,"height":32},
+            {"name":"p-0123456789abcdef-00ff03","palette":"p-0123456789abcdef-00ff03-128x64","key":"128x64-0123456789abcdef","width":128,"height":64},
+            {"name":"p-0123456789abcdef-00ff03-8x8","palette":"p-0123456789abcdef-00ff03-8x8","key":"8x8-0123456789abcdef","width":8,"height":8},
+            {"why":"mod","file":"my-mod/pictures/flag.png","key":"8x8-0123456789abcdee","width":8,"height":8}]"#;
+        let lines = found(answer);
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].contains("cannot replace"), "{}", lines[0]);
+        assert!(lines[1].starts_with("  under it: pictures/replace/p-0123456789abcdef-00ff03.png  (a car's paint"), "{}", lines[1]);
+        assert!(lines[2].starts_with("  under it: pictures/replace/p-0123456789abcdef-00ff03-8x8.png  (the game's is 8 x 8"), "{}", lines[2]);
+        assert!(lines[3].contains("my-mod/pictures/flag.png"), "{}", lines[3]);
+        assert_eq!(found("ok []"), ["no picture there, only colour"]);
+        assert_eq!(found("error: no"), ["error: no"]);
     }
 
     #[test]

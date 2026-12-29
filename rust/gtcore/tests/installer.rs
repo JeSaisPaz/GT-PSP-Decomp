@@ -1,8 +1,12 @@
+mod common {
+    pub mod iso;
+}
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use gtcore::converters::{self, ConverterRegistry};
-use gtcore::installer::{E_CACHE_INTEGRITY, Installer, extract_vol_recipe};
+use gtcore::installer::{E_CACHE_INTEGRITY, E_INSTALL_IO, Installer, extract_vol_recipe};
 use gtcore::recipe::{
     E_RECIPE_CONVERTER, RECIPE_SCHEMA, Recipe, RecipeOutput, RecipeSource, RecipeStep,
     SourceFormat, StepOp,
@@ -230,4 +234,67 @@ fn gt_vol_sample_extraction_uses_checksum_and_cache() {
     assert_eq!(second.converters_run, 0);
     assert_eq!(second.outputs, first.outputs);
     let _ = fs::remove_dir_all(root);
+}
+
+/// A full disk or a file in the way must not leave half of a new version among the old files.
+#[test]
+fn an_installation_that_fails_leaves_the_files_of_the_one_before() {
+    let root = temp_dir("group");
+    let source = root.join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("in.txt"), b"new").unwrap();
+    let digest = converters::source_digest(&source, SourceFormat::ExtractedDir).unwrap();
+    let mut recipe = recipe_for(SourceFormat::ExtractedDir, &digest, "in.txt", "report.json");
+    let output = |path: &str| RecipeOutput { artifact: "raw".to_string(), path: path.to_string() };
+    recipe.outputs = vec![output("report.json"), output("report.txt"), output("sub/last.txt")];
+    let dest = root.join("dest");
+    fs::create_dir_all(&dest).unwrap();
+    fs::write(dest.join("report.json"), "old").unwrap();
+    // No folder can be made here.
+    fs::write(dest.join("sub"), "a file").unwrap();
+    let install = || Installer::new().install(&recipe, &source, &dest, &root.join("cache"));
+
+    assert_eq!(install().unwrap_err().code, E_INSTALL_IO);
+    assert_eq!(fs::read(dest.join("report.json")).unwrap(), b"old");
+    assert_eq!(fs::read_dir(&dest).unwrap().count(), 2, "leftovers");
+
+    fs::remove_file(dest.join("sub")).unwrap();
+    for cached in [false, true] {
+        assert_eq!(install().unwrap().cache_hit, cached);
+        for file in ["report.json", "report.txt", "sub/last.txt"] {
+            assert_eq!(fs::read(dest.join(file)).unwrap(), b"new", "{file}");
+        }
+    }
+    assert_eq!(fs::read_dir(&dest).unwrap().count(), 3, "leftovers");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_file_is_taken_out_of_an_image_and_a_length_past_its_end_is_not_believed() {
+    let root = temp_dir("iso");
+    let path = root.join("game.iso");
+    let data = b"the file in the image";
+    let mut image = common::iso::image(&[("PSP_GAME/DATA.BIN", data)]);
+    let extract = |image: &[u8]| {
+        fs::write(&path, image).unwrap();
+        converters::extract_source_bytes(&path, SourceFormat::GtPspIso, "PSP_GAME/data.bin")
+    };
+    assert_eq!(extract(&image).unwrap(), data);
+
+    // The length in the file's directory record, 23 bytes before its name.
+    let name = image.windows(8).position(|w| w == b"DATA.BIN").unwrap();
+    image[name - 23..name - 19].copy_from_slice(&u32::MAX.to_le_bytes());
+    let error = extract(&image).unwrap_err();
+    assert_eq!(error.code, converters::E_SOURCE_FORMAT, "{error}");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_small_file_that_unpacks_to_gigabytes_is_refused() {
+    let mut bomb = zstd::stream::Encoder::new(Vec::new(), 1).unwrap();
+    std::io::copy(&mut std::io::Read::take(std::io::repeat(0), (256 << 20) + 1), &mut bomb).unwrap();
+    let error = ConverterRegistry::builtin().apply(StepOp::Reencode, "zstd-decompress", &bomb.finish().unwrap()).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+    let packed = zstd::stream::encode_all(&b"small"[..], 1).unwrap();
+    assert_eq!(ConverterRegistry::builtin().apply(StepOp::Reencode, "zstd-decompress", &packed).unwrap(), b"small");
 }

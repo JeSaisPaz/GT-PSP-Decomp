@@ -132,6 +132,30 @@ fn controls_path_is_validated() {
     assert_eq!(s.validate().unwrap_err().code, gtcore::settings::E_SETTINGS_FIELD);
     s.controls = "x".repeat(261);
     assert_eq!(s.validate().unwrap_err().code, gtcore::settings::E_SETTINGS_FIELD);
+    // The Options page writes this file: it stays in the game's folder.
+    for outside in ["../settings.json", "/etc/passwd", "C:/Windows/win.ini", "a/../../b"] {
+        s.controls = outside.to_string();
+        assert_eq!(s.validate().unwrap_err().code, gtcore::settings::E_SETTINGS_FIELD, "{outside}");
+    }
+}
+
+/// A file changed by hand: the other choices in it are the player's and stay.
+#[test]
+fn a_bad_controls_path_in_a_file_costs_nothing_else() {
+    let dir = temp_path("bad-controls");
+    let path = dir.join("settings.json");
+    fs::create_dir_all(&dir).unwrap();
+    for bad in ["./controls.ini", "../pads/wheel.ini", "C:\\Users\\me\\wheel.ini", ""] {
+        let mut file = Settings::default();
+        file.resolution = 1440;
+        file.controls = bad.to_string();
+        fs::write(&path, file.to_json()).unwrap();
+        let read = Settings::load_or_default(&path, true).unwrap();
+        assert_eq!((read.resolution, read.controls.as_str()), (1440, "controls.ini"), "{bad}");
+        assert!(path.is_file(), "{bad}: set aside");
+        assert!(file.save_atomic(&path).is_err(), "{bad}: saved");
+    }
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[test]

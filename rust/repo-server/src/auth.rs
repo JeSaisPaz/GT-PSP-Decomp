@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::config::{now_unix, Config};
-use crate::db::{PublicUser, User};
+use crate::db::{GithubReturn, NewSession, OAuthState, PublicUser, Purpose, Session, User};
 use crate::error::{json_body, ApiError};
 use crate::state::AppState;
 
@@ -19,17 +19,17 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn random_hex(bytes: usize) -> Result<String, ApiError> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, ApiError> {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).map_err(|_| ApiError::internal("secure random source unavailable"))?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn hash_eq(expected: &str, actual: &str) -> bool {
+pub(crate) fn hash_eq(expected: &str, actual: &str) -> bool {
     expected.len() == actual.len() && bool::from(expected.as_bytes().ct_eq(actual.as_bytes()))
 }
 
-fn new_token_pair() -> Result<(String, String, String), ApiError> {
+pub(crate) fn new_token_pair() -> Result<(String, String, String), ApiError> {
     let id = random_hex(16)?;
     let secret = random_hex(32)?;
     let token = format!("{id}.{secret}");
@@ -37,7 +37,7 @@ fn new_token_pair() -> Result<(String, String, String), ApiError> {
     Ok((id, token, hash))
 }
 
-fn split_token(token: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_token(token: &str) -> Option<(&str, &str)> {
     let (id, secret) = token.split_once('.')?;
     if id.len() == 32
         && secret.len() == 64
@@ -79,9 +79,16 @@ pub fn bearer_token(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     Ok(Some(token.to_string()))
 }
 
-/// Resolve an optional bearer token into a user. Missing auth is `Ok(None)`;
+/// A session to store, and the token that opens it.
+pub(crate) fn new_session(state: &AppState) -> Result<(String, NewSession), ApiError> {
+    let (id, token, token_hash) = new_token_pair()?;
+    let now = state.now();
+    Ok((token, NewSession { id, token_hash, now, expires_at: now.saturating_add(state.config.session_ttl_secs) }))
+}
+
+/// Resolve an optional bearer token into its session. Missing auth is `Ok(None)`;
 /// malformed/expired/unknown tokens are `401`.
-pub fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Option<User>, ApiError> {
+pub fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Option<Session>, ApiError> {
     let Some(token) = bearer_token(headers)? else {
         return Ok(None);
     };
@@ -90,40 +97,62 @@ pub fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<Option<User
     };
     let computed = sha256_hex(token.as_bytes());
     let now = state.now();
-    let user = state
+    let session = state
         .db
         .session_user(id, now, |stored| hash_eq(stored, &computed))
         .map_err(|_| ApiError::internal("session lookup failed"))?;
-    match user {
-        Some(user) => Ok(Some(user)),
+    match session {
+        Some(session) => Ok(Some(session)),
         None => Err(ApiError::unauthorized("invalid_token", "session token is invalid or expired")),
     }
 }
 
-pub fn require_user(state: &AppState, headers: &HeaderMap) -> Result<User, ApiError> {
+fn require_session(state: &AppState, headers: &HeaderMap) -> Result<Session, ApiError> {
     authenticate(state, headers)?
         .ok_or_else(|| ApiError::unauthorized("unauthorized", "authentication required"))
 }
 
-pub fn is_admin(state: &AppState, user: &User) -> bool {
+pub fn require_user(state: &AppState, headers: &HeaderMap) -> Result<User, ApiError> {
+    Ok(require_session(state, headers)?.user)
+}
+
+/// Only a session of the site may change the account: a program's token lies in a file.
+pub fn require_site(state: &AppState, headers: &HeaderMap) -> Result<Session, ApiError> {
+    let session = require_session(state, headers)?;
+    if !session.site {
+        return Err(ApiError::forbidden("site_only", "only a session of the site may do this"));
+    }
+    Ok(session)
+}
+
+pub fn is_admin(state: &AppState, session: &Session) -> bool {
     // Admin authority comes from configuration and is bound only to the
-    // immutable numeric GitHub user id (never the mutable login or a DB flag).
-    state.config.admin_ids.contains(&user.github_id)
+    // immutable numeric GitHub user id (never the mutable login or a DB flag),
+    // shown by GitHub itself for this session: a password is not enough.
+    session.by_github && state.config.admin_ids.contains(&session.user.github_id)
 }
 
 pub fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<User, ApiError> {
-    let user = require_user(state, headers)?;
-    if !is_admin(state, &user) {
+    let session = require_session(state, headers)?;
+    if !is_admin(state, &session) {
         return Err(ApiError::forbidden("admin_required", "administrator privileges required"));
     }
-    Ok(user)
+    Ok(session.user)
 }
 
 /// The address rate limits count against: the peer, or, when the peer is a configured proxy,
 /// the address that proxy put into the configured header. From anybody else the header is ignored.
-pub struct ClientIp(pub String);
+pub struct ClientIp {
+    pub address: String,
+    /// The site asks for itself, to fill its cache, and not for a visitor.
+    pub site_itself: bool,
+}
 
 fn resolve_client_ip(config: &Config, peer: Option<IpAddr>, headers: &HeaderMap) -> String {
+    let visitor = headers.get(VISITOR_HEADER).and_then(|v| v.to_str().ok()?.trim().parse().ok());
+    if let Some(visitor) = visitor.filter(|_| is_site(config, headers)) {
+        return rate_key(visitor);
+    }
     let Some(peer) = peer else {
         return "local".to_string();
     };
@@ -141,6 +170,17 @@ fn resolve_client_ip(config: &Config, peer: Option<IpAddr>, headers: &HeaderMap)
         }
     }
     rate_key(peer)
+}
+
+/// The site shows its secret; then the address it names in the other header counts.
+const SITE_HEADER: &str = "x-gtb-site";
+const VISITOR_HEADER: &str = "x-gtb-visitor";
+
+fn is_site(config: &Config, headers: &HeaderMap) -> bool {
+    match (&config.site_secret, headers.get(SITE_HEADER)) {
+        (Some(secret), Some(shown)) => hash_eq(&sha256_hex(secret.as_bytes()), &sha256_hex(shown.as_bytes())),
+        _ => false,
+    }
 }
 
 /// One IPv6 customer holds at least a /64, so that is what counts as one address.
@@ -168,13 +208,16 @@ impl FromRequestParts<Arc<AppState>> for ClientIp {
                     .get::<axum::extract::connect_info::MockConnectInfo<SocketAddr>>()
                     .map(|axum::extract::connect_info::MockConnectInfo(addr)| addr.ip())
             });
-        let ip = resolve_client_ip(&state.config, peer, &parts.headers);
-        async move { Ok(ClientIp(ip)) }
+        let connect = ClientIp {
+            address: resolve_client_ip(&state.config, peer, &parts.headers),
+            site_itself: !parts.headers.contains_key(VISITOR_HEADER) && is_site(&state.config, &parts.headers),
+        };
+        async move { Ok(connect) }
     }
 }
 
 pub fn client_ip(connect: &ClientIp) -> String {
-    connect.0.clone()
+    connect.address.clone()
 }
 
 /// Whoever may review: the owner (an admin session) or the reviewer (its static token,
@@ -237,6 +280,21 @@ impl FromRequestParts<Arc<AppState>> for AdminUser {
     }
 }
 
+/// A session of the site; see [`require_site`].
+pub struct SiteSession(pub Session);
+
+impl FromRequestParts<Arc<AppState>> for SiteSession {
+    type Rejection = ApiError;
+
+    fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &Arc<AppState>,
+    ) -> impl std::future::Future<Output = Result<Self, Self::Rejection>> + Send {
+        let result = require_site(state, &parts.headers);
+        async move { result.map(SiteSession) }
+    }
+}
+
 /// Optional authentication for public endpoints; malformed/expired tokens are
 /// still rejected before the body is read.
 pub struct OptionalUser(pub Option<User>);
@@ -249,7 +307,7 @@ impl FromRequestParts<Arc<AppState>> for OptionalUser {
         state: &Arc<AppState>,
     ) -> impl std::future::Future<Output = Result<Self, Self::Rejection>> + Send {
         let result = authenticate(state, &parts.headers);
-        async move { result.map(OptionalUser) }
+        async move { result.map(|session| OptionalUser(session.map(|session| session.user))) }
     }
 }
 
@@ -301,21 +359,9 @@ pub struct StartQuery {
     pub code_challenge: String,
 }
 
-/// `GET /auth/github/start?redirect_uri=http://127.0.0.1:<port>/cb&state=<nonce>&code_challenge=<hash>`
-pub async fn start(
-    State(state): State<Arc<AppState>>,
-    connect: ClientIp,
-    query: Result<Query<StartQuery>, axum::extract::rejection::QueryRejection>,
-) -> Result<Response, ApiError> {
-    let Query(query) = query.map_err(|_| ApiError::bad_request("invalid_query", "redirect_uri, state and code_challenge are required"))?;
-    let now = state.now();
-    let ip = client_ip(&connect);
-    if !state
-        .limiter
-        .check(&format!("auth_start:{ip}"), now, state.config.rate_window_secs, state.config.start_rate_limit)
-    {
-        return Err(ApiError::rate_limited("too many OAuth start requests"));
-    }
+/// The limit and the form of what a program begins a sign-in with.
+fn check_start(state: &AppState, connect: &ClientIp, query: &StartQuery) -> Result<(), ApiError> {
+    limit_start(state, connect)?;
     validate_client_state(&query.state)?;
     validate_redirect_uri(&query.redirect_uri)?;
     if query.code_challenge.len() != 64
@@ -323,31 +369,126 @@ pub async fn start(
     {
         return Err(ApiError::bad_request("invalid_challenge", "code_challenge must be 64 lowercase hex digits"));
     }
+    Ok(())
+}
 
-    let flow_state = random_hex(24)?;
-    let flow_hash = sha256_hex(flow_state.as_bytes());
+pub(crate) fn limit_start(state: &AppState, connect: &ClientIp) -> Result<(), ApiError> {
+    let key = format!("auth_start:{}", client_ip(connect));
+    if !state.limiter.check(&key, state.now(), state.config.rate_window_secs, state.config.start_rate_limit) {
+        return Err(ApiError::rate_limited("too many OAuth start requests"));
+    }
+    Ok(())
+}
+
+fn found(address: &str) -> Result<Response, ApiError> {
+    let mut response = (StatusCode::FOUND, ()).into_response();
+    response.headers_mut().insert(
+        header::LOCATION,
+        HeaderValue::from_str(address).map_err(|_| ApiError::internal("could not build redirect"))?,
+    );
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+/// How a state of the site begins, so that the callback knows where to send a browser whose state is
+/// lost or too old. Whoever makes one up only gets to see the site's words for it.
+const SITE_STATE: &str = "site-";
+
+/// Begins a way to GitHub; returns the address the browser goes to.
+pub(crate) fn begin_github(state: &AppState, begun: &OAuthState) -> Result<String, ApiError> {
+    let mark = if begun.purpose == Purpose::Program { "" } else { SITE_STATE };
+    let flow_state = format!("{mark}{}", random_hex(24)?);
+    let now = state.now();
     let expires = now.saturating_add(state.config.oauth_state_ttl_secs);
-    state
-        .db
-        .create_oauth_state(&flow_hash, &query.state, &query.redirect_uri, &query.code_challenge, now, expires)?;
-
+    state.db.create_oauth_state(&sha256_hex(flow_state.as_bytes()), begun, now, expires)?;
     let callback_uri = format!("{}/auth/github/callback", state.config.public_url);
-    let authorize_url = format!(
+    Ok(format!(
         "{}?client_id={}&redirect_uri={}&scope={}&state={}&allow_signup=false",
         state.config.github_authorize_url,
         percent_encode(&state.config.github_client_id),
         percent_encode(&callback_uri),
         percent_encode("read:user"),
         percent_encode(&flow_state),
-    );
-    let mut response = (StatusCode::FOUND, ()).into_response();
-    response.headers_mut().insert(
-        header::LOCATION,
-        HeaderValue::from_str(&authorize_url)
-            .map_err(|_| ApiError::internal("could not build authorize redirect"))?,
-    );
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    ))
+}
+
+type StartParams = Result<Query<StartQuery>, axum::extract::rejection::QueryRejection>;
+
+fn start_query(query: StartParams) -> Result<StartQuery, ApiError> {
+    query
+        .map(|Query(query)| query)
+        .map_err(|_| ApiError::bad_request("invalid_query", "redirect_uri, state and code_challenge are required"))
+}
+
+/// `GET /auth/github/start?redirect_uri=http://127.0.0.1:<port>/cb&state=<nonce>&code_challenge=<hash>`
+pub async fn start(
+    State(state): State<Arc<AppState>>,
+    connect: ClientIp,
+    query: StartParams,
+) -> Result<Response, ApiError> {
+    let query = start_query(query)?;
+    check_start(&state, &connect, &query)?;
+    found(&begin_github(
+        &state,
+        &OAuthState {
+            code_challenge: query.code_challenge,
+            client_state: query.state,
+            redirect_uri: query.redirect_uri,
+            purpose: Purpose::Program,
+            user_id: None,
+            proof: String::new(),
+            browser_hash: String::new(),
+        },
+    )?)
+}
+
+/// `GET /auth/start`, with the same parameters: the program's user signs in on the site, with a
+/// password or GitHub, and the site ends it with [`grant`].
+pub async fn start_on_site(
+    State(state): State<Arc<AppState>>,
+    connect: ClientIp,
+    query: StartParams,
+) -> Result<Response, ApiError> {
+    let query = start_query(query)?;
+    check_start(&state, &connect, &query)?;
+    found(&format!(
+        "{}/signin?redirect_uri={}&state={}&code_challenge={}",
+        state.config.site_url,
+        percent_encode(&query.redirect_uri),
+        percent_encode(&query.state),
+        percent_encode(&query.code_challenge)
+    ))
+}
+
+/// `POST /auth/grant {redirect_uri, state, code_challenge}` -> `{code}`: the one-time code that
+/// [`exchange`] takes, for the program that began at [`start_on_site`].
+pub async fn grant(
+    State(state): State<Arc<AppState>>,
+    connect: ClientIp,
+    SiteSession(session): SiteSession,
+    body: Result<Json<StartQuery>, axum::extract::rejection::JsonRejection>,
+) -> Result<Response, ApiError> {
+    let query = json_body(body)?;
+    check_start(&state, &connect, &query)?;
+    let (id, code, code_hash) = new_token_pair()?;
+    let now = state.now();
+    state.db.create_exchange_code(
+        &id,
+        &code_hash,
+        session.user.id,
+        Some(&session),
+        &query.redirect_uri,
+        &query.state,
+        &query.code_challenge,
+        now,
+        now.saturating_add(state.config.exchange_ttl_secs),
+    )?;
+    Ok(no_store(serde_json::json!({ "code": code })))
+}
+
+/// An answer nobody may keep.
+pub(crate) fn no_store(body: impl Serialize) -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -482,25 +623,37 @@ pub async fn callback(
         return Err(ApiError::rate_limited("too many OAuth callback requests"));
     }
     let Query(query) = query.map_err(|_| ApiError::bad_request("invalid_query", "missing callback parameters"))?;
+    let of_site = query.state.as_ref().is_some_and(|s| s.starts_with(SITE_STATE));
+    let lost = || match of_site {
+        true => found(&format!("{}/signin/github?error=oauth_bad_state", state.config.site_url)),
+        false => Err(ApiError::bad_request("oauth_bad_state", "OAuth state is missing, expired or already used")),
+    };
+    let flow_hash = query.state.filter(|s| !s.is_empty()).map(|s| sha256_hex(s.as_bytes()));
     let Some(code) = query.code.filter(|c| !c.is_empty()) else {
-        return Err(ApiError::bad_request("missing_code", "GitHub code is required"));
+        // Cancelled at GitHub: the site has words for that.
+        let purpose = flow_hash.map(|hash| state.db.oauth_purpose(&hash, now)).transpose()?.flatten();
+        return match purpose {
+            Some(purpose) if purpose != Purpose::Program => back_to_site(&state, purpose, "error", "github_denied"),
+            None if of_site => lost(),
+            _ => Err(ApiError::bad_request("missing_code", "GitHub code is required")),
+        };
     };
-    let Some(flow_state) = query.state.filter(|s| !s.is_empty()) else {
-        return Err(ApiError::bad_request("oauth_bad_state", "OAuth state is missing or unknown"));
+    let begun = flow_hash.map(|hash| state.db.take_oauth_state(&hash, now)).transpose()?.flatten();
+    let Some(oauth) = begun else {
+        return lost();
     };
-    let flow_hash = sha256_hex(flow_state.as_bytes());
-    let oauth = state
-        .db
-        .take_oauth_state(&flow_hash, now)?
-        .ok_or_else(|| ApiError::bad_request("oauth_bad_state", "OAuth state is missing, expired or already used"))?;
 
-    let redirect_uri = format!("{}/auth/github/callback", state.config.public_url);
-    let access_token = exchange_github_code(state.clone(), code, redirect_uri).await?;
-    let github_user = fetch_github_user(state.clone(), access_token).await?;
-    let github_id = github_id_string(&github_user.id)
-        .ok_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "github_bad_response", "GitHub user id was invalid"))?;
+    let account = github_account(&state, code).await;
+    if oauth.purpose != Purpose::Program {
+        let purpose = oauth.purpose;
+        return match account {
+            Ok(account) => back_to_site(&state, purpose, "code", &keep_return(&state, oauth, account)?),
+            Err(error) => back_to_site(&state, purpose, "error", &error.code),
+        };
+    }
+    let (github_id, login) = account?;
     let is_admin = state.config.admin_ids.contains(&github_id);
-    let user = state.db.upsert_user(&github_id, &github_user.login, is_admin, now)?;
+    let user = state.db.upsert_user(&github_id, &login, is_admin, now)?;
 
     let (id, code_token, code_hash) = new_token_pair()?;
     let expires = now.saturating_add(state.config.exchange_ttl_secs);
@@ -508,25 +661,59 @@ pub async fn callback(
         &id,
         &code_hash,
         user.id,
+        None,
         &oauth.redirect_uri,
         &oauth.client_state,
         &oauth.code_challenge,
         now,
         expires,
     )?;
-    let location = format!(
+    found(&format!(
         "{}?code={}&state={}",
         oauth.redirect_uri,
         percent_encode(&code_token),
         percent_encode(&oauth.client_state)
-    );
-    let mut response = (StatusCode::FOUND, ()).into_response();
-    response.headers_mut().insert(
-        header::LOCATION,
-        HeaderValue::from_str(&location).map_err(|_| ApiError::internal("could not build loopback redirect"))?,
-    );
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    ))
+}
+
+/// Number and login of who allowed it at GitHub.
+async fn github_account(state: &Arc<AppState>, code: String) -> Result<(String, String), ApiError> {
+    let redirect_uri = format!("{}/auth/github/callback", state.config.public_url);
+    let access_token = exchange_github_code(state.clone(), code, redirect_uri).await?;
+    let github_user = fetch_github_user(state.clone(), access_token).await?;
+    let github_id = github_id_string(&github_user.id)
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_GATEWAY, "github_bad_response", "GitHub user id was invalid"))?;
+    Ok((github_id, github_user.login))
+}
+
+/// Nothing is done yet: whoever holds the browser this came back to need not be who began it. The
+/// code only counts together with that browser's secret (`account_routes::github_finish`).
+fn keep_return(state: &AppState, begun: OAuthState, (github_id, github_login): (String, String)) -> Result<String, ApiError> {
+    let (id, code, code_hash) = new_token_pair()?;
+    let now = state.now();
+    let back = GithubReturn {
+        id,
+        code_hash,
+        browser_hash: begun.browser_hash,
+        purpose: begun.purpose,
+        user_id: begun.user_id,
+        proof: begun.proof,
+        github_id,
+        github_login,
+        // Time to type a new password.
+        expires_at: now.saturating_add(state.config.oauth_state_ttl_secs),
+    };
+    state.db.create_github_return(&back, now)?;
+    Ok(code)
+}
+
+fn back_to_site(state: &AppState, purpose: Purpose, key: &str, value: &str) -> Result<Response, ApiError> {
+    found(&format!(
+        "{}/signin/github?{key}={}&purpose={}",
+        state.config.site_url,
+        percent_encode(value),
+        purpose.as_str()
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -547,7 +734,6 @@ pub struct ExchangeResponse {
 pub async fn exchange(
     State(state): State<Arc<AppState>>,
     connect: ClientIp,
-    headers: HeaderMap,
     body: Result<Json<ExchangeRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Response, ApiError> {
     let request = json_body(body)?;
@@ -566,31 +752,16 @@ pub async fn exchange(
         return Err(ApiError::unauthorized("invalid_exchange_code", "exchange code is invalid or expired"));
     };
     let code_hash = sha256_hex(request.code.as_bytes());
-    let consumed = state.db.consume_exchange_code(id, now, |stored| hash_eq(stored, &code_hash))?;
-    let Some(record) = consumed else {
-        return Err(ApiError::unauthorized("invalid_exchange_code", "exchange code is invalid or expired"));
-    };
-    if !request.code_verifier.is_some_and(|v| hash_eq(&record.code_challenge, &sha256_hex(v.as_bytes()))) {
-        return Err(ApiError::unauthorized("invalid_exchange_code", "exchange code is invalid or expired"));
-    }
+    let challenge = request.code_verifier.map(|verifier| sha256_hex(verifier.as_bytes()));
+    let (token, session) = new_session(&state)?;
     let user = state
         .db
-        .find_user_by_id(record.user_id)?
-        .ok_or_else(|| ApiError::unauthorized("invalid_exchange_code", "exchange code user no longer exists"))?;
-    let (session_id, session_token, session_hash) = new_token_pair()?;
-    let expires_at = now.saturating_add(state.config.session_ttl_secs);
-    state
-        .db
-        .create_session(&session_id, &session_hash, user.id, now, expires_at)?;
-    let mut response = Json(ExchangeResponse {
-        token: session_token,
+        .exchange_code(id, |stored| hash_eq(stored, &code_hash), challenge.as_deref(), &session)?
+        .ok_or_else(|| ApiError::unauthorized("invalid_exchange_code", "exchange code is invalid or expired"))?;
+    Ok(no_store(ExchangeResponse {
+        token,
         token_type: "bearer",
-        expires_at,
+        expires_at: session.expires_at,
         user: PublicUser::from(&user),
-    })
-    .into_response();
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    // Suppress unused header map warning while keeping the extractor for symmetry.
-    let _ = headers;
-    Ok(response)
+    }))
 }

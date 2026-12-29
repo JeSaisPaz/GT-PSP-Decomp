@@ -40,6 +40,27 @@ CREATE TABLE IF NOT EXISTS sessions (
     revoked_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    code_hash TEXT NOT NULL,
+    used_at INTEGER,
+    PRIMARY KEY (user_id, code_hash)
+);
+
+-- What GitHub said to a sign-in, a link or a new password begun on the site, until the browser that
+-- began it asks for it.
+CREATE TABLE IF NOT EXISTS github_returns (
+    id TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    browser_hash TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    user_id INTEGER,
+    proof TEXT NOT NULL,
+    github_id TEXT NOT NULL,
+    github_login TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS mods (
     id TEXT PRIMARY KEY,
     owner_id INTEGER NOT NULL REFERENCES users(id),

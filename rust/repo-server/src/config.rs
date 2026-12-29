@@ -8,11 +8,19 @@ use gtcore::archive::MAX_MOD_BYTES;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
 pub const DEFAULT_PUBLIC_URL: &str = "http://127.0.0.1:8787";
+pub const DEFAULT_SITE_URL: &str = "https://gtbeyond.android-dev-network.win";
 pub const DEFAULT_DB_PATH: &str = "work/repo-server/repo.sqlite3";
 pub const DEFAULT_STORAGE_DIR: &str = "work/repo-server/storage";
 pub const DEFAULT_GITHUB_AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
 pub const DEFAULT_GITHUB_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 pub const DEFAULT_GITHUB_USER_URL: &str = "https://api.github.com/user";
+/// Where README and releases of a mod's repository are read, and where GitHub keeps the files of releases.
+pub const GITHUB_API_URL: &str = "https://api.github.com";
+pub const GITHUB_RAW_URL: &str = "https://raw.githubusercontent.com";
+pub const GITHUB_DOWNLOAD_URLS: [&str; 2] =
+    ["https://release-assets.githubusercontent.com", "https://objects.githubusercontent.com"];
+/// What a repository gets to say what is new; its file then has the grace of an upload to begin.
+pub const DEFAULT_GITHUB_WAIT_SECS: u64 = 10;
 pub const DEFAULT_CLIENT_IP_HEADER: &str = "cf-connecting-ip";
 pub const DEFAULT_SESSION_TTL_SECS: i64 = 24 * 3600;
 pub const DEFAULT_OAUTH_STATE_TTL_SECS: i64 = 10 * 60;
@@ -21,6 +29,9 @@ pub const DEFAULT_EXCHANGE_TTL_SECS: i64 = 2 * 60;
 pub const DEFAULT_MAX_UPLOAD_BYTES: usize = MAX_MOD_BYTES as usize;
 pub const DEFAULT_RATE_WINDOW_SECS: i64 = 3600;
 pub const DEFAULT_START_RATE_LIMIT: usize = 30;
+/// New accounts of one address, and its sign-ins with a password, a recovery code or GitHub.
+pub const DEFAULT_SIGNUP_RATE_LIMIT: usize = 5;
+pub const DEFAULT_SIGNIN_RATE_LIMIT: usize = 30;
 pub const DEFAULT_EXCHANGE_RATE_LIMIT: usize = 30;
 pub const DEFAULT_UPLOAD_RATE_LIMIT: usize = 20;
 pub const DEFAULT_REPORT_RATE_LIMIT: usize = 5;
@@ -57,11 +68,21 @@ pub struct Config {
     /// What the owner's signatures are checked against: built in, from `gtcore`'s `owner_keys.txt`.
     pub owner_keys: Keys,
     pub public_url: String,
+    /// Where accounts are made and signed in to.
+    pub site_url: String,
+    /// What the site proves itself with when it names a visitor's address; `None`: nobody is believed.
+    pub site_secret: Option<String>,
     pub github_client_id: String,
     pub github_client_secret: String,
     pub github_authorize_url: String,
     pub github_token_url: String,
     pub github_user_url: String,
+    pub github_api_url: String,
+    pub github_raw_url: String,
+    pub github_download_urls: Vec<String>,
+    /// Asks GitHub in place of the sign-in app's id and secret; read-only and without any rights.
+    pub github_token: Option<String>,
+    pub github_wait_secs: u64,
     pub allow_insecure_mock: bool,
     pub admin_ids: BTreeSet<String>,
     /// SHA-256 (hex) of the reviewer account's token; `None` disables the account.
@@ -75,6 +96,8 @@ pub struct Config {
     pub max_upload_bytes: usize,
     pub rate_window_secs: i64,
     pub start_rate_limit: usize,
+    pub signup_rate_limit: usize,
+    pub signin_rate_limit: usize,
     pub exchange_rate_limit: usize,
     pub upload_rate_limit: usize,
     pub report_rate_limit: usize,
@@ -109,11 +132,18 @@ impl fmt::Debug for Config {
             .field("quarantine_dir", &self.quarantine_dir)
             .field("signatures_checked", &!self.owner_keys.is_empty())
             .field("public_url", &self.public_url)
+            .field("site_url", &self.site_url)
+            .field("site_secret", &self.site_secret.as_ref().map(|_| "[redacted]"))
             .field("github_client_id", &self.github_client_id)
             .field("github_client_secret", &"[redacted]")
             .field("github_authorize_url", &self.github_authorize_url)
             .field("github_token_url", &self.github_token_url)
             .field("github_user_url", &self.github_user_url)
+            .field("github_api_url", &self.github_api_url)
+            .field("github_raw_url", &self.github_raw_url)
+            .field("github_download_urls", &self.github_download_urls)
+            .field("github_token", &self.github_token.as_ref().map(|_| "[redacted]"))
+            .field("github_wait_secs", &self.github_wait_secs)
             .field("allow_insecure_mock", &self.allow_insecure_mock)
             .field("admin_ids", &self.admin_ids)
             .field("reviewer_account", &self.reviewer_token_sha256.is_some())
@@ -125,6 +155,8 @@ impl fmt::Debug for Config {
             .field("max_upload_bytes", &self.max_upload_bytes)
             .field("rate_window_secs", &self.rate_window_secs)
             .field("start_rate_limit", &self.start_rate_limit)
+            .field("signup_rate_limit", &self.signup_rate_limit)
+            .field("signin_rate_limit", &self.signin_rate_limit)
             .field("exchange_rate_limit", &self.exchange_rate_limit)
             .field("upload_rate_limit", &self.upload_rate_limit)
             .field("report_rate_limit", &self.report_rate_limit)
@@ -210,11 +242,18 @@ impl Config {
             quarantine_dir,
             owner_keys: Keys::built_in(),
             public_url,
+            site_url: env_string("GT_SITE_URL", DEFAULT_SITE_URL).trim_end_matches('/').to_string(),
+            site_secret: env_opt("GT_SITE_SECRET"),
             github_client_id,
             github_client_secret,
             github_authorize_url: env_string("GT_GITHUB_AUTHORIZE_URL", DEFAULT_GITHUB_AUTHORIZE_URL),
             github_token_url: env_string("GT_GITHUB_TOKEN_URL", DEFAULT_GITHUB_TOKEN_URL),
             github_user_url: env_string("GT_GITHUB_USER_URL", DEFAULT_GITHUB_USER_URL),
+            github_api_url: GITHUB_API_URL.to_string(),
+            github_raw_url: GITHUB_RAW_URL.to_string(),
+            github_download_urls: GITHUB_DOWNLOAD_URLS.map(str::to_string).to_vec(),
+            github_token: env_opt("GT_GITHUB_TOKEN"),
+            github_wait_secs: DEFAULT_GITHUB_WAIT_SECS,
             allow_insecure_mock: false,
             admin_ids,
             reviewer_token_sha256: env_opt("GT_REVIEWER_TOKEN_SHA256").map(|h| h.to_ascii_lowercase()),
@@ -226,6 +265,8 @@ impl Config {
             max_upload_bytes: env_parse("GT_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)?,
             rate_window_secs: env_parse("GT_RATE_WINDOW_SECS", DEFAULT_RATE_WINDOW_SECS)?,
             start_rate_limit: env_parse("GT_START_RATE_LIMIT", DEFAULT_START_RATE_LIMIT)?,
+            signup_rate_limit: env_parse("GT_SIGNUP_RATE_LIMIT", DEFAULT_SIGNUP_RATE_LIMIT)?,
+            signin_rate_limit: env_parse("GT_SIGNIN_RATE_LIMIT", DEFAULT_SIGNIN_RATE_LIMIT)?,
             exchange_rate_limit: env_parse("GT_EXCHANGE_RATE_LIMIT", DEFAULT_EXCHANGE_RATE_LIMIT)?,
             upload_rate_limit: env_parse("GT_UPLOAD_RATE_LIMIT", DEFAULT_UPLOAD_RATE_LIMIT)?,
             report_rate_limit: env_parse("GT_REPORT_RATE_LIMIT", DEFAULT_REPORT_RATE_LIMIT)?,
@@ -268,11 +309,18 @@ impl Config {
             storage_dir,
             owner_keys: Keys::built_in(),
             public_url: "http://127.0.0.1:8787".to_string(),
+            site_url: DEFAULT_SITE_URL.to_string(),
+            site_secret: None,
             github_client_id: client_id.to_string(),
             github_client_secret: client_secret.to_string(),
             github_authorize_url: format!("{mock_base_url}/login/oauth/authorize"),
             github_token_url: format!("{mock_base_url}/login/oauth/access_token"),
             github_user_url: format!("{mock_base_url}/user"),
+            github_api_url: GITHUB_API_URL.to_string(),
+            github_raw_url: GITHUB_RAW_URL.to_string(),
+            github_download_urls: GITHUB_DOWNLOAD_URLS.map(str::to_string).to_vec(),
+            github_token: None,
+            github_wait_secs: DEFAULT_GITHUB_WAIT_SECS,
             allow_insecure_mock: true,
             admin_ids: BTreeSet::new(),
             reviewer_token_sha256: None,
@@ -284,6 +332,8 @@ impl Config {
             max_upload_bytes: DEFAULT_MAX_UPLOAD_BYTES,
             rate_window_secs: DEFAULT_RATE_WINDOW_SECS,
             start_rate_limit: DEFAULT_START_RATE_LIMIT,
+            signup_rate_limit: DEFAULT_SIGNUP_RATE_LIMIT,
+            signin_rate_limit: DEFAULT_SIGNIN_RATE_LIMIT,
             exchange_rate_limit: DEFAULT_EXCHANGE_RATE_LIMIT,
             upload_rate_limit: DEFAULT_UPLOAD_RATE_LIMIT,
             report_rate_limit: DEFAULT_REPORT_RATE_LIMIT,
@@ -323,6 +373,8 @@ impl Config {
             return Err("GT_MAX_UPLOAD_BYTES must be between 1 KiB and 256 MiB".to_string());
         }
         if self.start_rate_limit == 0
+            || self.signup_rate_limit == 0
+            || self.signin_rate_limit == 0
             || self.exchange_rate_limit == 0
             || self.upload_rate_limit == 0
             || self.report_rate_limit == 0
@@ -362,7 +414,11 @@ impl Config {
         if axum::http::HeaderName::from_bytes(self.client_ip_header.as_bytes()).is_err() {
             return Err("GT_CLIENT_IP_HEADER must be a header name".to_string());
         }
-        validate_public_url(&self.public_url)?;
+        if self.site_secret.as_ref().is_some_and(|secret| secret.len() < 32) {
+            return Err("GT_SITE_SECRET must have at least 32 characters".to_string());
+        }
+        validate_base_url("GT_PUBLIC_URL", &self.public_url)?;
+        validate_base_url("GT_SITE_URL", &self.site_url)?;
         for admin in &self.admin_ids {
             if admin.is_empty() || admin.len() > 32 || !admin.bytes().all(|b| b.is_ascii_digit()) {
                 return Err("GT_ADMIN_IDS entries must be numeric GitHub user IDs".to_string());
@@ -382,15 +438,15 @@ pub fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
-fn validate_public_url(url: &str) -> Result<(), String> {
+fn validate_base_url(name: &str, url: &str) -> Result<(), String> {
     if url.is_empty() || url.len() > 2048 || url.contains('?') || url.contains('#') || url.contains('@')
         || url.chars().any(|c| c.is_control() || c.is_whitespace())
     {
-        return Err("GT_PUBLIC_URL must be a base URL without query, fragment, userinfo or whitespace".to_string());
+        return Err(format!("{name} must be a base URL without query, fragment, userinfo or whitespace"));
     }
-    let (scheme, rest) = url.split_once("://").ok_or_else(|| "GT_PUBLIC_URL must use http or https".to_string())?;
+    let (scheme, rest) = url.split_once("://").ok_or_else(|| format!("{name} must use http or https"))?;
     if !matches!(scheme, "http" | "https") || rest.is_empty() || rest.contains('\\') {
-        return Err("GT_PUBLIC_URL must be an http(s) base URL".to_string());
+        return Err(format!("{name} must be an http(s) base URL"));
     }
     Ok(())
 }

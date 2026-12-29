@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use crate::art::vol::read_vol;
+use crate::art::vol::{MAX_UNPACKED, read_vol};
 use crate::recipe::{SourceFormat, StepOp, valid_safe_relative_path};
-use crate::{CoreError, Result, sha256_hex};
+use crate::{CoreError, Result, sha256_file};
 
 pub const E_SOURCE_IO: &str = "E_SOURCE_IO";
 pub const E_SOURCE_DENIED: &str = "E_SOURCE_DENIED";
@@ -72,7 +72,15 @@ impl ConverterRegistry {
             zstd::stream::encode_all(input, 3).map_err(|e| CoreError::new(E_CONVERTER_FAILED, format!("zstd compress: {e}")))
         }));
         registry.register(StepOp::Reencode, REENCODE_ZSTD_DECOMPRESS, Box::new(|input: &[u8]| {
-            zstd::stream::decode_all(input).map_err(|e| CoreError::new(E_CONVERTER_FAILED, format!("zstd decompress: {e}")))
+            use std::io::Read;
+            let mut out = Vec::new();
+            zstd::stream::read::Decoder::new(input)
+                .and_then(|decoder| decoder.take(MAX_UNPACKED + 1).read_to_end(&mut out))
+                .map_err(|e| CoreError::new(E_CONVERTER_FAILED, format!("zstd decompress: {e}")))?;
+            if out.len() as u64 > MAX_UNPACKED {
+                return Err(CoreError::new(E_CONVERTER_FAILED, "zstd decompress: too large"));
+            }
+            Ok(out)
         }));
         registry
     }
@@ -135,9 +143,7 @@ fn latin1_to_utf8(input: &[u8]) -> Result<Vec<u8>> {
 pub fn source_digest(path: &Path, format: SourceFormat) -> Result<String> {
     match format {
         SourceFormat::GtPspIso | SourceFormat::GtPspVol => {
-            let bytes = fs::read(path)
-                .map_err(|e| CoreError::new(E_SOURCE_IO, format!("{}: {e}", path.display())))?;
-            Ok(sha256_hex(&bytes))
+            sha256_file(path).map_err(|e| CoreError::new(E_SOURCE_IO, format!("{}: {e}", path.display())))
         }
         SourceFormat::ExtractedDir => directory_digest(path),
     }
@@ -238,6 +244,11 @@ pub fn extract_source_bytes(
 
 fn read_exact_at(file: &mut fs::File, offset: u64, len: usize) -> Result<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
+    // Both come from the image itself: nothing is set aside for what it cannot hold.
+    let size = file.metadata().map_err(|e| CoreError::new(E_SOURCE_IO, e.to_string()))?.len();
+    if offset + len as u64 > size {
+        return Err(CoreError::new(E_SOURCE_FORMAT, "the image is cut short or damaged"));
+    }
     file.seek(SeekFrom::Start(offset))
         .map_err(|e| CoreError::new(E_SOURCE_IO, e.to_string()))?;
     let mut buf = vec![0u8; len];

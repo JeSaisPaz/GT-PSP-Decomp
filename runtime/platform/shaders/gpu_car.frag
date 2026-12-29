@@ -28,6 +28,7 @@ struct Material {  // CarMaterial
     uint kind, flags, unused;
 };
 layout(std430, set = 2, binding = 3) readonly buffer Materials { Material materials[]; };
+const uint kTailLight = 2u;  // CarModel::Lamp
 const uint kPaint = 0u, kChrome = 2u, kGlassKind = 3u;
 const uint kTwoSided = 1u, kCutOut = 2u, kColourPicture = 4u, kNormalPicture = 8u, kSurfacePicture = 16u;
 
@@ -155,7 +156,10 @@ void main() {
         const float through = fresnel(vec3(0.04), clamp(dot(smooth_normal, to_eye), 0.02, 1.0)).x;
         colour = colour * (1.0 - through) + reflected(reflect(-to_eye, smooth_normal), 0.0, strength) * through * 1.6 * hidden + coat_shine;
     }
-    colour += glow * (lamp == 0u ? 1.0 : lamp < 5u ? d.mat_amb[lamp - 1u] : 0.0);
+    float on = lamp == 0u ? 1.0 : lamp < 5u ? d.mat_amb[lamp - 1u] : 0.0;
+    // At night a tail light has at most a third of its glow, and stays under a third of white, so that braking is seen.
+    if (lamp == kTailLight) on = max(on, d.mat_amb.x / max(3.0, 1.0 + 3.0 * max(glow.r, max(glow.g, glow.b))));
+    colour += glow * on;
 
     float covers = 1.0;
     if (kWhat == kGlass) {

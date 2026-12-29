@@ -184,14 +184,10 @@ impl Group {
             return Err(format!("unknown patch format '{:.100}'", self.format));
         }
         let table = self.table.as_str();
-        let named = match self.format.as_str() {
-            "gt.xmllist.v1" => (1..=128).contains(&table.len()),
-            _ => {
-                (1..=64).contains(&table.len())
-                    && table.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'/'))
-            }
-        };
-        if !named {
+        let longest = if self.format == "gt.xmllist.v1" { 128 } else { 64 };
+        if !(1..=longest).contains(&table.len())
+            || !table.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'/'))
+        {
             return Err(format!("table name '{table:.100}' is not allowed"));
         }
         self.ops.as_ref().ok_or("no list of ops")?.iter().try_for_each(|op| op.check(&self.format))

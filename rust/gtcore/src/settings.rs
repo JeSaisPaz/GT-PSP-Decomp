@@ -11,6 +11,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::art::Lang;
+use crate::recipe::valid_safe_relative_path;
 use crate::{CoreError, Result, ResolvedProfile};
 
 pub const SETTINGS_SCHEMA: &str = "gt.settings.v3";
@@ -216,6 +217,11 @@ fn default_ram() -> u32 {
 fn default_controls() -> String {
     "controls.ini".to_string()
 }
+
+fn valid_controls(path: &str) -> bool {
+    path.len() <= 260 && valid_safe_relative_path(path)
+}
+
 fn default_deadzone() -> u8 {
     20
 }
@@ -324,17 +330,10 @@ impl Settings {
             (MIN_PEDAL_FULL_AT..=MAX_PEDAL_FULL_AT).contains(&self.pedal_full_at),
             format!("pedal_full_at must be {MIN_PEDAL_FULL_AT}..={MAX_PEDAL_FULL_AT}, got {}", self.pedal_full_at),
         )?;
-        if self.controls.is_empty()
-            || self.controls.len() > 260
-            || self.controls.contains('\0')
-            || self.controls.contains('\n')
-            || self.controls.contains('\r')
-        {
-            return Err(CoreError::new(
-                E_SETTINGS_FIELD,
-                "controls must be a non-empty file path without NUL/newlines (<=260 chars)",
-            ));
-        }
+        field(
+            valid_controls(&self.controls),
+            "controls must name a file in the game's folder, at most 260 bytes".to_string(),
+        )?;
         if self.renderer == RendererMode::Exact && self.enhancements {
             return Err(CoreError::new(
                 E_SETTINGS_EXACT,
@@ -404,6 +403,10 @@ impl Settings {
             settings.schema = SETTINGS_SCHEMA.to_string();
         }
         settings.old_scale = None;
+        // Only a file changed by hand has another path; the rest of it is still the player's choice.
+        if !valid_controls(&settings.controls) {
+            settings.controls = default_controls();
+        }
         settings.validate()?;
         Ok(settings)
     }

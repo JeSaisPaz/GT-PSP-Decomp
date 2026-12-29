@@ -594,6 +594,27 @@ fn check_declared_patch_files_and_whole_file_conflict() {
     assert!(out.contains("\"otherMod\": \"patch-a\""), "{out}");
 }
 
+/// The game enters no linked folder, and two that lead upwards would never end.
+#[cfg(unix)]
+#[test]
+fn check_enters_no_linked_folder() {
+    let tmp = TempDir::new("linked-folder");
+    let (link, rows) = (tmp.path.join("link"), tmp.path.join("rows"));
+    write_mod(&link, "link", "", &[]);
+    write_mod(&rows, "rows", "", &[]);
+    fs::create_dir_all(rows.join("patches")).unwrap();
+    let patch = r#"{"format":"gt.specdb.row.v1","table":"TEST","ops":[{"op":"upsert","row":1,"fields":{"power":1}}]}"#;
+    fs::write(rows.join("patches/specdb.json"), patch).unwrap();
+    fs::create_dir_all(tmp.path.join("tables/GT_PSP_JP2817")).unwrap();
+    fs::write(tmp.path.join("tables/GT_PSP_JP2817/TEST.dbt"), b"dummy").unwrap();
+    fs::create_dir_all(link.join("GT.VOL")).unwrap();
+    std::os::unix::fs::symlink(tmp.path.join("tables"), link.join("GT.VOL/specdb")).unwrap();
+    // The link itself is refused; the table it leads to is not the mod's, so nothing clashes.
+    let (code, out) = run(&tmp.path, &["check", "link", "rows", "--json"]);
+    assert!(code == 1 && out.contains("symlinks are forbidden"), "{out}");
+    assert!(!out.contains("E_PATCH_CONFLICT"), "{out}");
+}
+
 #[test]
 fn check_budget_over_and_under() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

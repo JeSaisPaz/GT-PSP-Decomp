@@ -18,6 +18,11 @@ fn varint(value: usize) -> Vec<u8> {
 /// A volume of one table-of-contents page (plus one per folder). `files`: `(path, bytes,
 /// compressed)`, at most one folder deep.
 pub fn volume(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
+    volume_claiming(files, |len| len)
+}
+
+/// The same, saying of a compressed file that `claimed(its length)` bytes come out of it.
+pub fn volume_claiming(files: &[(&str, &[u8], bool)], claimed: impl Fn(usize) -> usize) -> Vec<u8> {
     let mut inverse = [0u8; 256];
     for (i, &b) in SBOX.iter().enumerate() {
         inverse[b as usize] = i as u8;
@@ -32,7 +37,7 @@ pub fn volume(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
             let mut deflate = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
             deflate.write_all(bytes).unwrap();
             let mut out = 0xFFF7EEC5u32.to_le_bytes().to_vec();
-            out.extend((bytes.len() as u32).wrapping_neg().to_le_bytes());
+            out.extend((claimed(bytes.len()) as u32).wrapping_neg().to_le_bytes());
             out.extend(deflate.finish().unwrap());
             out
         } else {
@@ -45,7 +50,7 @@ pub fn volume(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
         entry.extend(varint(offset / 0x40));
         entry.extend(varint(stored.len()));
         if compressed {
-            entry.extend(varint(bytes.len()));
+            entry.extend(varint(claimed(bytes.len())));
         }
         folders.entry(folder).or_default().push(entry);
     }

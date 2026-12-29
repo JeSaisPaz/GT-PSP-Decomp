@@ -77,6 +77,7 @@ fn record(name: &[u8], extent: usize, length: usize, dir: bool) -> Vec<u8> {
 }
 
 /// A PARAM.SFO holding UTF-8 string entries.
+#[allow(dead_code)] // not every test that makes an image
 pub fn param_sfo(entries: &[(&str, &str)]) -> Vec<u8> {
     let key_start = 20 + entries.len() * 16;
     let mut keys = Vec::new();

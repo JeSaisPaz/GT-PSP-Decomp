@@ -4,15 +4,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{authenticate, client_ip, is_admin, AuthUser, ClientIp};
-use crate::db::{ModWithRating, RatingSummary, VersionInfo, VersionRow};
+use crate::db::{ModWithRating, RatingSummary, Sort, VersionInfo, VersionRow};
 use crate::error::ApiError;
+use crate::points::rank;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -20,7 +21,7 @@ pub struct ModSummary {
     pub id: String,
     pub name: String,
     pub author: String,
-    /// The GitHub name of the account it belongs to.
+    /// The name of the account it belongs to.
     pub publisher: String,
     pub summary: String,
     pub latest_version: String,
@@ -36,6 +37,11 @@ pub struct ModSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub ratings: RatingSummary,
+    /// How many people, each once a day.
+    pub downloads: i64,
+    pub picked: bool,
+    /// None for a deleted account.
+    pub author_rank: Option<&'static str>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -56,6 +62,9 @@ impl From<&ModWithRating> for ModSummary {
             areas: value.areas.clone(),
             source: value.source.clone(),
             ratings: value.ratings.clone(),
+            downloads: value.downloads,
+            picked: value.picked,
+            author_rank: (value.publisher != "deleted account").then(|| rank(value.points)),
             created_at: value.row.created_at,
             updated_at: value.row.updated_at,
         }
@@ -65,6 +74,7 @@ impl From<&ModWithRating> for ModSummary {
 #[derive(Debug, Deserialize)]
 pub struct SearchQuery {
     pub q: Option<String>,
+    pub sort: Option<String>,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }
@@ -77,7 +87,7 @@ pub struct SearchResponse {
     pub total: i64,
 }
 
-/// `GET /mods?q=&page=` — search active mods.
+/// `GET /mods?q=&sort=new|best|picked&page=` — search active mods; see [`Sort`].
 pub async fn search_mods(
     State(state): State<Arc<AppState>>,
     connect: ClientIp,
@@ -94,7 +104,14 @@ pub async fn search_mods(
         return Err(ApiError::bad_request("invalid_page", "page must be >= 1"));
     }
     let per_page = query.per_page.unwrap_or(20).clamp(1, 100);
-    let (mods, total) = state.db.search_mods(&q, page, per_page)?;
+    let sort = match query.sort.as_deref() {
+        None | Some("") => Sort::Changed,
+        Some("new") => Sort::New,
+        Some("best") => Sort::Best,
+        Some("picked") => Sort::Picked,
+        Some(_) => return Err(ApiError::bad_request("invalid_sort", "sort must be new, best or picked")),
+    };
+    let (mods, total) = state.db.search_mods(&q, sort, page, per_page, state.now())?;
     Ok(Json(SearchResponse {
         mods: mods.iter().map(ModSummary::from).collect(),
         page,
@@ -127,7 +144,7 @@ pub async fn get_mod(
         // Never leak existence/status via a 401/404 oracle: malformed tokens
         // are treated as non-admin and get the same 404 as missing mods.
         let admin_visible = match authenticate(&state, &headers) {
-            Ok(Some(user)) if is_admin(&state, &user) => true,
+            Ok(Some(session)) if is_admin(&state, &session) => true,
             _ => false,
         };
         if !admin_visible {
@@ -160,10 +177,27 @@ pub async fn known(
     Ok(no_store(Json(KnownResponse { known: state.db.known_lists(&id)? })))
 }
 
-fn limit_reads(state: &AppState, connect: &ClientIp) -> Result<(), ApiError> {
+pub(crate) fn limit_reads(state: &AppState, connect: &ClientIp) -> Result<(), ApiError> {
+    // One address reads for all visitors of the site.
+    if connect.site_itself {
+        return Ok(());
+    }
     let key = format!("read:{}", client_ip(connect));
     if !state.limiter.check(&key, state.now(), state.config.rate_window_secs, state.config.read_rate_limit) {
         return Err(ApiError::rate_limited("too many requests"));
+    }
+    Ok(())
+}
+
+/// A count of its own: a page of mods asks for a picture each.
+pub(crate) fn limit_pictures(state: &AppState, connect: &ClientIp) -> Result<(), ApiError> {
+    if connect.site_itself {
+        return Ok(());
+    }
+    let key = format!("icon:{}", client_ip(connect));
+    let limit = state.config.download_rate_limit.saturating_mul(10);
+    if !state.limiter.check(&key, state.now(), state.config.rate_window_secs, limit) {
+        return Err(ApiError::rate_limited("picture rate limit exceeded"));
     }
     Ok(())
 }
@@ -175,7 +209,7 @@ fn detail(mod_row: &ModWithRating, versions: Vec<VersionInfo>) -> ModDetailRespo
     }
 }
 
-fn no_store(body: impl IntoResponse) -> Response {
+pub(crate) fn no_store(body: impl IntoResponse) -> Response {
     let mut response = body.into_response();
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
@@ -183,7 +217,18 @@ fn no_store(body: impl IntoResponse) -> Response {
 
 #[derive(Debug, Serialize)]
 pub struct MyModsResponse {
-    pub mods: Vec<ModDetailResponse>,
+    pub mods: Vec<MyMod>,
+}
+
+/// What only the author sees stands beside what everybody does.
+#[derive(Debug, Serialize)]
+pub struct MyMod {
+    #[serde(flatten)]
+    pub detail: ModDetailResponse,
+    #[serde(flatten)]
+    pub page: crate::pages::Standing,
+    /// What is wrong with the repository its page names.
+    pub github_error: Option<String>,
 }
 
 /// `GET /me/mods` — the signed-in author's mods with every version, whatever its review state.
@@ -194,7 +239,11 @@ pub async fn my_mods(State(state): State<Arc<AppState>>, user: AuthUser) -> Resu
             let mut versions = state.db.list_versions(&id)?;
             let down = mod_row.row.takedown.is_some();
             versions.iter_mut().for_each(|v| v.pulled |= down);
-            mods.push(detail(&mod_row, versions));
+            mods.push(MyMod {
+                detail: detail(&mod_row, versions),
+                page: crate::pages::standing(&state.db, &id)?,
+                github_error: crate::github::error(&state.db, &id)?,
+            });
         }
     }
     Ok(no_store(Json(MyModsResponse { mods })))
@@ -238,7 +287,7 @@ fn downloadable(state: &AppState, id: &str, version: &str) -> Result<VersionRow,
 }
 
 /// A stored file from byte `from` on, as a response body read from disk as the client takes it, and its whole length.
-async fn file_body(state: &AppState, relative: &str, from: u64) -> Result<(Body, u64), ApiError> {
+pub(crate) async fn file_body(state: &AppState, relative: &str, from: u64) -> Result<(Body, u64), ApiError> {
     let missing = || ApiError::not_found("package_missing", "package file is missing");
     let (path, len) = state.storage.stored_file(relative).map_err(|_| missing())?;
     let mut file = tokio::fs::File::open(path).await.map_err(|_| missing())?;
@@ -311,17 +360,7 @@ pub async fn icon(
     Path((id, version)): Path<(String, String)>,
     connect: ClientIp,
 ) -> Result<Response, ApiError> {
-    let now = state.now();
-    let ip = client_ip(&connect);
-    // Its own count: a page of mods asks for a picture each.
-    if !state.limiter.check(
-        &format!("icon:{ip}"),
-        now,
-        state.config.rate_window_secs,
-        state.config.download_rate_limit.saturating_mul(10),
-    ) {
-        return Err(ApiError::rate_limited("picture rate limit exceeded"));
-    }
+    limit_pictures(&state, &connect)?;
     let row = downloadable(&state, &id, &version)?;
     let relative = format!("{}.png", row.package_path.strip_suffix(".gtmod").unwrap_or(&row.package_path));
     let (body, len) = file_body(&state, &relative, 0)
@@ -341,6 +380,7 @@ pub async fn download(
     State(state): State<Arc<AppState>>,
     Path((id, version)): Path<(String, String)>,
     connect: ClientIp,
+    method: Method,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let now = state.now();
@@ -353,7 +393,16 @@ pub async fn download(
     ) {
         return Err(ApiError::rate_limited("download rate limit exceeded"));
     }
-    package_response(&state, &downloadable(&state, &id, &version)?, range_start(&headers)).await
+    let from = range_start(&headers);
+    let response = package_response(&state, &downloadable(&state, &id, &version)?, from).await?;
+    if from == 0
+        && method == Method::GET
+        && state.downloads.is_new(&id, &ip, now)
+        && let Err(e) = state.db.count_download(&id)
+    {
+        eprintln!("repo-server: cannot count a download of {id}: {e}");
+    }
+    Ok(response)
 }
 
 pub async fn health() -> Json<serde_json::Value> {

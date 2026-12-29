@@ -87,7 +87,12 @@ class PageModel {
     bool disabled = false, hidden = false, on = false, pressable = false, large = false;
     int index = 0, marked = -1, max_length = 32, width = 0, height = 0;
     float min = 0, max = 1, step = 1, number = 0;
-    std::vector<std::string> options, head, cars;
+    std::vector<std::string> options, head;
+    struct Car {
+      std::string id;
+      int colour = 0;
+    };
+    std::vector<Car> cars;  // the game's small pictures
     struct Button {
       std::string id, picture, help;
     };
@@ -129,6 +134,7 @@ class PageModel {
   static constexpr int kBack = -1, kNowhere = -2;
 
   std::optional<PageError> read_page(const Value& from, Page& page, bool change);
+  static std::optional<PageError> read_cars(const Value& from, const std::string& where, std::vector<Item::Car>& out);
   static std::optional<PageError> read_stage(const Value& from, Stage& stage);
   static Value stage_view(const Page& page);
   std::optional<PageError> read_item(const Value& from, Item& item, int mod, bool change);

@@ -463,7 +463,7 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
     }
     case Kind::Cars:
       needs("cars");
-      f.texts("cars", item.cars, 0, Limits::kCars);
+      if (const Value* cars = f.get("cars"); cars != nullptr && !f.error) f.error = read_cars(*cars, f.where, item.cars);
       handler("onPress", true);
       break;
     case Kind::Canvas: {
@@ -478,6 +478,27 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
   }
   item.revision = ++revision_;
   return f.error;
+}
+
+// Each car is its id, or {carId, colour} as the car of a page.
+Error PageModel::read_cars(const Value& from, const std::string& where, std::vector<Item::Car>& out) {
+  const Value::List* list = from.list();
+  if (list == nullptr || list->size() > Limits::kCars) return invalid(where + ": cars must be a list of at most " + std::to_string(Limits::kCars) + " cars");
+  std::vector<Item::Car> read(list->size());
+  for (std::size_t i = 0; i < list->size(); ++i) {
+    const Value& one = (*list)[i];
+    Fields f{one, where + ", car " + std::to_string(i + 1)};
+    if (one.map() == nullptr) {
+      f.check_text("cars", one, read[i].id);
+    } else {
+      if (f.get("carId") == nullptr) f.wrong("carId", "is missing");
+      f.text("carId", read[i].id, Limits::kId);
+      f.integer("colour", read[i].colour, 0, 255);
+    }
+    if (f.error) return f.error;
+  }
+  out = std::move(read);
+  return {};
 }
 
 Error PageModel::read_stage(const Value& from, Stage& stage) {
@@ -889,7 +910,8 @@ Value PageModel::press(int line) {
       item->revision = ++revision_;
       return told(item->id, "onChange", {{"on", item->on}});
     case Kind::Table: return item->pressable && sub < item->rows.size() ? told(item->id, "onPress", {{"row", static_cast<std::int32_t>(sub)}}) : Value();
-    case Kind::Cars: return sub < item->cars.size() ? told(item->id, "onPress", {{"carId", item->cars[sub]}}) : Value();
+    case Kind::Cars:
+      return sub < item->cars.size() ? told(item->id, "onPress", {{"carId", item->cars[sub].id}, {"colour", item->cars[sub].colour}}) : Value();
     case Kind::Icons: return sub < item->buttons.size() ? told(item->id, "onPress", {{"button", item->buttons[sub].id}}) : Value();
     case Kind::Map: return sub < item->places.size() ? told(item->id, "onPress", {{"place", item->places[sub].id}}) : Value();
     case Kind::Cards:
@@ -1098,7 +1120,11 @@ Value PageModel::view() {
       }
       case Kind::Cars:
         kind = sub == kTextLine ? "heading" : "car";
-        if (sub != kTextLine) put("carId", item.cars[static_cast<std::size_t>(sub)]);
+        if (sub != kTextLine) {
+          const Item::Car& car = item.cars[static_cast<std::size_t>(sub)];
+          put("carId", car.id);
+          put("colour", car.colour);
+        }
         break;
       case Kind::Canvas:
         kind = "canvas";
@@ -1140,7 +1166,7 @@ Value PageModel::view() {
     out.emplace_back("after", screen->index < count - 1);
   }
   if (chosen != nullptr && chosen->kind == Kind::Cars && chosen->help.empty())
-    out.emplace_back("car", chosen->cars[static_cast<std::size_t>(page.focus % kStride)]);
+    out.emplace_back("car", chosen->cars[static_cast<std::size_t>(page.focus % kStride)].id);
   if (whole > kPageHeight) {
     out.emplace_back("barTop", page.scroll / whole);
     out.emplace_back("barPart", kPageHeight / whole);

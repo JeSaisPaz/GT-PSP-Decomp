@@ -8,9 +8,6 @@ import {
 } from './helpers.mjs';
 
 function cleanFrame(frame) {
-  for (const ins of frame.instructions) {
-    if (ins.child) cleanFrame(ins.child);
-  }
   let changed = true;
   let guard = 0;
   while (changed && guard++ < 10000) {

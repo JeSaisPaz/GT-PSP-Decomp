@@ -318,6 +318,7 @@ struct CarMark {
     uint32_t model = 0;   // the renderer's own number for it; 0: it is still being read, and nothing is drawn
     uint32_t colour = 0;  // the paint, as the game counts them
     bool brake = false, reverse = false;                // lamps
+    float night = 0;                                    // 0 .. 1: how far its head and tail lights are on
     float darkness = 1;                                 // of a shadow, 0 .. 1
     float steering = 0, speed = 0, engine_speed = 0;    // -1 right .. 1 left; km/h; turns per minute
     // The picture of the course a car reflects: a mirror ball seen from the camera, DXT1, `reflection_size` pixels a side.

@@ -91,6 +91,7 @@ public:
     void clear(GeBackend& backend);
     // Null (the default): the game's textures only.
     void set_hd(HdTextures* hd) { hd_ = hd; }
+    void no_dump() { dump_.reset(); }
     // Changes when a bind() with unchanged registers could return another texture.
     uint64_t epoch() const { return epoch_; }
 

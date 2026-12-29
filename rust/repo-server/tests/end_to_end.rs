@@ -16,7 +16,10 @@ use gtcore::job::Job;
 use gtcore::{Manifest, sha256_file, sha256_hex};
 use gtmod::admin::{Client, keygen, signing_key};
 use repo_server::auth::sha256_hex as token_hash;
-use workshop_client::publish::{E_ID_TAKEN, E_VERSION_SENT, Sent, Session, mine, obstacles, send, sign_in};
+use workshop_client::publish::{
+    ACCOUNT_PAGE, E_GITHUB_NEEDED, E_ID_TAKEN, E_VERSION_SENT, Page, Sent, Session, mine, obstacles, publish, send,
+    send_page, sign_in,
+};
 use workshop_client::source::{HttpSource, ModSource, RemoteVersion};
 
 const REVIEWER: &str = "end-to-end-reviewer";
@@ -35,15 +38,18 @@ fn noise(len: usize, seed: u64) -> Vec<u8> {
     out
 }
 
-/// Signs in as a client does, with the browser's steps made by hand.
+/// Where the address sends a browser on.
+fn next(url: &str) -> String {
+    let agent: ureq::Agent = ureq::Agent::config_builder().max_redirects(0).build().into();
+    let response = agent.get(url).call().unwrap();
+    response.headers()["location"].to_str().unwrap().to_string()
+}
+
+/// Signs in as a client does, with the browser's steps made by hand: GitHub's button on the site.
 fn session(base: &str, code: &str) -> Session {
     sign_in(base, &Job::default(), |start| {
-        let agent: ureq::Agent = ureq::Agent::config_builder().max_redirects(0).build().into();
-        let next = |url: &str| {
-            let response = agent.get(url).call().unwrap();
-            response.headers()["location"].to_str().unwrap().to_string()
-        };
-        let state = query_params(&next(start))["state"].clone();
+        assert!(start.starts_with(&format!("{base}/auth/start?")), "{start}");
+        let state = query_params(&next(&start.replace("/auth/start?", "/auth/github/start?")))["state"].clone();
         let back = next(&format!("{base}/auth/github/callback?code={code}&state={}", percent_encode(&state)));
         // The client listens only once this returns.
         std::thread::spawn(move || drop(ureq::get(&back).call()));
@@ -192,6 +198,121 @@ async fn run(name: &str, blobs: &'static [usize], updates: bool) {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_with_a_password_signs_in_by_the_site_and_needs_github_to_send() {
+    let h = start_harness("e2e-password").await;
+    let made = call(&h.base, "POST", "/account", None, Some(serde_json::json!({"name": "ann", "password": "a long password"})), &[]).await;
+    assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
+    let site_token = made.json()["token"].as_str().unwrap().to_string();
+    let (base, root) = (h.base.clone(), h.root.clone());
+
+    tokio::task::spawn_blocking(move || {
+        let session = sign_in(&base, &Job::default(), |start| {
+            // The server sends the browser to the site, and the site grants the program a code.
+            let page = next(start);
+            assert!(page.contains("/signin?"), "{page}");
+            let query = query_params(&page);
+            let grant = ureq::post(format!("{base}/auth/grant"))
+                .header("authorization", format!("Bearer {site_token}"))
+                .header("content-type", "application/json")
+                .send(
+                    serde_json::json!({
+                        "redirect_uri": query["redirect_uri"], "state": query["state"], "code_challenge": query["code_challenge"],
+                    })
+                    .to_string(),
+                )
+                .unwrap()
+                .body_mut()
+                .read_to_string()
+                .unwrap();
+            let code = serde_json::from_str::<serde_json::Value>(&grant).unwrap()["code"].as_str().unwrap().to_string();
+            let back = format!("{}?code={}&state={}", query["redirect_uri"], percent_encode(&code), percent_encode(&query["state"]));
+            std::thread::spawn(move || drop(ureq::get(&back).call()));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(session.login, "ann");
+        let folder = write_mod(&root, &[]);
+        let refused = publish(&base, &session, &folder, &Job::default()).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.message.as_str()), (E_GITHUB_NEEDED, ACCOUNT_PAGE));
+        fs::remove_dir_all(&root).unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+/// Runs what a program does, off the server's threads.
+async fn program<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(work).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_the_client_sends_is_the_page_the_server_keeps() {
+    let h = start_harness("e2e-page").await;
+    h.mock.add_code("e2e", "100", "alice");
+    let owner = h.login("e2e-page-owner", "42", "admin").await;
+    let (base, root) = (h.base.clone(), h.root.clone());
+    let alice = Arc::new(
+        program(move || {
+            let alice = session(&base, "e2e");
+            assert_eq!(state(upload(&base, &alice, &write_mod(&root, &[])).0), "pending");
+            alice
+        })
+        .await,
+    );
+    h.approve("e2e-mod", "1.0.0");
+
+    let page = Page {
+        bio: "Night races.\nhttps://example.org".into(),
+        accent: Some("#c8322a".into()),
+        videos: vec!["https://youtu.be/dQw4w9WgXcQ".into()],
+        shots: Vec::new(),
+        repository: Some("alice/night-races".into()),
+    };
+    let shots = [png(64, 36, 1), png(64, 36, 2)];
+    let hashes: Vec<String> = shots.iter().map(|shot| sha256_hex(shot)).collect();
+    let send = |page: Page, shots: Vec<Vec<u8>>| {
+        let (base, alice) = (h.base.clone(), Arc::clone(&alice));
+        program(move || send_page(&base, &alice, "e2e-mod", &page, &shots, &Job::default()).unwrap())
+    };
+    let standing = || {
+        let (base, alice) = (h.base.clone(), Arc::clone(&alice));
+        program(move || {
+            let sent = mine(&base, &alice, &Job::default()).unwrap().remove(0);
+            (sent.page_state.unwrap(), sent.page_reason, sent.github_error)
+        })
+    };
+    let decide = |decision: &'static str| {
+        let (base, owner) = (h.base.clone(), owner.clone());
+        async move {
+            let waiting = http(&base, "GET", "/admin/pages", Some(&owner), None, None).await.json();
+            let body = serde_json::json!({"decision": decision, "reason": "too loud", "sha256": waiting["pages"][0]["sha256"]});
+            let body = body.to_string().into_bytes();
+            let reply = http(&base, "POST", "/admin/pages/e2e-mod/review", Some(&owner), Some(body), None).await;
+            assert_eq!(reply.status, 200, "{}", String::from_utf8_lossy(&reply.body));
+        }
+    };
+
+    let refused = send(page.clone(), vec![b"GIF89a".to_vec()]).await.unwrap_err();
+    assert_eq!((refused.status, refused.code.as_str()), (422, "invalid_shot"));
+    assert_eq!(send(page.clone(), shots.to_vec()).await.unwrap(), "pending");
+    assert_eq!(standing().await, ("pending".into(), None, None));
+    decide("approve").await;
+
+    let kept = http(&h.base, "GET", "/mods/e2e-mod/page", None, None, None).await.json();
+    assert_eq!(kept["bio"], page.bio);
+    assert_eq!(kept["accent"], "#c8322a");
+    assert_eq!(kept["videos"], serde_json::json!(["dQw4w9WgXcQ"]));
+    assert_eq!(kept["repository"], "https://github.com/alice/night-races");
+    assert_eq!(kept["shots"], serde_json::json!(hashes));
+
+    // Sent again, the pictures the server has stay with it.
+    assert_eq!(send(page.clone(), shots.to_vec()).await.unwrap(), "live");
+    decide("hide").await;
+    assert_eq!(send(page, shots.to_vec()).await.unwrap(), "hidden");
+    assert_eq!(standing().await, ("hidden".into(), Some("too loud".into()), None));
 }
 
 #[tokio::test(flavor = "multi_thread")]

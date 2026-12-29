@@ -294,10 +294,51 @@ pub async fn http(
                 }
                 req.send_empty()
             }
+            ("PUT", Some(bytes)) => {
+                let mut req = agent.put(&url);
+                if let Some(token) = &token {
+                    req = req.header("Authorization", &format!("Bearer {token}"));
+                }
+                req.header("Content-Type", content_type.as_deref().unwrap_or("application/json")).send(bytes.as_slice())
+            }
             other => panic!("unsupported test request {other:?}"),
         }
         .unwrap_or_else(|e| panic!("HTTP request to {url} failed: {e}"));
         collect_response(response)
+    })
+    .await
+    .unwrap()
+}
+
+/// A request with JSON and headers, by any method.
+pub async fn call(
+    base: &str,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<serde_json::Value>,
+    headers: &[(&str, &str)],
+) -> HttpResponse {
+    let mut request = ureq::http::Request::builder().method(method).uri(format!("{base}{path}"));
+    if let Some(token) = token {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    if body.is_some() {
+        request = request.header("Content-Type", "application/json");
+    }
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let body = body.map(|json| json.to_string()).unwrap_or_default();
+    let request = request.body(body).unwrap();
+    tokio::task::spawn_blocking(move || {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .allow_non_standard_methods(true)
+            .build()
+            .into();
+        collect_response(agent.run(request).unwrap())
     })
     .await
     .unwrap()
@@ -425,4 +466,19 @@ impl Harness {
         let owner = self.state.db.upsert_user("42", "admin", true, 0).unwrap();
         self.state.db.review(id, version, owner.id, true, "approve", "ok", 0).unwrap();
     }
+}
+
+/// A picture that differs with `shade`, marked with a text by `gtmod`'s encoder.
+pub fn marked_png(width: u32, height: u32, shade: u8) -> Vec<u8> {
+    let pixels = [shade, shade, shade, 255].repeat((width * height) as usize);
+    gtcore::picture::encode(&pixels, width, height).unwrap()
+}
+
+/// The same without the text.
+pub fn png(width: u32, height: u32, shade: u8) -> Vec<u8> {
+    let mut png = marked_png(width, height, shade);
+    let at = png.windows(4).position(|name| name == b"tEXt").unwrap() - 4;
+    let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+    png.drain(at..at + 12 + length);
+    png
 }

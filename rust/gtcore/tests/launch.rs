@@ -292,6 +292,23 @@ fn vanilla_profile_and_native_build_plan() {
     let _ = fs::remove_dir_all("work/launcher-vanilla");
 }
 
+/// The game or a second launcher may be reading the old one: it is replaced, not written over.
+#[test]
+fn the_resolved_profile_is_replaced_whole() {
+    let root = temp_dir("replaced");
+    let paths = paths(root.to_str().unwrap());
+    let plan = |profile: &ProfileConfig| build_launch_plan(profile, &sample_manifests(), &Settings::default(), &paths).unwrap();
+    let mut profile = ProfileConfig::new("one", "One");
+    let path = PathBuf::from(plan(&profile).profile_resolved_path);
+    let (old, reader) = (fs::read(&path).unwrap(), root.join("reader"));
+    fs::hard_link(&path, &reader).unwrap();
+    profile.enable("alpha");
+    plan(&profile);
+    assert_ne!(fs::read(&path).unwrap(), old);
+    assert_eq!(fs::read(&reader).unwrap(), old);
+    let _ = fs::remove_dir_all(root);
+}
+
 /// A mod folder that adds the new car `car`, as `gtmod build` writes it.
 fn car_mod(root: &Path, id: &str, car: &str) -> Manifest {
     content_mod(root, id, "car", car)

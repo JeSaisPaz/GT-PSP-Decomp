@@ -34,6 +34,17 @@ const USAGE: &str = "usage: gtmod admin <command> [--server URL]
   takedown <mod> --reason <why>
                           take a whole mod down, all its versions   (owner)
   takedown <mod> --lift   let it be seen and updated again          (owner)
+  pick <mod> on|off       the owner's pick for the showcase                 (owner)
+  pages [folder]          the pages of mods that wait; their pictures go into the folder   (owner)
+  page <mod> approve|reject|hide|always-check|trust [reason] [--sha256 <page>]
+                          decide about a mod's page, never about the mod; approve and reject are of the
+                          page that `pages` showed last, or the one named; approve also gives a hidden
+                          page back, always-check holds every later change of that author, trust
+                          ends that                                 (owner)
+  posts [folder]          the posts of players that wait; their pictures go into the folder  (owner)
+  post <id> approve|hide|delete [reason] [--sha256 <post>]
+                          approve is of the post `posts` showed, or the one named, and trusts its author
+                          from then on; hide ends that                (owner)
   pull                    stdin: {\"mod_id\",\"version\",\"pulled\":true|false,\"reason\"}   (owner)
   ban                     stdin: {\"user_id\",\"banned\":true|false,\"reason\"}             (owner)
   reports                 what players reported                             (owner)
@@ -76,11 +87,13 @@ const MOD_COMPILE_TIME: Duration = Duration::from_secs(120);
 
 pub fn run_admin(args: &[String]) -> (String, i32) {
     let mut server = std::env::var("GT_REPO_URL").unwrap_or_default();
+    let mut sha256 = None;
     let mut words = Vec::new();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--server" => server = args.next().cloned().unwrap_or_default(),
+            "--sha256" => sha256 = args.next().cloned(),
             "--json" => {}
             "-h" | "--help" => return (USAGE.to_string(), 0),
             word => words.push(word),
@@ -146,6 +159,29 @@ pub fn run_admin(args: &[String]) -> (String, i32) {
         }
         ["takedown", id, "--lift"] => client.takedown(id, false, ""),
         ["takedown", id, "--lift", "--reason", ref reason @ ..] => client.takedown(id, false, &reason.join(" ")),
+        ["pick", id, on @ ("on" | "off")] => client.pick(id, on == "on"),
+        ["pages"] => client.waiting_pages(None).and_then(|shown| remember(&PAGES, shown)),
+        ["pages", folder] => client.waiting_pages(Some(Path::new(folder))).and_then(|shown| remember(&PAGES, shown)),
+        ["page", id, decision @ ("approve" | "reject" | "hide" | "always-check" | "trust"), ref reason @ ..] => {
+            let looked_at = sha256.or_else(|| shown_last(&PAGES, id));
+            let done = client.decide_page(id, &decision.replace('-', "_"), &reason.join(" "), looked_at.as_deref())?;
+            if matches!(decision, "approve" | "reject") {
+                // It is decided all the same, and a note that is left only asks for another look.
+                let _ = forget(&PAGES, id);
+            }
+            Ok(done)
+        }
+        ["posts"] => client.waiting_posts(None).and_then(|shown| remember(&POSTS, shown)),
+        ["posts", folder] => client.waiting_posts(Some(Path::new(folder))).and_then(|shown| remember(&POSTS, shown)),
+        ["post", id, decision @ ("approve" | "hide"), ref reason @ ..] => {
+            let looked_at = sha256.or_else(|| shown_last(&POSTS, id));
+            let done = client.decide_post(id, decision, &reason.join(" "), looked_at.as_deref())?;
+            if decision == "approve" {
+                let _ = forget(&POSTS, id);
+            }
+            Ok(done)
+        }
+        ["post", id, "delete"] => client.delete_post(id),
         ["pull"] => client.pull(&stdin()?),
         ["ban"] => client.ban(&stdin()?),
         ["reports"] => client.reports(),
@@ -170,10 +206,67 @@ fn reply(words: &[&str], result: Result<Value, String>) -> (String, i32) {
 /// Where the owner's private key is: `GT_SIGNING_KEY`, for a spare kept elsewhere, else beside his other
 /// settings.
 fn key_file() -> Result<PathBuf, String> {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    var("GT_SIGNING_KEY")
-        .or_else(|| var("HOME").or_else(|| var("USERPROFILE")).map(|home| home.join(".config/gt-repo/signing-key")))
+    path_var("GT_SIGNING_KEY")
+        .or_else(|| config_file("signing-key"))
         .ok_or_else(|| "set GT_SIGNING_KEY to the key file".to_string())
+}
+
+fn path_var(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+fn config_file(name: &str) -> Option<PathBuf> {
+    let home = path_var("HOME").or_else(|| path_var("USERPROFILE"))?;
+    Some(home.join(".config/gt-repo").join(name))
+}
+
+/// A list whose items were shown, each with its `sha256`, for the decisions that follow: the list's
+/// name, what names an item in it, and the file that keeps them.
+struct Shown {
+    list: &'static str,
+    key: &'static str,
+    file: &'static str,
+}
+
+const PAGES: Shown = Shown { list: "pages", key: "mod_id", file: "pages-shown.json" };
+const POSTS: Shown = Shown { list: "posts", key: "id", file: "posts-shown.json" };
+
+fn remember(what: &Shown, shown: Value) -> Result<Value, String> {
+    let name = |item: &Value| match &item[what.key] {
+        Value::String(name) => Some(name.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    };
+    let items = shown[what.list].as_array().into_iter().flatten();
+    write_shown(what, items.filter_map(|item| Some((name(item)?, item["sha256"].clone()))).collect())?;
+    Ok(shown)
+}
+
+fn write_shown(what: &Shown, seen: serde_json::Map<String, Value>) -> Result<(), String> {
+    let file = config_file(what.file).ok_or("no home folder to note in what was shown")?;
+    let failed = |e: std::io::Error| format!("{}: {e}", file.display());
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    std::fs::write(&file, Value::Object(seen).to_string()).map_err(failed)
+}
+
+fn all_shown(what: &Shown) -> serde_json::Map<String, Value> {
+    let bytes = config_file(what.file).and_then(|file| std::fs::read(file).ok());
+    bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+fn shown_last(what: &Shown, id: &str) -> Option<String> {
+    all_shown(what).get(id)?.as_str().map(str::to_string)
+}
+
+/// What was decided about counts as shown no longer.
+fn forget(what: &Shown, id: &str) -> Result<(), String> {
+    let mut seen = all_shown(what);
+    if seen.remove(id).is_some() {
+        write_shown(what, seen)?;
+    }
+    Ok(())
 }
 
 /// Make a new private key in `path`, readable by its owner only. Only the public key is printed.
@@ -379,6 +472,23 @@ struct Ban {
     reason: String,
 }
 
+/// The body of an answer, or what the server refused with.
+fn answered(sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Vec<u8>, String> {
+    let mut response = sent.map_err(|e| format!("cannot reach the server: {e}"))?;
+    let status = response.status();
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_REPLY)
+        .read_to_vec()
+        .map_err(|e| format!("cannot read the answer: {e}"))?;
+    if status.is_success() {
+        return Ok(bytes);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    Err(format!("the server refused ({status}): {}", text.chars().take(400).collect::<String>()))
+}
+
 impl Client {
     pub fn new(server: &str, token: &str) -> Result<Client, String> {
         let (server, agent) = endpoint(server, "--server or GT_REPO_URL", Duration::from_secs(60))?;
@@ -399,19 +509,7 @@ impl Client {
                 request.send(body.to_string().as_bytes())
             }
         };
-        let mut response = sent.map_err(|e| format!("cannot reach the server: {e}"))?;
-        let status = response.status();
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(MAX_REPLY)
-            .read_to_vec()
-            .map_err(|e| format!("cannot read the answer: {e}"))?;
-        if status.is_success() {
-            return Ok(bytes);
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        Err(format!("the server refused ({status}): {}", text.chars().take(400).collect::<String>()))
+        answered(sent)
     }
 
     fn json(&self, path: &str, body: Option<&Value>) -> Result<Value, String> {
@@ -602,6 +700,87 @@ impl Client {
         self.json(&path, Some(&json!({"down": down, "reason": reason})))
     }
 
+    pub fn pick(&self, id: &str, picked: bool) -> Result<Value, String> {
+        self.json(&format!("/admin/mods/{}/pick", segment(id)?), Some(&json!({"picked": picked})))
+    }
+
+    /// The pages that wait for the owner, and their pictures as files in `folder`.
+    pub fn waiting_pages(&self, folder: Option<&Path>) -> Result<Value, String> {
+        let mut pages = self.pages("pages")?;
+        for page in &mut pages {
+            if let Some(folder) = folder {
+                page["pictures"] = json!(self.save_shots(page, folder)?);
+            }
+            if page["pending"]["repository"].is_string() && page["always_check"] != true {
+                page["repository_note"] = json!(
+                    "README and release notes of the repository will appear on the page, now and later, without being looked at"
+                );
+            }
+            fence(page);
+        }
+        Ok(json!({"notice": NOTICE, "pages": pages}))
+    }
+
+    fn save_shots(&self, page: &Value, folder: &Path) -> Result<Vec<String>, String> {
+        let id = segment(page["mod_id"].as_str().unwrap_or_default())?;
+        let shots = page["pending"]["shots"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        shots
+            .map(|sha256| {
+                let png = self.bytes(&format!("/mods/{id}/page/shots/{}", segment(sha256)?), None)?;
+                if gtcore::sha256_hex(&png) != sha256 {
+                    return Err(format!("the picture {sha256} is not the one the page names"));
+                }
+                let file = folder.join(format!("{id}-{sha256}.png"));
+                std::fs::write(&file, png).map_err(|e| format!("{}: {e}", file.display()))?;
+                Ok(file.display().to_string())
+            })
+            .collect()
+    }
+
+    /// `sha256` names the waiting page an approval or a rejection is of.
+    pub fn decide_page(&self, id: &str, decision: &str, reason: &str, sha256: Option<&str>) -> Result<Value, String> {
+        let path = format!("/admin/pages/{}/review", segment(id)?);
+        let body = json!({"decision": decision, "reason": reason, "sha256": sha256});
+        let mut page = self.json(&path, Some(&body))?;
+        fence(&mut page);
+        Ok(json!({"notice": NOTICE, "page": page}))
+    }
+
+    /// The posts that wait for the owner, and their pictures as files in `folder`.
+    pub fn waiting_posts(&self, folder: Option<&Path>) -> Result<Value, String> {
+        let mut posts = self.pages("posts")?;
+        for post in &mut posts {
+            if let (Some(folder), Some(sha256)) = (folder, post["picture"].as_str()) {
+                let id = post["id"].as_i64().ok_or("the server sent no number of a post")?;
+                let jpeg = self.bytes(&format!("/posts/{id}/picture"), None)?;
+                if gtcore::sha256_hex(&jpeg) != sha256 {
+                    return Err(format!("the picture of post {id} is not the one the list names"));
+                }
+                std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+                let file = folder.join(format!("post-{id}.jpg"));
+                std::fs::write(&file, jpeg).map_err(|e| format!("{}: {e}", file.display()))?;
+                post["picture_file"] = json!(file.display().to_string());
+            }
+            fence(post);
+        }
+        Ok(json!({"notice": NOTICE, "posts": posts}))
+    }
+
+    /// `sha256` names the post an approval is of.
+    pub fn decide_post(&self, id: &str, decision: &str, reason: &str, sha256: Option<&str>) -> Result<Value, String> {
+        let body = json!({"decision": decision, "reason": reason, "sha256": sha256});
+        let mut post = self.json(&format!("/admin/posts/{}/review", segment(id)?), Some(&body))?;
+        fence(&mut post);
+        Ok(json!({"notice": NOTICE, "post": post}))
+    }
+
+    pub fn delete_post(&self, id: &str) -> Result<Value, String> {
+        let url = format!("{}/posts/{}", self.server, segment(id)?);
+        answered(self.agent.delete(&url).header("Authorization", &format!("Bearer {}", self.token)).call())?;
+        Ok(json!({"post": id, "deleted": true}))
+    }
+
     pub fn pull(&self, input: &str) -> Result<Value, String> {
         let p: Pull = serde_json::from_str(input).map_err(|e| format!("stdin: {e}"))?;
         let path = format!("/admin/mods/{}/{}/pull", segment(&p.mod_id)?, segment(&p.version)?);
@@ -748,11 +927,11 @@ fn mark(tag: &str, text: &str, mut emit: impl FnMut(&str)) {
     }
 }
 
-/// Move what the author wrote out of the server's own facts.
+/// Move what the author wrote, of his mod, its page or a post, out of the server's own facts.
 fn fence(item: &mut Value) {
     let Some(map) = item.as_object_mut() else { return };
     let mut theirs = serde_json::Map::new();
-    for key in ["name", "author", "scan"] {
+    for key in ["name", "author", "scan", "pending", "live", "title", "video"] {
         if let Some(value) = map.remove(key) {
             theirs.insert(key.to_string(), value);
         }

@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,19 +10,74 @@ use serde::Serialize;
 
 use gtcore::approval::Known;
 
+use crate::accounts::Hashing;
 use crate::error::ApiError;
+use crate::points::{counts_once, level, points};
 
 #[derive(Debug, Clone)]
 pub struct User {
     pub id: i64,
+    /// GitHub's number of the account, or `local:` and a random part for one without GitHub.
     pub github_id: String,
+    /// The GitHub login at the first sign-in, or the name of an account made without GitHub; nobody
+    /// else may take it as a name.
     pub login: String,
+    /// The name the account chose.
+    pub name: Option<String>,
+    /// What everybody sees.
+    pub publisher: String,
+    /// The login of its GitHub account, which it needs to publish; `None` without one.
+    pub github: Option<String>,
     pub is_admin: bool,
+}
+
+/// A signed-in user, and how the session was opened.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub id: String,
+    pub user: User,
+    /// Opened on the site. Only such a session may change the account, not one of a program.
+    pub site: bool,
+    /// By way of GitHub, not with a password: only such a session can have admin rights.
+    pub by_github: bool,
+}
+
+pub struct NewSession {
+    pub id: String,
+    pub token_hash: String,
+    pub now: i64,
+    pub expires_at: i64,
+}
+
+/// What a way to GitHub and back is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// A program signs in.
+    Program,
+    SignIn,
+    Link,
+    Reset,
+}
+
+impl Purpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Program => "program",
+            Self::SignIn => "sign_in",
+            Self::Link => "link",
+            Self::Reset => "reset",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Program, Self::SignIn, Self::Link, Self::Reset].into_iter().find(|purpose| purpose.as_str() == text)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PublicUser {
     pub id: i64,
+    /// The name everybody sees: programs compare it with a mod's `publisher`.
     pub login: String,
     pub is_admin: bool,
 }
@@ -30,25 +86,37 @@ impl From<&User> for PublicUser {
     fn from(user: &User) -> Self {
         Self {
             id: user.id,
-            login: user.login.clone(),
+            login: user.publisher.clone(),
             is_admin: user.is_admin,
         }
     }
 }
 
+/// A way to GitHub that was begun: by a program with the first three, by the site with the others.
 #[derive(Debug, Clone)]
 pub struct OAuthState {
     pub code_challenge: String,
     pub client_state: String,
     pub redirect_uri: String,
+    pub purpose: Purpose,
+    /// Who links his account, and what `accounts::Proven::mark` was when he showed his password.
+    pub user_id: Option<i64>,
+    pub proof: String,
+    pub browser_hash: String,
 }
 
+/// What GitHub said, kept for the browser that began it.
 #[derive(Debug, Clone)]
-pub struct ExchangeCodeRecord {
-    pub code_challenge: String,
-    pub user_id: i64,
-    pub redirect_uri: String,
-    pub client_state: String,
+pub struct GithubReturn {
+    pub id: String,
+    pub code_hash: String,
+    pub browser_hash: String,
+    pub purpose: Purpose,
+    pub user_id: Option<i64>,
+    pub proof: String,
+    pub github_id: String,
+    pub github_login: String,
+    pub expires_at: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -79,21 +147,98 @@ pub struct RatingSummary {
 pub struct ModWithRating {
     pub row: ModRow,
     pub ratings: RatingSummary,
-    /// The GitHub name of the account it belongs to; `author` is whatever the mod says.
+    /// The name of the account it belongs to; `author` is whatever the mod says.
     pub publisher: String,
     /// What the version the listing shows changes, as its scan found it.
     pub areas: Option<Vec<String>>,
     /// Where that version says its models and pictures come from.
     pub source: Option<String>,
+    /// By different people each day.
+    pub downloads: i64,
+    pub picked: bool,
+    /// Creator points of its publisher.
+    pub points: i64,
 }
 
+/// The order of a list of mods, and which of them it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    /// All, the last changed first.
+    Changed,
+    /// All, the last made first.
+    New,
+    /// Those five people have rated.
+    Best,
+    /// Those the owner picked, the last pick first.
+    Picked,
+}
+
+/// The name everybody sees of user `u`: the chosen one, else the GitHub login, marked when an
+/// account was there before that is shown as the same. Every deleted account has the same words.
+/// The `+` keeps SQLite from looking for `NULL` in the index of names, which most have in common.
+macro_rules! publisher {
+    () => {
+        "COALESCE(u.name, u.login || CASE WHEN u.login != 'deleted account' AND EXISTS
+             (SELECT 1 FROM users other WHERE other.name = u.login COLLATE NOCASE
+                 OR (other.id < u.id AND +other.name IS NULL AND other.login = u.login COLLATE NOCASE))
+             THEN ' (GitHub)' ELSE '' END)"
+    };
+}
+pub(crate) use publisher;
+
+/// The columns [`row_to_user`] reads.
+pub(crate) const USER_COLUMNS: &str =
+    concat!("u.id, u.github_id, u.login, u.name, ", publisher!(), " AS publisher, u.is_admin,
+        CASE WHEN u.github_id GLOB '[0-9]*' THEN COALESCE(u.github, u.login) END AS github");
+
 /// The columns [`with_rating`] reads.
-const RATED_COLUMNS: &str = "m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at, m.takedown,
-    (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = m.id),
-    (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = m.id),
+const RATED_COLUMNS: &str = concat!("m.id, m.owner_id, m.name, m.summary, m.author, m.latest_version, m.status, m.unsafe, m.enhancement, m.permissions, m.created_at, m.updated_at, m.takedown,
+    (SELECT AVG(r.rating) FROM counted_ratings r WHERE r.mod_id = m.id),
+    (SELECT COUNT(*) FROM counted_ratings r WHERE r.mod_id = m.id),
     (SELECT json_extract(v.scan_json, '$.areas') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version),
-    (SELECT u.login FROM users u WHERE u.id = m.owner_id),
-    (SELECT json_extract(v.scan_json, '$.source') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version)";
+    (SELECT ", publisher!(), " FROM users u WHERE u.id = m.owner_id),
+    (SELECT json_extract(v.scan_json, '$.source') FROM mod_versions v WHERE v.mod_id = m.id AND v.version = m.latest_version),
+    m.downloads, m.picked, (SELECT ", points!("u.id"), " FROM users u WHERE u.id = m.owner_id)");
+
+/// How long the order of the best rated mods is kept.
+const BEST_KEEP_SECS: i64 = 60;
+
+/// A mod everybody finds, by the words `?2` in it unless `?1` is empty.
+const FOUND: &str = "m.status = 'active' AND m.takedown IS NULL
+    AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
+    AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
+         OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
+         OR m.summary LIKE ?2 ESCAPE '\\' COLLATE NOCASE)";
+
+/// The best rated mods, by the average of their raters and 5 more who gave 3.5 stars, and a tenth of a
+/// star for each rank of the author. Whose ratings count: [`counts_once!`].
+fn best_in(conn: &Connection) -> Result<Vec<String>, ApiError> {
+    let rated: Vec<(String, i64, f64, f64)> = conn
+        .prepare(&format!(
+            concat!(
+                "SELECT m.id, m.owner_id, SUM(r.rating), COUNT(*) FROM mods m JOIN ratings r ON r.mod_id = m.id
+                 JOIN users a ON a.id = r.user_id WHERE {} AND ", counts_once!(), " GROUP BY m.id HAVING COUNT(*) >= 5 ORDER BY m.updated_at DESC, m.id"
+            ),
+            FOUND
+        ))
+        .and_then(|mut stmt| {
+            stmt.query_map(params!["", "%"], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect()
+        })
+        .map_err(db_err)?;
+    // Once for each author, who may have many mods.
+    let mut points = conn.prepare(concat!("SELECT ", points!("?1"))).map_err(db_err)?;
+    let mut levels = HashMap::new();
+    let mut best = Vec::with_capacity(rated.len());
+    for (id, owner, sum, count) in rated {
+        let level = match levels.entry(owner) {
+            Entry::Occupied(known) => *known.get(),
+            Entry::Vacant(new) => *new.insert(level(points.query_row([owner], |r| r.get(0)).map_err(db_err)?)),
+        };
+        best.push(((sum + 5.0 * 3.5) / (count + 5.0) + 0.1 * level as f64, id));
+    }
+    best.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Ok(best.into_iter().map(|(_, id)| id).collect())
+}
 
 fn with_rating(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModWithRating> {
     Ok(ModWithRating {
@@ -102,6 +247,9 @@ fn with_rating(row: &rusqlite::Row<'_>) -> rusqlite::Result<ModWithRating> {
         areas: parse_areas(row.get(15)?),
         publisher: row.get(16)?,
         source: row.get(17)?,
+        downloads: row.get(18)?,
+        picked: row.get::<_, i64>(19)? != 0,
+        points: row.get(20)?,
     })
 }
 
@@ -125,6 +273,8 @@ pub struct VersionRow {
     pub auto: bool,
     /// The owner's signature of this version.
     pub signature: Option<String>,
+    /// The GitHub repository the server took it from, for the owner alone to approve.
+    pub repository: Option<String>,
 }
 
 impl VersionRow {
@@ -211,12 +361,23 @@ pub struct Quota {
     pub total_bytes: u64,
 }
 
-fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> Result<(), ApiError> {
+/// SQL: the account `user` has a mod players can get.
+pub(crate) fn has_approved_mod(user: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM mod_versions v2 JOIN mods m2 ON m2.id = v2.mod_id
+                 WHERE m2.owner_id = {user} AND v2.review_state = 'approved' AND v2.pulled = 0)"
+    )
+}
+
+/// The pictures of pages and posts count like packages, but those of posts take nothing from the room
+/// for new authors.
+pub(crate) fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> Result<(), ApiError> {
     let (bytes, pending, total): (i64, i64, i64) = conn
         .query_row(
-            "SELECT COALESCE(SUM(CASE WHEN m.owner_id = ?1 THEN v.size END), 0),
+            "SELECT COALESCE(SUM(CASE WHEN m.owner_id = ?1 THEN v.size END), 0)
+                        + (SELECT COALESCE(SUM(size), 0) FROM pictures WHERE user_id = ?1),
                     COUNT(CASE WHEN m.owner_id = ?1 AND v.review_state = 'pending' THEN 1 END),
-                    COALESCE(SUM(v.size), 0)
+                    COALESCE(SUM(v.size), 0) + (SELECT COALESCE(SUM(size), 0) FROM pictures)
              FROM mod_versions v JOIN mods m ON m.id = v.mod_id WHERE v.package_path != ''",
             params![owner_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -225,10 +386,8 @@ fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> 
     if pending as u64 >= quota.user_pending as u64 {
         return Err(ApiError::conflict("quota_pending", "too many of your uploads are still waiting for review"));
     }
-    let approved = "EXISTS (SELECT 1 FROM mod_versions v2 JOIN mods m2 ON m2.id = v2.mod_id
-                 WHERE m2.owner_id = {} AND v2.review_state = 'approved' AND v2.pulled = 0)";
     let known: bool = conn
-        .query_row(&format!("SELECT {}", approved.replace("{}", "?1")), params![owner_id], |r| r.get(0))
+        .query_row(&format!("SELECT {}", has_approved_mod("?1")), params![owner_id], |r| r.get(0))
         .map_err(db_err)?;
     let user_bytes = if known { quota.user_bytes } else { quota.user_bytes.min(quota.newcomer_bytes) };
     if (bytes as u64).saturating_add(size) > user_bytes {
@@ -239,9 +398,13 @@ fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> 
         let newcomers: i64 = conn
             .query_row(
                 &format!(
-                    "SELECT COALESCE(SUM(v.size), 0) FROM mod_versions v JOIN mods m ON m.id = v.mod_id
+                    "SELECT COALESCE(SUM(v.size), 0)
+                                + (SELECT COALESCE(SUM(p.size), 0) FROM pictures p
+                                   WHERE p.path NOT LIKE 'posts/%' AND NOT {})
+                     FROM mod_versions v JOIN mods m ON m.id = v.mod_id
                      WHERE v.package_path != '' AND NOT {}",
-                    approved.replace("{}", "m.owner_id")
+                    has_approved_mod("p.user_id"),
+                    has_approved_mod("m.owner_id")
                 ),
                 [],
                 |r| r.get(0),
@@ -260,21 +423,149 @@ fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota: Quota) -> 
 
 pub struct Db {
     conn: Mutex<Connection>,
+    /// The best rated mods in their order, and when it was worked out.
+    pub best: Mutex<Option<(i64, Vec<String>)>>,
+    pub(crate) hashing: Hashing,
 }
 
-fn db_err(e: impl std::fmt::Display) -> ApiError {
+pub(crate) fn db_err(e: impl std::fmt::Display) -> ApiError {
     let _ = e;
     ApiError::internal("database error")
 }
 
-fn row_to_user(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<User> {
+pub(crate) fn row_to_user(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     Ok(User {
-        id: row.get(offset)?,
-        github_id: row.get(offset + 1)?,
-        login: row.get(offset + 2)?,
-        is_admin: row.get::<_, i64>(offset + 3)? != 0,
+        id: row.get("id")?,
+        github_id: row.get("github_id")?,
+        login: row.get("login")?,
+        name: row.get("name")?,
+        publisher: row.get("publisher")?,
+        github: row.get("github")?,
+        is_admin: row.get::<_, i64>("is_admin")? != 0,
     })
 }
+
+pub(crate) fn user_in(
+    conn: &Connection,
+    condition: &str,
+    value: &dyn rusqlite::ToSql,
+) -> Result<Option<User>, ApiError> {
+    conn.query_row(&format!("SELECT {USER_COLUMNS} FROM users u WHERE {condition}"), [value], row_to_user)
+        .optional()
+        .map_err(db_err)
+}
+
+pub(crate) fn create_session_in(
+    conn: &Connection,
+    new: &NewSession,
+    user_id: i64,
+    site: bool,
+    by_github: bool,
+) -> Result<(), ApiError> {
+    conn.execute("DELETE FROM sessions WHERE expires_at <= ?1 OR revoked_at IS NOT NULL", params![new.now])
+        .map_err(db_err)?;
+    let kind = if site { "site" } else { "program" };
+    conn.execute(
+        "INSERT INTO sessions (id, token_hash, user_id, created_at, expires_at, kind, by_github)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![new.id, new.token_hash, user_id, new.now, new.expires_at, kind, by_github],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// For what is done in the name of a session: it may have been ended since the request was let in.
+pub(crate) fn session_holds_in(conn: &Connection, session: &Session) -> Result<(), ApiError> {
+    let holds: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND user_id = ?2)",
+            params![session.id, session.user.id],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    if !holds {
+        return Err(ApiError::unauthorized("invalid_token", "session token is invalid or expired"));
+    }
+    Ok(())
+}
+
+/// Ends every session of an account but `keep`, and every sign-in and link on its way.
+pub(crate) fn end_sessions_in(conn: &Connection, user_id: i64, keep: Option<&str>) -> Result<(), ApiError> {
+    conn.execute("DELETE FROM sessions WHERE user_id = ?1 AND id IS NOT ?2", params![user_id, keep]).map_err(db_err)?;
+    conn.execute("DELETE FROM exchange_codes WHERE user_id = ?1", params![user_id]).map_err(db_err)?;
+    end_links_in(conn, user_id)
+}
+
+/// Ends every link of a GitHub account that is on its way to there or back.
+pub(crate) fn end_links_in(conn: &Connection, user_id: i64) -> Result<(), ApiError> {
+    for table in ["oauth_states", "github_returns"] {
+        conn.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), params![user_id]).map_err(db_err)?;
+    }
+    Ok(())
+}
+
+/// The user of a GitHub account. One that is known keeps the login it came with: that is the name
+/// its mods are known by, and nobody else may take it.
+pub(crate) fn upsert_user_in(
+    conn: &Connection,
+    github_id: &str,
+    login: &str,
+    is_admin: bool,
+    now: i64,
+) -> Result<User, ApiError> {
+    conn.execute(
+        "INSERT INTO users (github_id, login, github, is_admin, created_at, updated_at)
+         VALUES (?1, ?2, ?2, ?3, ?4, ?4)
+         ON CONFLICT(github_id) DO UPDATE SET
+            github = excluded.github,
+            is_admin = excluded.is_admin,
+            updated_at = excluded.updated_at",
+        params![github_id, login, is_admin, now],
+    )
+    .map_err(db_err)?;
+    user_in(conn, "u.github_id = ?1", &github_id)?.ok_or_else(|| ApiError::internal("user disappeared"))
+}
+
+fn purpose_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Purpose> {
+    let text: String = row.get(at)?;
+    Purpose::parse(&text).ok_or_else(|| rusqlite::Error::InvalidColumnName(text))
+}
+
+const EXPORT: &str = "SELECT json_object(
+    'name', u.name,
+    'login', u.login,
+    'github', json(CASE WHEN u.github_id GLOB '[0-9]*'
+        THEN json_object('id', u.github_id, 'login', COALESCE(u.github, u.login)) ELSE 'null' END),
+    'created_at', u.created_at,
+    'updated_at', u.updated_at,
+    'banned', json(iif(u.banned, 'true', 'false')),
+    'bans', json((SELECT json_group_array(json_object('action', action, 'reason', note, 'created_at', created_at))
+        FROM moderation_audit WHERE mod_id = 'user:' || u.id AND action IN ('ban', 'unban'))),
+    'recovery_codes', json((SELECT json_object('left', COUNT(*) FILTER (WHERE used_at IS NULL), 'used', COUNT(used_at))
+        FROM recovery_codes WHERE user_id = u.id)),
+    'sessions', json((SELECT json_group_array(json_object('kind', kind, 'by_github', json(iif(by_github, 'true', 'false')),
+            'created_at', created_at, 'expires_at', expires_at))
+        FROM sessions WHERE user_id = u.id)),
+    'mods', json((SELECT json_group_array(json_object('id', m.id, 'name', m.name, 'author', m.author,
+            'summary', m.summary, 'status', m.status, 'created_at', m.created_at, 'updated_at', m.updated_at,
+            'page', json((SELECT json_object('live', json(live_json), 'pending', json(pending_json), 'state', state,
+                    'refusal', refusal, 'updated_at', updated_at)
+                FROM mod_pages WHERE mod_id = m.id)),
+            'versions', json((SELECT json_group_array(json_object('version', v.version, 'size', v.size,
+                    'created_at', v.created_at, 'review_state', v.review_state, 'review_reason', v.review_reason))
+                FROM mod_versions v WHERE v.mod_id = m.id))))
+        FROM mods m WHERE m.owner_id = u.id)),
+    'pictures', json((SELECT json_group_array(json_object('path', path, 'size', size)) FROM pictures WHERE user_id = u.id)),
+    'posts', json((SELECT json_group_array(json_object('id', id, 'title', title, 'video', video, 'state', state,
+            'reason', reason, 'created_at', created_at))
+        FROM posts WHERE user_id = u.id)),
+    'ratings', json((SELECT json_group_array(json_object('mod_id', mod_id, 'version', version, 'rating', rating,
+            'created_at', created_at, 'updated_at', updated_at))
+        FROM ratings WHERE user_id = u.id)),
+    'reports', json((SELECT json_group_array(json_object('mod_id', mod_id, 'version', version, 'reason', reason,
+            'details', details, 'created_at', created_at))
+        FROM reports WHERE reporter_key = 'user:' || u.id)))
+    FROM users u WHERE u.id = ?1";
 
 fn parse_permissions(text: &str) -> Vec<String> {
     serde_json::from_str(text).unwrap_or_default()
@@ -313,15 +604,16 @@ fn version_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<VersionRow> {
         pulled: row.get::<_, i64>(9)? != 0,
         auto: row.get(10)?,
         signature: row.get(11)?,
+        repository: row.get(12)?,
     })
 }
 
 const VERSION_COLUMNS: &str =
-    "mod_id, version, sha256, package_path, size, scan_json, created_at, review_state, review_reason, pulled, auto, signature";
+    "mod_id, version, sha256, package_path, size, scan_json, created_at, review_state, review_reason, pulled, auto, signature, repository";
 /// The signed lists of approved contents a mod's page hands out, newest first.
 const MAX_KNOWN_LISTS: i64 = 32;
 
-fn takedown_in(conn: &Connection, mod_id: &str) -> Result<Option<String>, ApiError> {
+pub(crate) fn takedown_in(conn: &Connection, mod_id: &str) -> Result<Option<String>, ApiError> {
     conn.query_row("SELECT takedown FROM mods WHERE id = ?1", params![mod_id], |r| r.get(0))
         .optional()
         .map(Option::flatten)
@@ -511,18 +803,80 @@ fn purge_in(conn: &Connection, before: i64, owner_id: Option<i64>) -> Result<Vec
     Ok(old.into_iter().map(|(_, path)| path).collect())
 }
 
-/// Checked again where an upload is entered: the ban may have come while it arrived.
-fn refuse_banned_in(conn: &Connection, user_id: i64) -> Result<(), ApiError> {
-    let banned = conn
-        .query_row("SELECT banned FROM users WHERE id = ?1", params![user_id], |r| r.get(0))
+/// Checked again where an upload is entered: a ban, or the end of the account, may have come while it arrived.
+pub(crate) fn refuse_publisher_in(conn: &Connection, user_id: i64) -> Result<(), ApiError> {
+    let (banned, deleted) = conn
+        .query_row("SELECT banned, github_id GLOB 'deleted:*' FROM users WHERE id = ?1", params![user_id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .map_err(db_err)?;
     if banned {
         return Err(ApiError::forbidden("banned", "this account may not publish"));
     }
+    if deleted {
+        return Err(ApiError::unauthorized("invalid_token", "this account was deleted"));
+    }
     Ok(())
 }
 
-fn audit(
+/// Rejects what an account has waiting, and forgets the packages of all its rejected versions at
+/// once; returns their stored paths to delete.
+fn reject_waiting_in(
+    conn: &Connection,
+    owner_id: i64,
+    by: i64,
+    reason: &str,
+    now: i64,
+) -> Result<Vec<String>, ApiError> {
+    let waiting: Vec<(String, String)> = conn
+        .prepare(
+            "UPDATE mod_versions SET review_state = 'rejected', review_reason = ?3, decided_at = ?2
+             WHERE review_state = 'pending' AND mod_id IN (SELECT id FROM mods WHERE owner_id = ?1)
+             RETURNING mod_id, version",
+        )
+        .and_then(|mut stmt| stmt.query_map(params![owner_id, now, reason], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(db_err)?;
+    for (mod_id, version) in waiting {
+        audit(conn, by, &mod_id, Some(&version), "reject", Some("pending"), "rejected", reason, now)?;
+    }
+    purge_in(conn, now, Some(owner_id))
+}
+
+/// What an account leaves in the storage: packages, and pictures of its pages and posts.
+pub struct Leftover {
+    pub packages: Vec<String>,
+    pub pictures: Vec<String>,
+}
+
+/// Takes everything personal out of an account; returns the stored files to delete. The row
+/// stays, for what is approved belongs to it. A banned one keeps its GitHub number, or signing in
+/// once more would lift the ban.
+pub(crate) fn delete_account_in(conn: &Connection, user_id: i64, now: i64) -> Result<Leftover, ApiError> {
+    let pictures = crate::pages::forget(conn, user_id)?;
+    let packages = reject_waiting_in(conn, user_id, user_id, "the account was deleted", now)?;
+    end_sessions_in(conn, user_id, None)?;
+    for table in ["ratings", "recovery_codes", "posts"] {
+        conn.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), params![user_id]).map_err(db_err)?;
+    }
+    // What he reported stays known, without his words. The key must stay unlike any other's.
+    conn.execute(
+        "UPDATE reports SET details = '', reporter_key = 'deleted:' || id WHERE reporter_key = 'user:' || ?1",
+        params![user_id],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "UPDATE users SET login = 'deleted account', name = NULL, password = NULL, github = NULL, is_admin = 0,
+                github_id = CASE WHEN banned THEN github_id ELSE 'deleted:' || lower(hex(randomblob(16))) END,
+                updated_at = ?2
+         WHERE id = ?1",
+        params![user_id, now],
+    )
+    .map_err(db_err)?;
+    audit(conn, user_id, &format!("user:{user_id}"), None, "delete", None, "deleted", "", now)?;
+    Ok(Leftover { packages, pictures })
+}
+
+pub(crate) fn audit(
     conn: &Connection,
     user_id: i64,
     mod_id: &str,
@@ -558,7 +912,7 @@ impl Db {
             }
             Connection::open(p).map_err(|e| format!("database open: {e}"))?
         };
-        let db = Self { conn: Mutex::new(conn) };
+        let db = Self { conn: Mutex::new(conn), best: Mutex::default(), hashing: Hashing::default() };
         db.migrate()?;
         Ok(db)
     }
@@ -568,9 +922,34 @@ impl Db {
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
             .map_err(|e| format!("database pragma: {e}"))?;
         conn.execute_batch(include_str!("../migrations/0001_init.sql"))
+            .and_then(|()| crate::pages::migrate(&conn))
+            .and_then(|()| crate::posts::migrate(&conn))
+            .and_then(|()| crate::github::migrate(&conn))
             .map_err(|e| format!("database migration: {e}"))?;
-        // Added after 0.3.2; an older server does not mind them.
-        for (table, column) in [("mod_versions", "signature"), ("mod_versions", "known"), ("mods", "takedown")] {
+        // Added after 0.3.2; an older server does not mind them. The sessions it makes, and those of
+        // before, are of a program that signed in with GitHub.
+        for (table, column, kind) in [
+            ("mod_versions", "signature", "TEXT"),
+            ("mod_versions", "known", "TEXT"),
+            // The GitHub repository the server took it from; nothing for one its author sent.
+            ("mod_versions", "repository", "TEXT"),
+            ("mods", "takedown", "TEXT"),
+            ("mods", "downloads", "INTEGER NOT NULL DEFAULT 0"),
+            // When the owner picked it; 0 while he has not.
+            ("mods", "picked", "INTEGER NOT NULL DEFAULT 0"),
+            ("users", "name", "TEXT"),
+            ("users", "password", "TEXT"),
+            ("sessions", "kind", "TEXT NOT NULL DEFAULT 'program'"),
+            ("sessions", "by_github", "INTEGER NOT NULL DEFAULT 1"),
+            ("users", "github", "TEXT"),
+            // The owner approved a post of his, and has hidden none since.
+            ("users", "posts_trusted", "INTEGER NOT NULL DEFAULT 0"),
+            ("oauth_states", "purpose", "TEXT NOT NULL DEFAULT 'program'"),
+            ("oauth_states", "user_id", "INTEGER"),
+            ("oauth_states", "proof", "TEXT NOT NULL DEFAULT ''"),
+            ("oauth_states", "browser_hash", "TEXT NOT NULL DEFAULT ''"),
+            ("exchange_codes", "by_github", "INTEGER NOT NULL DEFAULT 1"),
+        ] {
             let there: bool = conn
                 .query_row(
                     "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
@@ -579,165 +958,230 @@ impl Db {
                 )
                 .map_err(|e| format!("database migration: {e}"))?;
             if !there {
-                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} TEXT"))
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))
                     .map_err(|e| format!("database migration: {e}"))?;
             }
         }
-        Ok(())
+        conn.execute_batch(
+            "CREATE UNIQUE INDEX IF NOT EXISTS users_name_idx ON users (name COLLATE NOCASE);
+             CREATE INDEX IF NOT EXISTS users_login_idx ON users (login COLLATE NOCASE);
+             CREATE INDEX IF NOT EXISTS mods_owner_idx ON mods (owner_id);
+             CREATE INDEX IF NOT EXISTS ratings_person_idx ON ratings (mod_id, user_id, updated_at);
+             -- What an average and its count go by: a ban takes the ratings out, lifting it brings them back.
+             CREATE VIEW IF NOT EXISTS counted_ratings AS
+                 SELECT r.* FROM ratings r JOIN users a ON a.id = r.user_id WHERE a.banned = 0;",
+        )
+        .map_err(|e| format!("database migration: {e}"))
     }
 
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().expect("db mutex")
     }
 
-    pub fn upsert_user(
-        &self,
-        github_id: &str,
-        login: &str,
-        is_admin: bool,
-        now: i64,
-    ) -> Result<User, ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
-        let user = conn
-            .query_row(
-                "INSERT INTO users (github_id, login, is_admin, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)
-                 ON CONFLICT(github_id) DO UPDATE SET
-                    login = excluded.login,
-                    is_admin = excluded.is_admin,
-                    updated_at = excluded.updated_at
-                 RETURNING id, github_id, login, is_admin",
-                params![github_id, login, if is_admin { 1 } else { 0 }, now],
-                |row| row_to_user(row, 0),
-            )
-            .map_err(db_err)?;
-        Ok(user)
+    /// See [`upsert_user_in`].
+    pub fn upsert_user(&self, github_id: &str, login: &str, is_admin: bool, now: i64) -> Result<User, ApiError> {
+        upsert_user_in(&self.conn(), github_id, login, is_admin, now)
     }
 
-    pub fn create_oauth_state(
-        &self,
-        state: &str,
-        client_state: &str,
-        redirect_uri: &str,
-        code_challenge: &str,
-        now: i64,
-        expires_at: i64,
-    ) -> Result<(), ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
+    pub fn create_oauth_state(&self, state: &str, begun: &OAuthState, now: i64, expires_at: i64) -> Result<(), ApiError> {
+        let conn = self.conn();
         conn.execute("DELETE FROM oauth_states WHERE expires_at <= ?1", params![now])
             .map_err(db_err)?;
         conn.execute(
-            "INSERT INTO oauth_states (state, client_state, redirect_uri, created_at, expires_at, code_challenge)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![state, client_state, redirect_uri, now, expires_at, code_challenge],
+            "INSERT INTO oauth_states
+                (state, client_state, redirect_uri, created_at, expires_at, code_challenge, purpose, user_id, browser_hash, proof)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                state,
+                begun.client_state,
+                begun.redirect_uri,
+                now,
+                expires_at,
+                begun.code_challenge,
+                begun.purpose.as_str(),
+                begun.user_id,
+                begun.browser_hash,
+                begun.proof
+            ],
         )
         .map_err(db_err)?;
         Ok(())
     }
 
-    pub fn take_oauth_state(&self, state: &str, now: i64) -> Result<Option<OAuthState>, ApiError> {
-        let mut conn = self.conn.lock().expect("db mutex");
-        let tx = conn.transaction().map_err(db_err)?;
-        let row: Option<(String, String, i64, String)> = tx
+    /// What a way to GitHub was begun for, without ending it.
+    pub fn oauth_purpose(&self, state: &str, now: i64) -> Result<Option<Purpose>, ApiError> {
+        let found: Option<String> = self
+            .conn()
             .query_row(
-                "SELECT client_state, redirect_uri, expires_at, code_challenge FROM oauth_states WHERE state = ?1",
-                params![state],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                "SELECT purpose FROM oauth_states WHERE state = ?1 AND expires_at > ?2",
+                params![state, now],
+                |r| r.get(0),
             )
             .optional()
             .map_err(db_err)?;
-        tx.execute("DELETE FROM oauth_states WHERE state = ?1", params![state])
-            .map_err(db_err)?;
-        tx.commit().map_err(db_err)?;
-        match row {
-            Some((client_state, redirect_uri, expires_at, code_challenge)) if expires_at > now => Ok(Some(OAuthState {
-                code_challenge,
-                client_state,
-                redirect_uri,
-            })),
-            _ => Ok(None),
-        }
+        Ok(found.as_deref().and_then(Purpose::parse))
     }
 
+    pub fn take_oauth_state(&self, state: &str, now: i64) -> Result<Option<OAuthState>, ApiError> {
+        let row: Option<(OAuthState, i64)> = self
+            .conn()
+            .query_row(
+                "DELETE FROM oauth_states WHERE state = ?1
+                 RETURNING client_state, redirect_uri, code_challenge, purpose, user_id, browser_hash, proof, expires_at",
+                params![state],
+                |r| {
+                    let begun = OAuthState {
+                        client_state: r.get(0)?,
+                        redirect_uri: r.get(1)?,
+                        code_challenge: r.get(2)?,
+                        purpose: purpose_at(r, 3)?,
+                        user_id: r.get(4)?,
+                        browser_hash: r.get(5)?,
+                        proof: r.get(6)?,
+                    };
+                    Ok((begun, r.get(7)?))
+                },
+            )
+            .optional()
+            .map_err(db_err)?;
+        Ok(row.filter(|(_, expires_at)| *expires_at > now).map(|(begun, _)| begun))
+    }
+
+    pub fn create_github_return(&self, back: &GithubReturn, now: i64) -> Result<(), ApiError> {
+        let conn = self.conn();
+        conn.execute("DELETE FROM github_returns WHERE expires_at <= ?1", params![now]).map_err(db_err)?;
+        conn.execute(
+            "INSERT INTO github_returns
+                (id, code_hash, browser_hash, purpose, user_id, github_id, github_login, expires_at, proof)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                back.id,
+                back.code_hash,
+                back.browser_hash,
+                back.purpose.as_str(),
+                back.user_id,
+                back.github_id,
+                back.github_login,
+                back.expires_at,
+                back.proof
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn github_return(&self, id: &str, now: i64) -> Result<Option<GithubReturn>, ApiError> {
+        self.conn()
+            .query_row(
+                "SELECT id, code_hash, browser_hash, purpose, user_id, github_id, github_login, expires_at, proof
+                 FROM github_returns WHERE id = ?1 AND expires_at > ?2",
+                params![id, now],
+                |r| {
+                    Ok(GithubReturn {
+                        id: r.get(0)?,
+                        code_hash: r.get(1)?,
+                        browser_hash: r.get(2)?,
+                        purpose: purpose_at(r, 3)?,
+                        user_id: r.get(4)?,
+                        github_id: r.get(5)?,
+                        github_login: r.get(6)?,
+                        expires_at: r.get(7)?,
+                        proof: r.get(8)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db_err)
+    }
+
+    pub fn drop_github_return(&self, id: &str) -> Result<(), ApiError> {
+        self.conn().execute("DELETE FROM github_returns WHERE id = ?1", params![id]).map_err(db_err)?;
+        Ok(())
+    }
+
+    /// A code a program trades for its session. `granted`: the site's session that allows it, whose
+    /// way in the program's takes over; without one it was GitHub.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_exchange_code(
         &self,
         id: &str,
         code_hash: &str,
         user_id: i64,
+        granted: Option<&Session>,
         redirect_uri: &str,
         client_state: &str,
         code_challenge: &str,
         now: i64,
         expires_at: i64,
     ) -> Result<(), ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
-        conn.execute("DELETE FROM exchange_codes WHERE expires_at <= ?1 OR used_at IS NOT NULL", params![now])
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db_err)?;
+        if let Some(session) = granted {
+            session_holds_in(&tx, session)?;
+        }
+        tx.execute("DELETE FROM exchange_codes WHERE expires_at <= ?1 OR used_at IS NOT NULL", params![now])
             .map_err(db_err)?;
-        conn.execute(
+        tx.execute(
             "INSERT INTO exchange_codes
-                (id, code_hash, user_id, redirect_uri, client_state, created_at, expires_at, code_challenge)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![id, code_hash, user_id, redirect_uri, client_state, now, expires_at, code_challenge],
+                (id, code_hash, user_id, redirect_uri, client_state, created_at, expires_at, code_challenge, by_github)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id,
+                code_hash,
+                user_id,
+                redirect_uri,
+                client_state,
+                now,
+                expires_at,
+                code_challenge,
+                granted.is_none_or(|session| session.by_github)
+            ],
         )
         .map_err(db_err)?;
-        Ok(())
+        tx.commit().map_err(db_err)
     }
 
-    /// Verify (constant-time via closure) and atomically consume a one-time code.
-    pub fn consume_exchange_code<F>(
+    /// Trades a one-time code for a program's session. `verify` compares the code's hash in constant
+    /// time; a right code is used up even when `challenge` is not the one it was made for.
+    pub fn exchange_code<F>(
         &self,
         id: &str,
-        now: i64,
         verify: F,
-    ) -> Result<Option<ExchangeCodeRecord>, ApiError>
+        challenge: Option<&str>,
+        new: &NewSession,
+    ) -> Result<Option<User>, ApiError>
     where
         F: FnOnce(&str) -> bool,
     {
-        let mut conn = self.conn.lock().expect("db mutex");
+        let mut conn = self.conn();
         let tx = conn.transaction().map_err(db_err)?;
-        let row: Option<(String, i64, String, String, i64, Option<i64>, String)> = tx
+        let row: Option<(String, i64, String, bool)> = tx
             .query_row(
-                "SELECT code_hash, user_id, redirect_uri, client_state, expires_at, used_at, code_challenge
-                 FROM exchange_codes WHERE id = ?1",
-                params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+                "SELECT code_hash, user_id, code_challenge, by_github FROM exchange_codes
+                 WHERE id = ?1 AND used_at IS NULL AND expires_at > ?2",
+                params![id, new.now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
             .map_err(db_err)?;
-        let Some((code_hash, user_id, redirect_uri, client_state, expires_at, used_at, code_challenge)) = row else {
+        let Some((_, user_id, expected, by_github)) = row.filter(|(code_hash, ..)| verify(code_hash)) else {
             return Ok(None);
         };
-        if used_at.is_some() || expires_at <= now || !verify(&code_hash) {
-            return Ok(None);
+        tx.execute("UPDATE exchange_codes SET used_at = ?2 WHERE id = ?1", params![id, new.now]).map_err(db_err)?;
+        let user = match challenge == Some(expected.as_str()) {
+            true => user_in(&tx, "u.id = ?1", &user_id)?,
+            false => None,
+        };
+        if user.is_some() {
+            create_session_in(&tx, new, user_id, false, by_github)?;
         }
-        tx.execute("UPDATE exchange_codes SET used_at = ?2 WHERE id = ?1", params![id, now])
-            .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
-        Ok(Some(ExchangeCodeRecord {
-            code_challenge,
-            user_id,
-            redirect_uri,
-            client_state,
-        }))
+        // What this session may do, not what the account may in another.
+        Ok(user.map(|user| User { is_admin: user.is_admin && by_github, ..user }))
     }
 
-    pub fn create_session(
-        &self,
-        id: &str,
-        token_hash: &str,
-        user_id: i64,
-        now: i64,
-        expires_at: i64,
-    ) -> Result<(), ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
-        conn.execute("DELETE FROM sessions WHERE expires_at <= ?1 OR revoked_at IS NOT NULL", params![now])
-            .map_err(db_err)?;
-        conn.execute(
-            "INSERT INTO sessions (id, token_hash, user_id, created_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![id, token_hash, user_id, now, expires_at],
-        )
-        .map_err(db_err)?;
+    pub fn end_session(&self, id: &str) -> Result<(), ApiError> {
+        self.conn().execute("DELETE FROM sessions WHERE id = ?1", params![id]).map_err(db_err)?;
         Ok(())
     }
 
@@ -746,43 +1190,50 @@ impl Db {
         id: &str,
         now: i64,
         verify: F,
-    ) -> Result<Option<User>, ApiError>
+    ) -> Result<Option<Session>, ApiError>
     where
         F: FnOnce(&str) -> bool,
     {
-        let conn = self.conn.lock().expect("db mutex");
-        let row: Option<(String, i64, Option<i64>, i64, String, String, i64)> = conn
+        let row: Option<(String, i64, Option<i64>, Session)> = self
+            .conn()
             .query_row(
-                "SELECT s.token_hash, s.expires_at, s.revoked_at, u.id, u.github_id, u.login, u.is_admin
-                 FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?1",
+                &format!(
+                    "SELECT s.token_hash, s.expires_at, s.revoked_at, s.kind = 'site', s.by_github, {USER_COLUMNS}
+                     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?1"
+                ),
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+                |r| {
+                    let session =
+                        Session { id: id.to_string(), user: row_to_user(r)?, site: r.get(3)?, by_github: r.get(4)? };
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, session))
+                },
             )
             .optional()
             .map_err(db_err)?;
-        let Some((token_hash, expires_at, revoked_at, user_id, github_id, login, is_admin)) = row else {
+        let Some((token_hash, expires_at, revoked_at, session)) = row else {
             return Ok(None);
         };
         if revoked_at.is_some() || expires_at <= now || !verify(&token_hash) {
             return Ok(None);
         }
-        Ok(Some(User {
-            id: user_id,
-            github_id,
-            login,
-            is_admin: is_admin != 0,
-        }))
+        Ok(Some(session))
+    }
+
+    /// Everything stored about a user, without a hash.
+    pub fn export_user(&self, user_id: i64) -> Result<serde_json::Value, ApiError> {
+        let text: String = self
+            .conn()
+            .query_row(EXPORT, params![user_id], |r| r.get(0))
+            .map_err(db_err)?;
+        serde_json::from_str(&text).map_err(|_| ApiError::internal("export failed"))
     }
 
     pub fn find_user_by_id(&self, id: i64) -> Result<Option<User>, ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
-        conn.query_row(
-            "SELECT id, github_id, login, is_admin FROM users WHERE id = ?1",
-            params![id],
-            |row| row_to_user(row, 0),
-        )
-        .optional()
-        .map_err(db_err)
+        user_in(&self.conn(), "u.id = ?1", &id)
+    }
+
+    pub fn find_user_by_name(&self, name: &str) -> Result<Option<User>, ApiError> {
+        user_in(&self.conn(), "u.name = ?1 COLLATE NOCASE", &name)
     }
 
     pub fn set_session_expiry_for_test(&self, id: &str, expires_at: i64) -> Result<(), ApiError> {
@@ -831,7 +1282,7 @@ impl Db {
             return Err(ApiError::conflict("mod_id_alike", message));
         }
         refuse_taken_ids(&tx, mod_id, owner_id, report)?;
-        refuse_banned_in(&tx, owner_id)?;
+        refuse_publisher_in(&tx, owner_id)?;
         check_quota_in(&tx, owner_id, size, quota)?;
         tx.execute(
             "INSERT INTO mods
@@ -862,6 +1313,17 @@ impl Db {
         self.find_mod(mod_id)?.ok_or_else(|| ApiError::internal("mod disappeared after insert"))
     }
 
+    /// The highest version of a mod that is approved or waits.
+    pub fn newest_known(&self, mod_id: &str) -> Result<Option<String>, ApiError> {
+        let versions: Vec<String> = self
+            .conn()
+            .prepare("SELECT version FROM mod_versions WHERE mod_id = ?1 AND review_state != 'rejected'")
+            .and_then(|mut stmt| stmt.query_map(params![mod_id], |r| r.get(0))?.collect())
+            .map_err(db_err)?;
+        Ok(versions.into_iter().max_by(|a, b| compare_versions(a, b)))
+    }
+
+    /// A version the server took `from` a repository always waits.
     pub fn add_version(
         &self,
         mod_id: &str,
@@ -872,6 +1334,7 @@ impl Db {
         size: u64,
         now: i64,
         quota: Quota,
+        from: Option<&str>,
     ) -> Result<ModRow, ApiError> {
         let report_mod_id = report.mod_id.as_deref().ok_or_else(|| ApiError::internal("scan report missing mod id"))?;
         if report_mod_id != mod_id {
@@ -920,15 +1383,15 @@ impl Db {
             return Err(ApiError::conflict("too_many_versions", message));
         }
         refuse_taken_ids(&tx, mod_id, owner_id, report)?;
-        refuse_banned_in(&tx, owner_id)?;
+        refuse_publisher_in(&tx, owner_id)?;
         check_quota_in(&tx, owner_id, size, quota)?;
         tx.execute(
-            "INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![mod_id, version, sha256, package_path, size as i64, scan_json, now],
+            "INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at, repository)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![mod_id, version, sha256, package_path, size as i64, scan_json, now, from],
         )
         .map_err(db_err)?;
-        if needs_no_review(&tx, mod_id, report)? {
+        if from.is_none() && needs_no_review(&tx, mod_id, report)? {
             tx.execute(
                 "UPDATE mod_versions SET review_state = 'approved', auto = 1 WHERE mod_id = ?1 AND version = ?2",
                 params![mod_id, version],
@@ -970,45 +1433,74 @@ impl Db {
     pub fn search_mods(
         &self,
         query: &str,
+        sort: Sort,
         page: u32,
         per_page: u32,
+        now: i64,
     ) -> Result<(Vec<ModWithRating>, i64), ApiError> {
-        let conn = self.conn.lock().expect("db mutex");
+        let conn = self.conn();
         let q = query.trim();
         let escaped = q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         let pattern = format!("%{escaped}%");
+        let offset = (page.max(1) as usize - 1) * per_page as usize;
+        let (which, order) = match sort {
+            Sort::Best => {
+                // Working out the order is slow with many ratings; what is shown of it is looked up each time.
+                let mut kept = self.best.lock().expect("best mutex");
+                if !kept.as_ref().is_some_and(|(at, _)| (0..BEST_KEEP_SECS).contains(&(now - at))) {
+                    *kept = Some((now, best_in(&conn)?));
+                }
+                let found: HashSet<String> = conn
+                    .prepare(&format!("SELECT m.id FROM mods m WHERE {FOUND}"))
+                    .and_then(|mut stmt| stmt.query_map(params![q, pattern], |r| r.get(0))?.collect())
+                    .map_err(db_err)?;
+                let order = kept.iter().flat_map(|(_, ids)| ids);
+                let best: Vec<&String> = order.filter(|id| found.contains(*id)).collect();
+                let mut stmt =
+                    conn.prepare(&format!("SELECT {RATED_COLUMNS} FROM mods m WHERE m.id = ?1")).map_err(db_err)?;
+                let shown = best.iter().skip(offset).take(per_page as usize);
+                let mods = shown.map(|id| stmt.query_row(params![id], with_rating)).collect::<Result<_, _>>();
+                return Ok((mods.map_err(db_err)?, best.len() as i64));
+            }
+            Sort::Changed => ("1", "m.updated_at"),
+            Sort::New => ("1", "m.created_at"),
+            Sort::Picked => ("m.picked != 0", "m.picked"),
+        };
         let total: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM mods m WHERE m.status = 'active' AND m.takedown IS NULL
-                 AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
-                 AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
-                     OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
-                     OR m.summary LIKE ?2 ESCAPE '\\' COLLATE NOCASE)",
-                params![q, pattern],
-                |r| r.get(0),
-            )
+            .query_row(&format!("SELECT COUNT(*) FROM mods m WHERE {FOUND} AND {which}"), params![q, pattern], |r| r.get(0))
             .map_err(db_err)?;
-        let offset = ((page.max(1) - 1) as i64) * per_page as i64;
-        let mut stmt = conn
+        let mods = conn
             .prepare(&format!(
-                "SELECT {RATED_COLUMNS}
-                 FROM mods m
-                 WHERE m.status = 'active' AND m.takedown IS NULL
-                 AND EXISTS (SELECT 1 FROM mod_versions v WHERE v.mod_id = m.id AND v.review_state = 'approved' AND v.pulled = 0)
-                   AND (?1 = '' OR m.id LIKE ?2 ESCAPE '\\' COLLATE NOCASE
-                        OR m.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE
-                        OR m.summary LIKE ?2 ESCAPE '\\' COLLATE NOCASE)
-                 ORDER BY m.updated_at DESC, m.id ASC LIMIT ?3 OFFSET ?4"
+                // The page first: SQLite works the columns out for every row it sorts.
+                "SELECT {RATED_COLUMNS} FROM mods m WHERE m.id IN
+                     (SELECT m.id FROM mods m WHERE {FOUND} AND {which} ORDER BY {order} DESC, m.id LIMIT ?3 OFFSET ?4)
+                 ORDER BY {order} DESC, m.id"
             ))
+            .and_then(|mut stmt| {
+                stmt.query_map(params![q, pattern, per_page, offset as i64], with_rating)?.collect()
+            })
             .map_err(db_err)?;
-        let rows = stmt
-            .query_map(params![q, pattern, per_page as i64, offset], with_rating)
+        Ok((mods, total))
+    }
+
+    pub fn count_download(&self, mod_id: &str) -> Result<(), ApiError> {
+        self.conn().execute("UPDATE mods SET downloads = downloads + 1 WHERE id = ?1", params![mod_id]).map_err(db_err)?;
+        Ok(())
+    }
+
+    /// The owner picks a mod, or takes the pick back.
+    pub fn set_picked(&self, mod_id: &str, admin_id: i64, picked: bool, now: i64) -> Result<(), ApiError> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db_err)?;
+        let changed = tx
+            .execute("UPDATE mods SET picked = ?2 WHERE id = ?1", params![mod_id, if picked { now } else { 0 }])
             .map_err(db_err)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(db_err)?);
+        if changed == 0 {
+            return Err(ApiError::not_found("mod_not_found", "mod not found"));
         }
-        Ok((out, total))
+        let action = if picked { "pick" } else { "unpick" };
+        audit(&tx, admin_id, mod_id, None, action, None, action, "", now)?;
+        tx.commit().map_err(db_err)
     }
 
     pub fn list_versions(&self, mod_id: &str) -> Result<Vec<VersionInfo>, ApiError> {
@@ -1016,8 +1508,8 @@ impl Db {
         let mut stmt = conn
             .prepare(
                 "SELECT v.version, v.sha256, v.size, v.created_at, v.review_state, v.review_reason, v.pulled,
-                        (SELECT AVG(r.rating) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
-                        (SELECT COUNT(*) FROM ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
+                        (SELECT AVG(r.rating) FROM counted_ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
+                        (SELECT COUNT(*) FROM counted_ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
                         json_extract(v.scan_json, '$.areas'), v.signature
                  FROM mod_versions v WHERE v.mod_id = ?1 ORDER BY v.created_at DESC, v.rowid DESC",
             )
@@ -1126,7 +1618,7 @@ impl Db {
             ))
             .map_err(db_err)?;
         let rows = stmt
-            .query_map(params![after, limit as i64], |r| Ok((r.get(12)?, version_from_row(r)?)))
+            .query_map(params![after, limit as i64], |r| Ok((r.get("rowid")?, version_from_row(r)?)))
             .map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
@@ -1143,7 +1635,7 @@ impl Db {
             ))
             .map_err(db_err)?;
         let rows = stmt
-            .query_map(params![after, limit as i64], |r| Ok((r.get(12)?, version_from_row(r)?)))
+            .query_map(params![after, limit as i64], |r| Ok((r.get("rowid")?, version_from_row(r)?)))
             .map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
@@ -1284,18 +1776,7 @@ impl Db {
         audit(&tx, admin_id, &format!("user:{user_id}"), None, action, None, action, reason, now)?;
         let mut packages = Vec::new();
         if banned {
-            let waiting: Vec<(String, String)> = tx
-                .prepare(
-                    "UPDATE mod_versions SET review_state = 'rejected', review_reason = 'the account is banned', decided_at = ?2
-                     WHERE review_state = 'pending' AND mod_id IN (SELECT id FROM mods WHERE owner_id = ?1)
-                     RETURNING mod_id, version",
-                )
-                .and_then(|mut stmt| stmt.query_map(params![user_id, now], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
-                .map_err(db_err)?;
-            for (mod_id, version) in waiting {
-                audit(&tx, admin_id, &mod_id, Some(&version), "reject", Some("pending"), "rejected", "the account is banned", now)?;
-            }
-            packages = purge_in(&tx, now, Some(user_id))?;
+            packages = reject_waiting_in(&tx, user_id, admin_id, "the account is banned", now)?;
         }
         tx.commit().map_err(db_err)?;
         Ok(packages)
@@ -1321,8 +1802,8 @@ impl Db {
     }
 
     /// One review decision. A reviewer decides only pending versions, and approves only sandboxed
-    /// ones; everything else is the owner's. Rejecting a version puts the later ones nobody reviewed
-    /// back into review. The owner taking his approval back, by rejecting a live version or putting it
+    /// ones their author sent himself; everything else is the owner's. Rejecting a version puts the later
+    /// ones nobody reviewed back into review. The owner taking his approval back, by rejecting a live version or putting it
     /// back into review, recalls it and them. Nothing the mod says is consulted: only the scan's
     /// `unsafe_flag`.
     pub fn review(
@@ -1345,10 +1826,11 @@ impl Db {
         let tx = conn.transaction().map_err(db_err)?;
         let row = version_in(&tx, mod_id, version)?
             .ok_or_else(|| ApiError::not_found("version_not_found", "mod version not found"))?;
+        let may_approve = !row.is_unsafe() && row.repository.is_none();
         let allowed = is_owner
             || (row.review_state == "pending"
                 && !row.pulled
-                && (new_state == "rejected" || (new_state == "approved" && !row.is_unsafe())));
+                && (new_state == "rejected" || (new_state == "approved" && may_approve)));
         if !allowed {
             return Err(ApiError::forbidden("owner_only", "only the owner may decide this"));
         }
@@ -1426,14 +1908,14 @@ impl Db {
         let (average, count): (Option<f64>, i64) = match version {
             Some(v) => conn
                 .query_row(
-                    "SELECT AVG(rating), COUNT(*) FROM ratings WHERE mod_id = ?1 AND version = ?2",
+                    "SELECT AVG(rating), COUNT(*) FROM counted_ratings WHERE mod_id = ?1 AND version = ?2",
                     params![mod_id, v],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .map_err(db_err)?,
             None => conn
                 .query_row(
-                    "SELECT AVG(rating), COUNT(*) FROM ratings WHERE mod_id = ?1",
+                    "SELECT AVG(rating), COUNT(*) FROM counted_ratings WHERE mod_id = ?1",
                     params![mod_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -1528,10 +2010,10 @@ impl Db {
 
     pub fn audit_rows(&self, mod_id: Option<&str>) -> Result<Vec<AuditRow>, ApiError> {
         let conn = self.conn.lock().expect("db mutex");
-        let sql = "SELECT a.id, a.mod_id, a.admin_user_id, u.login, a.action, a.old_status, a.new_status, a.note, a.created_at, a.version
+        let sql = concat!("SELECT a.id, a.mod_id, a.admin_user_id, ", publisher!(), ", a.action, a.old_status, a.new_status, a.note, a.created_at, a.version
                    FROM moderation_audit a JOIN users u ON u.id = a.admin_user_id
                    WHERE (?1 IS NULL OR a.mod_id = ?1)
-                   ORDER BY a.id DESC LIMIT 200";
+                   ORDER BY a.id DESC LIMIT 200");
         let mut stmt = conn.prepare(sql).map_err(db_err)?;
         let rows = stmt
             .query_map(params![mod_id], |r| {

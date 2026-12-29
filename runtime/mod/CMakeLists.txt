@@ -173,6 +173,11 @@ target_include_directories(control_link_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(control_link_tests PRIVATE Threads::Threads)
 add_test(NAME control_link COMMAND control_link_tests)
 
+# What `find` of that connection says about a place of the screen.
+add_executable(picture_probe_tests tests/picture_probe_tests.cpp)
+target_link_libraries(picture_probe_tests PRIVATE gt_mod_host ge_softraster)
+add_test(NAME picture_probe COMMAND picture_probe_tests)
+
 add_executable(pages_tests tests/pages_tests.cpp)
 target_link_libraries(pages_tests PRIVATE gt_mod_host)
 add_test(NAME pages COMMAND pages_tests)

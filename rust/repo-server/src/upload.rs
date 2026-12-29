@@ -7,7 +7,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use gtcore::archive::Limits as ArchiveLimits;
-use gtcore::manifest::{is_release_version, is_valid_mod_id};
+use gtcore::manifest::{compare_versions, is_release_version, is_valid_mod_id};
 use gtcore::scan::ScanReport;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -78,7 +78,7 @@ pub struct UploadSlot {
 }
 
 /// One upload at a time for each account, until the request ends.
-struct OpenUpload {
+pub(crate) struct OpenUpload {
     state: Arc<AppState>,
     user_id: i64,
 }
@@ -87,6 +87,30 @@ impl Drop for OpenUpload {
     fn drop(&mut self) {
         self.state.uploading.lock().expect("uploading mutex").remove(&self.user_id);
     }
+}
+
+/// One more upload of the account in this hour.
+pub(crate) fn count_upload(state: &AppState, user_id: i64) -> Result<(), ApiError> {
+    let config = &state.config;
+    let key = format!("upload:{user_id}");
+    if !state.limiter.check(&key, state.now(), config.rate_window_secs, config.upload_rate_limit) {
+        return Err(ApiError::rate_limited("too many uploads"));
+    }
+    Ok(())
+}
+
+/// What whoever sends a file holds: a free receiving slot, and the account's one upload.
+pub(crate) fn take_turn(state: &Arc<AppState>, user_id: i64) -> Result<(OpenUpload, OwnedSemaphorePermit), ApiError> {
+    let busy = |message| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", message);
+    let receiving = state
+        .upload_semaphore
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| busy("too many concurrent uploads"))?;
+    if !state.uploading.lock().expect("uploading mutex").insert(user_id) {
+        return Err(busy("one upload at a time"));
+    }
+    Ok((OpenUpload { state: Arc::clone(state), user_id }, receiving))
 }
 
 impl FromRequestParts<Arc<AppState>> for UploadSlot {
@@ -107,14 +131,14 @@ impl UploadSlot {
         if state.db.is_banned(user.id)? {
             return Err(ApiError::forbidden("banned", "this account may not publish"));
         }
+        if user.github.is_none() {
+            return Err(ApiError::forbidden("github_needed", "link your GitHub account on the site to publish"));
+        }
         let config = &state.config;
         let part = part_of(headers)?;
-        let key = format!("upload:{}", user.id);
         // An upload counts once, with its first part; the others only go behind it.
-        if part.is_none_or(|part| part.offset == 0)
-            && !state.limiter.check(&key, state.now(), config.rate_window_secs, config.upload_rate_limit)
-        {
-            return Err(ApiError::rate_limited("too many uploads"));
+        if part.is_none_or(|part| part.offset == 0) {
+            count_upload(state, user.id)?;
         }
         let declared = headers
             .get(header::CONTENT_LENGTH)
@@ -125,16 +149,7 @@ impl UploadSlot {
             return Err(ApiError::too_large("upload exceeds the configured size limit"));
         }
         state.db.check_quota(user.id, whole.unwrap_or(0), state.quota())?;
-        let busy = |message| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", message);
-        let receiving = state
-            .upload_semaphore
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| busy("too many concurrent uploads"))?;
-        if !state.uploading.lock().expect("uploading mutex").insert(user.id) {
-            return Err(busy("one upload at a time"));
-        }
-        let open = OpenUpload { state: Arc::clone(state), user_id: user.id };
+        let (open, receiving) = take_turn(state, user.id)?;
         Ok(Self { state: Arc::clone(state), user_id: user.id, part, open, receiving })
     }
 }
@@ -145,7 +160,7 @@ fn unstaged<E>(_: E) -> ApiError {
 
 /// The body, written behind `file` as it arrives: only a piece of it is ever in memory. It must
 /// keep arriving at the minimum rate: each byte buys time. Returns its length, at most `most`.
-async fn read_body(state: &AppState, body: Body, file: std::fs::File, most: u64, mut seen: impl FnMut(&[u8])) -> Result<u64, ApiError> {
+pub(crate) async fn read_body(state: &AppState, body: Body, file: std::fs::File, most: u64, mut seen: impl FnMut(&[u8])) -> Result<u64, ApiError> {
     let config = &state.config;
     let too_large = || ApiError::too_large("request body is missing or exceeds the upload size limit");
     let start = Instant::now() + Duration::from_secs(config.upload_grace_secs);
@@ -223,20 +238,30 @@ impl UploadSlot {
                 return Ok(Err((StatusCode::ACCEPTED, body).into_response()));
             }
         };
-        let UploadSlot { state, user_id, receiving, open, .. } = self;
-        let wait = Duration::from_secs(state.config.package_wait_secs);
-        let permit = tokio::time::timeout(wait, state.package_semaphore.clone().acquire_owned())
-            .await
-            .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", "too many concurrent scans"))?
-            .map_err(|_| ApiError::internal("package slots closed"))?;
-        drop(receiving);
-        Ok(Ok(Received { user_id, staged, sha256, permit: Arc::new(permit), _open: open }))
+        queue(&self.state, self.user_id, staged, sha256, (self.open, self.receiving)).await.map(Ok)
     }
+}
+
+/// Wait for a turn at scanning a file that has arrived.
+pub(crate) async fn queue(
+    state: &AppState,
+    user_id: i64,
+    staged: Staged,
+    sha256: String,
+    (open, receiving): (OpenUpload, OwnedSemaphorePermit),
+) -> Result<Received, ApiError> {
+    let wait = Duration::from_secs(state.config.package_wait_secs);
+    let permit = tokio::time::timeout(wait, state.package_semaphore.clone().acquire_owned())
+        .await
+        .map_err(|_| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "scan_busy", "too many concurrent scans"))?
+        .map_err(|_| ApiError::internal("package slots closed"))?;
+    drop(receiving);
+    Ok(Received { user_id, staged, sha256, permit: Arc::new(permit), _open: open })
 }
 
 /// An upload that has arrived and holds its package slot. Whatever works on it owns it, so that a
 /// client that goes away can neither leave the file behind nor free the slot too early.
-struct Received {
+pub(crate) struct Received {
     user_id: i64,
     staged: Staged,
     sha256: String,
@@ -301,7 +326,7 @@ async fn scan_upload(state: &AppState, upload: &Received) -> Result<ScanReport, 
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(work).await.map_err(|_| ApiError::internal("upload task failed"))?
@@ -341,38 +366,83 @@ fn scanned_name(report: &ScanReport) -> Result<(String, String), ApiError> {
     }
 }
 
+pub(crate) struct Published {
+    mod_id: String,
+    version: String,
+}
+
+/// Scan an upload in quarantine and enter it, as a new mod or as a version of `mod_id`; the report of a scan it did
+/// not pass. One the server took `from` a repository, and nobody sent by hand, never goes live by itself, and has to be
+/// higher than what is there.
+pub(crate) async fn accept(
+    state: &Arc<AppState>,
+    upload: Received,
+    mod_id: Option<String>,
+    from: Option<String>,
+) -> Result<Result<Published, ScanReport>, ApiError> {
+    let now = state.now();
+    // Only a passing package is ever promoted.
+    let report = scan_upload(state, &upload).await?;
+    if !report.ok {
+        return Ok(Err(report));
+    }
+    let (named, version) = scanned_name(&report)?;
+    if mod_id.as_ref().is_some_and(|id| *id != named) {
+        return Err(ApiError::unprocessable("mod_id_mismatch", "package manifest id does not match the mod"));
+    }
+    let st = Arc::clone(state);
+    blocking(move || {
+        let Some(mod_id) = mod_id else {
+            if st.db.find_mod(&named)?.is_some() {
+                return Err(ApiError::conflict(
+                    "mod_exists",
+                    "mod id already exists; publish new versions via POST /mods/{id}/versions",
+                ));
+            }
+            publish(&st, &upload, &named, &version, |stored| {
+                let (path, size) = (&stored.relative_path, stored.size);
+                st.db.create_mod(upload.user_id, &report, &upload.sha256, path, size, now, st.quota())
+            })?;
+            return Ok(Ok(Published { mod_id: named, version }));
+        };
+        may_add_version(&st, &mod_id, upload.user_id)?;
+        if from.is_some()
+            && let Some(newest) = st.db.newest_known(&mod_id)?
+            && compare_versions(&version, &newest).is_le()
+        {
+            let message = format!("version {version} is not higher than {newest}, which the Workshop has");
+            return Err(ApiError::conflict("version_not_higher", message));
+        }
+        if st.db.find_version(&mod_id, &version)?.is_some() {
+            return Err(ApiError::conflict("version_exists", "version already exists"));
+        }
+        publish(&st, &upload, &mod_id, &version, |stored| {
+            let (path, size) = (&stored.relative_path, stored.size);
+            st.db.add_version(&mod_id, upload.user_id, &report, &upload.sha256, path, size, now, st.quota(), from.as_deref())
+        })?;
+        Ok(Ok(Published { mod_id, version }))
+    })
+    .await
+}
+
+fn accepted(state: &AppState, result: Result<Published, ScanReport>) -> Result<Response, ApiError> {
+    match result {
+        Ok(published) => upload_result_response(state, &published.mod_id, &published.version),
+        Err(report) => Ok(scan_rejection_response(report)),
+    }
+}
+
 /// `POST /mods` — authenticated owner publishes a new mod package.
 pub async fn create_mod(
     State(state): State<Arc<AppState>>,
     slot: UploadSlot,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let now = state.now();
     let upload = match slot.receive(body).await? {
         Ok(upload) => upload,
         Err(more) => return Ok(more),
     };
-    // Scan in quarantine first; only a passing package is ever promoted.
-    let report = scan_upload(&state, &upload).await?;
-    if !report.ok {
-        return Ok(scan_rejection_response(report));
-    }
-    let (mod_id, version) = scanned_name(&report)?;
-    let st = Arc::clone(&state);
-    blocking(move || {
-        if st.db.find_mod(&mod_id)?.is_some() {
-            return Err(ApiError::conflict(
-                "mod_exists",
-                "mod id already exists; publish new versions via POST /mods/{id}/versions",
-            ));
-        }
-        publish(&st, &upload, &mod_id, &version, |stored| {
-            let (path, size) = (&stored.relative_path, stored.size);
-            st.db.create_mod(upload.user_id, &report, &upload.sha256, path, size, now, st.quota())
-        })?;
-        upload_result_response(&st, &mod_id, &version)
-    })
-    .await
+    accepted(&state, accept(&state, upload, None, None).await?)
 }
 
 /// `POST /mods/{id}/versions` — authenticated owner publishes an additional version.
@@ -385,34 +455,13 @@ pub async fn add_version(
     if !is_valid_mod_id(&mod_id) {
         return Err(ApiError::bad_request("invalid_mod_id", "invalid mod id"));
     }
-    let now = state.now();
     let (st, id, user_id) = (Arc::clone(&state), mod_id.clone(), slot.user_id);
     blocking(move || may_add_version(&st, &id, user_id)).await?;
     let upload = match slot.receive(body).await? {
         Ok(upload) => upload,
         Err(more) => return Ok(more),
     };
-    let report = scan_upload(&state, &upload).await?;
-    if !report.ok {
-        return Ok(scan_rejection_response(report));
-    }
-    let (named, version) = scanned_name(&report)?;
-    if named != mod_id {
-        return Err(ApiError::unprocessable("mod_id_mismatch", "package manifest id does not match URL"));
-    }
-    let st = Arc::clone(&state);
-    blocking(move || {
-        may_add_version(&st, &mod_id, upload.user_id)?;
-        if st.db.find_version(&mod_id, &version)?.is_some() {
-            return Err(ApiError::conflict("version_exists", "version already exists"));
-        }
-        publish(&st, &upload, &mod_id, &version, |stored| {
-            let (path, size) = (&stored.relative_path, stored.size);
-            st.db.add_version(&mod_id, upload.user_id, &report, &upload.sha256, path, size, now, st.quota())
-        })?;
-        upload_result_response(&st, &mod_id, &version)
-    })
-    .await
+    accepted(&state, accept(&state, upload, Some(mod_id), None).await?)
 }
 
 fn may_add_version(state: &AppState, mod_id: &str, user_id: i64) -> Result<(), ApiError> {

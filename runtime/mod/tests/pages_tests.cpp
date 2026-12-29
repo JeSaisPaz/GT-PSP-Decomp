@@ -283,6 +283,24 @@ void cars_of_pages() {
   check(!m.update(0, id, car({{"carId", ""}})) && m.view()["stage"].nil(), "an empty name takes the car away");
 }
 
+// The game's small pictures of cars, each in the colour the list says, its first where it says none.
+void car_lists() {
+  const auto cars = [](List list) { return Map{{"kind", "cars"}, {"id", "c"}, {"cars", std::move(list)}, {"onPress", kFunction}}; };
+  check(refused(page({cars({"a_99", Map{{"carId", "a_99"}}, Map{{"carId", "a_99"}, {"colour", 3}}})})).empty(), "a car alone, or with its colour");
+  check(refused(page({cars({Map{{"colour", 3}}})})).find("car 1: carId is missing") != std::string::npos, "a car needs its name");
+  check(refused(page({cars({Map{{"carId", "a_99"}, {"colour", -1}}})})).find("colour") != std::string::npos, "no colour below 0");
+  check(refused(page({cars({7})})).find("cars") != std::string::npos, "a number is no car");
+
+  PageModel m = model();
+  std::string id;
+  check(!m.open(0, page({cars({"a_99", Map{{"carId", "a_99"}, {"colour", 3}}})}), id), "one car twice, in two colours");
+  const Value view = m.view();
+  const Value::List& lines = *view["lines"].list();
+  check(lines[0]["carId"] == Value("a_99") && lines[0]["colour"] == Value(0) && lines[1]["colour"] == Value(3), "the colours are told");
+  const Value pressed = m.press(lines[1]["line"].integer() != nullptr ? *lines[1]["line"].integer() : -1);
+  check(pressed["payload"]["carId"] == Value("a_99") && pressed["payload"]["colour"] == Value(3), "a press says which colour");
+}
+
 Value card(const char* id, Map more = {}) {
   Map out{{"id", id}, {"picture", "logo"}, {"title", std::string("Cup ") + id}};
   for (auto& field : more) out.push_back(std::move(field));
@@ -451,6 +469,7 @@ int main() {
   maps();
   free_pages();
   cars_of_pages();
+  car_lists();
   card_rows();
   lines_of_text();
   texts_of_mods();

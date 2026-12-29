@@ -15,6 +15,8 @@
 #include <filesystem>
 #include <map>
 
+#include <sys/mman.h>
+
 // What the functions under test need of the rest of the runtime.
 namespace gt::mod {
 int g_changed = -2;  // the mod whose physics were set last
@@ -213,6 +215,34 @@ int main() {
   fog[race::kFogStart] = 1.0f;
   race::change_scene(kMaxMods - 1, fog);
   check(race::change_scene(3, fog) == mod_bit(kMaxMods - 1) && mod_bit(kMaxMods - 1) != mod_bit(3), "which mod another takes the scene from");
+
+  // Head and tail lights: out in the light of the darkest course and of a menu, on in the night of the manual's example,
+  // some way in between. The game's block of a course, which it reaches with 32 bits.
+  auto* light = static_cast<float*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0));
+  check(light != MAP_FAILED, "a page for the light");
+  const auto night = [&](std::array<float, 3> ambient, std::array<float, 3> sun) {
+    std::copy(ambient.begin(), ambient.end(), light + 0x4c / 4);
+    std::copy(sun.begin(), sun.end(), light + 0x5c / 4);
+    race::scene_picture(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(light)));
+    return race::night();
+  };
+  check(night({0.38f, 0.40f, 0.41f}, {1.0f, 0.85f, 0.6f}) == 0.0f && night({0, 0, 0}, {0.7f, 0.7f, 0.7f}) == 0.0f, "no lamps by day");
+  race::Scene dark;
+  const float sun[3] = {0x40 / 255.0f, 0x44 / 255.0f, 0x68 / 255.0f}, ambient[3] = {0x20 / 255.0f, 0x20 / 255.0f, 0x2c / 255.0f};
+  std::copy_n(sun, 3, dark.begin() + race::kSun);
+  std::copy_n(ambient, 3, dark.begin() + race::kAmbient);
+  race::change_scene(3, dark);
+  check(night({0.4f, 0.4f, 0.4f}, {0.95f, 0.95f, 0.95f}) == 1.0f, "a mod's night lights the lamps");
+  race::leave_scene();
+  check(race::night() == 0.0f, "not past the race");
+  check(night({0.05f, 0.05f, 0.05f}, {0.1f, 0.1f, 0.1f}) == 0.0f, "no light of the game's own turns them on");
+  std::fill_n(dark.begin() + race::kSun, 3, 0.4f);
+  std::fill_n(dark.begin() + race::kAmbient, 3, 0.15f);
+  race::change_scene(3, dark);
+  const float dusk = night({0.4f, 0.4f, 0.4f}, {0.95f, 0.95f, 0.95f});
+  check(dusk > 0.2f && dusk < 0.8f, "at dusk they come on slowly");
+  race::reset_scene(3);
+  check(night({0.05f, 0.05f, 0.05f}, {0.1f, 0.1f, 0.1f}) == 0.0f, "out again with the course's own light");
 
   // Mod 0 takes long and says that it was mod 1; 60 frames make the second after which one is switched off.
   for (int i = 0; i < 60; ++i) {

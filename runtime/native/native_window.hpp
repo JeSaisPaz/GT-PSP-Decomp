@@ -12,9 +12,11 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace gt::native {
 
@@ -43,6 +45,7 @@ public:
 
     SDL_Window *handle() const { return window_.handle(); }
     void set_title(const std::string &title);
+    void next_click(std::function<void(int, int)> taker) { window_.next_click(std::move(taker)); }
 
     // GE backend to render with, or nullptr for the software rasteriser.
     platform::GpuGe *gpu_backend() noexcept { return gpu_.get(); }

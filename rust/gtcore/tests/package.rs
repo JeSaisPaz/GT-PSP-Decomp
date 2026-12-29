@@ -95,6 +95,26 @@ fn assert_err_code<T: std::fmt::Debug>(res: Result<T, CoreError>, code: &str) {
 }
 
 #[test]
+fn the_pictures_of_a_workshop_page_stay_out_of_the_package() {
+    // A folder `page` is the mod's own unless `page.toml` stands beside it.
+    for (folder, page_file, kept) in [("page", None, true), ("page", Some("page.toml"), false), ("Page", Some("Page.toml"), false)] {
+        let base = temp_dir(&format!("page-{folder}-{}", page_file.is_some()));
+        let src = base.join("dev");
+        make_mod(&src);
+        write_file(&src.join(folder).join("logo.png"), b"picture");
+        if let Some(name) = page_file {
+            write_file(&src.join(name), b"bio = \"hello\"\n");
+        }
+        let package = base.join("out.gtmod");
+        pack_dir(&src, &package).unwrap();
+        let installed = base.join("installed");
+        unpack_file(&package, &installed).unwrap();
+        assert_eq!(installed.join(folder).join("logo.png").is_file(), kept, "{folder} beside {page_file:?}");
+        assert!(!installed.join(page_file.unwrap_or("page.toml")).exists());
+    }
+}
+
+#[test]
 fn pack_unpack_roundtrip_and_deterministic_hash() {
     let base = temp_dir("roundtrip");
     let src = base.join("dev");
@@ -479,4 +499,16 @@ fn a_file_without_main_is_a_part_of_the_mod_and_no_script() {
     write_file(&dir.join("scripts/main.ts"), b"import { a } from \"./lib/a\";\n");
     assert_eq!(scripts(&dir), ["scripts/lib/a.ts", "scripts/main.ts"]);
     fs::remove_dir_all(&root).unwrap();
+}
+
+/// A film or a disc image left in the folder is refused by its size, before it is read into memory.
+#[cfg(unix)] // where a file may be longer than the disk
+#[test]
+fn a_huge_file_in_the_folder_is_refused_unread() {
+    let base = temp_dir("huge");
+    let src = base.join("dev");
+    make_mod(&src);
+    fs::File::create(src.join("film.mkv")).unwrap().set_len(1 << 40).unwrap();
+    assert_err_code(pack_dir(&src, &base.join("out.gtmod")), gtcore::E_PACKAGE_SIZE);
+    let _ = fs::remove_dir_all(base);
 }

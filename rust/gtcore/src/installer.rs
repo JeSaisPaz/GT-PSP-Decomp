@@ -8,8 +8,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::archive::temp_sibling;
 use crate::converters::{self, ConverterRegistry};
-use crate::recipe::{Recipe, StepOp, valid_safe_relative_path};
+use crate::recipe::{Recipe, RecipeOutput, StepOp, valid_safe_relative_path};
 use crate::{CoreError, Result, sha256_hex};
 
 pub const CACHE_SCHEMA: &str = "gt.recipe.cache.v1";
@@ -119,27 +120,16 @@ impl Installer {
             artifacts.insert(step.output.clone(), bytes);
         }
 
-        let mut outputs = Vec::new();
-        for output in &recipe.outputs {
-            if !valid_safe_relative_path(&output.path) {
-                return Err(CoreError::new(
-                    E_INSTALL_DEST,
-                    format!("unsafe output path '{}'", output.path),
-                ));
-            }
-            let Some(bytes) = artifacts.get(&output.artifact) else {
-                return Err(CoreError::new(
-                    crate::recipe::E_RECIPE_GRAPH,
-                    format!("artifact '{}' was not produced", output.artifact),
-                ));
-            };
-            write_confined(dest_dir, &output.path, bytes)?;
-            outputs.push(InstalledOutput {
-                path: output.path.clone(),
+        let files = output_files(recipe, &artifacts)?;
+        write_confined(dest_dir, &files)?;
+        let outputs: Vec<InstalledOutput> = files
+            .iter()
+            .map(|&(path, bytes)| InstalledOutput {
+                path: path.to_string(),
                 sha256: sha256_hex(bytes),
                 bytes: bytes.len() as u64,
-            });
-        }
+            })
+            .collect();
 
         let meta = CacheMeta {
             schema: CACHE_SCHEMA.to_string(),
@@ -148,7 +138,7 @@ impl Installer {
             cache_key: cache_key.clone(),
             outputs: outputs.clone(),
         };
-        write_cache_entry(&entry_dir, &meta, &artifacts, recipe)?;
+        write_cache_entry(&entry_dir, &meta, &files)?;
 
         Ok(InstallReport {
             recipe_id: recipe.id.clone(),
@@ -188,7 +178,7 @@ impl Installer {
         if meta.outputs.len() != recipe.outputs.len() {
             return Err(CoreError::new(E_CACHE_INTEGRITY, "cache output count mismatch"));
         }
-        let mut outputs = Vec::new();
+        let mut files = Vec::new();
         for expected in &meta.outputs {
             if !valid_safe_relative_path(&expected.path) {
                 return Err(CoreError::new(E_INSTALL_DEST, format!("unsafe cached path '{}'", expected.path)));
@@ -203,9 +193,9 @@ impl Installer {
                     format!("cached output '{}' failed integrity check", expected.path),
                 ));
             }
-            write_confined(dest_dir, &expected.path, &bytes)?;
-            outputs.push(expected.clone());
+            files.push((expected.path.as_str(), bytes));
         }
+        write_confined(dest_dir, &files)?;
         Ok(InstallReport {
             recipe_id: recipe.id.clone(),
             source_sha256: recipe.source.sha256.clone(),
@@ -213,65 +203,56 @@ impl Installer {
             cache_key: cache_key.to_string(),
             cache_hit: true,
             converters_run: 0,
-            outputs,
+            outputs: meta.outputs,
         })
     }
 }
 
-fn write_confined(dest_dir: &Path, rel: &str, bytes: &[u8]) -> Result<()> {
-    if !valid_safe_relative_path(rel) {
-        return Err(CoreError::new(E_INSTALL_DEST, format!("unsafe output path '{rel}'")));
-    }
-    let target = dest_dir.join(rel);
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", parent.display())))?;
-    }
-    let tmp = target.with_extension(format!("tmp-{}", std::process::id()));
-    {
-        let mut file = fs::File::create(&tmp)
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-        file.write_all(bytes)
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-        file.sync_all()
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-    }
-    fs::rename(&tmp, &target)
-        .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", target.display())))?;
-    Ok(())
+/// What each output of `recipe` holds, by its path.
+fn output_files<'a>(recipe: &'a Recipe, artifacts: &'a BTreeMap<String, Vec<u8>>) -> Result<Vec<(&'a str, &'a [u8])>> {
+    let file = |output: &'a RecipeOutput| {
+        let bytes = artifacts.get(&output.artifact).ok_or_else(|| {
+            CoreError::new(crate::recipe::E_RECIPE_GRAPH, format!("artifact '{}' was not produced", output.artifact))
+        })?;
+        Ok((output.path.as_str(), bytes.as_slice()))
+    };
+    recipe.outputs.iter().map(file).collect()
 }
 
-fn write_cache_entry(
-    entry_dir: &Path,
-    meta: &CacheMeta,
-    artifacts: &BTreeMap<String, Vec<u8>>,
-    recipe: &Recipe,
-) -> Result<()> {
-    let files_dir = entry_dir.join("files");
-    for output in &recipe.outputs {
-        if !valid_safe_relative_path(&output.path) {
-            return Err(CoreError::new(E_INSTALL_DEST, format!("unsafe output path '{}'", output.path)));
+/// Writes `files` (a path below `dest_dir` and its bytes). All of them are on the disk beside their places before the
+/// first one replaces an old file, so that a full disk leaves what was there.
+fn write_confined(dest_dir: &Path, files: &[(&str, impl AsRef<[u8]>)]) -> Result<()> {
+    let io = |path: &Path, e: std::io::Error| CoreError::new(E_INSTALL_IO, format!("{}: {e}", path.display()));
+    let mut staged = Vec::new();
+    let result = (|| {
+        for (rel, bytes) in files {
+            if !valid_safe_relative_path(rel) {
+                return Err(CoreError::new(E_INSTALL_DEST, format!("unsafe output path '{rel}'")));
+            }
+            let target = dest_dir.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
+            }
+            let part = temp_sibling(&target);
+            staged.push((part.clone(), target));
+            let mut file = fs::File::create(&part).map_err(|e| io(&part, e))?;
+            file.write_all(bytes.as_ref()).and_then(|()| file.sync_all()).map_err(|e| io(&part, e))?;
         }
-        let Some(bytes) = artifacts.get(&output.artifact) else {
-            return Err(CoreError::new(crate::recipe::E_RECIPE_GRAPH, "missing artifact for cache"));
-        };
-        write_confined(&files_dir, &output.path, bytes)?;
+        staged.iter().try_for_each(|(part, target)| fs::rename(part, target).map_err(|e| io(target, e)))
+    })();
+    if result.is_err() {
+        for (part, _) in &staged {
+            let _ = fs::remove_file(part);
+        }
     }
-    fs::create_dir_all(entry_dir)
-        .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", entry_dir.display())))?;
+    result
+}
+
+fn write_cache_entry(entry_dir: &Path, meta: &CacheMeta, files: &[(&str, &[u8])]) -> Result<()> {
+    write_confined(&entry_dir.join("files"), files)?;
     let meta_text = serde_json::to_string_pretty(meta).expect("cache meta serialize") + "\n";
-    let tmp = entry_dir.join(format!("meta.tmp-{}", std::process::id()));
-    {
-        let mut file = fs::File::create(&tmp)
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-        file.write_all(meta_text.as_bytes())
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-        file.sync_all()
-            .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", tmp.display())))?;
-    }
-    fs::rename(&tmp, entry_dir.join("meta.json"))
-        .map_err(|e| CoreError::new(E_INSTALL_IO, format!("{}: {e}", entry_dir.display())))?;
-    Ok(())
+    // Last: an entry without it does not count.
+    write_confined(entry_dir, &[("meta.json", meta_text.as_bytes())])
 }
 
 /// Convenience helper: build a recipe for extracting one stored GT.VOL file.

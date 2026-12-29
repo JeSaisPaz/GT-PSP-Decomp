@@ -31,6 +31,7 @@ struct Kept {
 std::array<Kept, std::size(kNumbers)> g_kept;
 std::uint32_t g_light = 0;
 bool g_left = false;  // no picture since the race with what was written was left
+float g_night = 0;
 int g_told = 0;  // lines in the log of this race
 
 std::optional<float> wanted(std::size_t field) {
@@ -61,6 +62,7 @@ void reset_scene(int mod) {
 void leave_scene() {
   g_wanted = {};
   g_told = 0;
+  g_night = 0;
   g_left = true;
 }
 
@@ -95,7 +97,13 @@ void scene_picture(std::uint32_t light) {
       g_kept[fog == 0x30u ? 13 : 16].written = at<std::uint32_t>(light + fog + 4);
       g_kept[fog == 0x30u ? 13 : 16].changed = true;
     }
+  // How bright the sun and the light without it are together: 1.26 on the darkest course, 0.4 in the night of
+  // docs/modding.md. The game knows no night, so only a mod's light turns lamps on; those of the game's cars stay dark.
+  const auto both = [&](std::uint32_t colour) { return at<float>(light + 0x4c + colour) + at<float>(light + 0x5c + colour); };
+  g_night = !wanted(kSun) && !wanted(kAmbient) ? 0.0f : std::clamp((0.65f - (0.2126f * both(0) + 0.7152f * both(4) + 0.0722f * both(8))) / 0.2f, 0.0f, 1.0f);
 }
+
+float night() { return g_night; }
 
 std::uint32_t sky_word() {
   std::uint32_t colour = 0;

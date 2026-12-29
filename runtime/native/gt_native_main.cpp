@@ -582,16 +582,18 @@ static int play(int argc, char **argv)
 #endif
         std::unique_ptr<gt::ge::GeRecorder> recorder;  // control command gerec
         using gt::ge::RecordOp;
-        const auto recorded = [&recorder](RecordOp op, std::initializer_list<std::uint32_t> args, auto &&call) -> int {
-            if (!recorder) return call();
-            recorder->before();
+        std::unique_ptr<gt::app::PictureProbe> probe; // control command picture: draws the same lists again
+        const auto recorded = [&recorder, &probe](RecordOp op, std::initializer_list<std::uint32_t> args, auto &&call) -> int {
+            if (probe) probe->before();
+            if (recorder) recorder->before();
             const int rc = call();
-            if (!recorder->after(op, args, rc)) recorder.reset();
+            if (recorder && !recorder->after(op, args, rc)) recorder.reset();
+            if (probe) probe->after();
             return rc;
         };
         const auto word = [](int v) { return static_cast<std::uint32_t>(v); };
-        std::unique_ptr<gt::app::PictureProbe> probe; // control command picture: draws the same lists again
-        std::optional<std::string> pictured;
+        std::optional<std::vector<gt::app::FoundPicture>> pictured;
+        bool drew = false;
         g_ge_ops.enqueue = [&](std::uint32_t list, std::uint32_t stall, int cbid, std::uint32_t arg, bool head) {
             const int rc = recorded(RecordOp::Enqueue, {list, stall, word(cbid), arg, head ? 1u : 0u},
                                     [&] { return ge_engine->enqueue(list, stall, cbid, arg, head); });
@@ -639,7 +641,9 @@ static int play(int argc, char **argv)
             });
             if (!g_display_fb_valid) return;
             if (probe) {
-                if ((pictured = probe->vblank(g_display_fb_top))) probe.reset();
+                pictured = probe->vblank(g_display_fb_top);
+                drew = probe->drew();
+                if (pictured) probe.reset();
             }
 #if GT_NATIVE_WINDOW
             if (portrait) {
@@ -708,11 +712,23 @@ static int play(int argc, char **argv)
 #endif
                     return answer;
                 };
-                control->picture = [&](int x, int y) {
-                    pictured.reset();
-                    probe = std::make_unique<gt::app::PictureProbe>(view, *ge_engine, x, y);
-                    return gt::app::HeadlessControl::Answer([&pictured] { return pictured; });
+                const auto look = [&](std::string (*words)(const std::vector<gt::app::FoundPicture> &)) {
+                    return [&, words](int x, int y) {
+                        pictured.reset();
+                        probe.reset(); // the end of one turns off what the next turns on
+                        probe = std::make_unique<gt::app::PictureProbe>(view, *ge_engine, x, y, &gt::mod::car_mark);
+                        return gt::app::HeadlessControl::Answer([&pictured, &drew, words]() -> std::optional<std::string> {
+                            if (!pictured) return std::nullopt;
+                            if (!drew) return "error: the game draws nothing now; ask again when the screen moves";
+                            return "ok " + words(*pictured);
+                        });
+                    };
                 };
+                control->picture = look(gt::app::found_line);
+                control->find = look(gt::app::found_json);
+#if GT_NATIVE_WINDOW
+                if (window) control->next_click = [&](auto taker) { window->next_click(std::move(taker)); };
+#endif
 #if GT_NATIVE_WINDOW
                 control->key = [](const std::string &name) { return gt::input_capture_press(name); };
 #endif

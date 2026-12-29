@@ -36,6 +36,11 @@ struct CarRenderer {
 void set_car_renderer(CarRenderer renderer);
 const ge::CarMark* car_mark(std::uint32_t number);  // of a mark in the drawing list; null: none has this number
 
+// While set, the game's own cars are marked in the drawing list as well: kGameCar before one, kGameCarEnd after it. No car
+// has these numbers, so nothing but the picture probe (app/picture_probe.hpp) heeds them.
+inline bool g_tell_game_cars = false;
+inline constexpr std::uint32_t kGameCar = 0xfffffe, kGameCarEnd = 0xffffff;
+
 // The game's side: GT_CAR_... of race_hooks.h.
 std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c);
 

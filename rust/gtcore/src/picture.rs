@@ -145,6 +145,40 @@ fn chunks(bytes: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
     }
 }
 
+/// Whether a PNG is one still picture and nothing else: only the chunks that say its pixels and their colours, and
+/// nothing behind its end. A browser would play an animation whose first frame is all that others saw, and draws the
+/// colours by a profile or an odd gamma that other programs pass over.
+pub fn check_only_pixels(bytes: &[u8]) -> Result<(), String> {
+    const PIXELS: [&[u8; 4]; 11] =
+        [b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"gAMA", b"cHRM", b"sRGB", b"sBIT", b"bKGD", b"pHYs"];
+    /// Of sRGB, as every program writes them.
+    const GAMMA: [u32; 1] = [45455];
+    const CHROMA: [u32; 8] = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000];
+    let damaged = || "it is damaged: a part of it is cut off".to_string();
+    let mut rest = bytes.get(8..).ok_or_else(damaged)?;
+    loop {
+        let (length, name) = rest.get(..8).and_then(|head| head.split_first_chunk::<4>()).ok_or_else(damaged)?;
+        if !PIXELS.iter().any(|known| name == *known) {
+            return Err(format!("it holds more than a picture ({}); save it without", name.escape_ascii()));
+        }
+        let end = name == b"IEND";
+        let length = u32::from_be_bytes(*length) as usize;
+        let body = rest[8..].get(..length).ok_or_else(damaged)?;
+        let colours: Option<&[u32]> = match name {
+            b"gAMA" => Some(&GAMMA),
+            b"cHRM" => Some(&CHROMA),
+            _ => None,
+        };
+        if colours.is_some_and(|colours| !body.iter().copied().eq(colours.iter().flat_map(|n| n.to_be_bytes()))) {
+            return Err("its colours are not those of sRGB; save it without".to_string());
+        }
+        rest = rest.get(12 + length..).ok_or_else(damaged)?;
+        if end {
+            return if rest.is_empty() { Ok(()) } else { Err("something stands behind its end".to_string()) };
+        }
+    }
+}
+
 /// Whether the zlib stream of `data` ends, whole, after exactly `length` bytes.
 fn ends_after(data: &[&[u8]], length: u64) -> bool {
     let mut zlib = Decompress::new(true);
@@ -281,6 +315,40 @@ mod tests {
         ] {
             assert!(check("a", &bytes).unwrap_err().contains("damaged"), "{what}");
         }
+    }
+
+    #[test]
+    fn a_picture_for_a_browser_is_pixels_only() {
+        let made = encode(&[9; 4], 1, 1).unwrap();
+        assert!(check_only_pixels(&made).unwrap_err().contains("tEXt"), "gtmod's mark");
+        let mut plain = Vec::new();
+        Encoder::new(&mut plain, 1, 1).write_header().unwrap().write_image_data(&[7]).unwrap();
+        assert_eq!(check_only_pixels(&plain), Ok(()));
+        assert!(check_only_pixels(&[&plain[..], b"x"].concat()).unwrap_err().contains("behind its end"));
+        for end in 0..plain.len() {
+            assert!(check_only_pixels(&plain[..end]).unwrap_err().contains("damaged"), "{end}");
+        }
+        // Colours that a browser would draw otherwise than the one who looked at it.
+        let with = |name: &[u8; 4], data: &[u8]| {
+            let length = (data.len() as u32).to_be_bytes();
+            [&plain[..33], &length, name.as_slice(), data, &[0; 4], &plain[33..]].concat()
+        };
+        assert_eq!(check_only_pixels(&with(b"gAMA", &45455u32.to_be_bytes())), Ok(()));
+        let chroma = |red: u32| {
+            [31270, 32900, red, 33000, 30000, 60000, 15000, 6000].map(u32::to_be_bytes).concat()
+        };
+        assert_eq!(check_only_pixels(&with(b"cHRM", &chroma(64000))), Ok(()));
+        for (name, data) in [
+            (b"gAMA", 1u32.to_be_bytes().to_vec()),
+            (b"gAMA", 45456u32.to_be_bytes().to_vec()),
+            (b"cHRM", chroma(30000)),
+            (b"cHRM", chroma(64000)[..28].to_vec()),
+            (b"iCCP", vec![0; 4]),
+        ] {
+            assert!(check_only_pixels(&with(name, &data)).is_err(), "{name:?}");
+        }
+        let long = [&plain[..8], &[255, 255, 255, 255], b"IDAT"].concat();
+        assert!(check_only_pixels(&long).is_err());
     }
 
     #[test]

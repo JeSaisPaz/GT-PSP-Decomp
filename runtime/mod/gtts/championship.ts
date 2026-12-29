@@ -111,7 +111,7 @@ function courseName(courseId: Any): string {
   const back: boolean = label.beginWith("r_");
   const data: Any = __var("main::pdiapp::XmlUtil::loadCourseMap")("/textdata/gt5m/courselist.xml", "CourseData", "course", "code");
   const entry: Any = data.map[__var("main::gtengine::MSpecDB::getCourseCode")(back ? label.substr(2) : label)];
-  const name: string = entry == null ? label : entry["menu_name"];
+  const name: string = entry == null ? label : __var("gtts:race_state::menuName")(entry);
   return back ? name + " (R)" : name;
 }
 

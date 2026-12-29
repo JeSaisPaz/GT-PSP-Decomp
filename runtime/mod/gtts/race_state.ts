@@ -404,6 +404,11 @@ export function race(): Any {
   return result;
 }
 
+// A course's name on the course menu. The disc has "Côte d'Azur" encoded to UTF-8 twice.
+export function menuName(entry: Any): string {
+  return (__var("gtts:std::text_replace") as Any)(entry["menu_name"], "Ã´", "ô");
+}
+
 function addCourse(list: Course[], label: string, entry: Any): void {
   const code: Any = (__var("main::gtengine::MSpecDB::getCourseCode") as Any)(label);
   if (code == __var("main::gtengine::MSpecDB::NO_CODE64")) {
@@ -411,7 +416,7 @@ function addCourse(list: Course[], label: string, entry: Any): void {
   }
   const c: Course = new Course();
   c.courseId = label;
-  c.name = entry["menu_name"];
+  c.name = menuName(entry);
   c.reverse = label.substr(0, 2) == "r_";
   c.lengthMetres = entry["length"].toFloat().toInt();
   const condition: Any = (__var("main::gtengine::MSpecDB::getCourseCondition") as Any)(code);

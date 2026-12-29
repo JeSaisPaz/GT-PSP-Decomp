@@ -24,6 +24,7 @@ void leave_scene();
 bool own_fog();  // a mod sets how far the fog is: the player's setting for clear air does not move it
 
 void scene_picture(std::uint32_t light);  // the game's side: the block, about to be used
+float night();                           // 0 .. 1, by a mod's light in the last picture: how far cars of mods have their lamps on
 std::uint32_t sky_word();                // the drawing list's word that gives the sky a mod's colour, 0 for its own
 
 }  // namespace gt::mod::race

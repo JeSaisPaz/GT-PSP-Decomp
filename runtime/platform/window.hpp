@@ -4,6 +4,7 @@
 #include "platform/pc_settings.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -75,6 +76,9 @@ class Window {
         int left_pressed = 0, wheel = 0;      // presses, and steps up
     };
     Mouse take_mouse();
+    // The next left press on the picture goes to `taker`, at a pixel of 480x272, and not to the game; until then the game
+    // is not told of the mouse, so that the screen stays as it is. Null: to the game again.
+    void next_click(std::function<void(int x, int y)> taker);
     bool quit_requested() const;
     void request_quit();
 
@@ -93,6 +97,7 @@ class Window {
     WindowOptions options_{};
     bool quit_ = false;
     Mouse mouse_{};
+    std::function<void(int, int)> next_click_;
 };
 
 // Fit (or integer-scale) source dimensions into destination; centred.

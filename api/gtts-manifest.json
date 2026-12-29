@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.4.0",
+  "apiVersion": "1.5.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",
@@ -1149,6 +1149,12 @@
               "type": "string",
               "readonly": true,
               "doc": "The car's label."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "The colour the item names for it, a number as in gtts:cars colours(); 0 where it names none. Since 1.5.0."
             }
           ]
         },
@@ -1775,6 +1781,26 @@
           ]
         },
         {
+          "name": "ListedCar",
+          "kind": "interface",
+          "doc": "A car of a CarsItem in one of its colours. Since 1.5.0.",
+          "fields": [
+            {
+              "name": "carId",
+              "type": "string",
+              "readonly": true,
+              "doc": "Label of the car, for example \"s2000_99\"."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "The car's colour, a number as in gtts:cars colours(); 0 for its first, which a car without that colour shows too."
+            }
+          ]
+        },
+        {
           "name": "CarsItem",
           "kind": "interface",
           "doc": "Cars with the game's own pictures, five in a row. The bottom line names the chosen one.",
@@ -1822,9 +1848,9 @@
             },
             {
               "name": "cars",
-              "type": "string[]",
+              "type": "(string | ListedCar)[]",
               "readonly": true,
-              "doc": "At most 500 labels of cars."
+              "doc": "At most 500 cars: a label shows the car in its first colour. A ListedCar says the colour; since 1.5.0."
             },
             {
               "name": "onPress",
@@ -2835,7 +2861,7 @@
             },
             {
               "name": "cars",
-              "type": "string[]",
+              "type": "(string | ListedCar)[]",
               "readonly": true,
               "optional": true,
               "doc": "All cars anew."

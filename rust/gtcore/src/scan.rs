@@ -676,7 +676,7 @@ fn scan_bytes(
         }
     }
     // The files the game reads as patches (`runtime/mod/mod_host.cpp`).
-    if (logical.starts_with("patches/") && logical.ends_with(".json")) || logical == "build/patches/patches.json" {
+    if (logical_lower.starts_with("patches/") && logical_lower.ends_with(".json")) || logical_lower == "build/patches/patches.json" {
         if let Err(why) = scan_patch(logical, bytes, ctx) {
             report.violation(logical, E_SCAN_PATCH, format!("table patch rejected: {why}"), None);
         }

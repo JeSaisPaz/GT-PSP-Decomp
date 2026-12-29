@@ -18,7 +18,12 @@
 //   gerec <file> <n>     record the GE work of the next n vblanks (tools/ge/bench.cpp)
 //   audio <file>|off     write the sound from now on: raw 44.1 kHz stereo s16
 //   reload <mod>         read the scripts, pictures, sounds and texts of one mod again; answers once it runs
-//   picture <x> <y>      which of the game's pictures is drawn at a pixel of 480x272: "none", or key=<HD key>
+//   find <x> <y>         the pictures drawn at a pixel of 480x272, the topmost first, as JSON: [{"name": of the file
+//                        in pictures/replace/ that takes its place, "palette", "key", "width", "height"}], and "why"
+//                        for "name" where none can ("text", "made", "mod" with "file", "mod_car")
+//   find click | off     take the next click in the game's window for that, instead of the game; or no more
+//   find                 "waiting", what the click found, once, or "off"
+//   picture <x> <y>      the topmost of them: "none", or key=<HD key>
 //                        [palette=<HD key>] size=<W>x<H> [file=<name in the HD pack or the mod>]
 //   fork <socket> <log>  child serves <socket> (--control only)
 //   quit
@@ -34,6 +39,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -52,7 +59,9 @@ public:
     // Work the game does over its next frames: asked after each, until it gives the reply's line.
     using Answer = std::function<std::optional<std::string>()>;
     std::function<Answer(const std::string &)> reload;
-    std::function<Answer(int, int)> picture;
+    std::function<Answer(int, int)> picture, find;
+    // Gives the next click in the window to its argument, at a pixel of 480x272; null: to the game again.
+    std::function<void(std::function<void(int, int)>)> next_click;
 
     // --control: no secret, the game waits for each command.
     explicit HeadlessControl(const std::string &name, const std::string &secret = {})
@@ -92,19 +101,26 @@ public:
             const std::optional<std::string> answer = waiting_();
             if (!answer && now < give_up_us_) return;
             waiting_ = nullptr;
-            link_->reply(answer ? *answer
-                                : "error: not done yet: the game's scripts do not run here; it happens when a menu opens");
+            const std::string text = answer ? *answer : "error: not done yet: the game's scripts do not run here; it happens when a menu opens";
+            if (click_ == Click::Looking) click_ = Click::Found, found_ = text;
+            else link_->reply(text);
         }
         if (now < resume_us_) return;
         if (running_) {
             running_ = false;
             reply("ok " + std::to_string(now));
         }
+        if (clicked_) {
+            click_ = Click::Looking;
+            wait_for(find(clicked_->first, clicked_->second), now);
+            clicked_.reset();
+        }
         while (!rt.stopped() && !running_ && !waiting_) {
             const std::optional<std::string> line = link_->next(!live_);
-            if (!line) return;
+            if (!line) break;
             execute(rt, *line, now);
         }
+        if (click_ != Click::Off && !link_->trusted()) await_click(false);  // who asked for it is gone
     }
 
 private:
@@ -114,6 +130,9 @@ private:
     bool mouse_ = false;
     std::uint64_t resume_us_ = 0, give_up_us_ = 0;
     Answer waiting_;
+    enum class Click { Off, Awaited, Looking, Found } click_ = Click::Off;
+    std::optional<std::pair<int, int>> clicked_;
+    std::string found_;
     gt::core::ScriptedInput pad_{};
 
     void reply(const std::string &text) { link_->reply(text); }
@@ -153,6 +172,12 @@ private:
     void wait_for(Answer answer, std::uint64_t now) {
         waiting_ = std::move(answer);
         give_up_us_ = now + 10'000'000;
+    }
+
+    void await_click(bool on) {
+        click_ = on ? Click::Awaited : Click::Off;
+        clicked_.reset();
+        next_click(on ? [this](int x, int y) { clicked_ = {x, y}; } : std::function<void(int, int)>());
     }
 
     void execute(Runtime &rt, const std::string &line, std::uint64_t now) {
@@ -222,12 +247,18 @@ private:
             std::getline(in >> std::ws, a);
             if (!reload) return reply("error: this program cannot reload");
             return wait_for(reload(a), now);
-        } else if (cmd == "picture") {
+        } else if (cmd == "find" && !(in >> std::ws >> a)) {
+            if (click_ == Click::Found) return click_ = Click::Off, reply(found_);
+            return reply(click_ == Click::Off ? "ok off" : "ok waiting");
+        } else if (cmd == "find" && (a == "click" || a == "off")) {
+            if (!next_click) return reply("error: this program has no window to click in");
+            await_click(a == "click");
+        } else if (cmd == "picture" || cmd == "find") {
             int x = -1, y = -1;
-            in >> x >> y;
-            if (x < 0 || x >= 480 || y < 0 || y >= 272) return reply("error: picture <x 0..479> <y 0..271>");
-            if (!picture) return reply("error: this program cannot say");
-            return wait_for(picture(x, y), now);
+            if (!(std::istringstream(line.substr(line.find(cmd) + cmd.size())) >> x >> y) || x < 0 || x >= 480 || y < 0 || y >= 272) return reply("error: " + cmd + " <x 0..479> <y 0..271>");
+            const auto &look = cmd == "find" ? find : picture;
+            if (!look) return reply("error: this program cannot say");
+            return wait_for(look(x, y), now);
         } else if (cmd == "peek") {
             std::uint32_t len = 0;
             in >> a >> len;

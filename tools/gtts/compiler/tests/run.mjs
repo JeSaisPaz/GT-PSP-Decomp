@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseModule } from '../../../adhoc/lib/adc.mjs';
+import { embedAnnotation } from '../../../adhoc/lib/annotations.mjs';
 import { walkFrames } from '../../../adhoc/lib/ir.mjs';
 import { OPCODES } from '../../../adhoc/lib/opcodes.mjs';
 import { MEMBERS, RESERVED } from '../members.mjs';
@@ -169,6 +170,45 @@ for (const file of unsupported) {
       check(typeof d.message === 'string' && d.message.length > 0, file + ': diagnostic missing message');
     }
   }
+}
+
+// What nests deeper than the compiler can follow is said, where it is.
+{
+  const input = join(outDir, 'nested.ts');
+  writeFileSync(input, 'export function main(): void {\n  let a = 1;\n' + 'if (a) {'.repeat(3000) + '}'.repeat(3000) + '\n}\n');
+  const { diagnostics } = JSON.parse(runCompile(input, join(outDir, 'reject.adc')).stdout);
+  check(diagnostics[0].code === 'NESTED_TOO_DEEPLY' && diagnostics[0].line === 3, 'nested: ' + JSON.stringify(diagnostics[0]));
+  // A long sum has no brackets: each + is inside the next.
+  writeFileSync(input, 'export function main(): void {\n  const a = ' + Array(1500).fill('"x"').join(' + ') + ';\n}\n');
+  const [sum] = JSON.parse(runCompile(input, join(outDir, 'reject.adc')).stdout).diagnostics;
+  check(sum.code === 'NESTED_TOO_DEEPLY' && sum.message.includes('operators'), 'sum: ' + JSON.stringify(sum));
+}
+
+// An annotation of another script: that is told beside what the script itself is warned of. One whose jumps lead out of
+// the code builds nothing.
+{
+  const build = (name, text) => {
+    writeFileSync(join(outDir, name + '.ts'), text);
+    const answer = JSON.parse(runCompile(join(outDir, name + '.ts'), join(outDir, name + '.adc')).stdout);
+    return { ...answer, ir: answer.ok ? parseModule(new Uint8Array(readFileSync(join(outDir, name + '.adc')))) : null };
+  };
+  const text = `import { log } from 'gtts:devtools';
+export function main(): void {
+  let f = (a: number) => a + 1;
+  log(String(f(1)));
+  f = (a: number) => a + 2;
+  if (f(2) > 3) log(String(f(3)));
+}
+`;
+  const { ir, warnings } = build('annotated', text);
+  check(warnings?.length === 1, 'annotated: ' + JSON.stringify(warnings));
+  const other = build('other', 'export function main(): void {}\n').ir;
+  const codes = (build('mismatch', embedAnnotation(text, other)).warnings ?? []).map((w) => w.code).join(' ');
+  check(codes === 'ANNOTATION_MISMATCH CHANGED_FUNCTION', 'mismatch: ' + codes);
+  walkFrames(ir.root, (frame) => {
+    for (const ins of frame.instructions) if (ins.operands?.target !== undefined) ins.operands.target = 9999;
+  });
+  check(build('out_of_code', embedAnnotation(text, ir)).ok === false, 'an annotation led a jump out of the code');
 }
 
 for (const [loaderName, set] of [['kMembers[]', MEMBERS], ['kReserved[]', RESERVED]]) {

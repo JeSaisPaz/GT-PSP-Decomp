@@ -21,7 +21,13 @@ const modLib = resolve(repoRoot, 'api', 'gtts-lib.d.ts');
 const partLib = resolve(repoRoot, 'runtime', 'mod', 'parts', 'part.d.ts');
 const gttsApiPath = resolve(repoRoot, 'api', 'gtts-manifest.json');
 
+let gttsApi = null;  // read once
 function loadGttsApi() {
+  gttsApi ??= readGttsApi();
+  return gttsApi && { ...gttsApi };
+}
+
+function readGttsApi() {
   if (!existsSync(gttsApiPath)) return null;
   const api = JSON.parse(readFileSync(gttsApiPath, 'utf8'));
   const modules = {};
@@ -133,6 +139,18 @@ for (const warning of result.warnings) {
 succeed(result.bytes, output, args.json, result.warnings, result.parts);
 }
 
+// The line where most brackets are open.
+function deepestLine(text) {
+  let [line, depth, most, found] = [1, 0, 0, 1];
+  for (const c of text) {
+    if (c === '\n') line++;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    if (depth > most) [most, found] = [depth, line];
+  }
+  return found;
+}
+
 // The compiler without the command line around it: `sourceText` of the file `input`, compiled as
 // `args` (from parseArgs) says. Either `bytes` is the .adc or `diagnostics` says why there is none.
 export function compile(input, sourceText, args) {
@@ -183,11 +201,11 @@ try {
         emitOptions.symbolOrder = annotation.payload.symbolOrder;
         emitOptions.versionText = annotation.payload.module && annotation.payload.module.versionText;
       } else {
+        warnings.length = 0;  // lower() gives its own again
         warnings.push({
           code: 'ANNOTATION_MISMATCH',
           message: 'annotation layout does not match compiled body (' + applied.reason + '); emitting fresh layout',
         });
-        warnings.length = 1;
         ir = lower();
       }
     } else if (annotation) {
@@ -213,6 +231,10 @@ try {
   }
 } catch (err) {
   if (err instanceof CompileError) diagnostics = err.diagnostics.map(placed);
+  // The parser, the checker and the compiler all go into what is nested by calling themselves.
+  else if (err instanceof RangeError && /call stack/.test(err.message)) {
+    diagnostics = [makeDiagnostic(args.input, deepestLine(sourceText), 1, 'NESTED_TOO_DEEPLY', 'too many brackets, blocks or operators inside each other: split this into functions or variables')];
+  }
   else diagnostics = [{ file: args.input, line: 1, col: 1, code: 'INTERNAL', message: String(err && err.message ? err.message : err) }];
 }
 return { bytes: null, diagnostics, warnings };

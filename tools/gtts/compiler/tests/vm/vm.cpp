@@ -361,6 +361,7 @@ int main(int argc, char** argv) {
   game.pc_fog_scale = [] { return 1.0f; };
   game.script_fault = fault;
   game.script_number = number_text;
+  game.script_memory = [] { return 0u; };  // nothing is free above the PSP's memory
   *image->host = game;
   load_data(argv[2]);
   jump_to(at<void>(native(kAllocate)), reinterpret_cast<const void*>(&allocate));

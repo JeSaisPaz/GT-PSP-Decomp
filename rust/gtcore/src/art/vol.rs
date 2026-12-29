@@ -32,6 +32,9 @@ pub const SBOX: [u8; 256] = [
     0x91, 0x92, 0xF2, 0x15, 0xE4, 0xD3, 0x17, 0x42, 0x02, 0xA0, 0x8F, 0xC1, 0x2C, 0x94, 0x55, 0xEA,
 ];
 
+/// The most one compressed file may unpack to; the largest of the disc has 84 MiB.
+pub const MAX_UNPACKED: u64 = 256 << 20;
+
 fn bad(message: impl Into<String>) -> CoreError {
     CoreError::new(E_SOURCE_FORMAT, message)
 }
@@ -175,6 +178,9 @@ impl Vol {
         let at = self.data_offset + e.offset;
         if at + e.stored_size as u64 > self.file_size {
             return Err(bad(format!("GT.VOL entry '{entry}' is past the end of the file")));
+        }
+        if e.compressed && e.size as u64 > MAX_UNPACKED {
+            return Err(bad(format!("GT.VOL entry '{entry}' is too large")));
         }
         let io = |err: std::io::Error| CoreError::new(E_SOURCE_IO, format!("GT.VOL entry '{entry}': {err}"));
         let mut raw = vec![0u8; e.stored_size];

@@ -315,10 +315,21 @@ mod tests {
         }
     }
 
+    /// With one wrong digit in a key or a seed a module still packs and unpacks here, but as other bytes than the
+    /// digests of 0.4.1's keys, which open the disc's own executable (gt-build/tests/unpack.rs, where there is a disc).
     #[test]
     fn a_well_formed_module_unpacks_under_every_tag() {
-        for tag in TAGS {
+        let known = [
+            "380f204c1a19aaba21b20f3f43cee6a27181843e6012dd81714a891e229e65ae",
+            "928adb540c7657ad125bfd26c66f4be5a7ad88edcb55e800757937994af4eceb",
+            "e3b1ecd575e8e00bbc31c50202ccd3963a31225bd6cedda6153008afe08ae65a",
+            "2c3b2f7acc1f31d87f005f0f260e67a3ba15d61747eef345e5872f9cb77a17c5",
+            "36f6e64febc621eb3b3af84d365eb28e34986586d7336d4df7134d62eb9f0780",
+            "969684a8d577a4bf60129894b721eb8963522d0e8248f71c085516cc317b8c23",
+        ];
+        for (tag, known) in TAGS.into_iter().zip(known) {
             let packed = module_of(tag, PLAIN, |_| {});
+            assert_eq!(crate::sha256_hex(&packed), known, "{:08X}", tag.0);
             assert_eq!(unpack_executable(&packed).unwrap(), PLAIN, "{:08X}", tag.0);
             assert!(crate::disc::holds_program(&packed, &crate::sha256_hex(PLAIN)));
             assert!(!crate::disc::holds_program(&packed, &crate::sha256_hex(b"another program")));

@@ -304,22 +304,6 @@ fn scan_bytecode_security(
     );
 }
 
-fn collect_volume_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
-    let base = if rel.is_empty() { dir.to_path_buf() } else { dir.join(rel) };
-    let Ok(entries) = fs::read_dir(&base) else { return };
-    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    paths.sort();
-    for path in paths {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        let child_rel = if rel.is_empty() { name.to_string() } else { format!("{rel}/{name}") };
-        if path.is_dir() {
-            collect_volume_files(dir, &child_rel, out);
-        } else if path.is_file() {
-            out.push(child_rel.replace('\\', "/"));
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 enum Cat {
     Manifest,
@@ -608,9 +592,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
         }
         let vol_dir = l.dir.join("GT.VOL");
         if vol_dir.is_dir() {
-            let mut files = Vec::new();
-            collect_volume_files(&vol_dir, "", &mut files);
-            for path in files {
+            for path in gtcore::resolver::volume_files(&vol_dir) {
                 whole_files.push((l.manifest.id.clone(), path));
             }
         }

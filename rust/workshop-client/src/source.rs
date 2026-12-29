@@ -65,7 +65,7 @@ pub struct RemoteMod {
     pub id: String,
     pub name: String,
     pub author: String,
-    /// The GitHub name of the account it belongs to; `author` is whatever the mod says. `None` from an older server.
+    /// The name of the account it belongs to; `author` is whatever the mod says. `None` from an older server.
     #[serde(default)]
     pub publisher: Option<String>,
     #[serde(default)]
@@ -374,26 +374,45 @@ impl HttpSource {
         answer(request.call().map_err(offline)?)
     }
 
+    /// The status of `GET <base>/<path>`, to ask whether a server knows the address.
+    pub fn status(&self, path: &str) -> Result<u16> {
+        self.check()?;
+        Ok(self.agent.get(format!("{}/{path}", self.base)).call().map_err(offline)?.status().as_u16())
+    }
+
+    /// `HEAD <base>/<path>` with a session's token: the status, to ask what is there without its bytes.
+    pub fn head_signed(&self, path: &str, token: &str) -> Result<u16> {
+        self.check()?;
+        let request = self.agent.head(format!("{}/{path}", self.base)).header("authorization", format!("Bearer {token}"));
+        Ok(request.call().map_err(offline)?.status().as_u16())
+    }
+
     /// `POST <base>/<path>` with a session's token: the status and the answer.
     pub fn post(&self, path: &str, token: Option<&str>, kind: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
-        self.send(path, token, kind, body, None)
+        self.send(self.agent.post(format!("{}/{path}", self.base)), token, kind, body, None)
+    }
+
+    /// `PUT <base>/<path>` with a session's token: the status and the answer.
+    pub fn put(&self, path: &str, token: &str, kind: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
+        self.send(self.agent.put(format!("{}/{path}", self.base)), Some(token), kind, body, None)
     }
 
     /// One part of a large upload: where it starts and how long the whole is (`repo-server`'s `upload.rs`).
     pub fn post_part(&self, path: &str, token: &str, body: &[u8], offset: usize, total: usize) -> Result<(u16, Vec<u8>)> {
-        self.send(path, Some(token), "application/octet-stream", body, Some((offset, total)))
+        let request = self.agent.post(format!("{}/{path}", self.base));
+        self.send(request, Some(token), "application/octet-stream", body, Some((offset, total)))
     }
 
     fn send(
         &self,
-        path: &str,
+        request: ureq::RequestBuilder<ureq::typestate::WithBody>,
         token: Option<&str>,
         kind: &str,
         body: &[u8],
         part: Option<(usize, usize)>,
     ) -> Result<(u16, Vec<u8>)> {
         self.check()?;
-        let mut request = self.agent.post(format!("{}/{path}", self.base)).header("content-type", kind);
+        let mut request = request.header("content-type", kind);
         // A large body waits for the server's word: one it refuses (the mod was taken down, a quota) is answered before
         // the body is sent, instead of the connection breaking off under it.
         if body.len() > 1 << 20 {

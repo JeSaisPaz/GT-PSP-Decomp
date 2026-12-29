@@ -1,6 +1,7 @@
 #include "mod/car_models.hpp"
 
 #include "mod/api/race_memory.hpp"
+#include "mod/api/race_scene.hpp"
 #include "mod/gtcar.hpp"
 #include "mod/pc_natives.hpp"
 #include "mod/sound_packages.hpp"
@@ -157,6 +158,7 @@ ge::CarMark mark_of(std::uint32_t object, std::uint32_t owner, const Car& car, c
   mark.model = model.number;
   mark.colour = colour;
   mark.brake = ask<float>(owner, kBrake) > 0.1f;  // as the game's car has it
+  mark.night = race::night();
   mark.body = from_car_space(body, *car.ground);
   return mark;
 }
@@ -318,7 +320,13 @@ void set_car_renderer(CarRenderer renderer) { g_renderer = std::move(renderer); 
 const ge::CarMark* car_mark(std::uint32_t number) { return number - 1 < g_marks.size() ? &g_marks[number - 1] : nullptr; }
 
 std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c) {
-  if (g_named.empty() || !g_renderer.add) return 0;
+  const bool models = !g_named.empty() && g_renderer.add;
+  if (g_tell_game_cars && point == GT_CAR_END) return 0x11000000u | kGameCarEnd;
+  if (point == GT_CAR_BEGIN) {
+    const std::uint32_t mark = models ? begin(a, b, c != 0) : 0;
+    return mark == 0 && g_tell_game_cars ? 0x11000000u | kGameCar : mark;
+  }
+  if (!models) return 0;
   switch (point) {
     case GT_CAR_LOADED: {
       drop_unused();
@@ -331,7 +339,6 @@ std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, st
     }
     case GT_CAR_GONE: g_cars.erase(a); break;
     case GT_CAR_SHADOW: return shadow(a, b, c == 2);
-    case GT_CAR_BEGIN: return begin(a, b, c != 0);
     case GT_CAR_END: return 0x11000000u;
     default: break;
   }

@@ -102,7 +102,8 @@ async fn downloads_stream_from_the_file_and_the_icon_is_saved_once() {
     let response = repo_server::api::download(
         State(h.state.clone()),
         UrlPath(("big-mod".to_string(), "1.0.0".to_string())),
-        ClientIp("test".to_string()),
+        ClientIp { address: "test".to_string(), site_itself: false },
+        axum::http::Method::GET,
         Default::default(),
     )
     .await

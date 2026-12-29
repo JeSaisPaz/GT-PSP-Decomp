@@ -13,7 +13,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::art::Lang;
-use crate::settings::{RendererMode, Settings};
+use crate::settings::{RendererMode, Settings, write_atomic};
 use crate::{
     CoreError, Manifest, ResolvedProfile, Result, car_numbers, resolve, sha256_hex,
 };
@@ -97,7 +97,7 @@ impl ProfileConfig {
         if self.name.trim().is_empty() || self.name.len() > 128 {
             return Err(CoreError::new(
                 E_PROFILE_FIELD,
-                "profile name must be non-empty and at most 128 characters",
+                "profile name must be non-empty and at most 128 bytes",
             ));
         }
         let mut seen = std::collections::BTreeSet::new();
@@ -718,11 +718,7 @@ pub fn build_launch_plan(
         .join("profiles")
         .join(&profile.id)
         .join("profile.resolved.json");
-    if let Some(parent) = profile_path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| CoreError::new(E_LAUNCH_IO, format!("{}: {e}", parent.display())))?;
-    }
-    fs::write(&profile_path, &profile_json)
+    write_atomic(&profile_path, profile_json.as_bytes())
         .map_err(|e| CoreError::new(E_LAUNCH_IO, format!("{}: {e}", profile_path.display())))?;
 
     let save_dir = save_dir_for(&profile.id, data_root, &paths.standard_memstick, mods_active)?;

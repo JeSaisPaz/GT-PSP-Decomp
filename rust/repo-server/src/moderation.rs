@@ -85,13 +85,15 @@ pub struct ReviewItem {
     pub mod_id: String,
     pub version: String,
     pub owner_id: i64,
-    /// The GitHub name of that account.
+    /// The name of that account.
     pub publisher: String,
     pub review_state: String,
     pub review_reason: Option<String>,
     pub pulled: bool,
     /// Approved without the owner: by itself or by the model.
     pub auto: bool,
+    /// The GitHub repository the server took it from by itself; none for one its author sent.
+    pub repository: Option<String>,
     /// The owner's signature. Always sent: its absence tells an older server from an unsigned version.
     pub signature: Option<String>,
     #[serde(rename = "unsafe")]
@@ -112,7 +114,7 @@ impl ReviewItem {
     fn new(state: &AppState, row: VersionRow, with_scan: bool) -> Result<Self, ApiError> {
         let (owner_id, down) =
             state.db.find_mod(&row.mod_id)?.map(|m| (m.owner_id, m.takedown.is_some())).unwrap_or_default();
-        let publisher = state.db.find_user_by_id(owner_id)?.map(|user| user.login).unwrap_or_default();
+        let publisher = state.db.find_user_by_id(owner_id)?.map(|user| user.publisher).unwrap_or_default();
         let is_unsafe = row.is_unsafe();
         let scan = row.scan();
         let text = |f: fn(gtcore::scan::ScanReport) -> Option<String>| scan.clone().and_then(f).unwrap_or_default();
@@ -123,8 +125,9 @@ impl ReviewItem {
             publisher,
             name: text(|s| s.name),
             author: text(|s| s.author),
-            reviewer_may_approve: !is_unsafe && !row.pulled && !down && row.review_state == "pending",
+            reviewer_may_approve: !is_unsafe && row.repository.is_none() && !row.pulled && !down && row.review_state == "pending",
             auto: row.auto,
+            repository: row.repository,
             signature: row.signature,
             is_unsafe,
             scan: with_scan.then(|| serde_json::to_value(&scan).unwrap_or_default()),
@@ -153,7 +156,7 @@ pub struct PendingResponse {
     pub next: Option<i64>,
 }
 
-const PAGE: usize = 200;
+pub(crate) const PAGE: usize = 200;
 
 #[derive(Debug, Serialize)]
 pub struct LiveResponse {
@@ -235,6 +238,23 @@ pub async fn takedown(
     let down = request.down.then_some(reason);
     let versions = state.db.set_takedown(&id, admin.0.id, down, reason, state.now())?;
     Ok(Json(TakedownResponse { mod_id: id, taken_down: request.down, versions }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PickRequest {
+    pub picked: bool,
+}
+
+/// `POST /admin/mods/{id}/pick {picked}` — the owner's pick for the showcase; owner only.
+pub async fn pick(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    admin: AdminUser,
+    body: Result<Json<PickRequest>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let picked = json_body(body)?.picked;
+    state.db.set_picked(&id, admin.0.id, picked, state.now())?;
+    Ok(Json(serde_json::json!({"mod_id": id, "picked": picked})))
 }
 
 /// `GET /admin/pending?after=` — versions waiting for a decision, oldest first.

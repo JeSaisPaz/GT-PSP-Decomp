@@ -226,6 +226,12 @@ target_link_libraries(native_shim_tests PRIVATE gt_native_host)
 gt_native_target(native_shim_tests)
 add_test(NAME native_shim_tests COMMAND native_shim_tests)
 
+add_executable(native_control_tests tests/control_tests.cpp)
+target_include_directories(native_control_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_link_libraries(native_control_tests PRIVATE gt_native_host)
+gt_native_target(native_control_tests)
+add_test(NAME native_control_tests COMMAND native_control_tests)
+
 add_executable(native_fiber_tests tests/fiber_tests.cpp tests/fiber_threads.c)
 target_include_directories(native_fiber_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(native_fiber_tests PRIVATE gt_native_host)

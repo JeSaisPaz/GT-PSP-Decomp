@@ -343,6 +343,7 @@ fn two_built_mods_that_change_the_same_row_clash() {
 }
 
 /// The game refuses to start over such a file, so the mod is refused where it is read.
+#[cfg(unix)] // Windows makes no file with such a name
 #[test]
 fn a_file_the_game_would_refuse_by_its_name_is_refused_when_the_mod_is_loaded() {
     let root = std::env::temp_dir().join(format!("gtcore-names-{}", std::process::id()));
@@ -359,4 +360,19 @@ fn a_file_the_game_would_refuse_by_its_name_is_refused_when_the_mod_is_loaded() 
         assert!(Manifest::parse_str(&format!("{toml}{field}\n")).is_err(), "{field}");
     }
     let _ = fs::remove_dir_all(root);
+}
+
+/// Neither the game nor a package follows a link, and two that lead upwards would never end.
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_in_a_mod_replaces_nothing() {
+    let root = std::env::temp_dir().join(format!("gtcore-links-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let (a, b) = (mod_with_rows(&root, "a", 1), mod_with_rows(&root, "b", 0));
+    fs::create_dir_all(root.join("a/GT.VOL")).unwrap();
+    fs::create_dir_all(root.join("b/GT.VOL/link")).unwrap();
+    fs::write(root.join("b/GT.VOL/link/x.bin"), "x").unwrap();
+    std::os::unix::fs::symlink(root.join("b/GT.VOL/link"), root.join("a/GT.VOL/link")).unwrap();
+    assert_eq!(gtcore::resolver::find_clashes(&[a, b]).unwrap(), []);
+    let _ = fs::remove_dir_all(&root);
 }

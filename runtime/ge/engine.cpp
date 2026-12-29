@@ -840,6 +840,12 @@ void GeEngine::forget_textures() {
 #endif
 }
 
+void GeEngine::no_dump() {
+#ifdef GT_GE_HAVE_TEXTURE
+    d_->tex.no_dump();
+#endif
+}
+
 void GeEngine::set_drawing(bool on) {
     d_->end_target();
     d_->drawing = on;

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -47,18 +47,27 @@ struct TablePatchRef {
 
 pub(crate) const BUILT_PATCHES: &str = "build/patches/patches.json";
 
+/// The files in a mod's `GT.VOL` folder, as paths from it with `/`.
+pub fn volume_files(vol_dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    collect_whole_files(vol_dir, "", &mut files);
+    files
+}
+
 fn collect_whole_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
     let base = if rel.is_empty() { dir.to_path_buf() } else { dir.join(rel) };
     let Ok(entries) = fs::read_dir(&base) else { return };
-    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    paths.sort();
-    for path in paths {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_str().unwrap_or_default();
         let child_rel = if rel.is_empty() { name.to_string() } else { format!("{rel}/{name}") };
-        if path.is_dir() {
+        // The game does not go into a linked folder either.
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             collect_whole_files(dir, &child_rel, out);
-        } else if path.is_file() {
-            out.push(child_rel);
+        } else if entry.path().is_file() {
+            out.push(child_rel.replace('\\', "/"));
         }
     }
 }
@@ -307,10 +316,8 @@ fn clashes(sorted: &[&Manifest]) -> Result<Vec<(Clash, CoreError)>> {
         }
         let vol_dir = root.join("GT.VOL");
         if vol_dir.is_dir() {
-            let mut files = Vec::new();
-            collect_whole_files(&vol_dir, "", &mut files);
-            for rel in files {
-                whole_files.push((manifest.id.clone(), rel.replace('\\', "/")));
+            for rel in volume_files(&vol_dir) {
+                whole_files.push((manifest.id.clone(), rel));
             }
         }
     }

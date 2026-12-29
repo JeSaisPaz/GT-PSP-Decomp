@@ -108,7 +108,8 @@ async fn the_pages_of_the_longest_mods_stay_under_the_launchers_limit() {
         .conn()
         .execute_batch(&format!(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40)
-             INSERT INTO mods SELECT 'p-mod-' || i, owner_id, name, '{text}', author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at, takedown
+             INSERT INTO mods (id, owner_id, name, summary, author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at, takedown)
+             SELECT 'p-mod-' || i, owner_id, name, '{text}', author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at, takedown
              FROM mods, n WHERE id = 'p-mod';
              INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at, review_state)
              SELECT m.id, '1.0.0', '', m.id, 1, '{{}}', 0, 'approved' FROM mods m WHERE m.id != 'p-mod';"

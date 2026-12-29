@@ -177,13 +177,17 @@ impl Storage {
         if !safe_component(mod_id) || !safe_component(version) {
             return Err("invalid mod id/version for storage".to_string());
         }
+        self.place(temp, &format!("mods/{mod_id}/{version}.gtmod"))
+    }
+
+    /// Move a checked upload to `relative_path`, where nothing may be yet.
+    pub fn place(&self, temp: &Path, relative_path: &str) -> Result<StoredPackage, String> {
         let temp_canon = fs::canonicalize(temp).map_err(|e| format!("quarantine canonicalize: {e}"))?;
         if !temp_canon.starts_with(&self.quarantine) {
             return Err("temporary upload is outside quarantine".to_string());
         }
-        let relative_path = format!("mods/{mod_id}/{version}.gtmod");
-        ensure_safe_parent(&self.root, &relative_path)?;
-        let target = self.root.join(&relative_path);
+        ensure_safe_parent(&self.root, relative_path)?;
+        let target = self.root.join(relative_path);
         if fs::symlink_metadata(&target).is_ok() {
             return Err("package already exists".to_string());
         }
@@ -220,7 +224,7 @@ impl Storage {
         let size = fs::symlink_metadata(&target)
             .map_err(|e| format!("storage stat: {e}"))?
             .len();
-        Ok(StoredPackage { relative_path, size })
+        Ok(StoredPackage { relative_path: relative_path.to_string(), size })
     }
 
     pub fn remove_relative(&self, relative: &str) {
@@ -259,17 +263,22 @@ impl Storage {
 
     /// Every stored package, as the relative paths the database holds.
     pub fn package_files(&self) -> Result<Vec<String>, String> {
+        self.files("mods", ".gtmod")
+    }
+
+    /// The files `<folder>/<any>/<name><ending>`, as relative paths.
+    pub fn files(&self, folder: &str, ending: &str) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
-        let mods = match fs::read_dir(self.root.join("mods")) {
-            Ok(mods) => mods,
+        let dirs = match fs::read_dir(self.root.join(folder)) {
+            Ok(dirs) => dirs,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
             Err(e) => return Err(format!("storage dir: {e}")),
         };
-        for dir in mods.flatten() {
+        for dir in dirs.flatten() {
             for file in fs::read_dir(dir.path()).map_err(|e| format!("storage dir: {e}"))?.flatten() {
                 let name = file.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".gtmod") {
-                    out.push(format!("mods/{}/{name}", dir.file_name().to_string_lossy()));
+                if name.ends_with(ending) {
+                    out.push(format!("{folder}/{}/{name}", dir.file_name().to_string_lossy()));
                 }
             }
         }

@@ -4,12 +4,25 @@ use std::time::Duration;
 
 use crate::config::{now_unix, Config};
 use crate::db::{Db, Quota};
+use crate::points::Downloads;
 use crate::storage::Storage;
 
 #[derive(Default)]
 pub struct RateLimiter {
-    /// The time of the last cleanup, and each key's window start and count.
-    buckets: Mutex<(i64, HashMap<String, (i64, usize)>)>,
+    /// The time of the last cleanup, and the window of each key.
+    buckets: Mutex<(i64, HashMap<String, Window>)>,
+}
+
+struct Window {
+    start: i64,
+    secs: i64,
+    count: usize,
+}
+
+impl Window {
+    fn over(&self, now: i64) -> bool {
+        now.saturating_sub(self.start) >= self.secs
+    }
 }
 
 impl RateLimiter {
@@ -20,17 +33,25 @@ impl RateLimiter {
         // Walking the whole map on every call would make many addresses slow everybody down.
         if now.saturating_sub(*swept) >= window_secs.min(60) {
             *swept = now;
-            buckets.retain(|_, (start, _)| now.saturating_sub(*start) < window_secs);
+            buckets.retain(|_, window| !window.over(now));
         }
-        let entry = buckets.entry(key.to_string()).or_insert((now, 0));
-        if now.saturating_sub(entry.0) >= window_secs {
-            *entry = (now, 0);
+        let fresh = || Window { start: now, secs: window_secs, count: 0 };
+        let window = buckets.entry(key.to_string()).or_insert_with(fresh);
+        if window.over(now) {
+            *window = fresh();
         }
-        if entry.1 >= limit {
+        if window.count >= limit {
             return false;
         }
-        entry.1 += 1;
+        window.count += 1;
         true
+    }
+
+    /// Takes one [`RateLimiter::check`] back: what it was counted for did not happen.
+    pub fn give_back(&self, key: &str) {
+        if let Some(window) = self.buckets.lock().expect("rate limiter mutex").1.get_mut(key) {
+            window.count = window.count.saturating_sub(1);
+        }
     }
 }
 
@@ -40,6 +61,7 @@ pub struct AppState {
     pub storage: Storage,
     pub http: ureq::Agent,
     pub limiter: RateLimiter,
+    pub downloads: Downloads,
     /// Held while a request body is received.
     pub upload_semaphore: Arc<tokio::sync::Semaphore>,
     /// Held by everything that scans or unpacks a package.
@@ -63,6 +85,7 @@ impl AppState {
             storage,
             http,
             limiter: RateLimiter::default(),
+            downloads: Downloads::default(),
             upload_semaphore,
             package_semaphore,
             uploading: Mutex::default(),
@@ -104,6 +127,12 @@ impl AppState {
             Ok(paths) => paths.iter().for_each(|path| self.storage.remove_package(path)),
             Err(e) => eprintln!("repo-server: cannot purge rejected packages: {e}"),
         }
+        if let Err(e) = crate::pages::sweep(&self.db, &self.storage, now) {
+            eprintln!("repo-server: cannot delete unused pictures: {e}");
+        }
+        if let Err(e) = crate::posts::sweep(&self.db, &self.storage, now) {
+            eprintln!("repo-server: cannot delete pictures of hidden posts: {e}");
+        }
     }
 
     pub fn now(&self) -> i64 {
@@ -132,7 +161,8 @@ fn clean_start(db: &Db, storage: &Storage, quarantine: &std::path::Path) -> Resu
             storage.remove_package(&path);
         }
     }
-    Ok(())
+    crate::pages::clean_start(db, storage)?;
+    crate::posts::clean_start(db, storage)
 }
 
 pub fn build_http_agent() -> ureq::Agent {
@@ -148,4 +178,23 @@ pub fn build_http_agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(10)))
         .build()
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_key_keeps_its_own_window() {
+        let limiter = RateLimiter::default();
+        assert!(limiter.check("hour", 0, 3600, 1));
+        assert!(limiter.check("quarter", 0, 900, 1));
+        // The cleanup of a short window leaves the long ones.
+        assert!(limiter.check("quarter", 900, 900, 1));
+        assert!(!limiter.check("hour", 901, 3600, 1));
+        assert!(!limiter.check("quarter", 901, 900, 1));
+        limiter.give_back("quarter");
+        assert!(limiter.check("quarter", 902, 900, 1));
+        assert!(limiter.check("hour", 3600, 3600, 1));
+    }
 }

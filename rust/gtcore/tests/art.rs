@@ -13,7 +13,7 @@ mod common {
     pub mod vol;
 }
 
-use common::vol::volume;
+use common::vol::{volume, volume_claiming};
 
 /// An empty folder of this test.
 fn scratch(name: &str) -> PathBuf {
@@ -45,6 +45,36 @@ fn vol_gives_stored_and_deflated_entries() {
     Vol::open(&path).unwrap().unpack(&["specdb/"], &dir.join("out"), &Job::default()).unwrap();
     assert_eq!(fs::read(dir.join("out/specdb/packed.bin")).unwrap(), long);
     assert!(!dir.join("out/plain.bin").exists());
+}
+
+/// A recipe may name any volume, so what a table of contents says is not believed.
+#[test]
+fn a_hostile_volume_is_refused_and_never_panics() {
+    let dir = scratch("hostile");
+    let path = dir.join("GT.VOL");
+    let long: Vec<u8> = b"compress me ".repeat(100);
+    let files: [(&str, &[u8], bool); 2] = [("plain.bin", b"as it is", false), ("specdb/packed.bin", &long, true)];
+    fs::write(&path, volume_claiming(&files, |_| (256 << 20) + 1)).unwrap();
+    let error = read_vol(&path, "specdb/packed.bin").unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+
+    let good = volume(&files);
+    // The header's fields, and the table of contents with its pages.
+    for at in (0x10..0x20).chain(0x800..0x8C0) {
+        for with in [0x00, 0xFF, good[at] ^ 1] {
+            let mut bad = good.clone();
+            bad[at] = with;
+            fs::write(&path, &bad).unwrap();
+            if let Ok(mut vol) = Vol::open(&path) {
+                let paths: Vec<String> = vol.paths("").map(str::to_string).collect();
+                paths.iter().for_each(|file| drop(vol.read(file)));
+            }
+        }
+    }
+    for len in (0..good.len()).step_by(61) {
+        fs::write(&path, &good[..len]).unwrap();
+        assert!(read_vol(&path, "specdb/packed.bin").is_err(), "cut to {len}");
+    }
 }
 
 // ---------------------------------------------------------------------------

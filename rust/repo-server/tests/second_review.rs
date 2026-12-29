@@ -196,7 +196,18 @@ async fn the_backup_forgets_purged_packages() {
             .unwrap()
     };
     let backup = || assert!(run().status.success());
+    // A picture of a page and one of a post, and one of each that the database does not know.
+    for file in ["pages/keep-mod/a.png", "posts/1.jpg", "pages/keep-mod/b.png", "posts/2.jpg"] {
+        let file = data.join("storage").join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "picture").unwrap();
+    }
+    let sql = "INSERT INTO pictures SELECT value, 1, 7, 0 FROM json_each('[\"pages/keep-mod/a.png\", \"posts/1.jpg\"]')";
+    h.state.db.conn().execute(sql, []).unwrap();
     backup();
+    let copied = |file: &str| out.join(file).exists();
+    assert!(copied("pages/keep-mod/a.png") && copied("posts/1.jpg"));
+    assert!(!copied("pages/keep-mod/b.png") && !copied("posts/2.jpg"));
     let copy = |id: &str| out.join(format!("mods/{id}/1.0.0.gtmod"));
     assert!(copy("keep-mod").exists() && copy("gone-mod").exists());
     // A copy that broke off is newer than its source, and shorter.

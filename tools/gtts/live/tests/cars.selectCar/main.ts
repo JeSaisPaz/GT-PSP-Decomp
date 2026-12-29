@@ -2,7 +2,7 @@
 import { on } from "gtts:events";
 import type { EventPayload, EventsResult } from "gtts:events";
 import { addCar } from "gtts:career";
-import { currentCar, giveCar, selectCar } from "gtts:cars";
+import { currentCar, giveCar, removeGarageCar, selectCar } from "gtts:cars";
 import { log } from "gtts:devtools";
 import { notify } from "gtts:ui";
 
@@ -14,6 +14,9 @@ export function main(): void {
       done = true;
       // The save may not own it.
       addCar("ac_427_sc_66");
+      // The save may own it in every colour.
+      while (removeGarageCar("integra_r_98").ok) {
+      }
       giveCar("integra_r_98", 0);
       giveCar("integra_r_98", 2);
       const red = selectCar("integra_r_98", 2);

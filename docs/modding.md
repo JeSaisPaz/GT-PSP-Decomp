@@ -428,7 +428,7 @@ mouse, and Back closes it.
 | `language()` | the player's language: `en`, `fr`, `es`, `de`, `it`, `nl`, `pt` or `ru` |
 
 A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bottom), `columns` (1 to 3), `focus`
-(an item's id), `background` (`"dark"`, `"menu"` or a picture), `onBack` (then you close the page yourself),
+(an item's id), `background` (`"dark"`, `"menu"` or a picture), `car` (a car that turns, below), `onBack` (then you close the page yourself),
 `onClose` and `onFrame`. Every item has a `kind`, and optionally `id`, `text`, `help`, `disabled`, `hidden`:
 
 | `kind` | Is | Its fields |
@@ -461,6 +461,14 @@ picture 450 wide to 200 high, with a `title` written under the row, a `help` for
 corner, such as the trophy of the best result, and `disabled` for one that cannot be opened yet. Left, right and the
 mouse's wheel bring the next card to the middle, page up and page down the fifth, and only the middle one is pressed. A
 mod that opens a map or a card row needs `api = "^1.3"`.
+
+The page's `car` is a car on the game's own car stage, which turns as in the dealership: `{ carId, colour, text }`, with
+`text` a small line at its lower left. It stands over the background, or over the picture of a `map`, and under all else.
+Alone it has all the room between the page's top and bottom lines; `x`, `y`, `width` (from 120) and `height` (from 60)
+give it a box of its own on the 480 x 272 screen, such as the upper left corner of a tuning shop, whose items then begin
+below it (an empty `canvas` keeps the room free). `updatePage(id, { car: { colour: 2 } })` paints it, another
+`carId` brings another car after a moment, and `carId: ""` takes it away. A page has one car. It needs
+`api = "^1.4"`.
 
 Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32
 places, a card row 200 cards; a text 256 bytes, a title 64, a label 1000. Pages open over menus only and close when the

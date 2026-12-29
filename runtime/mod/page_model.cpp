@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
+#include <numbers>
 #include <utility>
 
 namespace gt::mod {
@@ -19,6 +21,8 @@ constexpr float kColumnGap = 8;
 constexpr float kSeekTimes = 52, kIconGap = 8;           // the times beside a seek bar; between icons
 constexpr int kSegments = 40;                            // the places of a seek bar the mouse can press
 constexpr int kStride = 4096, kTextLine = 4095, kHeadLine = 4094;  // the lines of an item: its rows or cars, its text, a table's head
+
+constexpr const char* kBox[] = {"x", "y", "width", "height"};  // of the page's car
 
 PageError invalid(std::string message) { return {"invalid_page", std::move(message)}; }
 
@@ -466,6 +470,52 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
   return f.error;
 }
 
+Error PageModel::read_stage(const Value& from, Stage& stage) {
+  if (from.map() == nullptr) return invalid("page: car must be an object");
+  Fields f{from, "page: car"};
+  // Of another car: its first colour, unless the change names one.
+  if (const Value* car = f.get("carId"); car != nullptr && car->text() != nullptr && *car->text() != stage.car) stage.colour = 0;
+  f.text("carId", stage.car, Limits::kId);
+  f.integer("colour", stage.colour, 0, 255);
+  f.text("text", stage.text, Limits::kTitle);
+  const bool boxed = std::any_of(std::begin(kBox), std::end(kBox), [&](const char* name) { return f.get(name) != nullptr; });
+  if (boxed && stage.w == 0)
+    for (const char* name : kBox)
+      if (f.get(name) == nullptr) f.wrong(name, "is missing");
+  f.integer("x", stage.x, 0, kScreenWidth - 1);
+  f.integer("y", stage.y, 0, kScreenHeight - 1);
+  f.integer("width", stage.w, kStageLeastWidth, kScreenWidth);
+  f.integer("height", stage.h, kStageLeastHeight, kScreenHeight);
+  if (!f.error && (stage.x + stage.w > kScreenWidth || stage.y + stage.h > kScreenHeight))
+    f.wrong("width", "and height must keep the car on the screen");
+  return f.error;
+}
+
+// What the script puts on the screen: the car, its line of text and the commands that aim the stage's camera.
+Value PageModel::stage_view(const Page& page) {
+  const Stage& s = page.stage;
+  const bool whole = s.w == 0, bands = screen_of(page) != nullptr;
+  const auto x = static_cast<float>(whole ? 0 : s.x), w = static_cast<float>(whole ? kScreenWidth : s.w);
+  const float y = !whole ? static_cast<float>(s.y) : bands ? kStageTop : 40, h = !whole ? static_cast<float>(s.h) : bands ? kStageHeight : 207;
+  const float size = std::min(w / kScreenWidth, h / kStageHeight);
+  // The car keeps its distance, so that it is seen as in the dealership; a wider view makes it smaller. The camera looks
+  // past it by as much as the box is off the middle of the screen: `right` and `down` in metres, at the car.
+  const float half = std::tan(kStageFov / 2 * std::numbers::pi_v<float> / 180) / size;
+  const float drop = kStageUp - kStageAim, far = std::hypot(kStageFar, drop), metres = far * half / (kScreenHeight / 2.0f);
+  const float right = (x + w / 2 - kScreenWidth / 2.0f) * metres;
+  const float down = (y + h / 2 - (kStageTop + kStageHeight / 2.0f)) * metres;
+  const auto line = [](const char* form, float a, float b = 0, float c = 0) {
+    char out[80];
+    std::snprintf(out, sizeof out, form, static_cast<double>(a), static_cast<double>(b), static_cast<double>(c));
+    return Value(std::string(out));
+  };
+  return Value::Map{{"carId", s.car}, {"colour", s.colour}, {"text", s.text}, {"x", x + (bands ? 18 : 4)}, {"y", y + h - 28}, {"w", w - (bands ? 36 : 8)},
+                    {"camera", Value::List{line("setCameraPosition %.3f %.3f %.3f", -kStageFar, kStageUp),
+                                           // The camera's own up leans with its look down on the car.
+                                           line("setCameraLookAt %.3f %.3f %.3f", down * drop / far, kStageAim + down * kStageFar / far, 0 - right),
+                                           line("setCameraFovY %.3f", 2 * std::atan(half) * 180 / std::numbers::pi_v<float>)}}};
+}
+
 Error PageModel::read_page(const Value& from, Page& page, bool change) {
   if (from.map() == nullptr) return invalid("the page must be an object");
   Fields f{from, "page"};
@@ -478,6 +528,10 @@ Error PageModel::read_page(const Value& from, Page& page, bool change) {
   f.text("background", page.background);
   if (!f.error && page.background != "dark" && page.background != "menu" && !picture_(page.mod, page.background))
     return PageError{"unknown_picture", "page: the background is neither \"dark\" nor \"menu\" nor a picture of the mod: " + page.background};
+  if (const Value* car = f.get("car"); car != nullptr && !f.error) {
+    if (Error error = read_stage(*car, page.stage)) return error;
+    if (!change && page.stage.car.empty()) return invalid("page: car: carId is missing");
+  }
   for (const char* name : {"onBack", "onClose", "onFrame"})
     if (const Value* v = f.get(name); v != nullptr && v->object() == nullptr) f.wrong(name, "must be a function");
   if (const Value* items = f.get("items"); items != nullptr && !f.error) {
@@ -1050,6 +1104,7 @@ Value PageModel::view() {
                  {"help", help},
                  {"background", page.background}, {"focus", page.focus}, {"lines", std::move(shown)}};
   if (screen != nullptr && screen->kind == Kind::Map) out.emplace_back("map", screen->picture);
+  if (!page.stage.car.empty()) out.emplace_back("stage", stage_view(page));
   // Under a card row: the middle card's name, its place in the row, and whether there are more on either side.
   if (screen != nullptr && screen->kind == Kind::Cards) {
     const int count = static_cast<int>(screen->flyers.size());

@@ -31,6 +31,11 @@ inline constexpr int kScreenWidth = 480, kScreenHeight = 272;
 inline constexpr float kMidX = 82, kMidY = 55, kMidW = 316, kMidH = 140;
 inline constexpr float kSideLeft = -118, kSideRight = 408, kSideY = 83, kSideW = 190, kSideH = 84;
 
+// The car of a page stands on the game's own car stage, which always fills the screen: a box on it is reached by aiming
+// the camera. These are the dealership's camera, and the middle and the size of what it shows between a map's bands.
+inline constexpr float kStageFar = 9, kStageUp = 1.3f, kStageAim = 0.4f, kStageFov = 21;
+inline constexpr int kStageTop = 26, kStageHeight = 226, kStageLeastWidth = 120, kStageLeastHeight = 60;
+
 struct PageError {
   std::string code, message;
 };
@@ -100,8 +105,13 @@ class PageModel {
     Value::List draw;
     int revision = 0;
   };
+  struct Stage {
+    std::string car, text;
+    int colour = 0, x = 0, y = 0, w = 0, h = 0;  // without a width: all the page leaves free
+  };
   struct Page {
     std::string id, title, subtitle, help, background = "dark";
+    Stage stage;  // without a car: none
     int mod = -1, columns = 1, focus = kNowhere;
     float scroll = 0;
     std::vector<Item> items;
@@ -114,6 +124,8 @@ class PageModel {
   static constexpr int kBack = -1, kNowhere = -2;
 
   std::optional<PageError> read_page(const Value& from, Page& page, bool change);
+  static std::optional<PageError> read_stage(const Value& from, Stage& stage);
+  static Value stage_view(const Page& page);
   std::optional<PageError> read_item(const Value& from, Item& item, int mod, bool change);
   std::vector<Line> lines(const Page& page) const;
   void show(const std::vector<Line>& all, int number);

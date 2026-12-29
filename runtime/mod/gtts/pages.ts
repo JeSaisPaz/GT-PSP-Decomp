@@ -44,6 +44,15 @@ let questionRoot: Any = null;
 // What was put on it: [parent, piece]. The project keeps its pages, so all goes with the question.
 let questionParts: Any[][] = [];
 
+// The car of the page on the game's own car stage, as in its dealership. Such a stage takes commands only once it has been
+// drawn, and turns the car only once that is loaded: `podiumStep` says how far it is, 0 new, 1 loading, 2 turning.
+let podium: Any = null;
+let podiumStep: int = 0;
+let podiumAge: float = 0.0;
+// What stands there or is to: the page's `stage`, as page_model.cpp made it.
+let podiumCar: Any = null;
+let podiumLight: Any = null;
+
 let ink: int[] = [180, 210, 225, 255];
 let grey: int[] = [96, 96, 96, 255];
 let black: int[] = [0, 0, 0, 255];
@@ -640,6 +649,97 @@ function backdrop(name: string, map: Any, mod: int): void {
   root.shade.visible = !dark;
 }
 
+// ---- the car of the page
+
+function aimPodium(): void {
+  const camera: Any = podiumCar["camera"];
+  let i: int = 0;
+  while (i < camera.size) {
+    podium.execCommand(camera[i]);
+    i = i + 1;
+  }
+}
+
+function paintPodium(): void {
+  let colour: int = podiumCar["colour"];
+  // A colour the car does not have is never asked for.
+  if (colour >= __var("main::gtengine::MSpecDB::getCarVariation")(__var("gtts:cars::find")(podiumCar["carId"]).value)) {
+    colour = 0;
+  }
+  podium.execCommand("setCarVariation " + colour + " car");
+}
+
+// The camera, the light and what the paint reflects are the dealership's.
+function loadPodium(): void {
+  aimPodium();
+  podium.execCommand("setCameraUp 0.0 1.0 0.0");
+  podium.execCommand("setLightDir -0.3 0.5 -0.2");
+  podium.execCommand("setLightDiffuse 0.7 0.7 0.7");
+  podium.execCommand("setLightSpecular 0.9 0.9 0.9");
+  podium.execCommand("setGlobalAmbient 0.7 0.7 0.7");
+  podium.execCommand("setEnvironmentParameter worldcarlight.AmbientRGBA 0 0 0 1");
+  podium.execCommand("loadCar " + podiumCar["carId"] + " car");
+  paintPodium();
+  podium.execCommand("setCarOcclusionShadowAlphaScale 2 car");
+  podium.execCommand("setModelTranslation 0.0 0.0 0.0 car");
+  podiumLight = __var("main::pdiext::LoadTextureSetFromMemory")(__var("main::pdistd::ReadFile")("piece_gt5m/env/env2.txs")["buffer"]);
+  podium.setExternalEnvTextureSet(podiumLight["memory"]);
+}
+
+function takePodium(context: Any): void {
+  if (podium != null) {
+    podium.visible = false;
+    root.Podium.removeChild(context, podium);
+    podium = null;
+  }
+  if (podiumLight != null) {
+    __var("main::pdiext::DeleteTextureSet")(podiumLight);
+    podiumLight = null;
+  }
+  podiumCar = null;
+}
+
+// A stage keeps its first car whatever it is told, so another car gets a stage of its own.
+function setPodium(stage: Any): void {
+  if (stage == null || (podiumCar != null && podiumCar["carId"] != stage["carId"])) {
+    takePodium(menu);
+  }
+  root.Note.visible = stage != null;
+  if (stage == null) {
+    return;
+  }
+  place(root.Note, stage["x"], stage["y"], stage["w"], 18.0);
+  root.Note.text = stage["text"];  // a scaled face: see fillPlace()
+  const before: Any = podiumCar;
+  podiumCar = stage;
+  if (podium == null) {
+    podium = copyOf("Scene", root.Podium);
+    podium.visible = true;
+    podium.setClearColorBuffer(false);  // from its first frame on, else it flashes grey
+    podiumStep = 0;
+    podiumAge = 0.0;
+  } else if (podiumStep > 0) {
+    aimPodium();
+    if (before["colour"] != stage["colour"]) {
+      paintPodium();
+    }
+  }
+}
+
+function turnPodium(deltaMs: float): void {
+  if (podium == null) {
+    return;
+  }
+  podiumAge = podiumAge + deltaMs;
+  if (podiumStep == 0 && podiumAge >= 200.0) {
+    podiumStep = 1;
+    loadPodium();
+  } else if (podiumStep == 1 && podium.isEntityRenderable("CAR", "car")) {
+    podiumStep = 2;
+    podium.setEntityRotateVelocityY("CAR", "car", 15.0);  // a turn in 24 seconds
+  }
+}
+
 function helpOf(v: Any): string {
   return v["car"] != null ? __var("main::gtengine::MSpecDB::getCarName")(v["car"]) as Any : v["help"];
 }
@@ -667,6 +767,7 @@ function draw(v: Any): void {
     shownBehind = behind;
     backdrop(v["background"], map, v["mod"]);
   }
+  setPodium(v["stage"]);
   root.Title.text = v["title"];
   root.Title.adjustScale();
   setText(root.Subtitle, v["subtitle"]);
@@ -747,6 +848,7 @@ function leave(context: Any): void {
   if (root != null) {
     const page: Any = root;
     let i: int = 0;
+    takePodium(context);
     while (i < live.length) {
       holderOf(live[i].kind).removeChild(context, live[i].widget);
       i = i + 1;
@@ -972,6 +1074,7 @@ function tick(deltaMs: float): void {
   if (stale) {
     refresh();
   }
+  turnPodium(deltaMs);
 }
 
 // ---- opening and closing

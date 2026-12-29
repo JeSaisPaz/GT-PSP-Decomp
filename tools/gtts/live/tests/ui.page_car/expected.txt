@@ -1,0 +1,8 @@
+observed cash={cash} day={day} ac427={ac427} ...
+log open ok
+log paint ok
+log other ok
+log none ok
+log unknown unknown_car
+log again ok
+observed cash={cash} day={day} ac427={ac427} ...

@@ -213,6 +213,37 @@ void maps() {
   check(!m.update(0, id, Map{{"items", List{Map{{"id", "world"}, {"disabled", true}}}}}) && m.view()["focus"] == Value(-1), "a disabled map offers only the way back");
 }
 
+// The car that turns on a page: where the camera must look for the box it is to stand in.
+void cars_of_pages() {
+  const auto car = [](Map fields) { return Map{{"car", std::move(fields)}}; };
+  const auto camera = [](const Value& view, std::size_t i) { return *(*view["stage"]["camera"].list())[i].text(); };
+  check(refused(page({}, car({{"carId", "s2000_99"}}))).empty(), "a car on a page");
+  check(refused(page({}, car({{"colour", 1}}))) == "invalid_page: page: car: carId is missing", "a car needs its name");
+  check(refused(page({}, car({{"carId", "s2000_99"}, {"colour", -1}}))).starts_with("invalid_page"), "no colour below 0");
+  check(refused(page({}, car({{"carId", "s2000_99"}, {"x", 0}}))).find("y is missing") != std::string::npos, "a box is whole");
+  const auto boxed = [&](int x, int y, int w, int h) { return refused(page({}, car({{"carId", "s2000_99"}, {"x", x}, {"y", y}, {"width", w}, {"height", h}}))); };
+  check(boxed(20, 44, 216, 112).empty(), "a car in a box");
+  check(boxed(300, 0, 200, 100).find("on the screen") != std::string::npos, "not past the right edge");
+  check(boxed(0, 0, 100, 100).starts_with("invalid_page"), "nor too narrow to see");
+
+  PageModel m = model();
+  std::string id;
+  check(!m.open(0, page({button("b")}), id) && m.view()["stage"].nil(), "a page without a car has no stage");
+  check(!m.open(0, page({map_item(world())}, car({{"carId", "s2000_99"}, {"colour", 2}, {"text", "250 PS"}})), id), "a car on a map");
+  Value shown = m.view();
+  check(shown["stage"]["carId"] == Value("s2000_99") && shown["stage"]["colour"] == Value(2) && shown["stage"]["text"] == Value("250 PS"), "the car is told");
+  check(camera(shown, 0) == "setCameraPosition -9.000 1.300 0.000" && camera(shown, 1) == "setCameraLookAt 0.000 0.400 0.000" &&
+            camera(shown, 2) == "setCameraFovY 21.000", "between the bands of a map the camera is the dealership's");
+
+  check(!m.update(0, id, car({{"x", 0}, {"y", 26}, {"width", 240}, {"height", 226}})), "half the screen");
+  shown = m.view();
+  // Half as large: tan(21 / 2) / 0.5 is tan(40.677 / 2). 120 dots left of the middle: the camera looks right of the car.
+  check(camera(shown, 2) == "setCameraFovY 40.677" && camera(shown, 1) == "setCameraLookAt 0.000 0.400 2.958", "a smaller car, on the left");
+  check(shown["stage"]["colour"] == Value(2), "what a change does not name stays");
+  check(!m.update(0, id, car({{"carId", "integra_r_98"}})) && m.view()["stage"]["colour"] == Value(0), "another car comes in its first colour");
+  check(!m.update(0, id, car({{"carId", ""}})) && m.view()["stage"].nil(), "an empty name takes the car away");
+}
+
 Value card(const char* id, Map more = {}) {
   Map out{{"id", id}, {"picture", "logo"}, {"title", std::string("Cup ") + id}};
   for (auto& field : more) out.push_back(std::move(field));
@@ -379,6 +410,7 @@ int main() {
   keys();
   values();
   maps();
+  cars_of_pages();
   card_rows();
   lines_of_text();
   texts_of_mods();

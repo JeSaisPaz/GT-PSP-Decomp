@@ -21,6 +21,7 @@ constexpr float kColumnGap = 8;
 constexpr float kSeekTimes = 52, kIconGap = 8;           // the times beside a seek bar; between icons
 constexpr int kSegments = 40;                            // the places of a seek bar the mouse can press
 constexpr int kStride = 4096, kTextLine = 4095, kHeadLine = 4094;  // the lines of an item: its rows or cars, its text, a table's head
+constexpr int kSheetLine = 4093, kCoverLines = 2048;  // of a map: its drawing, and from there on that of each place
 
 constexpr const char* kBox[] = {"x", "y", "width", "height"};  // of the page's car
 
@@ -209,6 +210,54 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
     if (v->text() == nullptr) f.wrong("picture", "must be a text");
     else if (!picture_(mod, *v->text()) && !f.error) f.error = PageError{"unknown_picture", f.where + ": the mod has no picture " + *v->text()};
   };
+  const auto shapes = [&](Fields& from, std::size_t most, Value::List& out) {
+    const Value* draw = from.get("draw");
+    if (draw == nullptr) return;
+    const Value::List* list = draw->list();
+    if (list == nullptr || list->size() > most) return from.wrong("draw", "must be a list of at most " + std::to_string(most) + " shapes");
+    Value::List read;
+    for (std::size_t i = 0; i < list->size() && !from.error; ++i) {
+      Fields s{(*list)[i], from.where + ", shape " + std::to_string(i + 1)};
+      std::string shape, words, align = "left";
+      float x = 0, y = 0, w = 0, h = 0, opacity = 1;
+      int size = 16;
+      s.text("shape", shape);
+      for (const char* name : {"x", "y"})
+        if (s.get(name) == nullptr) s.wrong(name, "is missing");
+      s.number("x", x);
+      s.number("y", y);
+      s.number("width", w);
+      s.number("height", h);
+      std::optional<Value> ink = Value(Value::List{180, 210, 225, 255});
+      if (const Value* c = s.get("colour")) ink = colour(*c);
+      if (!ink) s.wrong("colour", "must be \"#rrggbb\" or \"#rrggbbaa\"");
+      if (shape == "text") {
+        if (s.get("text") == nullptr) s.wrong("text", "is missing");
+        s.text("text", words);
+        s.integer("size", size, 6, 64);
+        s.text("align", align);
+        if (s.get("width") != nullptr && !(w > 0 && w <= 480)) s.wrong("width", "must be from 1 to 480");
+        if (align != "left" && align != "centre" && align != "right") s.wrong("align", "must be left, centre or right");
+      } else if (shape == "rect" || shape == "picture") {
+        if (!(w > 0 && h > 0 && w <= 480 && h <= 480)) s.wrong("width", "and height must be from 1 to 480");
+        s.number("opacity", opacity);
+        if (!(opacity >= 0 && opacity <= 1)) s.wrong("opacity", "must be from 0 to 1");
+        if (shape == "picture") {
+          s.text("picture", words);
+          if (!s.error) picture(s.get("picture") != nullptr ? s.get("picture") : &*ink);
+        }
+      } else {
+        s.wrong("shape", "must be text, rect or picture");
+      }
+      if (s.error && !from.error) from.error = s.error;
+      if (from.error || !ink) break;
+      const float wide = shape == "text" ? width_of(words) * static_cast<float>(size) / 16 : 0;
+      const float narrow = w > 0 && wide > w ? w / wide : 1;
+      read.push_back(Value::Map{{"shape", shape}, {"x", x}, {"y", y}, {"w", w}, {"h", h}, {"text", words}, {"size", size / 16.0f}, {"narrow", narrow},
+                                     {"align", align == "left" ? 3 : align == "centre" ? 4 : 5}, {"colour", std::move(*ink)}, {"opacity", opacity}});
+    }
+    if (!from.error) out = std::move(read);
+  };
   switch (item.kind) {
     case Kind::Button:
       f.text("value", item.value);
@@ -311,6 +360,8 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       needs("places");
       picture(f.get("picture"));
       f.text("picture", item.picture);
+      f.flag("frame", item.framed);
+      shapes(f, Limits::kShapes, item.draw);
       if (const Value* places = f.get("places")) {
         const Value::List* list = places->list();
         if (list == nullptr || list->empty() || list->size() > Limits::kPlaces) {
@@ -336,6 +387,7 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
             if (!p.error && std::any_of(read.begin(), read.begin() + static_cast<std::ptrdiff_t>(i), [&](const Item::Place& o) { return o.id == place.id; }))
               p.wrong("id", "is used twice");
             if (!p.error && !place.picture.empty()) picture(p.get("picture"));
+            if (!p.error) shapes(p, Limits::kPlaceShapes, place.draw);
             if (p.error && !f.error) f.error = p.error;
           }
           if (!f.error) item.places = std::move(read);
@@ -346,9 +398,11 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
         f.text("chosen", id, Limits::kId);
         const auto it = std::find_if(item.places.begin(), item.places.end(), [&](const Item::Place& p) { return p.id == id; });
         if (it == item.places.end()) f.wrong("chosen", "must be the id of a place");
-        else item.index = static_cast<int>(it - item.places.begin()), item.choose = true;
+        else item.chosen = item.index = static_cast<int>(it - item.places.begin()), item.choose = true;
       }
-      if (item.index >= static_cast<int>(item.places.size())) item.index = 0;
+      if (item.index >= static_cast<int>(item.places.size())) item.chosen = item.index = 0;
+      if (f.get("onChoose") != nullptr) item.choosable = true;
+      handler("onChoose", false);
       handler("onPress", true);
       break;
     }
@@ -418,51 +472,7 @@ Error PageModel::read_item(const Value& from, Item& item, int mod, bool change) 
       needs("draw");
       f.integer("width", item.width, 1, static_cast<int>(kPageWidth));
       f.integer("height", item.height, 1, static_cast<int>(kPageHeight));
-      const Value* draw = f.get("draw");
-      if (draw == nullptr) break;
-      const Value::List* list = draw->list();
-      if (list == nullptr || list->size() > Limits::kShapes) {
-        f.wrong("draw", "must be a list of at most " + std::to_string(Limits::kShapes) + " shapes");
-        break;
-      }
-      item.draw.clear();
-      for (std::size_t i = 0; i < list->size() && !f.error; ++i) {
-        Fields s{(*list)[i], f.where + ", shape " + std::to_string(i + 1)};
-        std::string shape, words, align = "left";
-        float x = 0, y = 0, w = 0, h = 0, opacity = 1;
-        int size = 16;
-        s.text("shape", shape);
-        for (const char* name : {"x", "y"})
-          if (s.get(name) == nullptr) s.wrong(name, "is missing");
-        s.number("x", x);
-        s.number("y", y);
-        s.number("width", w);
-        s.number("height", h);
-        std::optional<Value> ink = Value(Value::List{180, 210, 225, 255});
-        if (const Value* c = s.get("colour")) ink = colour(*c);
-        if (!ink) s.wrong("colour", "must be \"#rrggbb\" or \"#rrggbbaa\"");
-        if (shape == "text") {
-          if (s.get("text") == nullptr) s.wrong("text", "is missing");
-          s.text("text", words);
-          s.integer("size", size, 6, 64);
-          s.text("align", align);
-          if (align != "left" && align != "centre" && align != "right") s.wrong("align", "must be left, centre or right");
-        } else if (shape == "rect" || shape == "picture") {
-          if (!(w > 0 && h > 0 && w <= 480 && h <= 480)) s.wrong("width", "and height must be from 1 to 480");
-          s.number("opacity", opacity);
-          if (!(opacity >= 0 && opacity <= 1)) s.wrong("opacity", "must be from 0 to 1");
-          if (shape == "picture") {
-            s.text("picture", words);
-            if (!s.error) picture(s.get("picture") != nullptr ? s.get("picture") : &*ink);
-          }
-        } else {
-          s.wrong("shape", "must be text, rect or picture");
-        }
-        if (s.error && !f.error) f.error = s.error;
-        if (f.error || !ink) break;
-        item.draw.push_back(Value::Map{{"shape", shape}, {"x", x}, {"y", y}, {"w", w}, {"h", h}, {"text", words}, {"size", size / 16.0f},
-                                       {"align", align == "left" ? 3 : align == "centre" ? 4 : 5}, {"colour", std::move(*ink)}, {"opacity", opacity}});
-      }
+      shapes(f, Limits::kShapes, item.draw);
       break;
     }
   }
@@ -695,7 +705,10 @@ std::vector<PageModel::Line> PageModel::lines(const Page& page) const {
           const Item::Place& at = item.places[p];
           out.push_back({number + static_cast<int>(p), static_cast<float>(at.x) - kPageLeft, static_cast<float>(at.y) - kPageTop,
                          static_cast<float>(at.w), static_cast<float>(at.h), live});
+          if (page.focus == number + static_cast<int>(p) && !at.draw.empty())
+            out.push_back({number + kCoverLines + static_cast<int>(p), -kPageLeft, -kPageTop, kScreenWidth, kScreenHeight, false});
         }
+        if (!item.draw.empty()) out.push_back({number + kSheetLine, -kPageLeft, -kPageTop, kScreenWidth, kScreenHeight, false});
         break;
       case Kind::Cards:  // only the three in view: the chosen one and its neighbours
         for (int c = std::max(item.index - 1, 0); c <= item.index + 1 && c < static_cast<int>(item.flyers.size()); ++c) {
@@ -789,7 +802,7 @@ bool PageModel::key(std::string_view name) {
       focus(best->number);
       return true;
     }
-    if (name != "up" || page.focus == kBack) return false;
+    if (name != "up" || page.focus == kBack || !map->framed) return false;  // without the bars there is no button for it
     page.focus = kBack;
     return true;
   }
@@ -831,6 +844,21 @@ void PageModel::focus(int line) {
   if (Item* item = item_of(line); item != nullptr && item->kind == Kind::Map) item->index = line % kStride;
 }
 
+namespace {
+Value told(const std::string& id, const char* call, Value::Map more) {
+  Value::Map payload{{"id", id}};
+  for (auto& field : more) payload.push_back(std::move(field));
+  return Value::Map{{"id", id}, {"call", call}, {"payload", std::move(payload)}};
+}
+}  // namespace
+
+Value PageModel::chosen() {
+  Item* item = pages_.empty() ? nullptr : item_of(pages_.back().focus);
+  if (item == nullptr || item->kind != Kind::Map || !item->choosable || item->index == item->chosen) return {};
+  item->chosen = item->index;
+  return told(item->id, "onChoose", {{"place", item->places[static_cast<std::size_t>(item->index)].id}});
+}
+
 std::string PageModel::number_text(const Item& item, float value) {
   // As many digits after the point as the step and the least value need, at most 4.
   int digits = 0;
@@ -849,14 +877,6 @@ std::string PageModel::slider_text(int line, int index) const {
   if (item == nullptr || item->kind != Kind::Slider) return "";
   return number_text(*item, std::min(item->max, item->min + static_cast<float>(index) * item->step));
 }
-
-namespace {
-Value told(const std::string& id, const char* call, Value::Map more) {
-  Value::Map payload{{"id", id}};
-  for (auto& field : more) payload.push_back(std::move(field));
-  return Value::Map{{"id", id}, {"call", call}, {"payload", std::move(payload)}};
-}
-}  // namespace
 
 Value PageModel::press(int line) {
   Item* item = item_of(line);
@@ -936,7 +956,7 @@ Value PageModel::typed(int line, std::string text) {
 Value PageModel::view() {
   if (pages_.empty()) return {};
   Page& page = pages_.back();
-  const std::vector<Line> all = lines(page);
+  std::vector<Line> all = lines(page);
   const Item* screen = screen_of(page);
   const float whole = screen != nullptr ? 0 : height(all);
   const auto there = [&](int number) { return std::any_of(all.begin(), all.end(), [&](const Line& l) { return l.number == number && l.focus; }); };
@@ -949,6 +969,7 @@ Value PageModel::view() {
     if (screen != nullptr && screen->kind == Kind::Cards && page.focus != kBack)
       page.focus = static_cast<int>(screen - page.items.data()) * kStride + screen->index;
     show(all, page.focus);
+    if (screen != nullptr) all = lines(page);  // a map draws what belongs to the chosen place
   }
   page.scroll = std::clamp(page.scroll, 0.0f, std::max(0.0f, whole - kPageHeight));
 
@@ -1022,6 +1043,11 @@ Value PageModel::view() {
         put("large", item.large);
         break;
       case Kind::Map: {
+        if (sub >= kCoverLines) {
+          kind = sub == kSheetLine ? "sheet" : "cover";
+          put("draw", sub == kSheetLine ? item.draw : item.places[static_cast<std::size_t>(sub - kCoverLines)].draw);
+          break;
+        }
         kind = "place";
         const Item::Place& at = item.places[static_cast<std::size_t>(sub)];
         put("label", at.label);
@@ -1103,7 +1129,7 @@ Value PageModel::view() {
                  {"title", page.title}, {"subtitle", page.subtitle},
                  {"help", help},
                  {"background", page.background}, {"focus", page.focus}, {"lines", std::move(shown)}};
-  if (screen != nullptr && screen->kind == Kind::Map) out.emplace_back("map", screen->picture);
+  if (screen != nullptr && screen->kind == Kind::Map) out.emplace_back("map", screen->picture), out.emplace_back("bare", !screen->framed);
   if (!page.stage.car.empty()) out.emplace_back("stage", stage_view(page));
   // Under a card row: the middle card's name, its place in the row, and whether there are more on either side.
   if (screen != nullptr && screen->kind == Kind::Cards) {

@@ -1,6 +1,6 @@
 // The pages of gtts:ui for the tests of mods without the game: the checks and the limits of runtime/mod/page_model.cpp
 // and runtime/mod/api/host_ui.cpp. `drive` does what a player would.
-const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, places: 32, flyers: 200, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
+const LIMITS = { pages: 8, items: 300, rows: 1000, columns: 8, options: 100, cars: 500, shapes: 64, places: 32, placeShapes: 16, flyers: 200, title: 64, text: 256, label: 1000, id: 64, input: 64, steps: 10000 };
 
 const ok = (value) => ({ ok: true, value });
 const err = (code, message) => ({ ok: false, code, message });
@@ -53,6 +53,7 @@ function checkShape(shape, where, picture) {
     f.needs('text');
     f.text('text');
     f.integer('size', 6, 64);
+    if (shape.width !== undefined && !(shape.width > 0 && shape.width <= 480)) f.wrong('width', 'must be from 1 to 480');
     if (shape.align !== undefined && !['left', 'centre', 'right'].includes(shape.align)) f.wrong('align', 'must be left, centre or right');
   } else if (shape.shape === 'rect' || shape.shape === 'picture') {
     if (![shape.width, shape.height].every((n) => n > 0 && n <= 480)) f.wrong('width', 'and height must be from 1 to 480');
@@ -150,6 +151,13 @@ function checkItem(item, known) {
     map() {
       f.needs('picture', 'places');
       picture(f, item.picture);
+      f.flag('frame');
+      const draws = (r, draw, most, where) => {
+        if (draw === undefined) return;
+        if (!Array.isArray(draw) || draw.length > most) r.wrong('draw', `must be a list of at most ${most} shapes`);
+        draw.forEach((shape, i) => checkShape(shape, `${where}, shape ${i + 1}`, picture));
+      };
+      draws(f, item.draw, LIMITS.shapes, `item "${item.id}"`);
       if (!Array.isArray(item.places) || item.places.length < 1 || item.places.length > LIMITS.places) f.wrong('places', `must be a list of 1 to ${LIMITS.places} places`);
       const seen = new Set();
       item.places.forEach((place, i) => {
@@ -170,8 +178,10 @@ function checkItem(item, known) {
         if (seen.has(place.id)) p.wrong('id', 'is used twice');
         seen.add(place.id);
         if (place.picture) picture(p, place.picture);
+        draws(p, place.draw, LIMITS.placeShapes, where);
       });
       if (item.chosen !== undefined && !item.places.some((place) => place.id === item.chosen)) f.wrong('chosen', 'must be the id of a place');
+      f.handler('onChoose', false);
       f.handler('onPress', true);
     },
   };
@@ -305,6 +315,7 @@ export function createPagesDouble(known, texts = {}) {
   const drive = {
     page: () => pages.at(-1),
     press(id, more = {}) { this.page().items.find((item) => item.id === id).onPress({ id, ...more }); },
+    choose(id, place) { this.page().items.find((item) => item.id === id).onChoose?.({ id, place }); },
     change(id, name, value) {
       const item = this.page().items.find((it) => it.id === id);
       item[name] = value;

@@ -1871,6 +1871,13 @@
               "doc": "The height of its letters, 6 to 64; 16 without it."
             },
             {
+              "name": "width",
+              "type": "float",
+              "readonly": true,
+              "optional": true,
+              "doc": "The room it has, 1 to 480: a longer text is narrowed to it. Since 1.4.0."
+            },
+            {
               "name": "colour",
               "type": "string",
               "readonly": true,
@@ -2284,6 +2291,13 @@
               "doc": "A picture of the mod drawn over the map at the place while it is chosen."
             },
             {
+              "name": "draw",
+              "type": "Shape[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "At most 16 shapes drawn over all else while the place is chosen, in dots of the whole screen, such as its name in a bubble. Since 1.4.0."
+            },
+            {
               "name": "help",
               "type": "string",
               "readonly": true,
@@ -2357,6 +2371,20 @@
               "doc": "A picture of the mod drawn over the whole screen, 480x272 dots."
             },
             {
+              "name": "draw",
+              "type": "Shape[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "At most 64 shapes over the picture and under the places, the first at the back, in dots of the whole screen. Since 1.4.0."
+            },
+            {
+              "name": "frame",
+              "type": "boolean",
+              "readonly": true,
+              "optional": true,
+              "doc": "false leaves out the bars at the top and the foot with the title, the bottom line and the button back, so that the whole screen is the map's own; the button for back on the pad still works. Since 1.4.0."
+            },
+            {
               "name": "places",
               "type": "MapPlace[]",
               "readonly": true,
@@ -2374,6 +2402,13 @@
               "type": "(event: MapEvent) => void",
               "readonly": true,
               "doc": "Called when a place is pressed."
+            },
+            {
+              "name": "onChoose",
+              "type": "(event: MapEvent) => void",
+              "readonly": true,
+              "optional": true,
+              "doc": "Called when the player chooses another place, by the arrows or the mouse. Since 1.4.0."
             }
           ]
         },
@@ -2820,6 +2855,13 @@
               "doc": "As in the item."
             },
             {
+              "name": "onChoose",
+              "type": "(event: MapEvent) => void",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
               "name": "onChange",
               "type": "((event: ToggleEvent) => void) | ((event: ChoiceEvent) => void) | ((event: SliderEvent) => void) | ((event: InputEvent) => void) | ((event: SeekEvent) => void)",
               "readonly": true,
@@ -2850,6 +2892,13 @@
             {
               "name": "places",
               "type": "MapPlace[]",
+              "readonly": true,
+              "optional": true,
+              "doc": "As in the item."
+            },
+            {
+              "name": "frame",
+              "type": "boolean",
               "readonly": true,
               "optional": true,
               "doc": "As in the item."

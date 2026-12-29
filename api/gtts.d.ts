@@ -666,6 +666,8 @@ declare module "gtts:ui" {
     readonly text: string;
     /** The height of its letters, 6 to 64; 16 without it. */
     readonly size?: int;
+    /** The room it has, 1 to 480: a longer text is narrowed to it. Since 1.4.0. */
+    readonly width?: float;
     /** "#rrggbb" or "#rrggbbaa". */
     readonly colour?: string;
     /** Which end of the text x is; the left one without it. */
@@ -813,6 +815,8 @@ declare module "gtts:ui" {
     readonly height: int;
     /** A picture of the mod drawn over the map at the place while it is chosen. */
     readonly picture?: string;
+    /** At most 16 shapes drawn over all else while the place is chosen, in dots of the whole screen, such as its name in a bubble. Since 1.4.0. */
+    readonly draw?: Shape[];
     /** What the bottom line says while the place is chosen. */
     readonly help?: string;
   }
@@ -839,12 +843,18 @@ declare module "gtts:ui" {
     readonly hidden?: boolean;
     /** A picture of the mod drawn over the whole screen, 480x272 dots. */
     readonly picture: string;
+    /** At most 64 shapes over the picture and under the places, the first at the back, in dots of the whole screen. Since 1.4.0. */
+    readonly draw?: Shape[];
+    /** false leaves out the bars at the top and the foot with the title, the bottom line and the button back, so that the whole screen is the map's own; the button for back on the pad still works. Since 1.4.0. */
+    readonly frame?: boolean;
     /** 1 to 32 places. */
     readonly places: MapPlace[];
     /** The id of the place that is chosen when the page opens or changes. */
     readonly chosen?: string;
     /** Called when a place is pressed. */
     readonly onPress: (event: MapEvent) => void;
+    /** Called when the player chooses another place, by the arrows or the mouse. Since 1.4.0. */
+    readonly onChoose?: (event: MapEvent) => void;
   }
 
   /** One card of a card row. */
@@ -989,6 +999,8 @@ declare module "gtts:ui" {
     /** As in the item. */
     readonly onPress?: ((event: ItemEvent) => void) | ((event: RowEvent) => void) | ((event: CarEvent) => void) | ((event: IconEvent) => void) | ((event: MapEvent) => void) | ((event: RowCardEvent) => void);
     /** As in the item. */
+    readonly onChoose?: (event: MapEvent) => void;
+    /** As in the item. */
     readonly onChange?: ((event: ToggleEvent) => void) | ((event: ChoiceEvent) => void) | ((event: SliderEvent) => void) | ((event: InputEvent) => void) | ((event: SeekEvent) => void);
     /** As in the item. */
     readonly buttons?: IconButton[];
@@ -998,6 +1010,8 @@ declare module "gtts:ui" {
     readonly right?: string;
     /** As in the item. */
     readonly places?: MapPlace[];
+    /** As in the item. */
+    readonly frame?: boolean;
     /** As in the item. */
     readonly cards?: RowCard[];
     /** As in the item. */

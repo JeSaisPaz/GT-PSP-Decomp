@@ -190,6 +190,7 @@
           "errors": [
             "invalid_car_id",
             "unknown_car",
+            "invalid_colour",
             "car_not_in_garage",
             "unavailable"
           ]

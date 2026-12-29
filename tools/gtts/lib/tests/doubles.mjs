@@ -35,13 +35,15 @@ export function createCarsDouble() {
         return record('garageCars', r);
       },
       currentCar() {
-        const r = { ok: true, value: { carId: current, name: known.get(current) || '' } };
+        const r = { ok: true, value: { carId: current, name: known.get(current) || '', colour: 0 } };
         return record('currentCar', r);
       },
-      selectCar(carId) {
+      // Each car in the garage stands there in its first colour.
+      selectCar(carId, colour) {
         let r = checkId(carId);
         if (!r && !known.has(carId)) r = err('unknown_car', 'unknown car: ' + carId);
-        if (!r && !garage.includes(carId)) r = err('car_not_in_garage', 'car not in garage: ' + carId);
+        if (!r && colour !== undefined && colour !== null && ![0, 1].includes(colour)) r = err('invalid_colour', 'no such colour of ' + carId);
+        if (!r && (!garage.includes(carId) || colour === 1)) r = err('car_not_in_garage', 'car not in garage: ' + carId);
         if (!r) { current = carId; r = { ok: true, value: null }; }
         return record('selectCar', r);
       },

@@ -1,5 +1,9 @@
 observed cash={cash} day={day} ac427={ac427} riding=[] ...
 car add ac_427_sc_66
+car give integra_r_98
+car give integra_r_98
+car select integra_r_98
+log colour true integra_r_98 2 car_not_in_garage invalid_colour
 car select ac_427_sc_66
 notify test selected unknown=unknown_car
 observed cash={cash} day={day} ac427={ac427+1} riding=[ac_427_sc_66] ...

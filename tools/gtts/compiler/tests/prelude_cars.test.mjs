@@ -12,13 +12,14 @@ const NO_CODE = -1;
 Object.defineProperty(Object.prototype, 'isInstanceOf', { value: () => false, configurable: true, writable: true });
 Object.defineProperty(String.prototype, 'rfind', { value: String.prototype.indexOf, configurable: true });
 Object.defineProperty(String.prototype, 'toInt', { value() { return parseInt(this, 10); }, configurable: true });
+Object.defineProperty(Number.prototype, 'toInt', { value() { return Math.trunc(this); }, configurable: true });
 
 // The cars of the double, two colours each. `owned` maps a code to its count per colour.
 function game({ owned = { 1: [1, 0] }, riding = [1, 0], profile = true, units = [0, 0] } = {}) {
   const ids = ['', 'car_compact', 'car_sport'];
   const module = createCarsDouble().module;
   const spec = (code) => module.carSpec(ids[code]).value;
-  const parameter = ([code, colour]) => ({ code, colour, getCarLabel: () => ids[code] ?? 'no such car' });
+  const parameter = ([code, colour]) => ({ code, colour, color: colour, getCarLabel: () => ids[code] ?? 'no such car' });
   const garage = {
     riding,
     getRidingCar: () => parameter(garage.riding),
@@ -87,6 +88,7 @@ test('the live script answers as the double does', () => {
   for (const id of [...wrong, ...ids]) for (const op of ['carSpec', 'carPrice', 'selectCar']) steps.push([op, id]);
   for (const id of [...wrong, 'missing_car']) for (const op of ['addGarageCar', 'removeGarageCar']) steps.push([op, id]);
   steps.push(['addGarageCar', 'car_sport'], ['addGarageCar', 'car_sport'], ['selectCar', 'car_sport'], ['currentCar'],
+    ['selectCar', 'car_sport', 0], ['selectCar', 'car_sport', 1], ['selectCar', 'car_sport', 9], ['selectCar', 'car_sport', 'red'], ['currentCar'],
     ['removeGarageCar', 'car_compact'], ['currentCar'], ['removeGarageCar', 'car_sport'], ['currentCar'],
     ['removeGarageCar', 'car_sport'], ['selectCar', 'car_sport']);
   for (const [op, ...args] of steps)
@@ -104,6 +106,19 @@ test('a car owned in another colour is selected and removed, and the car driven 
   assert.equal(cars.removeGarageCar('car_sport').code, 'car_not_in_garage');
   assert.ok(cars.removeGarageCar('car_compact').ok && cars.removeGarageCar('car_compact').ok);
   assert.deepEqual(state.owned, { 1: [0, 0], 2: [0, 0] });
+});
+
+test('a colour can be read and picked, and one that is not owned changes nothing', () => {
+  const { cars, state } = game({ owned: { 1: [1, 1], 2: [0, 1] }, riding: [1, 0] });
+  assert.equal(cars.currentCar().value.colour, 0);
+  assert.ok(cars.selectCar('car_compact', 1).ok);
+  assert.deepEqual([cars.currentCar().value.colour, state.racing, state.arcade], [1, [1, 1], [1, 1]]);
+  assert.ok(cars.selectCar('car_compact', 1).ok);
+  assert.equal(cars.selectCar('car_sport', 0).code, 'car_not_in_garage');
+  for (const wrong of [2, -1, 'red', 0.5]) assert.equal(cars.selectCar('car_compact', wrong).code, 'invalid_colour', String(wrong));
+  assert.deepEqual([state.garage.riding, state.racing], [[1, 1], [1, 1]]);
+  assert.ok(cars.selectCar('car_sport', 1).ok);
+  assert.deepEqual([cars.currentCar().value.carId, cars.currentCar().value.colour], ['car_sport', 1]);
 });
 
 test('power and torque do not follow the units of the player, which stay', () => {

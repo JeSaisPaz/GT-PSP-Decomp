@@ -143,12 +143,14 @@ declare module "gtts:events" {
     readonly day: int;
   }
 
-  /** car_change: the player sits in another car of the garage. */
+  /** car_change: the player sits in another car of the garage, or in the same car of another colour. */
   export interface CarChangePayload {
     /** Always "car_change". */
     readonly kind: "car_change";
     /** The car's label. */
     readonly carId: string;
+    /** Its colour, a number as in gtts:cars colours(). Since 1.4.0. */
+    readonly colour: int;
   }
 
   /** before_save: the game is about to write the career. What a handler changes now is in it. */
@@ -1154,6 +1156,8 @@ declare module "gtts:cars" {
     readonly carId: string;
     /** Display name from the loaded car record; empty string when unavailable. */
     readonly name: string;
+    /** Its colour, a number as in colours(); 0 while there is no current car. Since 1.4.0. */
+    readonly colour: int;
   }
 
   /** Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. No field depends on the units the player chose. */
@@ -1300,17 +1304,17 @@ declare module "gtts:cars" {
 
   /** Read the car the player drives.
    * 
-   * Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
+   * Returns the car id, display name and colour of the car the player drives. Id and name are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
    * 
    * Data path: live. Native: gtts_cars_currentCar. */
   export function currentCar(): CarsResult<CarView>;
 
   /** Select a car of the garage as the car driven.
    * 
-   * Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.
+   * Makes carId the car the player drives in the next race of Single Player. The car must be in the garage, in the colour given; without a colour the current car stays as it is, and of another one owned in several colours the first is taken.
    * 
    * Data path: live. Native: gtts_cars_selectCar. */
-  export function selectCar(carId: string): CarsResult<nil>;
+  export function selectCar(carId: string, colour?: int): CarsResult<nil>;
 
   /** Add a known car to the live garage.
    * 

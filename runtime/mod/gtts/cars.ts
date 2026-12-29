@@ -93,20 +93,25 @@ function currentCar(): Any {
   if (garage == null) {
     return unavailable();
   }
-  const label: Any = garage.getRidingCar().getCarLabel();
+  const riding: Any = garage.getRidingCar();
+  const label: Any = riding.getCarLabel();
   if (label == "" || label == "no such car") {
-    return good(__var("gtts:events::newCarView")("", ""));
+    return good(__var("gtts:events::newCarView")("", "", 0));
   }
-  return good(__var("gtts:events::newCarView")(label, __var("main::gtengine::MSpecDB::getCarName")(label)));
+  return good(__var("gtts:events::newCarView")(label, __var("main::gtengine::MSpecDB::getCarName")(label), riding.color));
 }
 
-// The garage counts a car per colour. The car being driven keeps its colour; of another car the first colour owned
-// is taken. The race takes its car from the game context, not from the garage, and opening Single Player takes it
+// The garage counts a car per colour. Without a colour the car being driven keeps its own, and of another car the first
+// colour owned is taken. The race takes its car from the game context, not from the garage, and opening Single Player takes it
 // from the arcade car, the player's last choice there.
-function selectCar(carId: Any): Any {
+function selectCar(carId: Any, wanted: Any): Any {
   const found: Any = find(carId);
   if (!found.ok) {
     return found;
+  }
+  const paint: Any = colourOf(found.value, wanted);
+  if (paint < 0) {
+    return noColour(carId);
   }
   const garage: Any = playerGarage();
   if (garage == null) {
@@ -114,11 +119,14 @@ function selectCar(carId: Any): Any {
   }
   const riding: Any = garage.getRidingCar();
   let chosen: boolean = false;
-  if (riding.getCarLabel() == carId) {
+  if (riding.getCarLabel() == carId && (wanted == null || riding.color == paint)) {
     chosen = garage.rideCar(riding);
   }
+  if (!chosen && wanted != null) {
+    chosen = garage.rideCar(found.value, paint);
+  }
   let colour: int = 0;
-  while (!chosen && colour < __var("main::gtengine::MSpecDB::getCarVariation")(found.value)) {
+  while (!chosen && wanted == null && colour < __var("main::gtengine::MSpecDB::getCarVariation")(found.value)) {
     chosen = garage.rideCar(found.value, colour);
     colour = colour + 1;
   }

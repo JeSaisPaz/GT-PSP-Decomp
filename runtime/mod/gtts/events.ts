@@ -128,6 +128,7 @@ export function owner(): int {
 class CarView {
   carId: string = "";
   name: string = "";
+  colour: int = 0;
 }
 
 class CarSpec {
@@ -150,10 +151,11 @@ class CarSpec {
   displacement: string = "";
 }
 
-export function newCarView(carId: string, name: string): CarView {
+export function newCarView(carId: string, name: string, colour: int): CarView {
   const v: CarView = new CarView();
   v.carId = carId;
   v.name = name;
+  v.colour = colour;
   return v;
 }
 
@@ -561,6 +563,7 @@ class DayChange {
 class CarChange {
   kind: string = "car_change";
   carId: string = "";
+  colour: int = 0;
 }
 
 class BeforeSave {
@@ -570,6 +573,7 @@ class BeforeSave {
 // The career's day and car as they were last seen; -1 while nobody waits for a change.
 let lastDay: int = -1;
 let lastCar: string = "";
+let lastColour: int = 0;
 // Whether the career had no car then.
 let walking: boolean = false;
 let frameCount: int = 0;
@@ -588,14 +592,17 @@ function look(first: boolean): void {
   const day: int = profile.calendar.getGameDay() + 1;
   const riding: Any = profile.garage.getRidingCar();
   let label: string = riding == null ? "" : riding.getCarLabel();
+  let colour: int = riding == null ? 0 : riding.color;
   // Between two menus the player may sit in none for a moment; that and the first one after the start are no change.
   if (label == "no such car" || label == "") {
     label = lastCar;
+    colour = lastColour;
   }
   const newDay: boolean = day != lastDay;
-  const newCar: boolean = label != lastCar && (lastCar != "" || walking);
+  const newCar: boolean = (label != lastCar || colour != lastColour) && (lastCar != "" || walking);
   lastDay = day;
   lastCar = label;
+  lastColour = colour;
   if (first) {
     walking = profile.garage.getCarCount() == 0;
     return;
@@ -609,9 +616,11 @@ function look(first: boolean): void {
   }
   if (newCar) {
     const carId: string = label;
+    const paint: int = colour;
     emit("car_change", (mod: int): Any => {
       const c: CarChange = new CarChange();
       c.carId = carId;
+      c.colour = paint;
       return c;
     });
   }

@@ -323,7 +323,7 @@ The game tells a mod when something happens.
 | `race_pause` | the pause menu opens or closes | `paused` |
 | `race_end` | a race was finished, after its prize; or the race screen is left without one | `finished`, `position`, `time`, `prize`, `courseId`, `owner` (your mod launched it) |
 | `day_change` | a new day in the career | `day` |
-| `car_change` | the player sits in another car | `carId` |
+| `car_change` | the player sits in another car, or in one of another colour | `carId`, `colour` |
 | `before_save` | the game is about to write the career | |
 | `mod_message` | another mod sent something | `from`, `name`, `data` |
 
@@ -670,8 +670,8 @@ A car is named by its id, such as `ac_427_sc_66`. To learn the id of a car, sit 
 
 | Function | Does |
 | --- | --- |
-| `currentCar()` | the car the player drives: `carId`, `name`; empty outside Single Player |
-| `selectCar(carId)` | makes a car of the garage the one of the next Single Player race |
+| `currentCar()` | the car the player drives: `carId`, `name`, `colour`; empty outside Single Player |
+| `selectCar(carId, colour?)` | makes a car of the garage the one of the next Single Player race; a colour needs `api = "^1.4"` |
 | `addGarageCar(carId)` | puts a car in the garage, refused if the player already owns one |
 | `removeGarageCar(carId)` | takes one out. After the current car is removed there is none |
 | `carSpec(carId)` | `name`, `price`, `year`, `makerLabel`, `powerPs`, `massKg`, `drivetrain`, sizes and more |

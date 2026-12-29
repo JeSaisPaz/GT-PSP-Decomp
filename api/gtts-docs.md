@@ -294,12 +294,13 @@ export function run(): GttsExampleResult {
 | `kind` | `"day_change"` | Always "day_change". |
 | `day` | `int` | The day, as gtts:career day() counts it. |
 
-**`CarChangePayload`** — car_change: the player sits in another car of the garage.
+**`CarChangePayload`** — car_change: the player sits in another car of the garage, or in the same car of another colour.
 
 | Field | Type |  |
 |---|---|---|
 | `kind` | `"car_change"` | Always "car_change". |
 | `carId` | `string` | The car's label. |
+| `colour` | `int` | Its colour, a number as in gtts:cars colours(). Since 1.4.0. |
 
 **`BeforeSavePayload`** — before_save: the game is about to write the career. What a handler changes now is in it.
 
@@ -1480,7 +1481,7 @@ The car the player drives, his garage, and what the game's catalogue says of a c
 currentCar(): CarsResult<CarView>
 ```
 
-Read the car the player drives. Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
+Read the car the player drives. Returns the car id, display name and colour of the car the player drives. Id and name are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.
 
 **Answers** `CarView`: Snapshot of the current car.
 
@@ -1511,18 +1512,19 @@ export function run(): GttsExampleResult {
 ### selectCar
 
 ```ts
-selectCar(carId: string): CarsResult<nil>
+selectCar(carId: string, colour?: int): CarsResult<nil>
 ```
 
-Select a car of the garage as the car driven. Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.
+Select a car of the garage as the car driven. Makes carId the car the player drives in the next race of Single Player. The car must be in the garage, in the colour given; without a colour the current car stays as it is, and of another one owned in several colours the first is taken.
 
 | Parameter | Type |  |
 |---|---|---|
 | `carId` | `string` | Car id currently in the garage. |
+| `colour` | `int` | Which colour of it, a number as in colours(). Since 1.4.0. |
 
 **Answers** `nil`: Nil when the car is selected.
 
-**Error codes:** `invalid_car_id`, `unknown_car`, `car_not_in_garage`, `unavailable`
+**Error codes:** `invalid_car_id`, `unknown_car`, `invalid_colour`, `car_not_in_garage`, `unavailable`
 
 <details><summary>Example</summary>
 
@@ -2024,6 +2026,7 @@ export function run(): GttsExampleResult {
 |---|---|---|
 | `carId` | `string` | Car id; empty while there is no current car. |
 | `name` | `string` | Display name from the loaded car record; empty string when unavailable. |
+| `colour` | `int` | Its colour, a number as in colours(); 0 while there is no current car. Since 1.4.0. |
 
 **`CarSpec`** — Live SpecDB values for a car from GENERIC_CAR, ENGINE, CHASSIS and DRIVETRAIN. Numeric catalog fields are 0 and string catalog fields are empty when unlisted in SpecDB. No field depends on the units the player chose.
 

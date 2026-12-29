@@ -369,7 +369,7 @@
         {
           "name": "CarChangePayload",
           "kind": "interface",
-          "doc": "car_change: the player sits in another car of the garage.",
+          "doc": "car_change: the player sits in another car of the garage, or in the same car of another colour.",
           "fields": [
             {
               "name": "kind",
@@ -382,6 +382,12 @@
               "type": "string",
               "readonly": true,
               "doc": "The car's label."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its colour, a number as in gtts:cars colours(). Since 1.4.0."
             }
           ]
         },
@@ -3379,6 +3385,12 @@
               "type": "string",
               "readonly": true,
               "doc": "Display name from the loaded car record; empty string when unavailable."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "readonly": true,
+              "doc": "Its colour, a number as in colours(); 0 while there is no current car. Since 1.4.0."
             }
           ]
         },
@@ -3783,7 +3795,7 @@
         {
           "name": "currentCar",
           "summary": "Read the car the player drives.",
-          "description": "Returns the car id and display name of the car the player drives. Both are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.",
+          "description": "Returns the car id, display name and colour of the car the player drives. Id and name are empty while there is none: the game sets the player's car when Single Player opens and clears it when the player leaves it.",
           "path": "live",
           "params": [],
           "returns": {
@@ -3800,13 +3812,19 @@
         {
           "name": "selectCar",
           "summary": "Select a car of the garage as the car driven.",
-          "description": "Makes carId the car the player drives in the next race of Single Player. The car must be in the garage; of one owned in several colours the first is taken, unless it is the current car already.",
+          "description": "Makes carId the car the player drives in the next race of Single Player. The car must be in the garage, in the colour given; without a colour the current car stays as it is, and of another one owned in several colours the first is taken.",
           "path": "live",
           "params": [
             {
               "name": "carId",
               "type": "string",
               "doc": "Car id currently in the garage."
+            },
+            {
+              "name": "colour",
+              "type": "int",
+              "optional": true,
+              "doc": "Which colour of it, a number as in colours(). Since 1.4.0."
             }
           ],
           "returns": {
@@ -3817,6 +3835,7 @@
           "errors": [
             "invalid_car_id",
             "unknown_car",
+            "invalid_colour",
             "car_not_in_garage",
             "unavailable"
           ],

@@ -179,6 +179,26 @@ function checkItem(item, known) {
   kinds[item.kind]();
 }
 
+const BOX = ['x', 'y', 'width', 'height'];
+function checkCar(before, from, known, change) {
+  if (!isObject(from)) throw new Refused('page: car must be an object');
+  const f = reader(from, 'page: car');
+  const next = { ...before, ...(f.get('carId') !== undefined && from.carId !== before?.carId ? { colour: 0 } : {}) };
+  f.text('carId', LIMITS.id);
+  f.integer('colour', 0, 255);
+  f.text('text', LIMITS.title);
+  if (next.width === undefined && BOX.some((name) => f.get(name) !== undefined)) f.needs(...BOX);
+  f.integer('x', 0, 479);
+  f.integer('y', 0, 271);
+  f.integer('width', 120, 480);
+  f.integer('height', 60, 272);
+  for (const name of ['carId', 'colour', 'text', ...BOX]) if (f.get(name) !== undefined) next[name] = from[name];
+  if (next.x + next.width > 480 || next.y + next.height > 272) f.wrong('width', 'and height must keep the car on the screen');
+  if (!change && !next.carId) f.wrong('carId', 'is missing');
+  if (next.carId && !known.car(next.carId)) throw new Refused('unknown car: ' + next.carId, 'unknown_car');
+  return next.carId ? next : undefined;
+}
+
 function applyPage(page, from, known, change) {
   if (!isObject(from)) throw new Refused('the page must be an object');
   const f = reader(from, 'page');
@@ -193,6 +213,7 @@ function applyPage(page, from, known, change) {
   }
   for (const name of ['onBack', 'onClose', 'onFrame']) f.handler(name, false);
   const next = { ...page, items: page.items.map((item) => ({ ...item })) };
+  if (f.get('car') !== undefined) next.car = checkCar(page.car, from.car, known, change);
   for (const name of ['title', 'subtitle', 'help', 'background', 'columns', 'onBack', 'onClose', 'onFrame']) if (from[name] !== undefined) next[name] = from[name];
   if (from.items !== undefined) {
     if (!Array.isArray(from.items) || from.items.length > LIMITS.items) throw new Refused(`page: items must be a list of at most ${LIMITS.items}`);

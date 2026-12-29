@@ -97,6 +97,9 @@ const button = w('Composite', 'Button', { has_script: 1, can_focus: 1, at: [0, 0
 const page = w('RootWindow', 'PageRoot', { has_script: 1 }, [
   w('ColorFace', 'back', { colour: [[40, 42, 46, 255], [40, 42, 46, 255], [10, 10, 12, 255], [10, 10, 12, 255]] }),
   image('photo', [0, 0, 480, 272], '', { visible: 0 }), w('ColorFace', 'shade', { colour: [[0, 0, 0, 150]], visible: 0 }),
+  // The car of the page, over its background and under all else, with its line of text.
+  w('Composite', 'Podium', { at: [0, 0, 480, 272] }),
+  text('Note', [18, 224, 444, 18], { text_color: [154, 160, 166, 255], scale_x: 0.9, scale_y: 0.9, visible: 0 }),
   w('Composite', 'Stage', { at: [0, 0, 480, 272] }),
   // The narrow frame of a page that fills the screen, in place of `head`.
   w('Composite', 'Bands', { at: [0, 0, 480, 272], visible: 0 }, [
@@ -112,7 +115,7 @@ const page = w('RootWindow', 'PageRoot', { has_script: 1 }, [
   text('Caption', [40, 202, 400, 20], { align: CENTRE, text_color: WHITE, scale_x: 1.25, scale_y: 1.25, visible: 0 }),
   text('Count', [40, 223, 400, 14], { ...small, visible: 0 }),
   image('Before', [6, 105, 28, 40], '', { visible: 0 }), image('After', [446, 105, 28, 40], '', { visible: 0 }),
-  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas, seek, segment, icon, place, flyer,
+  w('Composite', 'hidden', { visible: 0, at: [0, 0, 480, 272] }, [row, cellRow, holder, option, choice, slider, car, canvas, seek, segment, icon, place, flyer, w('SceneFace', 'Scene'),
     text('Text', [0, 0, 100, 20]), w('ColorFace', 'Rect', { colour: [INK] }), image('Image', [0, 0, 10, 10], ''),
     image('Dots', [0, 0, 440, 4], G + 'option/dot.png')])]);
 

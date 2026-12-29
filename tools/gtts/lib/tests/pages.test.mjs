@@ -31,6 +31,21 @@ test('a map is alone on its page and its places stay on the screen', () => {
   assert.equal(refused({ title: 'x', items: [...map([at('a')]).items, { kind: 'gap' }] }), 'invalid_page: page: a map or a card row must be the only item');
 });
 
+test('a car stands on a page, in its box, until it is taken away', () => {
+  const page = (car) => ({ title: 'x', items: [], car });
+  assert.equal(refused(page({ carId: 'r34_gtr_v_99', colour: 1, text: '280 PS', x: 20, y: 44, width: 216, height: 112 })), '');
+  assert.equal(refused(page({ colour: 1 })), 'invalid_page: page: car: carId is missing');
+  assert.match(refused(page({ carId: 'no_car' })), /^unknown_car/);
+  assert.match(refused(page({ carId: 'r34_gtr_v_99', x: 0 })), /y is missing/);
+  assert.match(refused(page({ carId: 'r34_gtr_v_99', x: 300, y: 0, width: 200, height: 100 })), /on the screen/);
+  const { module, drive } = make();
+  const { value: id } = module.openPage(page({ carId: 'r34_gtr_v_99', colour: 1 }));
+  assert.ok(module.updatePage(id, { car: { text: 'Sold' } }).ok);
+  assert.deepEqual(drive.page().car, { carId: 'r34_gtr_v_99', colour: 1, text: 'Sold' });
+  assert.ok(module.updatePage(id, { car: { carId: '' } }).ok);
+  assert.equal(drive.page().car, undefined);
+});
+
 test('a card row is alone on its page and its cards are the mod\'s pictures', () => {
   const card = (id) => ({ id, picture: 'logo' });
   const row = (cards, more = {}) => ({ title: 'x', items: [{ kind: 'cards', id: 'r', cards, onPress: f, ...more }] });

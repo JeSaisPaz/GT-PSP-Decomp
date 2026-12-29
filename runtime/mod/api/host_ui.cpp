@@ -67,6 +67,7 @@ Value ready(HostContext&, std::span<const Value>) { return pages_ready(); }
 // [page or changes]: the texts in its lists of cars, for the script to look up: only the game knows its cars.
 Value cars(HostContext&, std::span<const Value> args) {
   Value::List out;
+  if (const Value& car = arg(args, 0)["car"]["carId"]; car.text() != nullptr && !car.text()->empty()) out.push_back(car);
   if (const Value::List* items = arg(args, 0)["items"].list())
     for (const Value& item : *items)
       if (const Value::List* list = item["cars"].list(); list != nullptr && list->size() <= PageLimits::kCars)

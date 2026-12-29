@@ -72,7 +72,7 @@ jobs:
             music_fuzz_tests script_mods_tests script_guard_tests engine_blend_tests gtcar_tests control_link_tests pages_tests mod_host_tests \
             mod_host_integration_tests host_identity_tests hook_tests gtts_redirect_tests gtts_bridge_tests \
             native_arena_tests native_loader_tests native_photo_file_tests native_shim_tests native_fiber_tests \
-            native_game_lock_tests native_bridge_tests
+            native_game_lock_tests native_control_tests picture_probe_tests native_bridge_tests
           ctest --test-dir work/tests -E '^vfpu_|^raw_hooks$|^native_boot_smoke$' --no-tests=error --output-on-failure
       - name: Optimised scripts run like plain ones, and every case of the language builds
         run: |

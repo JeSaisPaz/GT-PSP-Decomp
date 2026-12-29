@@ -446,7 +446,7 @@ A page has `title`, `items` and optionally `subtitle`, `help` (a line at the bot
 | `seek` | a bar over the whole width that left, right and the mouse move | `value`, `max`, `step`, `left`, `right`, `onChange({ value })` |
 | `icons` | 1 to 8 buttons that are your pictures, in the middle | `buttons: [{ id, picture }]`, `large`, `onPress({ button })` |
 | `canvas` | free drawing | `width`, `height`, `draw`: texts, rectangles, pictures. Colours are `"#rrggbb"` or `"#rrggbbaa"` |
-| `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `onPress({ place })` |
+| `map` | your picture over the whole screen with places on it | `picture`, `places`, `chosen`, `draw`, `frame`, `onPress({ place })`, `onChoose({ place })` |
 | `cards` | a row of your cards, one in the middle | `cards`, `chosen`, `onPress({ card })` |
 
 A `map` is the only item of its page, such as a world map that leads to the events of a career. The page's frame covers
@@ -455,6 +455,14 @@ screen, with a `label` written over its lowest 9 dots, a `picture` drawn over th
 for the bottom line. The arrows jump to the nearest place that way, the mouse chooses the one it stands on, and up from
 the topmost place goes to the way back. `chosen` names the place to start on, and `updatePage` with another `chosen`
 moves there.
+
+A `map` can also be a page that is all your own. `frame: false` leaves out the bars with the title, the bottom line and
+the button back (back on the pad still works; give the player a place to press as well). `draw` takes up to 64 shapes, as a
+`canvas` does, anywhere on the screen, over the picture and under the places. A place may have a `draw` of its own, up to
+16 shapes that show over all else while it is chosen: a button that lights up, or its name in a bubble. `onChoose({ place
+})` tells that the player has chosen another place, for example to move a long list on with `updatePage`. Put what never
+changes into the picture and write all words as texts, so that they can be in the player's language; a text with a
+`width` is narrowed to fit it. These four need `api = "^1.4"`.
 
 A `cards` item is also the only item of its page: the events of a hall side by side. Each card is `{ id, picture }`, its
 picture 450 wide to 200 high, with a `title` written under the row, a `help` for the bottom line, a `badge` over its
@@ -470,8 +478,8 @@ below it (an empty `canvas` keeps the room free). `updatePage(id, { car: { colou
 `carId` brings another car after a moment, and `carId: ""` takes it away. A page has one car. It needs
 `api = "^1.4"`.
 
-Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas 64 shapes, a map 32
-places, a card row 200 cards; a text 256 bytes, a title 64, a label 1000. Pages open over menus only and close when the
+Limits: 300 items, a table 1000 rows of 8 texts, a choice 100 options, a car list 500, a canvas or a map 64 shapes, a map 32
+places of 16 shapes, a card row 200 cards; a text 256 bytes, a title 64, a label 1000. Pages open over menus only and close when the
 game goes to another menu or a race.
 
 Write what the player reads into `texts/en.json`, and the same keys into `texts/fr.json`, `texts/es.json` and so on.

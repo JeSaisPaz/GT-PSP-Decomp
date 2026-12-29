@@ -100,7 +100,10 @@ const page = w('RootWindow', 'PageRoot', { has_script: 1 }, [
   // The car of the page, over its background and under all else, with its line of text.
   w('Composite', 'Podium', { at: [0, 0, 480, 272] }),
   text('Note', [18, 224, 444, 18], { text_color: [154, 160, 166, 255], scale_x: 0.9, scale_y: 0.9, visible: 0 }),
+  // What a map draws: under its places, and over them what belongs to the chosen one.
+  w('Composite', 'Sheet', { at: [0, 0, 480, 272] }),
   w('Composite', 'Stage', { at: [0, 0, 480, 272] }),
+  w('Composite', 'Cover', { at: [0, 0, 480, 272] }),
   // The narrow frame of a page that fills the screen, in place of `head`.
   w('Composite', 'Bands', { at: [0, 0, 480, 272], visible: 0 }, [
     w('ColorFace', 'top', { at: [0, 0, 480, 26], colour: BAND }), w('ColorFace', 'under', { at: [0, 26, 480, 1], colour: [EDGE] }),

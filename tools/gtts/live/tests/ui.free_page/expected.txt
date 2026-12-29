@@ -1,0 +1,7 @@
+observed cash={cash} day={day} ac427={ac427} ...
+log chosen two
+log press two
+log chosen one
+log press one
+log closed
+observed cash={cash} day={day} ac427={ac427} ...

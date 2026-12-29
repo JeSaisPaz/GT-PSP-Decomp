@@ -31,6 +31,22 @@ test('a map is alone on its page and its places stay on the screen', () => {
   assert.equal(refused({ title: 'x', items: [...map([at('a')]).items, { kind: 'gap' }] }), 'invalid_page: page: a map or a card row must be the only item');
 });
 
+test('a map may draw, leave out its bars and tell which place is chosen', () => {
+  const told = [];
+  const map = (more, place = {}) => ({ title: 'x', items: [{ kind: 'map', id: 'w', picture: 'logo', onPress: f, places: [{ id: 'a', x: 0, y: 0, width: 40, height: 40, ...place }], ...more }] });
+  const text = { shape: 'text', x: 1, y: 2, text: 'Day 214' };
+  assert.equal(refused(map({ frame: false, draw: [text, { ...text, width: 80 }], onChoose: f }, { draw: [text] })), '');
+  assert.match(refused(map({ draw: Array(65).fill(text) })), /at most 64 shapes/);
+  assert.match(refused(map({}, { draw: Array(17).fill(text) })), /place 1: draw must be a list of at most 16/);
+  assert.match(refused(map({ draw: [{ ...text, width: 0 }] })), /width must be from 1 to 480/);
+  assert.match(refused(map({ frame: 1 })), /frame must be true or false/);
+  assert.match(refused(map({ onChoose: 5 })), /onChoose must be a function/);
+  const { module, drive } = make();
+  module.openPage(map({ onChoose: (e) => told.push(e.place) }));
+  drive.choose('w', 'a');
+  assert.deepEqual(told, ['a']);
+});
+
 test('a car stands on a page, in its box, until it is taken away', () => {
   const page = (car) => ({ title: 'x', items: [], car });
   assert.equal(refused(page({ carId: 'r34_gtr_v_99', colour: 1, text: '280 PS', x: 20, y: 44, width: 216, height: 112 })), '');

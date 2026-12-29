@@ -26,7 +26,7 @@ int int_of(const Value& v, int none = -1) { return v.integer() != nullptr ? *v.i
 
 // The first of `names` in the object that is there and not a function: the game would end on calling it.
 std::string not_a_function(const Value& object, std::string_view where) {
-  for (const char* name : {"onPress", "onChange", "onBack", "onClose", "onFrame", "onAnswer"}) {
+  for (const char* name : {"onPress", "onChange", "onChoose", "onBack", "onClose", "onFrame", "onAnswer"}) {
     const Value& v = object[name];
     if (!v.nil() && !callable(v))
       return std::string(where) + ": " + name + " must be a function";
@@ -105,6 +105,7 @@ Value focus(HostContext&, std::span<const Value> args) {
   g_pages.focus(int_of(arg(args, 0)));
   return {};
 }
+Value chosen(HostContext&, std::span<const Value>) { return g_pages.chosen(); }
 Value press(HostContext&, std::span<const Value> args) { return g_pages.press(int_of(arg(args, 0))); }
 Value set(HostContext&, std::span<const Value> args) { return g_pages.set(int_of(arg(args, 0)), int_of(arg(args, 1))); }
 Value slider(HostContext&, std::span<const Value> args) { return g_pages.slider_text(int_of(arg(args, 0)), int_of(arg(args, 1), 0)); }
@@ -181,6 +182,7 @@ void register_ui_host() {
   host_register("ui.key", &key);
   host_register("ui.nudge", &nudge);
   host_register("ui.focus", &focus);
+  host_register("ui.chosen", &chosen);
   host_register("ui.press", &press);
   host_register("ui.set", &set);
   host_register("ui.slider", &slider);

@@ -130,6 +130,7 @@
 "onAnswer",
 "onBack",
 "onChange",
+"onChoose",
 "onClose",
 "onEnd",
 "onFrame",

@@ -1195,6 +1195,7 @@ export function run(): GttsExampleResult {
 | `y` | `float` | Its top. |
 | `text` | `string` | At most 256 bytes. |
 | `size?` | `int` | The height of its letters, 6 to 64; 16 without it. |
+| `width?` | `float` | The room it has, 1 to 480: a longer text is narrowed to it. Since 1.4.0. |
 | `colour?` | `string` | "#rrggbb" or "#rrggbbaa". |
 | `align?` | `"left" \| "centre" \| "right"` | Which end of the text x is; the left one without it. |
 
@@ -1296,6 +1297,7 @@ export function run(): GttsExampleResult {
 | `width` | `int` | Its width; x + width is at most 480. |
 | `height` | `int` | Its height; y + height is at most 272. |
 | `picture?` | `string` | A picture of the mod drawn over the map at the place while it is chosen. |
+| `draw?` | `Shape[]` | At most 16 shapes drawn over all else while the place is chosen, in dots of the whole screen, such as its name in a bubble. Since 1.4.0. |
 | `help?` | `string` | What the bottom line says while the place is chosen. |
 
 **`MapEvent`** — A place of a map was pressed.
@@ -1315,9 +1317,12 @@ export function run(): GttsExampleResult {
 | `disabled?` | `boolean` | No place can be chosen. |
 | `hidden?` | `boolean` | Takes no place on the page. |
 | `picture` | `string` | A picture of the mod drawn over the whole screen, 480x272 dots. |
+| `draw?` | `Shape[]` | At most 64 shapes over the picture and under the places, the first at the back, in dots of the whole screen. Since 1.4.0. |
+| `frame?` | `boolean` | false leaves out the bars at the top and the foot with the title, the bottom line and the button back, so that the whole screen is the map's own; the button for back on the pad still works. Since 1.4.0. |
 | `places` | `MapPlace[]` | 1 to 32 places. |
 | `chosen?` | `string` | The id of the place that is chosen when the page opens or changes. |
 | `onPress` | `(event: MapEvent) => void` | Called when a place is pressed. |
+| `onChoose?` | `(event: MapEvent) => void` | Called when the player chooses another place, by the arrows or the mouse. Since 1.4.0. |
 
 **`RowCard`** — One card of a card row.
 
@@ -1408,11 +1413,13 @@ export function run(): GttsExampleResult {
 | `cars?` | `string[]` | All cars anew. |
 | `draw?` | `Shape[]` | All shapes anew. |
 | `onPress?` | `((event: ItemEvent) => void) \| ((event: RowEvent) => void) \| ((event: CarEvent) => void) \| ((event: IconEvent) => void) \| ((event: MapEvent) => void) \| ((event: RowCardEvent) => void)` | As in the item. |
+| `onChoose?` | `(event: MapEvent) => void` | As in the item. |
 | `onChange?` | `((event: ToggleEvent) => void) \| ((event: ChoiceEvent) => void) \| ((event: SliderEvent) => void) \| ((event: InputEvent) => void) \| ((event: SeekEvent) => void)` | As in the item. |
 | `buttons?` | `IconButton[]` | As in the item. |
 | `left?` | `string` | As in the item. |
 | `right?` | `string` | As in the item. |
 | `places?` | `MapPlace[]` | As in the item. |
+| `frame?` | `boolean` | As in the item. |
 | `cards?` | `RowCard[]` | As in the item. |
 | `chosen?` | `string` | As in the item. |
 

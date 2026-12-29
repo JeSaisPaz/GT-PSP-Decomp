@@ -218,6 +218,9 @@ function copyOf(name: string, parent: Any): Any {
 
 // What fills the screen lies under the page's own frame; all else is a line of the list.
 function holderOf(kind: string): Any {
+  if (kind == "sheet" || kind == "cover") {
+    return kind == "sheet" ? root.Sheet : root.Cover;
+  }
   return kind == "place" || kind == "flyer" ? root.Stage : root.List;
 }
 
@@ -358,7 +361,7 @@ function shape(s: Shown, l: Any): void {
       const size: float = d["size"];
       const at: int = d["align"];
       t.align = at;
-      t.scale_x = size;
+      t.scale_x = size * d["narrow"];
       t.scale_y = size;
       const x: float = d["x"];
       place(t, at == 3 ? x : at == 4 ? x - 220.0 : x - 440.0, d["y"], 440.0, 18.0 * size);
@@ -475,8 +478,14 @@ function around(v: Any): void {
   const row: boolean = v["caption"] != null;
   const whole: boolean = row || v["map"] != null;
   const up: float = whole ? 8.0 : 0.0;
+  // A map without its frame is all the mod's own; the way back is the button for it on the pad.
+  const bare: boolean = v["bare"] == true;
   root.head.visible = !whole;
-  root.Bands.visible = whole;
+  root.Bands.visible = whole && !bare;
+  root.Title.visible = !bare;
+  root.Subtitle.visible = !bare;
+  root.Back.visible = !bare;
+  root.Help.visible = !bare;
   root.Title.y = 9.0 - up;
   root.Subtitle.y = 11.0 - up;
   root.Back.y = 11.0 - up;
@@ -814,7 +823,7 @@ function draw(v: Any): void {
     if (!before[i].used) {
       before[i].widget.visible = false;
       if (template(before[i].kind) == "Canvas") {
-        root.List.removeChild(menu, before[i].widget);
+        holderOf(before[i].kind).removeChild(menu, before[i].widget);
       } else {
         before[i].line = -9;
         spare.push(before[i]);
@@ -1074,6 +1083,11 @@ function tick(deltaMs: float): void {
   if (stale) {
     refresh();
   }
+  const moved: Any = host("ui.chosen", []);
+  if (moved != null) {
+    tell(moved);
+    refresh();
+  }
   turnPodium(deltaMs);
 }
 
@@ -1129,6 +1143,7 @@ function remember(known: Any, spec: Any): void {
     }
     keep(known["items"][name], items[i], "onPress");
     keep(known["items"][name], items[i], "onChange");
+    keep(known["items"][name], items[i], "onChoose");
     i = i + 1;
   }
 }

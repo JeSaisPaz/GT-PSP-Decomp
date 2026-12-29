@@ -16,7 +16,7 @@ namespace gt::mod {
 struct PageLimits {
   static constexpr int kPages = 8;  // open at once, of one mod
   static constexpr std::size_t kItems = 300, kRows = 1000, kColumns = 8, kOptions = 100, kCars = 500, kShapes = 64;
-  static constexpr std::size_t kPlaces = 32;                                       // of a map
+  static constexpr std::size_t kPlaces = 32, kPlaceShapes = 16;                    // of a map; of a place
   static constexpr std::size_t kFlyers = 200;                                      // of a card row
   static constexpr std::size_t kTitle = 64, kText = 256, kLabel = 1000, kId = 64;  // bytes
   static constexpr int kInput = 64;                                                // letters
@@ -65,6 +65,8 @@ class PageModel {
   // the nearest place that way, and up from the topmost one goes to the way back. In a card row left and right bring
   // the next card to the middle, page up and page down the fifth.
   bool key(std::string_view name);
+  // On a map with an onChoose another place was chosen since this was last asked: what is to be told, else nil.
+  Value chosen();
   void focus(int line);  // the mouse stands on it
   bool card_row() const { return !pages_.empty() && screen_of(pages_.back()) != nullptr && screen_of(pages_.back())->kind == Kind::Cards; }
   // The line was pressed: {id, call: "onPress"|"onChange", payload}, nil when nothing is to be told.
@@ -93,6 +95,7 @@ class PageModel {
     struct Place {
       std::string id, label, help, picture;
       int x = 0, y = 0, w = 0, h = 0;  // on the screen
+      Value::List draw;                // over all else while it is chosen
     };
     std::vector<Place> places;  // of a map; `index` is the one last chosen
     struct Flyer {
@@ -101,6 +104,8 @@ class PageModel {
     };
     std::vector<Flyer> flyers;  // of a card row; `index` is the one in the middle
     bool choose = false;        // a change has named that one: the focus goes there
+    bool framed = true, choosable = false;  // of a map: the bars at its top and foot; whether it has an onChoose
+    int chosen = 0;             // the place onChoose was last told of
     std::vector<std::vector<std::string>> rows;
     Value::List draw;
     int revision = 0;

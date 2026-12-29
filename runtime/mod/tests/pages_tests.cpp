@@ -213,6 +213,45 @@ void maps() {
   check(!m.update(0, id, Map{{"items", List{Map{{"id", "world"}, {"disabled", true}}}}}) && m.view()["focus"] == Value(-1), "a disabled map offers only the way back");
 }
 
+// A map without its bars that draws texts and pictures, such as the notebook of a career.
+void free_pages() {
+  const auto words = [](const char* text, Map more = {}) {
+    Map out{{"shape", "text"}, {"x", 40.0f}, {"y", 50.0f}, {"text", text}};
+    for (auto& field : more) out.push_back(std::move(field));
+    return Value(std::move(out));
+  };
+  const auto place = [&](const char* id, int y, List draw) { return Value(Map{{"id", id}, {"x", 400}, {"y", y}, {"width", 40}, {"height", 40}, {"draw", std::move(draw)}}); };
+  const auto lines_of = [](const Value& view, const char* kind) {
+    std::vector<Value> out;
+    for (const Value& line : *view["lines"].list())
+      if (line["kind"] == Value(kind)) out.push_back(line);
+    return out;
+  };
+  const List places{place("keys", 100, {words("Prize Cars")}), place("pen", 200, {})};
+  check(refused(page({map_item(places, {{"draw", List(65, words("x"))}})})).find("at most 64 shapes") != std::string::npos, "at most 64 shapes on a map");
+  check(refused(page({map_item({place("a", 0, List(17, words("x")))})})).find("place 1: draw must be a list of at most 16") != std::string::npos, "and 16 of a place");
+  check(refused(page({map_item(places, {{"draw", List{Map{{"shape", "picture"}, {"x", 0}, {"y", 0}, {"width", 9}, {"height", 9}, {"picture", "none"}}}}})})).starts_with("unknown_picture"), "of its pictures");
+  check(refused(page({map_item(places, {{"draw", List{words("x", {{"width", 0}})}}})})).find("width must be from 1 to 480") != std::string::npos, "a text has some room");
+  check(refused(page({map_item(places, {{"onChoose", 5}})})).find("onChoose must be a function") != std::string::npos, "onChoose is a function");
+
+  PageModel m = model();
+  std::string id;
+  check(!m.open(0, page({map_item(places, {{"frame", false}, {"onChoose", kFunction}, {"draw", List{words("Total Prize Money", {{"width", 40}}), words("Day")}}})}), id), "a page of the mod's own");
+  Value shown = m.view();
+  check(shown["bare"] == Value(true), "it has no bars");
+  const auto sheet = lines_of(shown, "sheet"), cover = lines_of(shown, "cover");
+  check(sheet.size() == 1 && sheet[0]["x"] == Value(0.0f) && sheet[0]["w"] == Value(480.0f) && sheet[0]["draw"].list()->size() == 2, "its drawing covers the screen");
+  check(*(*sheet[0]["draw"].list())[0]["narrow"].number() < 0.5f && *(*sheet[0]["draw"].list())[1]["narrow"].number() == 1.0f, "a text is narrowed to its room only when it must be");
+  check(cover.size() == 1 && *(*cover[0]["draw"].list())[0]["text"].text() == "Prize Cars", "what belongs to the chosen place is drawn from the start");
+  check(m.chosen().nil(), "the place it opens on is not told");
+  check(!m.key("up") && m.key("down") && !m.key("down"), "up from the first place stays there, as there is no way back to choose");
+  check(m.chosen()["payload"]["place"] == Value("pen") && m.chosen().nil(), "another place is told once");
+  check(lines_of(m.view(), "cover").empty(), "a place that draws nothing covers nothing");
+  check(!m.update(0, id, Map{{"items", List{Map{{"id", "world"}, {"chosen", "keys"}}}}}) && m.chosen().nil() && lines_of(m.view(), "cover").size() == 1, "nor is what the mod chose itself");
+  check(!m.open(0, page({map_item(places)}), id) && m.view()["bare"] == Value(false) && lines_of(m.view(), "sheet").empty(), "a map as before");
+  check(m.key("down") && m.chosen().nil(), "which nobody listens to");
+}
+
 // The car that turns on a page: where the camera must look for the box it is to stand in.
 void cars_of_pages() {
   const auto car = [](Map fields) { return Map{{"car", std::move(fields)}}; };
@@ -410,6 +449,7 @@ int main() {
   keys();
   values();
   maps();
+  free_pages();
   cars_of_pages();
   card_rows();
   lines_of_text();

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "LicenseRef-MITNC-1.0"
 rust-version = "1.99"

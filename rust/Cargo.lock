@@ -599,7 +599,7 @@ checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "gtcar"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "bcdec_rs",
  "bevy_mikktspace",
@@ -609,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "gtcore"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes",
  "cbc",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "gtmod"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom 0.4.4",
  "gtcore",
@@ -648,11 +648,11 @@ dependencies = [
 
 [[package]]
 name = "gtts-vm"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "gtts-vm-ffi"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gtts-vm",
 ]
@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "hdart"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "resvg",
  "zip",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "ptr32"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "clang-sys",
  "serde_json",
@@ -1295,7 +1295,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "r9"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cc",
  "flate2",
@@ -1381,7 +1381,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "repo-server"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "axum",
  "futures-util",
@@ -2230,7 +2230,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
 name = "workshop-client"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gtcore",
  "rustls",

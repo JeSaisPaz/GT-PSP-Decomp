@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["carmesh", "carpaint", "carread", "carrender", "gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart", "gttrack", "trackmake", "sandbox", "discbox"]
+members = ["carmesh", "carpaint", "carread", "carrender", "gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart", "gttrack", "trackmake", "trackprep", "sandbox", "discbox"]
 
 [workspace.package]
 version = "0.7.0"

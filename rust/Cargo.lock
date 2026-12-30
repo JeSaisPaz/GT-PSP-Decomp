@@ -2282,6 +2282,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "trackprep"
+version = "0.7.0"
+dependencies = [
+ "fs4",
+ "gtcore",
+ "gttrack",
+ "png 0.18.1",
+ "sandbox",
+ "serde",
+ "serde_json",
+ "trackmake",
+]
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

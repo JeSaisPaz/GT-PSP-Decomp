@@ -1,5 +1,6 @@
 //! The bytes of docs/gtcar-v1.md. `runtime/mod/gtcar.cpp` checks the same, in the same order.
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use crate::mesh::completed;
 use crate::*;
@@ -50,7 +51,7 @@ impl<'a> Records<'a> {
     fn len(self) -> usize {
         self.bytes.len() / self.size
     }
-    fn iter(self) -> impl Iterator<Item = Record<'a>> {
+    fn iter(self) -> impl Iterator<Item = Record<'a>> + Clone {
         self.bytes.chunks_exact(self.size).map(Record)
     }
     fn range(self, first: u32, count: u32) -> Records<'a> {
@@ -132,6 +133,17 @@ fn unit(v: [f32; 3]) -> bool {
 /// Whether a car file is whole and keeps every rule of the format. Copies nothing.
 pub fn check(file: &[u8]) -> Result<(), Error> {
     checked(file).map(drop)
+}
+
+/// Whether a car file or a paint design's, which is checked, has what the readers before [`SINCE`] refuse: paint with holes,
+/// materials lit as the game lights its own, and one picture for several materials of a design.
+pub fn is_newer(file: &[u8]) -> Result<bool, Error> {
+    if file.starts_with(DESIGN) {
+        let [materials, pictures, _] = checked_design(file)?;
+        return Ok(materials.len() != pictures.len());
+    }
+    let [_, _, materials, ..] = checked(file)?;
+    Ok(materials.iter().any(|m| m.u32(4) & 4 != 0 || (m.u32(4) & 2 != 0 && m.u32(0) == MaterialKind::Paint as u32)))
 }
 
 /// Checks a car file and gives the numbers of its colours that have a paint design ([`design_file`]).
@@ -220,8 +232,8 @@ fn checked(file: &[u8]) -> Result<[Records<'_>; 9], Error> {
     let format = |n: u32| if n == NONE { None } else { pictures.iter().nth(n as usize).map(|p| p.u32(0)) };
     for (n, m) in materials.iter().enumerate() {
         let (kind, flags) = (m.u32(0), m.u32(4));
-        rule(kind < 7 && flags < 4, || format!("material {n} is of a kind this program does not know"))?;
-        rule(flags & 2 == 0 || (kind != 0 && kind != 3), || format!("material {n}: paint and glass cannot be cut out"))?;
+        rule(kind < 7 && flags < 8, || format!("material {n} is of a kind this program does not know"))?;
+        rule(flags & 2 == 0 || kind != 3, || format!("material {n}: glass cannot be cut out"))?;
         rule(within(&m.f32s::<4>(8), 0.0, 1.0) && within(&m.f32s::<2>(36), 0.0, 1.0), || {
             format!("material {n}: colour, roughness and metal go from 0 to 1")
         })?;
@@ -328,6 +340,7 @@ pub fn read(file: &[u8]) -> Result<Car, Error> {
                 surface_picture: picture(m.u32(52)),
                 two_sided: m.u32(4) & 1 != 0,
                 cut_out: m.u32(4) & 2 != 0,
+                game_light: m.u32(4) & 4 != 0,
             })
             .collect(),
         pictures: pictures.iter().map(|p| read_picture(p, blocks)).collect(),
@@ -363,7 +376,9 @@ pub fn check_design(file: &[u8]) -> Result<(), Error> {
 fn checked_design(file: &[u8]) -> Result<[Records<'_>; 3], Error> {
     let all = sections(file, DESIGN, &DESIGN_SECTIONS)?;
     let [materials, pictures, blocks] = all;
-    rule(materials.len() == pictures.len(), || "each of its materials needs one picture".into())?;
+    rule(materials.len() == pictures.len() || pictures.len() == 1, || {
+        "each of its materials needs one picture, or all together one".into()
+    })?;
     let mut last = None;
     for m in materials.iter().map(|m| m.u32(0)) {
         rule((m as usize) < MAX_MATERIALS && Some(m) > last, || "its materials are not in rising order".into())?;
@@ -377,9 +392,8 @@ fn checked_design(file: &[u8]) -> Result<[Records<'_>; 3], Error> {
 /// Reads a paint design's file, after [`check_design`].
 pub fn read_design(file: &[u8]) -> Result<PaintDesign, Error> {
     let [materials, pictures, blocks] = checked_design(file)?;
-    Ok(PaintDesign {
-        pictures: materials.iter().zip(pictures.iter()).map(|(m, p)| (m.u32(0), read_picture(p, blocks))).collect(),
-    })
+    let pictures: Vec<_> = pictures.iter().map(|p| Arc::new(read_picture(p, blocks))).collect();
+    Ok(PaintDesign { pictures: materials.iter().zip(pictures.iter().cycle()).map(|(m, p)| (m.u32(0), p.clone())).collect() })
 }
 
 const PART_KINDS: [PartKind; 16] = {
@@ -543,7 +557,7 @@ pub fn write(car: &Car) -> Result<Vec<u8>, Error> {
     });
     out.section(material, |out| {
         for m in &car.materials {
-            out.u32s([m.kind as u32, u32::from(m.two_sided) | u32::from(m.cut_out) << 1]);
+            out.u32s([m.kind as u32, u32::from(m.two_sided) | u32::from(m.cut_out) << 1 | u32::from(m.game_light) << 2]);
             out.f32s(&m.colour);
             out.f32s(&m.glow);
             out.f32s(&[m.roughness, m.metal]);
@@ -586,19 +600,23 @@ pub fn write(car: &Car) -> Result<Vec<u8>, Error> {
 
 /// The paint design as a file.
 pub fn write_design(design: &PaintDesign) -> Result<Vec<u8>, Error> {
-    let mut blocks = 0;
-    for (n, (_, picture)) in design.pictures.iter().enumerate() {
-        blocks += check_blocks(picture, n)?;
-    }
     let count = design.pictures.len();
     if count == 0 {
         return refuse("a paint design needs a picture");
     }
+    // A car whose paint is laid out as one has the same large picture on all of it.
+    let first = &design.pictures[0].1;
+    let shared = design.pictures.iter().all(|(_, picture)| Arc::ptr_eq(picture, first) || picture == first);
+    let pictures = || design.pictures.iter().map(|(_, picture)| &**picture).take(if shared { 1 } else { count });
+    let mut blocks = 0;
+    for (n, picture) in pictures().enumerate() {
+        blocks += check_blocks(picture, n)?;
+    }
     let [material, picture, block] = &DESIGN_SECTIONS;
-    let mut out = Out::new(DESIGN, DESIGN_SECTIONS.len(), size_of_file(&DESIGN_SECTIONS, [count, count, blocks]))?;
+    let mut out = Out::new(DESIGN, DESIGN_SECTIONS.len(), size_of_file(&DESIGN_SECTIONS, [count, pictures().count(), blocks]))?;
     out.section(material, |out| out.u32s(design.pictures.iter().map(|p| p.0)));
-    out.pictures(picture, design.pictures.iter().map(|p| &p.1));
-    out.blocks(block, design.pictures.iter().map(|p| &p.1));
+    out.pictures(picture, pictures());
+    out.blocks(block, pictures());
     let file = out.finish();
     check_design(&file)?;
     Ok(file)

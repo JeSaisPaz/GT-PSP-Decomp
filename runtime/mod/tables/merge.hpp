@@ -30,6 +30,8 @@ struct PatchModInput {
   std::vector<std::pair<std::string, std::vector<uint8_t>>> whole_file_overrides;
   // A file of the mod's folder, for what a gt.content.v1 op names (a logo).
   std::function<bool(const std::string&, std::vector<uint8_t>*)> read_asset;
+  // The folder of the car the launcher painted for a livery of the mod, "" when there is none.
+  std::function<std::filesystem::path(const std::string&)> made_car;
 };
 
 struct MergeInput {

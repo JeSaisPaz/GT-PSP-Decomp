@@ -1,0 +1,22 @@
+schema = "gt.livery.v1"
+name = "Night"
+car = "integra_r_98"
+car_sha256 = "5e774924e058fef0852e1b89a465a4bf390750596d9f204fd6fe6bcf77e69b99"
+base = "#1c4fa0"
+over_original = false
+
+[[layer]]
+kind = "stripes"
+colour = "#e06010"
+position = [0.0, 1.0, 0.0]
+direction = [0.0, 1.0, 0.0]
+size = [0.55, 5.2]
+
+[[layer]]
+kind = "shape"
+shape = "circle"
+colour = "#ffffff"
+position = [0.85, 0.62, 0.0]
+direction = [1.0, 0.0, 0.0]
+size = [0.5, 0.5]
+mirror = true

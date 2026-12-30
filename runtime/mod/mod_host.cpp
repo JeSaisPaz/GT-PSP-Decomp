@@ -61,6 +61,19 @@ std::string game_script_in(const fs::path& mod) {
 
 }  // namespace
 
+fs::path made_car_folder(const fs::path& made_dir, const std::string& mod, const std::string& livery) {
+  const auto only = [](const std::string& text, const char* allowed) {
+    return !text.empty() && text.find_first_not_of(allowed) == std::string::npos;
+  };
+  std::string key;
+  std::error_code ec;
+  if (made_dir.empty() || !only(livery, "abcdefghijklmnopqrstuvwxyz0123456789_") || !safe_relative_path(mod) ||
+      mod.find('/') != std::string::npos || !read_file(made_dir / (mod + "." + livery + ".txt"), &key) || key.size() != 64 ||
+      !only(key, "0123456789abcdef") || !fs::is_regular_file(made_dir / key / "car.gtcar", ec))
+    return {};
+  return made_dir / key;
+}
+
 std::function<bool(const std::string&, std::vector<uint8_t>*)> make_volume_base_reader(
     const fs::path& game_root) {
   std::vector<fs::path> roots;
@@ -127,7 +140,12 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     ordered_mod_dirs_.emplace_back(mod.path);
     tables::PatchModInput pmi;
     pmi.mod_id = mod.id;
-    pmi.read_asset = [root = fs::path(mod.path)](const std::string& rel, std::vector<uint8_t>* out) {
+    pmi.made_car = [dir = options.made_dir, id = mod.id](const std::string& livery) { return made_car_folder(dir, id, livery); };
+    pmi.read_asset = [root = fs::path(mod.path), made = pmi.made_car](const std::string& rel, std::vector<uint8_t>* out) {
+      if (rel.starts_with(tables::kMade)) {
+        const fs::path folder = made(rel.substr(tables::kMade.size()));
+        return !folder.empty() && read_file(folder / "car.png", out);
+      }
       return safe_relative_path(rel) && !larger_than(root / rel, kFileLimit) && read_file(root / rel, out);
     };
     std::set<std::string> seen_patch_files;

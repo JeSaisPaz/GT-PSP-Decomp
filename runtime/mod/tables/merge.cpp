@@ -170,6 +170,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
           for (size_t i = before; i < content_ops.size(); ++i) {
             content_ops[i].mod_id = mod.mod_id;
             content_ops[i].read_asset = mod.read_asset;
+            content_ops[i].made_car = mod.made_car;
             // Brands and their dealers are shared: only cars can clash.
             if (content_ops[i].kind == "car")
               patch_refs.push_back({mod.mod_id, format_val->string, content_ops[i].kind, content_ops[i].id, {}});

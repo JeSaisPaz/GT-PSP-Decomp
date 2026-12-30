@@ -12,8 +12,9 @@ default = ["encode"]
 encode = ["dep:texture-compressor"]
 
 [dependencies]
-bevy_mikktspace = "=1.0.0"
+bevy_mikktspace = { version = "=1.0.0", default-features = false }
 crc32fast = "=1.5.6"
+libm = "0.2" # the same numbers on every system
 texture-compressor = { version = "=0.2.4", optional = true }
 
 [dev-dependencies]

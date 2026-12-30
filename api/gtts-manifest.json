@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.5.0",
+  "apiVersion": "1.6.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",

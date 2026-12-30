@@ -29,7 +29,12 @@ struct ModHostOptions {
   // Optional explicit vanilla table reader; otherwise extracted/vol (and
   // game_root) files are used.
   std::function<bool(const std::string&, std::vector<uint8_t>*)> read_base;
+  std::filesystem::path made_dir;  // of the cars the launcher painted
 };
+
+// The folder in `made_dir` of the car the launcher painted for a livery of a mod: <mod>.<livery>.txt there names it
+// (rust/launcher liveries.rs). Empty when there is no such car.
+std::filesystem::path made_car_folder(const std::filesystem::path& made_dir, const std::string& mod, const std::string& livery);
 
 class ModHost {
  public:

@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt-beyond.local/schemas/livery.schema.json",
+  "title": "GT Beyond livery, liveries/<id>.toml",
+  "description": "Layers of paint for a car the player has. The launcher makes the painted car on the player's PC; a mod with a livery holds no car model and no file of the game. gtcore (livery.rs) also checks that the pictures are there and that a mod the car is of stands in depends.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "name",
+    "car",
+    "car_sha256",
+    "base"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gt.livery.v1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "What players read, behind the name of the car; at most 64 bytes of UTF-8"
+    },
+    "car": {
+      "type": "string",
+      "pattern": "^([a-z0-9][a-z0-9._-]{0,63}:)?[a-z0-9_]{1,32}$",
+      "description": "A car of the game, or <mod id>:<car id>"
+    },
+    "car_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Of the model it was made on: the game's file of the car in car/hq/, or the mod's .gtcar"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "The colour the paint has where nothing else is"
+    },
+    "over_original": {
+      "type": "boolean",
+      "default": true,
+      "description": "The layers lie over the pictures the car has on its paint; else over base alone"
+    },
+    "layer": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "position",
+        "direction",
+        "size"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "stripes",
+            "picture",
+            "text",
+            "shape"
+          ]
+        },
+        "colour": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$",
+          "description": "Of stripes, text and shapes"
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^liveries/(?!.*\\.\\.)[^\\\\:]+\\.[Pp][Nn][Gg]$",
+          "description": "Of a picture: a PNG file of the mod, at most 4 MiB and 2048 x 2048 pixels"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "shape": {
+          "enum": [
+            "square",
+            "circle",
+            "ring",
+            "triangle",
+            "star"
+          ],
+          "description": "Stretched to fill the whole size; triangle and star with a point up"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Metres in the car's space: x to its left, y up, z to its front"
+        },
+        "direction": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Away from the car"
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0.0001,
+            "maximum": 1000
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Width and height in metres"
+        },
+        "turn": {
+          "type": "number",
+          "default": 0,
+          "description": "Degrees",
+          "minimum": -36000,
+          "maximum": 36000
+        },
+        "mirror": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also on the other side of the car"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 2,
+          "description": "Of stripes"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stripes"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "colour"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "colour",
+              "text"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shape"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "colour",
+              "shape"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "picture"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "file"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

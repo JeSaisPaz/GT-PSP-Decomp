@@ -363,17 +363,18 @@ std::shared_ptr<const CarModel> make_car_model(std::vector<uint8_t> file, std::v
         o.roughness = is.roughness;
         o.metal = is.metal;
         o.kind = static_cast<uint32_t>(is.kind);
-        o.flags = is.flags & 3u;
+        o.flags = (is.flags & 3u) | (is.game_light() ? CarMaterial::kGameLight : 0u);
+        m.game_light |= is.game_light();
         m.materials.push_back(o);
         m.used.push_back({is.colour_picture, is.normal_picture, is.surface_picture});
     }
     for (const gt::car::Picture& p : car.pictures) m.pictures.push_back({p, car.blocks.subspan(p.first_block, p.blocks)});
+    const size_t own = m.pictures.size();
+    for (const gt::car::Picture& p : paint.pictures) m.pictures.push_back({p, paint.blocks.subspan(p.first_block, p.blocks)});
     for (size_t i = 0; i < paint.materials.size(); ++i) {
         const uint32_t material = paint.materials[i];
-        if (material >= m.used.size() || car.materials[material].kind != gt::car::MaterialKind::Paint) continue;
-        m.used[material][0] = static_cast<uint32_t>(m.pictures.size());
-        const gt::car::Picture& p = paint.pictures[i];
-        m.pictures.push_back({p, paint.blocks.subspan(p.first_block, p.blocks)});
+        if (material < m.used.size() && car.materials[material].kind == gt::car::MaterialKind::Paint)
+            m.used[material][0] = static_cast<uint32_t>(own + paint.picture(i));
     }
     for (size_t i = 0; i < m.used.size(); ++i)
         for (uint32_t k = 0; k < 3; ++k)
@@ -422,7 +423,8 @@ std::shared_ptr<const CarModel> make_car_model(std::vector<uint8_t> file, std::v
             for (const gt::car::Mesh& mesh : car.level(p, l)) {
                 const gt::car::Material& is = car.materials[mesh.material];
                 const bool glass = is.kind == gt::car::MaterialKind::Glass;
-                groups[{static_cast<uint8_t>(l), glass, is.cut_out() && !glass, part, mesh.material, is.glow[0] + is.glow[1] + is.glow[2] > 0 ? lamp_of(p.kind) : CarModel::kAlways,
+                const bool glows = is.game_light() ? is.glow[0] >= 1 : is.glow[0] + is.glow[1] + is.glow[2] > 0;
+                groups[{static_cast<uint8_t>(l), glass, is.cut_out() && !glass, part, mesh.material, glows ? lamp_of(p.kind) : CarModel::kAlways,
                         glass ? ++panes : 0u}]
                     .push_back(&mesh);
             }
@@ -448,7 +450,8 @@ std::shared_ptr<const CarModel> make_car_model(std::vector<uint8_t> file, std::v
         if (d.part < CarModel::kInterior) m.triangles[d.level] += d.indices / 3;
         m.draws.push_back(d);
     }
-    for (uint32_t wheel = 0; wheel < 4; ++wheel) add_blur(m, wheel);
+    // The game's own wheels do not blur.
+    for (uint32_t wheel = 0; wheel < 4 && !m.game_light; ++wheel) add_blur(m, wheel);
     add_under(m, low, high);
     return made;
 }

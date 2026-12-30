@@ -143,6 +143,9 @@ bool parse_launch_args(int argc, char **argv, LaunchOptions *out, std::vector<ch
         } else if (flag == "--mods-list") {
             if (!value(&v)) return false;
             out->mods_list = v;
+        } else if (flag == "--made-dir") {
+            if (!value(&v)) return false;
+            out->made_dir = v;
         } else if (flag == "--psp-language") {
             if (!number(1u, 8u, &out->psp_language)) return false;
         } else if (flag == "--builtin") {
@@ -213,6 +216,7 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
         gt::mod::ModHostOptions host_options;
         host_options.schema_dir = "schemas/patches";
         host_options.read_base = disc_tables();
+        host_options.made_dir = options.made_dir;
         host_options.vanilla_save_root = scope.vanilla_save_dir();
         host_options.generated_root = scope.ms0_root().parent_path() / "generated";
         gt::mod::ModHost host;

@@ -22,7 +22,7 @@ enum {
     GT_RACE_CAMERA,       /* a = camera, b = its controller: it has been moved */
     GT_RACE_LIGHT,        /* a = the light, fog and clear colour of the course, about to be used for a picture */
     GT_RACE_SKY,          /* a = something the depth is cleared behind, the sky: the list word for its colour, or 0 */
-    GT_CAR_LOADED,        /* a = a car's model, b = the name of its files: just made, for a race or a menu. 1: a mod's */
+    GT_CAR_LOADED,        /* a = a car's model, b = the name of its files, c = 0 for a race, else for a menu: just made. 1: a mod's */
     GT_CAR_GONE,          /* a = the model of a mod's car: the game is about to free it */
     GT_CAR_SHADOW,        /* a = the files of a car's model, b = as in the next, flat on the road, c = 1 the sun's, 2 below
                              the car: its shadow is next. The list word, or 0 */

@@ -145,6 +145,13 @@ impl Manifest {
         !self.permissions.is_empty() || self.effective_unsafe()
     }
 
+    /// Whether no version of the gtts library before `since` fits the mod's `api`.
+    pub fn asks_for(&self, since: (u64, u64)) -> bool {
+        use semver::Op;
+        let least = |op| matches!(op, Op::Exact | Op::GreaterEq | Op::Tilde | Op::Caret | Op::Wildcard);
+        semver::VersionReq::parse(&self.api).is_ok_and(|api| api.comparators.iter().any(|c| least(c.op) && (c.major, c.minor.unwrap_or(0)) >= since))
+    }
+
     /// Refuses a mod whose `api` asks for another version of the gtts library than this one.
     pub fn check_api(&self) -> Result<(), CoreError> {
         let requirement = semver::VersionReq::parse(&self.api).map_err(|e| {

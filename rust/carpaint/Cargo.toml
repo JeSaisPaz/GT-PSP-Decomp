@@ -1,0 +1,26 @@
+[package]
+name = "carpaint"
+description = "Car colours, sticker projection, paint baking and gt.car.v1 builds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bcdec_rs = "0.2"
+carmesh = { path = "../carmesh" }
+carread = { path = "../carread" }
+carrender = { path = "../carrender" }
+fontdue = "0.9.5"
+gtcar = { path = "../gtcar" }
+gtcore = { path = "../gtcore" }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+libm = "0.2" # the same numbers on every system
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.3"
+toml_edit = { version = "0.25", features = ["serde"] }
+
+[build-dependencies]
+cc = "1"
+

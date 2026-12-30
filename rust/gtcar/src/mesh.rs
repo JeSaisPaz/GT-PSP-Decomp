@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use bevy_mikktspace::{Geometry, TangentSpace, generate_tangents};
+use bevy_mikktspace::{Geometry, Ops, TangentSpace, generate_tangents};
 
 use crate::{MAX_REACH, Mesh, Vertex};
 
@@ -120,6 +120,18 @@ fn with_normals(mesh: &Mesh) -> Mesh {
     })
 }
 
+/// The same numbers on every system: the library of the system has its own arc cosine.
+struct Maths;
+
+impl Ops for Maths {
+    fn sqrt(x: f32) -> f32 {
+        x.sqrt()
+    }
+    fn acos(x: f32) -> f32 {
+        libm::acos(f64::from(x)) as f32
+    }
+}
+
 /// MikkTSpace, as glTF asks: a vertex is doubled where its picture is mirrored.
 fn with_tangents(mesh: &Mesh) -> Mesh {
     struct Corners<'a> {
@@ -133,7 +145,7 @@ fn with_tangents(mesh: &Mesh) -> Mesh {
             &self.mesh.vertices[self.mesh.indices[self.faces[face] + corner] as usize]
         }
     }
-    impl Geometry for Corners<'_> {
+    impl Geometry<Maths> for Corners<'_> {
         fn num_faces(&self) -> usize {
             self.faces.len()
         }

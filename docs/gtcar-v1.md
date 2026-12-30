@@ -2,6 +2,10 @@
 
 `cars/<id>.gtcar`, made by GT Beyond Studio (`rust/gtcar`), read by the game (`runtime/mod/gtcar.cpp`). Both refuse the same files. A paint design is a file of its own, `cars/<id>.<colour number>.gtpaint`, format `gt.carpaint.v1`.
 
+Beside `cars/<id>.gtcar` a mod can have `cars/<id>.race.gtcar`, the car as races draw it: simpler wheels, the roof closed. Its paint designs are `cars/<id>.race.<colour number>.gtpaint`. The game's own cars have two such models as well. Without it races draw the first one.
+
+GT Beyond 0.5.0 and older refuse three things of this format: paint that is cut out, materials lit as the game lights its own cars, and a paint design with one picture for several materials. A mod with such a file needs `api = "^1.6"` in `mod.toml`, so that those say why they cannot use it; `gtmod build`, `gtmod check` and the Workshop ask for that (`gtcar::is_newer`).
+
 All numbers are little-endian; `f32` is IEEE 754. Everything reserved is 0. There is exactly one way to write a car: sections follow each other in the order below, and records use the vertices, indices, meshes and blocks in order, without gaps or sharing. A reader refuses anything else, so nothing in a file can point at something twice or outside.
 
 ## Space
@@ -80,7 +84,7 @@ Indices count from the mesh's first vertex.
 | At | Type | |
 |---|---|---|
 | 0 | u32 | kind: 0 paint, 1 metal, 2 chrome, 3 glass, 4 rubber, 5 plastic, 6 light |
-| 4 | u32 | 1 shown from both sides, 2 cut out (not drawn where the colour picture's alpha is under 0.5; not for paint and glass) |
+| 4 | u32 | 1 shown from both sides, 2 cut out (not drawn where the colour picture's alpha is under 0.5; not for glass), 4 lit as the game lights its own cars |
 | 8 | 4 x f32 | colour and alpha, linear, 0 to 1 |
 | 24 | 3 x f32 | glow: light it gives off when on, linear, 0 to 100 |
 | 36 | f32 | roughness, 0 to 1 |
@@ -91,7 +95,9 @@ Indices count from the mesh's first vertex.
 
 Glow shines all the time, but on parts of kind 6 to 10 only while that light is on: 6 and 7 at night, 7 with at most a third of its glow and of white; 8 while braking, and 7 instead in a car without any 8 that glows; 9 in reverse gear; 10 never.
 
-Pictures multiply the numbers. Paint takes the chosen colour instead of its own; its colour picture lies over that by its alpha, and a paint design takes that picture's place.
+Pictures multiply the numbers. Paint takes the chosen colour instead of its own; its colour picture lies over that by its alpha, and a paint design takes that picture's place. The alpha of paint that is cut out is its holes; the picture then covers all that is left.
+
+With 4, for copies of the game's cars, the colours are used as they are stored, times the lamps, twice, as the PSP does. Some numbers then mean something else: the colour is the answer to direct light and does not dim light from everywhere; glow is light of its own (1 and more: only there while the part's lamp is on), the highlight, and the answer to light from everywhere; roughness is 1 / the exponent of the highlight; metal is how much of the surroundings is added.
 
 ### Picture
 
@@ -142,7 +148,7 @@ All numbers are finite. No position, pivot or eye is more than 50 m from its ori
 | Name | Record | Bytes | Records |
 |---|---|---|---|
 | `DSGN` | u32: the material in the car, of kind paint | 4 | 1 to 256, rising |
-| `PICT` | picture, all of format 0 | 24 | as many |
+| `PICT` | picture, all of format 0 | 24 | as many, or 1 for all of them |
 | `BLCK` | block | 16 | |
 
 Picture n takes the place of the colour picture of material n of `DSGN`. A number that is no paint material of the car does nothing.

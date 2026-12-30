@@ -105,7 +105,7 @@ pub fn run(args: &[String]) -> (String, i32) {
 }
 
 /// The pictures and models the cars of `groups` name that are not there or that the game would not show.
-pub fn check_cars(mod_root: &Path, groups: &[crate::json::PatchGroup]) -> Vec<Diagnostic> {
+pub fn check_cars(mod_root: &Path, manifest: &gtcore::Manifest, groups: &[crate::json::PatchGroup]) -> Vec<Diagnostic> {
     let groups: Vec<_> = groups.iter().filter_map(|group| serde_json::to_value(group).ok()).collect();
     let all = |named: fn(&serde_json::Value) -> BTreeSet<String>| groups.iter().flat_map(named).collect::<BTreeSet<_>>();
     let read = |file: &str| {
@@ -115,12 +115,16 @@ pub fn check_cars(mod_root: &Path, groups: &[crate::json::PatchGroup]) -> Vec<Di
     };
     let mut diagnostics = Vec::new();
     for file in all(gtcore::table_patch::car_pictures) {
-        if let Err(why) = read(&file).and_then(|bytes| picture::check_file(&bytes)) {
+        let checked = match gtcore::livery::made(&file) {
+            Some(livery) => gtcore::livery::check_made(livery, |file| read(file).ok()),
+            None => read(&file).and_then(|bytes| picture::check_file(&bytes)),
+        };
+        if let Err(why) = checked {
             diagnostics.push(diagnostic(&file, why));
         }
     }
     for file in all(gtcore::table_patch::car_models) {
-        if let Err(why) = gtcore::table_patch::check_car_model(&file, |file| read(file).ok()) {
+        if let Err(why) = gtcore::table_patch::check_car_model(&file, manifest, |file| read(file).ok()) {
             diagnostics.push(diagnostic(&file, why));
         }
     }

@@ -1,0 +1,11 @@
+[package]
+name = "carmesh"
+description = "The GLB model of a car: reading, writing, repair and parts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

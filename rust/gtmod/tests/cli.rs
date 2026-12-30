@@ -855,10 +855,100 @@ export function main(): DataResult<nil> {{
     let patches: serde_json::Value = serde_json::from_str(&patches).unwrap();
     assert_eq!(patches["patches"][0]["ops"][0]["fields"]["model"], "cars/box.gtcar");
 
+    // One that an older game refuses: the player has to be told that he needs a newer one.
+    let mut newer = gtcar::read(&fs::read(files.join("box.gtcar")).unwrap()).unwrap();
+    newer.materials.iter_mut().find(|m| m.kind == gtcar::MaterialKind::Paint).unwrap().cut_out = true;
+    fs::write(dir.join("cars/box.race.gtcar"), gtcar::write(&newer).unwrap()).unwrap();
+    fs::copy(files.join("box.1.gtpaint"), dir.join("cars/box.race.1.gtpaint")).unwrap();
+    refused("mod.toml needs api = \\\"^1.6\\\"");
+    let (code, out) = run(&tmp.path, &["check", "box", "--json"]);
+    assert!(code == 1 && out.contains("mod.toml needs api"), "{out}");
+    let toml = fs::read_to_string(dir.join("mod.toml")).unwrap();
+    fs::write(dir.join("mod.toml"), toml.replace("^1", "^1.6")).unwrap();
+    let (code, out) = build();
+    assert_eq!(code, 0, "{out}");
+
     let mut damaged = fs::read(files.join("box.gtcar")).unwrap();
     damaged.truncate(1000);
+    fs::write(dir.join("cars/box.race.gtcar"), &damaged).unwrap();
+    refused("cars/box.race.gtcar");
+    fs::remove_file(dir.join("cars/box.race.gtcar")).unwrap();
     fs::write(dir.join("cars/box.gtcar"), damaged).unwrap();
     refused("cars/box.gtcar");
     fs::write(dir.join("scripts/data.ts"), script("\"../box.gtcar\"")).unwrap();
     refused("model must be a .gtcar file in the folder cars of the mod");
+}
+
+#[test]
+fn a_livery_becomes_a_car_the_launcher_paints() {
+    let tmp = TempDir::new("livery");
+    let dir = tmp.path.join("night");
+    write_mod(&dir, "night", "", &[]);
+    let newer = || {
+        let manifest = fs::read_to_string(dir.join("mod.toml")).unwrap().replace("^1", "^1.6");
+        fs::write(dir.join("mod.toml"), manifest).unwrap();
+    };
+    newer();
+    fs::create_dir_all(dir.join("liveries")).unwrap();
+    let livery = |base: &str| {
+        let text = format!(
+            "schema = \"gt.livery.v1\"\nname = \"Night run\"\ncar = \"integra_r_98\"\nbase = \"{base}\"\ncar_sha256 = \"{}\"\n",
+            "0".repeat(64)
+        );
+        fs::write(dir.join("liveries/run.toml"), text).unwrap();
+    };
+    livery("#1c4fa0");
+    let (code, out) = run(&tmp.path, &["check", "night", "--json"]);
+    assert_eq!(code, 0, "before it is built: {out}");
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(dir.join("build/patches/patches.json")).unwrap();
+    let patches: serde_json::Value = serde_json::from_str(&patches).unwrap();
+    let car = &patches["patches"][0]["ops"][0];
+    assert_eq!((patches["patches"][0]["table"].as_str(), car["row"].as_str()), (Some("car"), Some(&*gtcore::livery::car_id("night", "run", "integra_r_98"))));
+    let expected = serde_json::json!({
+        "like": "integra_r_98", "name": "Night run", "model": "made:run",
+        "colourName0": "Night run", "colourRgb0": "#1c4fa0", "colourPicture0": "made:run",
+    });
+    assert_eq!(car["fields"], expected);
+    let (code, out) = run(&tmp.path, &["check", "night", "--json"]);
+    assert_eq!(code, 0, "{out}");
+
+    // Beside the cars of a data script, and never two of one mod's groups lost.
+    let script = "import { addCar } from \"gtts:data\";\nimport type { DataResult } from \"gtts:data\";\n\nexport function main(): DataResult<nil> {\n  return addCar(\"fox\", \"s2000_99\", { name: \"Fox\" });\n}\n";
+    write_mod(&dir, "night", "data_entry = \"scripts/data.ts\"\n", &[("scripts/data.ts", script)]);
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert!(code == 1 && out.contains("^1.6"), "{out}");
+    newer();
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(dir.join("build/patches/patches.json")).unwrap();
+    assert!(patches.contains("\"fox\"") && patches.contains("made:run"), "{patches}");
+
+    // One that is newer than the build is checked too, and does not wait for the next.
+    let another = dir.join("liveries/another.toml");
+    for (from, good) in [("Night run", true), ("schema", false)] {
+        fs::write(&another, fs::read_to_string(dir.join("liveries/run.toml")).unwrap().replace(from, "Other")).unwrap();
+        let (code, out) = run(&tmp.path, &["check", "night", "--json"]);
+        assert_eq!((code == 0, out.contains("liveries/another.toml")), (good, !good), "{out}");
+    }
+    fs::remove_file(another).unwrap();
+    // Nor does one that is gone.
+    let run_toml = fs::read(dir.join("liveries/run.toml")).unwrap();
+    fs::remove_file(dir.join("liveries/run.toml")).unwrap();
+    let (code, out) = run(&tmp.path, &["check", "night", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    fs::write(dir.join("liveries/run.toml"), run_toml).unwrap();
+
+    // What was built is what is packed.
+    livery("#ffffff");
+    let (code, out) = run(&tmp.path, &["pack", "night", "--json"]);
+    assert!(code != 0 && out.contains("liveries/run.toml was changed"), "{out}");
+    livery("blue");
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert!(code == 1 && out.contains("liveries/run.toml: base"), "{out}");
+    let modded = fs::read_to_string(dir.join("liveries/run.toml")).unwrap().replace("blue", "#ffffff").replace("integra_r_98", "fox-pack:fox");
+    fs::write(dir.join("liveries/run.toml"), modded).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert!(code == 1 && out.contains("fox-pack"), "{out}");
 }

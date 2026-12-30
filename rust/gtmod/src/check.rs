@@ -390,14 +390,14 @@ fn expand_inputs(inputs: &[String], diags: &mut Vec<Diagnostic>) -> Vec<(String,
 }
 
 fn records_from_groups(
-    mod_id: &str,
+    manifest: &Manifest,
     dir: &Path,
     groups: &[crate::json::PatchGroup],
     records: &mut Vec<PatchRecord>,
     state: &mut State,
 ) {
-    for d in crate::pictures::check_cars(dir, groups) {
-        state.add(Cat::Pictures, d.with_mod(mod_id.to_string()));
+    for d in crate::pictures::check_cars(dir, manifest, groups) {
+        state.add(Cat::Pictures, d.with_mod(manifest.id.clone()));
     }
     for group in groups {
         for op in &group.ops {
@@ -408,7 +408,7 @@ fn records_from_groups(
                         E_PATCH_FILE,
                         format!("patch {} in table {} is missing a record key", op.op, group.table),
                     )
-                    .with_mod(mod_id.to_string()),
+                    .with_mod(manifest.id.clone()),
                 );
                 continue;
             };
@@ -419,7 +419,7 @@ fn records_from_groups(
                 _ => vec![record.to_string()],
             };
             records.extend(changed.into_iter().map(|record| PatchRecord {
-                mod_id: mod_id.to_string(),
+                mod_id: manifest.id.clone(),
                 format: group.format.clone(),
                 table: group.table.clone(),
                 record,
@@ -722,9 +722,9 @@ pub fn run_check(args: &[String]) -> (String, i32) {
             budget_scripts.push((l.manifest.id.clone(), compiled_for_budget));
         }
 
-        // Emitted patches when built, otherwise execute the data entry in the sandbox.
+        // Emitted patches when built and no livery is newer, otherwise execute the data entry in the sandbox.
         let patch_file = l.dir.join("build/patches/patches.json");
-        if patch_file.is_file() {
+        if patch_file.is_file() && !newer_livery(&l.dir, &l.manifest) {
             match fs::read_to_string(&patch_file)
                 .map_err(|e| format!("cannot read {}: {e}", normalize_rel(&patch_file)))
                 .and_then(|text| {
@@ -745,7 +745,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                             .with_mod(l.manifest.id.clone()),
                         );
                     } else {
-                        records_from_groups(&l.manifest.id, &l.dir, &pf.patches, &mut records, &mut state);
+                        records_from_groups(&l.manifest, &l.dir, &pf.patches, &mut records, &mut state);
                     }
                 }
                 Err(msg) => state.add(
@@ -799,7 +799,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                                     .with_mod(l.manifest.id.clone()),
                                 );
                             } else {
-                                records_from_groups(&l.manifest.id, &l.dir, &pf.patches, &mut records, &mut state);
+                                records_from_groups(&l.manifest, &l.dir, &pf.patches, &mut records, &mut state);
                             }
                         }
                         Err(e) => state.add(
@@ -814,7 +814,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                 } else {
                     match serde_json::from_value::<crate::json::PatchGroup>(value) {
                         Ok(group) => {
-                            records_from_groups(&l.manifest.id, &l.dir, &[group], &mut records, &mut state);
+                            records_from_groups(&l.manifest, &l.dir, &[group], &mut records, &mut state);
                         }
                         Err(e) => state.add(
                             Cat::Patches,
@@ -834,7 +834,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
                         for d in check_engines(&l.dir, entry, &groups) {
                             state.add(Cat::Patches, d.with_mod(l.manifest.id.clone()));
                         }
-                        records_from_groups(&l.manifest.id, &l.dir, &groups, &mut records, &mut state);
+                        records_from_groups(&l.manifest, &l.dir, &groups, &mut records, &mut state);
                     }
                     Err(diags) => {
                         for d in diags {
@@ -1021,7 +1021,7 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     let mut warnings = Vec::new();
     if state.diagnostics.is_empty() {
         for l in &loaded {
-            let (refused, noted) = workshop_check(&l.dir);
+            let (refused, noted) = workshop_check(&l.dir, &l.manifest);
             warnings.extend(noted.into_iter().map(|d| d.with_mod(l.manifest.id.clone())));
             for d in refused {
                 state.add(Cat::Workshop, d.with_mod(l.manifest.id.clone()));
@@ -1043,9 +1043,15 @@ pub fn run_check(args: &[String]) -> (String, i32) {
     (to_json(&response), if ok { 0 } else { 1 })
 }
 
+/// Whether a livery is new, changed or gone since the last build. The next one makes its car anew: no reason to refuse the mod.
+fn newer_livery(dir: &Path, manifest: &gtcore::Manifest) -> bool {
+    matches!(gtcore::package::changed_since_build(dir, manifest), Ok(Some(file)) if file.starts_with(gtcore::livery::FOLDER))
+}
+
 /// What the server's own scan refuses and what it only notes, of the package `pack` would write, or of the folder of a mod that is not built yet.
-fn workshop_check(dir: &Path) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
-    let report = if dir.join("build/adc").is_dir() {
+fn workshop_check(dir: &Path, manifest: &gtcore::Manifest) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
+    let newer_livery = newer_livery(dir, manifest);
+    let report = if dir.join("build/adc").is_dir() && !newer_livery {
         let package = temp_root().with_extension("gtmod");
         let report = gtcore::package::pack_dir(dir, &package).and_then(|_| gtcore::scan::scan_package(&package));
         let _ = fs::remove_file(&package);
@@ -1057,7 +1063,10 @@ fn workshop_check(dir: &Path) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
         found.into_iter().map(|v| Diagnostic::simple(&v.code, v.message).with_file(v.path, None, None)).collect()
     };
     match report {
-        Ok(report) => (told(report.violations), told(report.warnings)),
+        Ok(mut report) => {
+            report.violations.retain(|v| v.code != gtcore::scan::E_SCAN_UNBUILT && !(newer_livery && v.path.starts_with(gtcore::livery::MADE)));
+            (told(report.violations), told(report.warnings))
+        }
         Err(e) => (vec![Diagnostic::simple(&e.code, e.message)], Vec::new()),
     }
 }

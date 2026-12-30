@@ -54,6 +54,7 @@ struct Material {
 
   bool two_sided() const noexcept { return (flags & 1u) != 0; }
   bool cut_out() const noexcept { return (flags & 2u) != 0; }
+  bool game_light() const noexcept { return (flags & 4u) != 0; }
 };
 struct Picture {
   PictureFormat format;
@@ -99,9 +100,12 @@ struct Car {
 };
 
 struct Design {
-  std::span<const std::uint32_t> materials;  // rising; pictures[i] takes the place of the colour picture of materials[i]
-  std::span<const Picture> pictures;
+  std::span<const std::uint32_t> materials;  // rising
+  std::span<const Picture> pictures;  // one for each, or one for all
   std::span<const Block> blocks;
+
+  // What takes the place of the colour picture of materials[i].
+  std::size_t picture(std::size_t i) const noexcept { return pictures.size() == 1 ? 0 : i; }
 };
 
 // Null when the file is good, else why not. `file` starts at a multiple of 4 and stays while `out` is used; `out` is

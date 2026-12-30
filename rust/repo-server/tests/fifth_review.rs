@@ -75,6 +75,42 @@ async fn areas_of_older_rules_are_listed_again() {
     assert_eq!(sent.json()["review_state"], "approved");
 }
 
+/// A server that did not know liveries approved the file as a text without meaning.
+#[tokio::test]
+async fn a_livery_approved_before_there_were_any_waits_for_a_look() {
+    let h = start_harness("f-livery").await;
+    let alice = h.login("c1", "100", "alice").await;
+    let sha = "0".repeat(64);
+    let livery = format!("schema = \"gt.livery.v1\"\nname = \"Night\"\ncar = \"integra_r_98\"\nbase = \"#ffffff\"\ncar_sha256 = \"{sha}\"\n");
+    let id = gtcore::livery::car_id("night", "night", "integra_r_98");
+    let car = json!({"format": "gt.patches.v1", "mod": "night", "patches": [{"format": "gt.content.v1", "table": "car", "ops": [
+        {"op": "upsert", "row": id, "fields": {"like": "integra_r_98", "name": "Night", "model": "made:night"}}]}]});
+    let car = car.to_string();
+    let version = async |version: &str| {
+        let toml = format!("id = \"night\"\nname = \"Night\"\nversion = \"{version}\"\n{}", MOD_MANIFEST_BASE.replace("^1", "^1.6"));
+        let files = [("mod.toml", toml.as_bytes()), ("liveries/night.toml", livery.as_bytes()), ("build/patches/patches.json", car.as_bytes())];
+        publish(&h, &alice, "night", version, "", &files).await
+    };
+    let sent = version("1.0.0").await;
+    assert_eq!(sent.status, 201, "{}", String::from_utf8_lossy(&sent.body));
+    h.approve("night", "1.0.0");
+    let old = "UPDATE mod_versions SET scan_json = json_remove(json_set(scan_json, '$.needs_approval',
+        (SELECT json_group_array(value) FROM json_each(scan_json, '$.needs_approval') WHERE value NOT LIKE '%liveries/%')), '$.areas_rules')";
+    let restart = || async {
+        h.state.db.conn().execute("UPDATE mod_versions SET scan_json = json_remove(scan_json, '$.areas_rules')", []).unwrap();
+        let config = h.state.config.clone();
+        tokio::task::spawn_blocking(move || AppState::new(config).map(drop)).await.unwrap().unwrap();
+    };
+    h.state.db.conn().execute(old, []).unwrap();
+    // However often the server starts again.
+    restart().await;
+    restart().await;
+    assert_eq!(version("1.0.1").await.json()["review_state"], "pending");
+    h.approve("night", "1.0.1");
+    restart().await;
+    assert_eq!(version("1.0.2").await.json()["review_state"], "approved");
+}
+
 /// The launcher installs the highest version, so the page describes that one.
 #[tokio::test]
 async fn the_listing_describes_the_version_players_get() {

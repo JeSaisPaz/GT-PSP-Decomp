@@ -61,7 +61,7 @@ std::uint64_t sum_of(const gt::car::Car& car) {
       }
   }
   for (const auto& m : car.materials) {
-    sum.add(static_cast<std::uint32_t>(m.kind)), sum.add(m.two_sided()), sum.add(m.cut_out());
+    sum.add(static_cast<std::uint32_t>(m.kind)), sum.add(m.two_sided()), sum.add(m.cut_out()), sum.add(m.game_light());
     sum.add(m.colour), sum.add(m.glow), sum.add({&m.roughness, 1}), sum.add({&m.metal, 1});
     sum.add(m.colour_picture), sum.add(m.normal_picture), sum.add(m.surface_picture);
   }
@@ -76,7 +76,7 @@ std::uint64_t sum_of(const gt::car::Car& car) {
 
 std::uint64_t sum_of(const gt::car::Design& design) {
   Sum sum;
-  for (std::size_t i = 0; i < design.materials.size(); ++i) sum.add(design.materials[i]), sum.add(design.pictures[i], design.blocks);
+  for (std::size_t i = 0; i < design.materials.size(); ++i) sum.add(design.materials[i]), sum.add(design.pictures[design.picture(i)], design.blocks);
   return sum.value;
 }
 

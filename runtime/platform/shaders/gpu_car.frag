@@ -30,8 +30,9 @@ struct Material {  // CarMaterial
 layout(std430, set = 2, binding = 3) readonly buffer Materials { Material materials[]; };
 const uint kTailLight = 2u;  // CarModel::Lamp
 const uint kPaint = 0u, kChrome = 2u, kGlassKind = 3u;
-const uint kTwoSided = 1u, kCutOut = 2u, kColourPicture = 4u, kNormalPicture = 8u, kSurfacePicture = 16u;
+const uint kTwoSided = 1u, kCutOut = 2u, kColourPicture = 4u, kNormalPicture = 8u, kSurfacePicture = 16u, kGameLight = 32u;
 
+vec3 stored(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0031308), vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308))); }
 vec3 linear(vec3 c) { return pow(c, vec3(2.2)); }
 
 // What comes from a direction, out of the game's picture: 64 pixels wide, so it is read smoothly, not pixel by pixel.
@@ -75,7 +76,7 @@ void main() {
     if (dot(normal, to_eye) < 0.0 && ((m.flags & kTwoSided) != 0u || kWhat == kGlass)) normal = -normal;
 
     const vec3 smooth_normal = normal;  // of the clear coat: a normal picture is of what lies under it
-    vec3 base = m.colour.rgb, glow = m.glow.rgb;
+    vec3 base = m.colour.rgb, texel = vec3(1.0), glow = m.glow.rgb;
     float opaque = m.colour.a, roughness = m.glow.w, metal = m.metal, coat = 0.0;
     if (kWhat == kBlur) {
         base = v_own.rgb;
@@ -85,6 +86,7 @@ void main() {
     } else {
         const vec4 picture = (m.flags & kColourPicture) != 0u ? texture(colour_picture, v_uv) : vec4(1.0);
         if (kWhat == kCut && (m.flags & kCutOut) != 0u && picture.a * opaque < 0.5) discard;
+        if (kWhat == kGlass && (m.flags & kGameLight) != 0u && picture.a < 0.004) discard;  // the frame around a pane, in the same picture
         if ((m.flags & kNormalPicture) != 0u) {
             const vec2 tilt = texture(normal_picture, v_uv).xy * 2.0 - 1.0;
             const vec3 along = normalize(v_tangent.xyz - normal * dot(normal, v_tangent.xyz));
@@ -102,17 +104,45 @@ void main() {
             base = mix(d.material.rgb, d.emissive.rgb, d.emissive.a * side * side);
             metal = d.material.a;
             if ((m.flags & kColourPicture) != 0u) {
-                base = mix(base, picture.rgb, picture.a);
-                metal *= 1.0 - picture.a;
+                const float covers = (m.flags & kCutOut) != 0u ? 1.0 : picture.a;  // else its alpha is the holes
+                base = mix(base, picture.rgb, covers);
+                metal *= 1.0 - covers;
             }
             opaque = 1.0;
             coat = 1.0;
+            texel = base;
         } else {
+            texel = picture.rgb;
             base *= picture.rgb;
             opaque *= picture.a;
         }
     }
     const uint lamp = material >> 16;  // CarModel::Lamp
+    if (kWhat != kBlur && (m.flags & kGameLight) != 0u) {
+        // A copy of one of the game's cars, as the game's two passes draw it: its colours as they are stored times the
+        // lamps, twice, and its mirror ball on top. How much of the ball was measured beside the game's own cars.
+        vec3 sum = vec3(lamp != 0u ? 0.0 : m.glow.x);
+        for (int i = 0; i < 2; ++i) {
+            const Light l = d.light[i];
+            if (l.dif.w == 0.0) continue;
+            const vec3 to = normalize(l.vec.w == 0.0 ? l.vec.xyz : l.vec.xyz - v_place);
+            const float straight = dot(to, normal);
+            sum += l.amb.rgb * m.glow.z + l.dif.rgb * stored(m.colour.rgb) * max(straight, 0.0);
+            if (l.att.w == 1.0 && straight >= 0.0) sum += l.spec.rgb * m.glow.y * pow(max(dot(normalize(to + vec3(0.0, 0.0, 1.0)), normal), 1e-4), 1.0 / max(m.glow.w, 0.01));
+        }
+        const vec3 seen = stored(texel);
+        vec3 shown = min(seen * min(sum, 1.0) * 2.0, 1.0);
+        if (lamp != 0u) {  // drawn over the dark lamp only while it is on
+            if (lamp > 4u || d.mat_amb[lamp - 1u] <= 0.0) discard;
+            shown = seen;
+        }
+        const float covers = kWhat == kGlass ? opaque : 1.0;
+        shown *= covers;
+        shown += texture(reflection, vec2(normal.x, -normal.y) * 0.485 + 0.5, 0.0).rgb * 0.45 * m.metal * (kWhat == kGlass ? min(covers * 8.0, 1.0) : 1.0);
+        const vec3 fog = unpackUnorm4x8(d.colour.x).rgb;
+        out_colour = vec4(mix(fog * covers, min(shown, 1.0), v_fog), covers);
+        return;
+    }
     roughness = clamp(roughness, 0.03, 1.0);
     // Small curved things far away would sparkle: they are as rough as their normals differ within a pixel.
     const vec3 dx = dFdx(normal), dy = dFdy(normal);

@@ -6,11 +6,11 @@ use crate::{Error, MAX_PICTURE_SIDE, Picture, PictureFormat};
 
 fn light(srgb: u8) -> f32 {
     let x = f32::from(srgb) / 255.0;
-    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+    if x <= 0.04045 { x / 12.92 } else { libm::powf((x + 0.055) / 1.055, 2.4) }
 }
 
 fn srgb(light: f32) -> u8 {
-    let x = if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
+    let x = if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * libm::powf(light, 1.0 / 2.4) - 0.055 };
     (x * 255.0).round() as u8
 }
 

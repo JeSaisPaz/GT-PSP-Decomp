@@ -1,0 +1,6 @@
+id = "live-livery"
+name = "Livery"
+version = "0.1.0"
+author = "GT Beyond live tests"
+game = "UCES01245@2.00"
+api = "^1.6"

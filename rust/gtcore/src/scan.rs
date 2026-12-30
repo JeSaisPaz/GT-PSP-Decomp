@@ -18,7 +18,7 @@ use crate::recipe::Recipe;
 use crate::table_patch::{self, MAX_ROWS, Op, TablePatch};
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_LIMIT, E_PACKAGE_PATH, E_PACKAGE_SIZE,
-    E_PACKAGE_SYMLINK, Manifest, Result, areas, picture, sha256_hex, shortened, sound, texts,
+    E_PACKAGE_SYMLINK, Manifest, Result, areas, livery, picture, sha256_hex, shortened, sound, texts,
 };
 
 /// More say nothing new to the author, and a mod may have a thousand files.
@@ -496,15 +496,18 @@ struct ScanContext {
     designs_asked: BTreeMap<String, (String, usize)>,
     /// What a damaged car asks for is not known.
     car_damaged: bool,
+    liveries: livery::Gathered,
+    /// Car files and paint designs that a GT Beyond before `gtcar::SINCE` refuses.
+    newer_cars: Vec<String>,
     /// A car model or a replaced picture: the mod has to say where it is from.
     needs_source: Option<String>,
 }
 
 /// Whether the file reaches the game's own parsers or the player's eyes: a table patch, a file put into its volume or
-/// onto its disc (`runtime/vfs/vfs.cpp`, which ignores case), or the mod's words.
+/// onto its disc (`runtime/vfs/vfs.cpp`, which ignores case), the mod's words or a livery.
 fn read_by_the_game(logical: &str) -> bool {
     let lower = logical.to_ascii_lowercase();
-    ["patches/", "build/patches/", "gt.vol/", "psp_game/", texts::FOLDER].iter().any(|top| lower.starts_with(top))
+    ["patches/", "build/patches/", "gt.vol/", "psp_game/", texts::FOLDER, livery::FOLDER].iter().any(|top| lower.starts_with(top))
 }
 
 /// Check a table patch the way the game does when it starts, as far as that needs no game data.
@@ -556,6 +559,7 @@ fn scan_bytes(
         return;
     }
     areas::add_file(logical, bytes, &mut ctx.areas);
+    ctx.liveries.add_file(logical, bytes);
     if logical.starts_with("scripts/") && logical.ends_with(".ts") {
         let starts = std::str::from_utf8(bytes).map_or(true, exports_main);
         ctx.scripts.push((logical.to_string(), starts));
@@ -664,6 +668,8 @@ fn scan_bytes(
     };
     if let Err(why) = car {
         report.violation(logical, E_SCAN_CAR, why, None);
+    } else if matches!(ext_of(logical).as_str(), "gtcar" | "gtpaint") && gtcar::is_newer(bytes) == Ok(true) {
+        ctx.newer_cars.push(logical.to_string());
     }
     // The game's words of the mod (`runtime/mod/mod_texts.cpp`), checked as `gtmod build` checks them.
     if logical_lower.starts_with(texts::FOLDER) {
@@ -748,10 +754,30 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
             return;
         }
     };
-    for path in ctx.car_models.difference(&ctx.models) {
-        report.violation(path, E_SCAN_CAR, "a car names it as its model, and there is no such file", None);
+    if !manifest.asks_for(gtcar::SINCE) {
+        for path in std::mem::take(&mut ctx.newer_cars) {
+            report.violation(path, E_SCAN_CAR, table_patch::car_api_message(), None);
+        }
     }
-    for path in &ctx.car_pictures {
+    let (liveries, wrong) = std::mem::take(&mut ctx.liveries).finish(&manifest);
+    let too_many = wrong.iter().any(|(path, _)| path == livery::FOLDER);
+    for (path, e) in wrong {
+        report.violation(path, &e.code, e.message, None);
+    }
+    let painted = |name: &str| livery::made(name).map(|id| too_many || liveries.iter().any(|livery| livery.id == id));
+    for livery in liveries.iter().filter(|livery| !ctx.car_models.contains(&format!("{}{}", livery::MADE, livery.id))) {
+        let path = format!("{}{}.toml", livery::FOLDER, livery.id);
+        report.violation(path, E_SCAN_UNBUILT, "no car has this livery yet; run `gtmod build` and pack again", None);
+    }
+    for path in ctx.car_models.difference(&ctx.models) {
+        let why = match painted(path) {
+            Some(true) => continue,
+            Some(false) => "a car names this livery as its model, and the mod has no good one of that id",
+            None => "a car names it as its model, and there is no such file",
+        };
+        report.violation(path, E_SCAN_CAR, why, None);
+    }
+    for path in ctx.car_pictures.iter().filter(|path| painted(path) != Some(true)) {
         let why = match ctx.pngs.get(path) {
             Some(Ok(())) => continue,
             Some(Err(why)) => why.as_str(),

@@ -7,6 +7,7 @@ pub mod check;
 pub mod data;
 pub mod dev;
 pub mod json;
+mod liveries;
 pub mod new;
 pub mod pack;
 pub mod paths;

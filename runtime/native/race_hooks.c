@@ -105,7 +105,7 @@ void HOOK(gen_callee_444d1e_000982c0)(uint32_t *model, const uint32_t *owner, vo
 {
     p2r9g_p2r9g_b02_00_000982c0(model, owner, a, b, menu, c);
     uint32_t (*name)(const uint32_t *) = (uint32_t (*)(const uint32_t *))(uintptr_t)((const uint32_t *)(uintptr_t)*owner)[0x104 / 4];
-    if (gt_native_race_hook(GT_CAR_LOADED, *model, name(owner), 0u) != 0u) {
+    if (gt_native_race_hook(GT_CAR_LOADED, *model, name(owner), menu) != 0u) {
         uint32_t *counter = (uint32_t *)(uintptr_t)model[1];
         const uint32_t *functions = (const uint32_t *)(uintptr_t)counter[0];
 

@@ -81,7 +81,7 @@ fn ours(file: &[u8]) -> Option<u64> {
         }
     }
     for m in &car.materials {
-        [m.kind as u32, u32::from(m.two_sided), u32::from(m.cut_out)].into_iter().for_each(&mut add);
+        [m.kind as u32, u32::from(m.two_sided), u32::from(m.cut_out), u32::from(m.game_light)].into_iter().for_each(&mut add);
         m.colour.iter().chain(&m.glow).chain(&[m.roughness, m.metal]).for_each(|f| add(f.to_bits()));
         for picture in [m.colour_picture, m.normal_picture, m.surface_picture] {
             add(picture.unwrap_or(u32::MAX));
@@ -132,7 +132,12 @@ fn meant_damage(file: &mut Vec<u8>, random: &mut Random) {
 fn the_game_reads_what_we_write_and_refuses_what_we_refuse() {
     let car = write(&common::box_car()).unwrap();
     let design = write_design(&common::box_design()).unwrap();
-    let mut files = vec![car.clone(), design.clone()];
+    let copy = write(&common::copied_car()).unwrap();
+    let mut shared = common::box_design();
+    shared.pictures.push((3, shared.pictures[0].1.clone()));
+    let shared = write_design(&shared).unwrap();
+    let mut files = vec![car.clone(), design.clone(), copy, shared.clone()];
+    let whole = files.len();
     let mut random = Random(0x9e37_79b9_7f4a_7c15);
 
     // Every stretch of 256 bytes once missing, once changed, and the file ending before it: refused by the checksum.
@@ -149,7 +154,7 @@ fn the_game_reads_what_we_write_and_refuses_what_we_refuse() {
     let accidents = files.len();
     // Damage with a right checksum: refused, or read alike.
     for i in 0..4000 {
-        let mut file = if i % 4 == 0 { design.clone() } else { car.clone() };
+        let mut file = if i % 8 == 0 { shared.clone() } else if i % 4 == 0 { design.clone() } else { car.clone() };
         meant_damage(&mut file, &mut random);
         files.push(file);
     }
@@ -158,7 +163,7 @@ fn the_game_reads_what_we_write_and_refuses_what_we_refuse() {
     assert_eq!(theirs.len(), files.len());
     for (i, (file, theirs)) in files.iter().zip(&theirs).enumerate() {
         assert_eq!(ours(file), *theirs, "file {i}: {:?} {:?}", check(file), check_design(file));
-        assert_eq!(theirs.is_some(), i < 2 || (i >= accidents && theirs.is_some()), "file {i}");
+        assert_eq!(theirs.is_some(), i < whole || (i >= accidents && theirs.is_some()), "file {i}");
     }
     let good = theirs[accidents..].iter().flatten().count();
     assert!((200..3800).contains(&good), "{good} of the damaged files are still cars: the test looks at one side only");

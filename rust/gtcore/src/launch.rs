@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::art::Lang;
 use crate::settings::{RendererMode, Settings, write_atomic};
 use crate::{
-    CoreError, Manifest, ResolvedProfile, Result, car_numbers, resolve, sha256_hex,
+    CoreError, Manifest, ResolvedProfile, Result, car_numbers, livery, resolve, sha256_hex,
 };
 
 pub const PROFILE_SCHEMA: &str = "gt.profile.v2";
@@ -658,6 +658,9 @@ pub struct LaunchPlan {
     pub cwd: String,
     /// The game's log, the file to show after a crash.
     pub log: String,
+    /// Where the launcher keeps the cars it painted; only with a mod that has liveries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_dir: Option<String>,
 }
 
 impl LaunchPlan {
@@ -761,6 +764,11 @@ pub fn build_launch_plan(
     if mods_active {
         flag("--mods-enabled", None);
     }
+    let painted = resolved.mods.iter().any(|m| Path::new(&m.path).join(livery::FOLDER).is_dir());
+    let made_dir = painted.then(|| text(&data_root.join("liveries")));
+    if let Some(dir) = &made_dir {
+        flag("--made-dir", Some(dir));
+    }
     // gt_native runs without a window unless told otherwise.
     flag("--window", None);
 
@@ -784,5 +792,6 @@ pub fn build_launch_plan(
         env,
         cwd: text(&paths.game.folder),
         log,
+        made_dir,
     })
 }

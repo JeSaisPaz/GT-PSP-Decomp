@@ -1,6 +1,6 @@
 mod common;
 
-use common::{box_car, box_design};
+use common::{box_car, box_design, copied_car};
 use gtcar::*;
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../runtime/mod/tests/data/");
@@ -31,6 +31,34 @@ fn a_car_survives_its_file() {
     let file = write_design(&design).unwrap();
     assert_eq!(read_design(&file).unwrap(), design);
     assert_eq!(read_design(&std::fs::read(DATA.to_string() + &design_file("box.gtcar", 1)).unwrap()).unwrap(), design);
+}
+
+/// Readers of the first version refuse three things, and nothing else is of a newer one.
+#[test]
+fn what_older_readers_refuse_is_newer() {
+    let newer = |change: &dyn Fn(&mut Car)| {
+        let mut car = box_car();
+        change(&mut car);
+        is_newer(&write(&car).unwrap()).unwrap()
+    };
+    fn material(car: &mut Car, kind: MaterialKind) -> &mut Material {
+        car.materials.iter_mut().find(|m| m.kind == kind).unwrap()
+    }
+    assert!(!newer(&|_| ()));
+    assert!(!newer(&|c| material(c, MaterialKind::Plastic).cut_out = true));
+    assert!(!newer(&|c| material(c, MaterialKind::Paint).two_sided = true));
+    assert!(newer(&|c| material(c, MaterialKind::Paint).cut_out = true));
+    assert!(newer(&|c| material(c, MaterialKind::Rubber).game_light = true));
+    assert!(is_newer(&write(&copied_car()).unwrap()).unwrap());
+
+    let picture = box_design().pictures[0].1.clone();
+    let mut other = (*picture).clone();
+    other.blocks[0] ^= 1;
+    let design = |pictures| is_newer(&write_design(&PaintDesign { pictures }).unwrap()).unwrap();
+    assert!(!design(vec![(0, picture.clone())]));
+    assert!(!design(vec![(0, picture.clone()), (2, other.into())]));
+    assert!(design(vec![(0, picture.clone()), (2, picture)]));
+    assert!(is_newer(b"gtcar").is_err());
 }
 
 /// Each rule by itself, with a reason that names what is wrong.
@@ -74,7 +102,7 @@ fn a_car_that_breaks_a_rule_is_refused() {
     refused("place in its picture", &|c| mesh(c, &|m| m.vertices[0].uv[0] = f32::INFINITY));
     refused("from 0 to 1", &|c| c.materials[0].roughness = 1.5);
     refused("glow", &|c| c.materials[0].glow[2] = -1.0);
-    refused("cut out", &|c| c.materials[0].cut_out = true);
+    refused("cut out", &|c| c.materials[1].cut_out = true);
     refused("right format", &|c| c.materials[0].normal_picture = Some(0));
     refused("not there", &|c| c.materials[0].colour_picture = Some(3));
     refused("smaller sizes", &|c| c.pictures[1].blocks.truncate(16));
@@ -97,6 +125,25 @@ fn a_car_that_breaks_a_rule_is_refused() {
     design.pictures.push(design.pictures[0].clone());
     assert!(write_design(&design).unwrap_err().0.contains("rising"));
     assert!(write_design(&PaintDesign::default()).is_err());
+}
+
+#[test]
+fn a_copy_of_the_games_car_keeps_its_light_and_holes() {
+    let file = write(&copied_car()).unwrap();
+    let back = read(&file).unwrap();
+    assert!(back.materials.iter().all(|m| m.game_light) && back.materials[0].cut_out);
+    assert_eq!(write(&back).unwrap(), file);
+}
+
+/// The same picture on all of the paint is in the file once.
+#[test]
+fn one_picture_does_for_all_paint() {
+    let one = box_design();
+    let mut three = one.clone();
+    three.pictures.extend([2, 5].map(|material| (material, one.pictures[0].1.clone())));
+    let file = write_design(&three).unwrap();
+    assert!(file.len() < write_design(&one).unwrap().len() + 64);
+    assert_eq!(read_design(&file).unwrap(), three);
 }
 
 /// The reasons a player or author may meet, by what happened to the file.

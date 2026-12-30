@@ -10,6 +10,8 @@ use serde::Deserialize;
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
+use crate::Manifest;
+
 /// The most rows one mod may change. The game's largest table has fewer, and each row costs the
 /// start of the game a pass over its table.
 pub const MAX_ROWS: usize = 10_000;
@@ -250,15 +252,35 @@ pub fn changed_cars(patch: &serde_json::Value) -> BTreeSet<(&'static str, String
         .collect()
 }
 
-/// What is wrong with a car model of a mod and the paint designs that belong to it; `read` gives a file of the mod.
-pub fn check_car_model(model: &str, read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
-    let file = read(model).ok_or("the mod has no such file")?;
-    for colour in gtcar::designs(&file).map_err(|why| why.to_string())? {
+/// What is wrong with a car model of a mod, with the simpler one for races if it has one, and with the paint designs that
+/// belong to them; `read` gives a file of the mod.
+pub fn check_car_model(model: &str, manifest: &Manifest, read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
+    if let Some(livery) = crate::livery::made(model) {
+        return crate::livery::check_made(livery, read);
+    }
+    check_one_model(model, manifest, &read(model).ok_or("the mod has no such file")?, &read)?;
+    let race = gtcar::race_file(model);
+    match read(&race) {
+        Some(file) => check_one_model(&race, manifest, &file, &read).map_err(|why| format!("{race}: {why}")),
+        None => Ok(()),
+    }
+}
+
+fn check_one_model(model: &str, manifest: &Manifest, file: &[u8], read: &impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
+    // After it is checked.
+    let fits = |file: &[u8]| if manifest.asks_for(gtcar::SINCE) || gtcar::is_newer(file) == Ok(false) { Ok(()) } else { Err(car_api_message()) };
+    for colour in gtcar::designs(file).map_err(|why| why.to_string())? {
         let design = gtcar::design_file(model, colour);
         let file = read(&design).ok_or_else(|| format!("the mod has no file {design}, a paint design of this car"))?;
-        gtcar::check_design(&file).map_err(|why| format!("{design}: {why}"))?;
+        gtcar::check_design(&file).map_err(|why| why.to_string()).and_then(|()| fits(&file)).map_err(|why| format!("{design}: {why}"))?;
     }
-    Ok(())
+    fits(file)
+}
+
+/// Of a car file that is newer than its mod says.
+pub(crate) fn car_api_message() -> String {
+    let (major, minor) = gtcar::SINCE;
+    format!("mod.toml needs api = \"^{major}.{minor}\" with this file, so that an older GT Beyond says why it cannot use it")
 }
 
 fn groups_of<'a>(patch: &'a serde_json::Value, tables: &'a [&str]) -> impl Iterator<Item = &'a serde_json::Value> {

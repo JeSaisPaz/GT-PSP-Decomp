@@ -218,7 +218,7 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
     })
 }
 
-/// The text of every script and helper at the time of the last `gtmod build`: `{"scripts/main.ts": "<sha256>"}`.
+/// The text of every script, helper and livery at the time of the last `gtmod build`: `{"scripts/main.ts": "<sha256>"}`.
 /// It stays out of the package.
 const BUILT_FROM: &str = "build/built-from.json";
 
@@ -230,6 +230,12 @@ fn script_texts(mod_dir: &Path, manifest: &Manifest) -> Result<BTreeMap<String, 
             if rel.ends_with(".ts") {
                 texts.insert(format!("scripts/{rel}"), crate::sha256_hex(&data));
             }
+        }
+    }
+    let folder = mod_dir.join(crate::livery::FOLDER);
+    if folder.is_dir() {
+        for (rel, data) in walk_regular_files(&folder)?.into_iter().filter(|(rel, _)| rel.ends_with(".toml")) {
+            texts.insert(format!("{}{rel}", crate::livery::FOLDER), crate::sha256_hex(&data));
         }
     }
     if let Some(entry) = &manifest.data_entry {
@@ -260,14 +266,19 @@ fn check_built(mod_dir: &Path, manifest: &Manifest) -> Result<()> {
             return refuse(script, "is not built");
         }
     }
-    // A build of an older gtmod noted nothing, and neither did an unpacked package: then there is nothing to compare.
-    let Ok(noted) = fs::read(mod_dir.join(BUILT_FROM)) else { return Ok(()) };
-    let noted: BTreeMap<String, String> = serde_json::from_slice(&noted).unwrap_or_default();
-    let now = script_texts(mod_dir, manifest)?;
-    match now.keys().chain(noted.keys()).find(|file| now.get(*file) != noted.get(*file)) {
-        Some(file) => refuse(file, "was changed since the last build"),
+    match changed_since_build(mod_dir, manifest)? {
+        Some(file) => refuse(&file, "was changed since the last build"),
         None => Ok(()),
     }
+}
+
+/// A script, helper or livery that is not as `gtmod build` found it; liveries come first.
+pub fn changed_since_build(mod_dir: &Path, manifest: &Manifest) -> Result<Option<String>> {
+    // A build of an older gtmod noted nothing, and neither did an unpacked package: then there is nothing to compare.
+    let Ok(noted) = fs::read(mod_dir.join(BUILT_FROM)) else { return Ok(None) };
+    let noted: BTreeMap<String, String> = serde_json::from_slice(&noted).unwrap_or_default();
+    let now = script_texts(mod_dir, manifest)?;
+    Ok(now.keys().chain(noted.keys()).filter(|file| now.get(*file) != noted.get(*file)).min().cloned())
 }
 
 /// Unpack a `.gtmod` into `dest` (which must not exist or be an empty dir).

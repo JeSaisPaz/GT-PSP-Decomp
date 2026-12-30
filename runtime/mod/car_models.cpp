@@ -35,6 +35,8 @@ constexpr std::uint32_t kBody = 0x20, kBodyFiles = 8, kFiles = 0x68;
 constexpr std::uint32_t kFade = 0x48, kShadowed = 0x4c, kUnder = 0xec, kBrake = 0x64, kPaint = 0x100, kWheel = 0x40, kRadius = 0x2c;
 constexpr std::uint32_t kEngineSpeed = 0x7c /* turns per minute */, kSpeed = 0x90 /* metres per second */, kGear = 0xb8 /* the letter */;
 constexpr float kFullLock = 0.6f;  // radians the front wheels turn at most
+constexpr const char *kRaceModel = ".race.gtcar", *kInRaces = "#race";  // of the game's cars most have another model there
+constexpr const char* kRaceGame = ".race.psp";
 constexpr auto kUnused = std::chrono::seconds(30);  // a model nothing has drawn for so long goes when other cars come
 
 template <class R, class... A>
@@ -71,7 +73,7 @@ struct Car {
   std::array<float, 3> place{};
 };
 CarRenderer g_renderer;
-std::unordered_map<std::string, Named> g_named;  // by the name of the files
+std::unordered_map<std::string, Named> g_named;  // by the name of the files, with kInRaces for a race's own model
 std::unordered_map<std::uint32_t, Car> g_cars;   // by the game's object, as long as it lives
 // Marks live until the game's list is drawn, which is before the next picture's is made.
 std::array<ge::CarMark, 256> g_marks;
@@ -286,7 +288,7 @@ std::uint32_t shadow(std::uint32_t files, std::uint32_t to_camera, bool under) {
     // A ghost keeps the game's: both need the stencil.
     if (ask<float>(owner, kFade) < 0.9f) return 0;
     const Model& model = model_of(*car.named, colour);
-    if (model.failed) return 0;
+    if (model.failed || (model.model != nullptr && model.model->game_light)) return 0;  // of a copy the game has the car itself
     ge::CarMark mark = mark_of(object, owner, car, model, colour, &at<float>(to_camera));
     mark.part = under ? ge::CarMark::kUnder : ge::CarMark::kShadow;
     for (auto& turn : mark.turn) turn = {1, 0, 0, 0, 1, 0, 0, 0, 1};
@@ -301,13 +303,25 @@ std::uint32_t shadow(std::uint32_t files, std::uint32_t to_camera, bool under) {
 void add_car_models(std::span<const tables::CarModelFile> models, std::vector<gt::vfs::Vfs::ModOverride>& files) {
   for (const tables::CarModelFile& model : models)
     for (const auto& [name, like] : model.names) {
-      const std::u8string file(model.file.begin(), model.file.end());
-      g_named[name] = {"mod " + model.mod + ": car " + model.label, sound::packages()[model.mod] / std::filesystem::path(file), {}, {}};
+      const std::u8string packed(model.file.begin(), model.file.end());
+      const std::filesystem::path file = model.made.empty() ? sound::packages()[model.mod] / std::filesystem::path(packed) : model.made;
+      Named& named = g_named[name] = {"mod " + model.mod + ": car " + model.label, file, {}, {}};
+      std::filesystem::path race = named.file;
+      std::error_code error;
+      if (std::filesystem::exists(race.replace_extension(kRaceModel), error)) g_named[name + kInRaces] = {named.car, race, {}, {}};
       for (const char* folder : {"car/race/", "car/hq/", "car/interior/", "car/info/", "wheel/race/", "wheel/hq/"}) {
         gt::vfs::Vfs::ModOverride second;
         second.path = folder + name;
         second.aside = true;
         second.same_as = folder + like;
+        // The bonnet before the driver's eyes is of the game's own car, whose colour a painted car's folder may change.
+        std::filesystem::path painted = named.file;
+        if (std::string_view(folder) == "car/race/" && !model.made.empty() &&
+            std::filesystem::exists(painted.replace_extension(kRaceGame), error)) {
+          std::ifstream in(painted, std::ios::binary);
+          second.bytes.assign(std::istreambuf_iterator<char>(in), {});
+          if (!second.bytes.empty()) second.same_as.clear();
+        }
         files.push_back(std::move(second));
       }
     }
@@ -330,7 +344,9 @@ std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, st
   switch (point) {
     case GT_CAR_LOADED: {
       drop_unused();
-      auto it = g_named.find(&at<char>(b));
+      const std::string name = &at<char>(b);
+      auto it = c == 0 ? g_named.find(name + kInRaces) : g_named.end();
+      if (it == g_named.end()) it = g_named.find(name);
       if (it == g_named.end()) it = g_named.find("*");
       if (it == g_named.end()) return 0;
       g_cars[a] = {};

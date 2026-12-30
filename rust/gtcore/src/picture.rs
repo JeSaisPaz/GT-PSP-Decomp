@@ -14,6 +14,7 @@ pub const MAX_SIDE: u32 = 2048;
 pub const MAX_PICTURES: usize = 1000;
 /// As `kReplacePictureBytes` in `runtime/mod/replace.hpp`.
 pub const MAX_REPLACE_BYTES: usize = 8 << 20;
+pub const MAX_STICKER_BYTES: usize = 4 << 20;
 pub const REPLACE_FOLDER: &str = "pictures/replace/";
 /// The chunk that marks a PNG `gtmod build` made from the SVG beside it.
 const MADE_BY: (&str, &str) = ("Software", "gtmod build");
@@ -73,6 +74,11 @@ pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
 /// The same of a PNG a script does not name, such as a picture of a new car.
 pub fn check_file(bytes: &[u8]) -> Result<(), String> {
     decodes(bytes, MAX_BYTES).map(drop)
+}
+
+/// The same of a sticker of a livery, which the launcher paints with.
+pub fn check_sticker(bytes: &[u8]) -> Result<(), String> {
+    decodes(bytes, MAX_STICKER_BYTES).map(drop)
 }
 
 /// Whether the game takes the picture in place of its own picture `key`; the reason when it does not.

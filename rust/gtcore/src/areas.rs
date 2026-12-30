@@ -9,9 +9,9 @@ use std::path::Path;
 use crate::{picture, sound, texts};
 
 /// Every area, in the order it is shown.
-pub const AREAS: [&str; 14] = [
-    "races", "menus", "race_display", "cars", "career", "physics", "camera", "sound", "storage", "pictures", "sounds",
-    "texts", "tables", "files",
+pub const AREAS: [&str; 15] = [
+    "races", "menus", "race_display", "cars", "career", "physics", "camera", "sound", "storage", "livery", "pictures",
+    "sounds", "texts", "tables", "files",
 ];
 
 /// The library's modules that change something a player notices.
@@ -42,7 +42,7 @@ const READS: [&str; 26] = [
 
 /// Raised whenever the rules of this file would name other areas for the same files, so that the Workshop's server
 /// lists its stored mods again.
-pub const RULES: u32 = 3;
+pub const RULES: u32 = 4;
 
 /// What the argument of a function can reach into other areas, whatever the script shows of it: the race may come
 /// from a text, from the storage or from another mod, and then no field of it is named in the script.
@@ -117,6 +117,7 @@ pub fn add_file(path: &str, bytes: &[u8], found: &mut BTreeSet<&'static str>) {
         Some("pictures") => picture::stem(&path).or_else(|| picture::replace_stem(&path)).map(|_| "pictures"),
         Some("sounds") => sound::file_name(&path).or_else(|| sound::replace_file_name(&path)).or_else(|| sound::engine_name(&path)).map(|_| "sounds"),
         Some("cars") => path.ends_with(".gtcar").then_some("cars"),
+        Some("liveries") => path.ends_with(".toml").then_some("livery"),
         Some("texts") => texts::stem(&path).map(|_| "texts"),
         _ => None,
     };
@@ -206,13 +207,14 @@ mod tests {
             ("pictures/a.png", Vec::new()),
             ("Sounds/a.ogg", Vec::new()),
             ("cars/a.gtcar", Vec::new()),
+            ("Liveries/a.toml", Vec::new()),
             ("texts/en.json", Vec::new()),
             ("build/patches/patches.json", Vec::new()),
             ("GT.VOL/piece/a.gpb", Vec::new()),
             ("icon.png", Vec::new()),
             ("scripts/main.ts", b"gtts:physics::setPhysics".to_vec()),
         ];
-        assert_eq!(areas(&files), ["cars", "pictures", "sounds", "texts", "tables", "files"]);
+        assert_eq!(areas(&files), ["cars", "livery", "pictures", "sounds", "texts", "tables", "files"]);
     }
 
     #[test]

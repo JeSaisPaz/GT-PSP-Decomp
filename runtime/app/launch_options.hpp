@@ -41,6 +41,7 @@ struct LaunchOptions {
     // The game as the launcher starts it: the main menu's second page and what is on it (runtime/mod/parts). The
     // recompiled game and the tools that compare with the disc's go without.
     bool parts = false;
+    std::filesystem::path made_dir;   // --made-dir: the cars the launcher painted for mods' liveries
     std::filesystem::path mods_list;  // --mods-list: what the launcher wrote for the Mods page
     // A profile with mods: their scripts and table patches load, and the natives they report
     // through are installed.

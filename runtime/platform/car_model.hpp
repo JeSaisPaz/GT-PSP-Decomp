@@ -20,7 +20,7 @@ struct CarMaterial {
     float colour[4], glow[3], roughness, metal;
     uint32_t kind, flags;  // of gt::car::Material; flags also has kPictures and the ones after it
     uint32_t unused;
-    enum : uint32_t { kColourPicture = 4, kNormalPicture = 8, kSurfacePicture = 16 };
+    enum : uint32_t { kColourPicture = 4, kNormalPicture = 8, kSurfacePicture = 16, kGameLight = 32 };
 };
 static_assert(sizeof(CarMaterial) == 48);
 
@@ -46,6 +46,7 @@ struct CarModel {
         float angles[2] = {}, values[2] = {0, 1};
     };
 
+    bool game_light = false;                          // a copy of one of the game's cars, lit as those
     std::vector<uint8_t> file, design;                // what the spans below point into
     std::vector<gt::car::Vertex> vertices;
     std::vector<uint32_t> indices;                    // from the first vertex of the car

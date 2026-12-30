@@ -209,6 +209,23 @@ int main() {
           berr.find("larger") != std::string::npos);
   }
 
+  // The cars the launcher painted: the pointer names a folder of the cache, never anything else.
+  {
+    const fs::path cache = base / "liveries";
+    const std::string key(64, 'a');
+    write_file(cache / key / "car.gtcar", "car");
+    write_file(cache / "m.night.txt", key);
+    write_file(cache / "m.gone.txt", std::string(64, 'b'));
+    write_file(cache / "m.up.txt", "../liveries/" + key);
+    write_file(cache / "m.long.txt", key + "\n");
+    write_file(base / "outside.txt", key);
+    CHECK(gt::mod::made_car_folder(cache, "m", "night") == cache / key);
+    for (const char* none : {"gone", "up", "long", "no", "", "../../outside", "Night", "night.txt"})
+      CHECK(gt::mod::made_car_folder(cache, "m", none).empty());
+    CHECK(gt::mod::made_car_folder(cache, "../liveries/m", "night").empty());
+    CHECK(gt::mod::made_car_folder({}, "m", "night").empty());
+  }
+
   // Launch/profile flag compatibility (C16 id+path and B2 path-only forms).
   {
     gt::mod::ProfileLaunchArgs la;

@@ -14,6 +14,7 @@ pub mod engine;
 pub mod installer;
 pub mod job;
 pub mod launch;
+pub mod livery;
 pub mod manifest;
 pub mod package;
 pub mod picture;

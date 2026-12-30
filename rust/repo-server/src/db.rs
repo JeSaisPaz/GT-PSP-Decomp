@@ -1572,13 +1572,22 @@ impl Db {
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
-    /// What the mod changes, and which of its files an approval stands for, from a new scan of the same package.
+    /// What the mod changes, and which of its files an approval stands for, from a new scan of the same package. A livery
+    /// that was a text without meaning when the version was approved is not known by that: an update with it waits.
     pub fn set_scanned(&self, mod_id: &str, version: &str, scan: &ScanReport) -> Result<(), ApiError> {
         let json = |list: serde_json::Result<String>| list.map_err(|_| ApiError::internal("scan"));
         let areas = json(serde_json::to_string(&scan.areas))?;
-        let needs_approval = json(serde_json::to_string(&scan.needs_approval))?;
         let cars = json(serde_json::to_string(&scan.cars))?;
-        self.conn()
+        let conn = self.conn();
+        let noted: HashSet<String> = conn
+            .prepare("SELECT f.value FROM mod_versions v, json_each(v.scan_json, '$.needs_approval') f WHERE v.mod_id = ?1 AND v.version = ?2")
+            .and_then(|mut stmt| stmt.query_map(params![mod_id, version], |r| r.get(0))?.collect())
+            .map_err(db_err)?;
+        // Each is `<sha256>  <file>`.
+        let livery = |file: &str| file.split_once("  ").is_some_and(|(_, name)| name.to_ascii_lowercase().starts_with(gtcore::livery::FOLDER));
+        let known: Vec<&String> = scan.needs_approval.iter().filter(|file| noted.contains(*file) || !livery(file)).collect();
+        let needs_approval = json(serde_json::to_string(&known))?;
+        conn
             .execute(
                 "UPDATE mod_versions SET scan_json =
                      json_set(scan_json, '$.areas', json(?3), '$.areas_rules', ?4, '$.needs_approval', json(?5),

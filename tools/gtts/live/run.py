@@ -21,7 +21,7 @@ The manual's examples in manual/<name>/ are tests too, named manual.<name>: a mo
 mod.toml, pictures/, texts/, sounds/, cars/), expected.txt, and optionally `drive`, words that say what is done:
 settings (press Settings of the test's mod on the page Mods), race (open a race page and leave it), run (some seconds on the course), leave (then leave the race page),
 track (a race and its replay), cars (the mod launches four races, one from each main menu, drawn by the
-graphics card's renderer), engine (the mod launches a race from each main menu: in the first the car sounds as its
+graphics card's renderer), livery (the mod shows a car gtlauncher painted on its page and launches a race with it: the race, its replay and back), engine (the mod launches a race from each main menu: in the first the car sounds as its
 recordings say, half its engine speed in Hz on the gas and 0.65 of it off, in the second it does not; what the mod logs as
 "rpm <n>" is the engine speed), tile (press the first tile of the mods), taps=a,b (buttons on the main menu),
 tiletaps=a,b (after the tile),
@@ -35,7 +35,7 @@ Player, back to the main menu; the tests of gtts:gameplay and gtts:hud also open
 race the mod launched or the one of Single Player; that of openChampionship starts a round on its page and leaves it; those of gtts:physics, gtts:camera and gtts:scene also
 drive that race for 20 s and watch its replay; and those of tiles turn the main menu's page and press the
 first tile. On a page or a question a test opens over the first main menu, `cross`, `down`, `cross`, `circle` are
-pressed. The folders pictures/, texts/, sounds/ and cars/ of a test go into its mod. It compares the log's `[gtts]` lines (without the `event` ones) with
+pressed. The folders pictures/, texts/, sounds/, cars/ and liveries/ of a test go into its mod. It compares the log's `[gtts]` lines (without the `event` ones) with
 expected.txt, line by line; what the test mod said with log() stands there as `log ...`. There, {name} stands for a value: the first use takes it from the log,
 later ones must match it, and {name+5} is that number plus 5. A line ending in ` ...` may go on;
 one ending in ` *` stands for any number of that line, none included.
@@ -200,7 +200,7 @@ def cargo_binary(package, binary):
 def package(folder, mod_id, source, unsafe):
     """A mod folder at `folder` of the scripts and files in `source`; a mod.toml there is used as it is."""
     (folder / 'scripts').mkdir(parents=True)
-    for assets in ('pictures', 'texts', 'sounds', 'cars'):
+    for assets in ('pictures', 'texts', 'sounds', 'cars', 'liveries'):
         if (source / assets).is_dir():
             shutil.copytree(source / assets, folder / assets)
     for script in source.glob('*.ts'):
@@ -375,6 +375,38 @@ def cars_again(game):
         raise Failed('the cars had no models of their own: is there a graphics card, or software Vulkan?')
 
 
+def painted_car(game, folder):
+    """The mod shows a car that gtlauncher painted on its page, whose button launches a race: a picture of the page, the
+    race and its replay."""
+    def shot(name):
+        game.ctl.cmd('render on')
+        game.ctl.run(2_000_000)
+        game.ctl.cmd(f'shot {folder / name}.png')
+        game.ctl.cmd('render off')
+
+    track = 'event menu_open OnboardMeterRoot'
+    shot('page')
+    game.tap('cross')
+    game.wait('event race_start')
+    game.ctl.run(20_000_000)
+    game.tap('cross')
+    game.wait(track)
+    game.ctl.run(15_000_000)
+    shot('race')
+    for button in ('start', 'right', 'right', 'cross'):
+        game.tap(button)
+        game.ctl.run(1_000_000)
+    game.wait(track, 2)
+    game.ctl.run(12_000_000)
+    shot('replay')
+    leave_launched(game)
+    game.ctl.run(3_000_000)
+    text = game.log.read_text(errors='replace')
+    for file in ('car.gtcar', 'car.race.gtcar'):
+        if f': {file}\n' not in text:
+            raise Failed(f'{file} was not drawn: is there a graphics card, or software Vulkan?')
+
+
 def spectrum(samples):
     """How strong each frequency is, by the fast Fourier transform of 2^n samples."""
     if len(samples) == 1:
@@ -504,7 +536,7 @@ def reloads(game, picture, source, installed, gtmod):
         raise Failed(f'no picture found in the race: {answers}')
 
 
-def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False, settings=False, engine=False, cars=False, reload=None):
+def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), tile_taps=(), leave=False, launched=0, finish=False, lose=False, cup=False, settings=False, engine=False, cars=False, livery=False, reload=None):
     """Main menu, Single Player, its exit button, main menu again; with `races` a race page on the way,
     with `starts` the race itself and, without `leave` or `tiles`, no way back, with `tiles` the main menu's next
     page and a press of its first tile at the end, where `starts` runs the race the tile launched."""
@@ -520,6 +552,8 @@ def drive(game, picture, races, tiles, starts=False, on_track=False, taps=(), ti
         return hear_engines(game, picture.parent)
     if cars:
         return cars_again(game)
+    if livery:
+        return painted_car(game, picture.parent)
     if cup:  # its page is open: the next round, left again; the page comes back over Single Player
         game.tap('cross')
         leave_race_page(game, 1)
@@ -624,7 +658,7 @@ def words_plan(words):
     lists = dict(word.split('=', 1) for word in words if '=' in word)
     starts = 'run' in words
     return dict(races=starts or 'race' in words, tiles='tile' in words, starts=starts,
-                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words, settings='settings' in words, engine='engine' in words, cars='cars' in words,
+                on_track='track' in words, leave='leave' in words, finish='finish' in words, lose='lose' in words, cup='cup' in words, settings='settings' in words, engine='engine' in words, cars='cars' in words, livery='livery' in words,
                 reload='reload' in words,
                 taps=lists.get('taps', '').split(',') if 'taps' in lists else (),
                 tile_taps=lists.get('tiletaps', '').split(',') if 'tiletaps' in lists else ())
@@ -672,6 +706,8 @@ def play(folder, source, how, mod_id, mods, options, tools):
     for each, _, unsafe in mods:
         gtlauncher('--profile', 'live', '--install-mod', folder / 'pkg' / each, *(['--grant', each] if unsafe else []),
                    '--enable-mod', each)
+    if any((source / 'liveries').is_dir() for _, source, _ in mods):  # a start paints their cars; `true` for the game
+        run([*launcher[:-2], '--executable', shutil.which('true'), '--profile', 'live', '--launch'], 'gtlauncher --launch')
     plan = json.loads(gtlauncher('--profile', 'live', '--print-launch-plan'))
     for stick in (Path(plan['save_dir']), folder / 'vanilla'):
         shutil.copytree(options.save, stick, dirs_exist_ok=True)
@@ -687,7 +723,7 @@ def play(folder, source, how, mod_id, mods, options, tools):
     if options.code:
         command += ['--code', str(options.code)]
     env = dict(os.environ, **plan['env'], SDL_AUDIODRIVER='dummy')
-    if how.get('cars'):  # only the graphics card's renderer draws them; software Vulkan will do
+    if how.get('cars') or how.get('livery'):  # only the graphics card's renderer draws them; software Vulkan will do
         command.append('--window')
         env['SDL_VIDEODRIVER'] = 'offscreen'
         if (ROOT / 'work/vulkan/root').is_dir():

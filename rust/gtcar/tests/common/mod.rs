@@ -105,6 +105,7 @@ pub fn box_car() -> Car {
         surface_picture: None,
         two_sided: false,
         cut_out: false,
+        game_light: false,
     };
     let dents: Vec<u8> = (0..16 * 8).flat_map(|i| [128 + (i % 16 * 7) as u8, 128 - (i / 16 * 9) as u8, 230, 255]).collect();
     let colour = |name: &str, paint, metallic, design| Colour {
@@ -141,7 +142,18 @@ pub fn box_car() -> Car {
     }
 }
 
+/// The box as a copy of one of the game's cars: lit as those, with holes in its paint.
+#[allow(dead_code)] // not every test that has this file uses it
+pub fn copied_car() -> Car {
+    let mut car = box_car();
+    for material in &mut car.materials {
+        material.game_light = true;
+    }
+    car.materials[PAINT as usize].cut_out = true;
+    car
+}
+
 pub fn box_design() -> PaintDesign {
     let picture = Picture::colour(64, 64, &stripes(64, [250, 200, 0, 255], [0, 0, 0, 0])).unwrap();
-    PaintDesign { pictures: vec![(PAINT, picture)] }
+    PaintDesign { pictures: vec![(PAINT, picture.into())] }
 }

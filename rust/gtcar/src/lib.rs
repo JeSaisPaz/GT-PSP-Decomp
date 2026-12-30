@@ -4,12 +4,17 @@
 //! Metres, +Y up, +Z forward, right-handed: **+X is the car's left**. The origin lies on the ground in the middle
 //! between the four wheels. Triangles are counter-clockwise seen from outside, as in glTF.
 
+use std::sync::Arc;
+
 mod format;
 mod mesh;
 #[cfg(feature = "encode")]
 mod picture;
 
-pub use format::{check, check_design, designs, read, read_design, write, write_design};
+pub use format::{check, check_design, designs, is_newer, read, read_design, write, write_design};
+
+/// The library's version of the first GT Beyond that reads all of the format. Those before refuse what [`is_newer`].
+pub const SINCE: (u64, u64) = (1, 6);
 
 /// A car, as plain data. [`write`] refuses one that breaks a rule of the format and says which.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -138,8 +143,12 @@ pub struct Material {
     pub surface_picture: Option<u32>,
     /// Shown from behind too.
     pub two_sided: bool,
-    /// Nothing is drawn where the colour picture's alpha is under one half (a grille). Not for paint and glass.
+    /// Nothing is drawn where the colour picture's alpha is under one half (a grille). Not for glass.
     pub cut_out: bool,
+    /// Of a copy of one of the game's cars: lit as the game lights its own. Then `colour` answers direct light alone,
+    /// `glow` is light of its own (1: only there while the lamp is on), the highlight, and the answer to light from
+    /// everywhere; `roughness` is 1 / the highlight's exponent, and `metal` how much of the surroundings is added.
+    pub game_light: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,13 +190,18 @@ pub struct Colour {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PaintDesign {
     /// Pictures that take the place of a paint material's colour picture, with that material's place in the car;
-    /// materials in rising order, at least one.
-    pub pictures: Vec<(u32, Picture)>,
+    /// materials in rising order, at least one. All of the paint often has the same one.
+    pub pictures: Vec<(u32, Arc<Picture>)>,
 }
 
 /// The name of the paint design of a colour: `cars/fox.gtcar` and colour 3 give `cars/fox.3.gtpaint`.
 pub fn design_file(car: &str, colour: usize) -> String {
     format!("{}.{colour}.gtpaint", car.strip_suffix(".gtcar").unwrap_or(car))
+}
+
+/// The simpler model of the same car that the game draws in races, beside the model `cars/<id>.gtcar`. It may be missing.
+pub fn race_file(model: &str) -> String {
+    format!("{}.race.gtcar", model.strip_suffix(".gtcar").unwrap_or(model))
 }
 
 // The limits, the same in runtime/mod/gtcar.hpp. Generous until they are measured in a race of four new cars.

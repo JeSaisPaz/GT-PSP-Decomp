@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include <list>
 #include <map>
 #include <set>
 #include <unordered_set>
@@ -87,7 +88,7 @@ bool read_colours(const ContentOp& op, std::vector<Colour>* out, std::string* er
              std::from_chars(rgb.data() + 1, rgb.data() + 7, value, 16).ptr != rgb.data() + 7)
       *error = "colours: " + colour.name + ": colour must be #rrggbb";
     else if (field(op, "colourPicture" + at) != nullptr &&
-             (!safe_relative_path(colour.picture) || !colour.picture.ends_with(".png")))
+             !colour.picture.starts_with(kMade) && (!safe_relative_path(colour.picture) || !colour.picture.ends_with(".png")))
       *error = "colours: " + colour.name + ": picture must be a .png file of the mod";
     if (!error->empty()) return false;
     colour.rgb = (value >> 16) | (value & 0xff00u) | (value & 0xffu) << 16;
@@ -349,15 +350,26 @@ class Engines {
   std::map<std::uint32_t, std::uint32_t> before_;  // engine rows changed by set(): the game's sound
 };
 
+std::filesystem::path made_folder(const ContentOp& op, const std::string& name) {
+  return op.made_car ? op.made_car(name.substr(kMade.size())) : std::filesystem::path();
+}
+
 // Gives the VARIATION rows of a car with a model of its own names of its own for its files.
 void name_model(const ContentOp& op, std::uint32_t car, const std::vector<Bytes*>& rows, Tables& tables, Content& result) {
   const std::string what = "mod " + op.mod_id + ": car " + op.id + ": model: ", file = text_field(op, "model");
-  if (!file.starts_with("cars/") || !file.ends_with(".gtcar") || file.find("..") != std::string::npos) {
+  std::filesystem::path made;
+  if (file.starts_with(kMade)) {
+    if ((made = made_folder(op, file)).empty()) {
+      result.warnings.push_back(what + "the launcher has not painted " + file);
+      return;
+    }
+    made /= "car.gtcar";
+  } else if (!file.starts_with("cars/") || !file.ends_with(".gtcar") || file.find("..") != std::string::npos) {
     result.warnings.push_back(what + "no .gtcar file in the folder cars: " + file);
     return;
   }
   StrTable* strings = tables.strings("UnistrDB");
-  CarModelFile model{op.mod_id, op.id, file, {}};
+  CarModelFile model{op.mod_id, op.id, file, {}, made};
   std::map<std::uint32_t, std::uint32_t> named;  // string of the game's name -> of the new one
   for (const Bytes* row : rows)
     if (!strings || row->size() < 4 || get32(row->data()) >= strings->strings.size()) {
@@ -635,7 +647,7 @@ bool parse_content_patch(const Json& group, std::vector<ContentOp>* out, std::ve
       errors->push_back({"E_PATCH_OP", "gt.content.v1 op needs a row and fields"});
       return false;
     }
-    out->push_back({{}, table->string, row->string, fields->object, {}});
+    out->push_back({{}, table->string, row->string, fields->object, {}, {}});
   }
   return true;
 }
@@ -725,6 +737,7 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
   std::map<std::string, std::string> car_maker;  // new car -> brand it is sold as
   std::map<std::string, int> more_cars;          // brand -> cars added
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> descriptions;  // language -> car, text
+  std::map<std::string, std::map<std::string, std::string>> liveries;  // brand -> mod -> its painted cars
   PartsInfo parts;
   Engines engines(files, tables, result);
   for (const auto& [label, op] : cars) {
@@ -734,6 +747,9 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     if (!valid_label(label, 32)) { fail("an id is 1 to 32 of a-z, 0-9 and _"); continue; }
     if (name.empty() || name.size() > 64) { fail("a name of 1 to 64 bytes is needed"); continue; }
     if (tables.key_of("GENERIC_CAR", label)) { fail("the game has a car of this id"); continue; }
+    const std::string model = text_field(*op, "model");
+    const bool painted = model.starts_with(kMade);
+    if (painted && made_folder(*op, model).empty()) { fail("the launcher has not painted " + model + ", the car is left out"); continue; }
     const auto donor = tables.key_of("GENERIC_CAR", like);
     Bytes generic;
     if (!donor || *donor >= 0x4000 || !read_dbt_row(*tables.dbt("GENERIC_CAR"), *donor, &generic) || generic.size() < 25) {
@@ -892,7 +908,8 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       StrTable* s = tables.strings(strings);
       if (!s) continue;
       const auto id = static_cast<std::uint32_t>(s->strings.size());
-      s->strings.push_back(name);
+      const std::uint32_t donors = get32(row.data());
+      s->strings.push_back(painted && donors < id ? s->strings[donors] + " · " + name : name);
       tables.changed_strings(strings);
       put32(row.data(), id);
       put32(row.data() + 4, id);
@@ -919,6 +936,7 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
       for (const auto& e : tables.idi("TUNER")->entries)
         if (e.row_key == tuner) brand = e.name;
     car_maker[label] = brand;
+    if (painted) liveries[brand][op->mod_id] += (liveries[brand][op->mod_id].empty() ? "" : ",") + label;
     ++more_cars[brand];
     taken[number] = label;
     result.cars.push_back({label, op->mod_id, number, 0, static_cast<std::uint32_t>(variations.size())});
@@ -1001,6 +1019,18 @@ Content apply_content(const std::vector<ContentOp>& ops, const SpecdbSchema& sch
     for (const auto& [label, count] : more_cars) count_cars(label, count);
     files.write(maker_list, Bytes(xml.begin(), xml.end()));
   }
+
+  // A livery is sold where its car is, though the mod says nothing of it; not more often than the mod's other cars.
+  std::list<ContentOp> of_liveries;
+  for (const auto& [maker, mods] : liveries)
+    for (const auto& [mod, sold] : mods) {
+      Json labels, days;
+      labels.type = Json::Type::String;
+      labels.string = sold;
+      days.type = Json::Type::Number;
+      days.number = dealers[maker].empty() ? 2 : 350;
+      dealers[maker].push_back(&of_liveries.emplace_back(ContentOp{mod, "dealer", maker, {{"cars", labels}, {"everyDays", days}}, {}, {}}));
+    }
 
   // Dealers: which cars, and on which of the rotation's days (two days each).
   std::map<std::string, std::pair<std::string, std::uint32_t>> blocks;  // brand -> cardata, step

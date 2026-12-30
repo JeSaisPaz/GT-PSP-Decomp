@@ -184,8 +184,8 @@ const char* check_materials(const Car& car) noexcept {
     return n == kNone || (n < car.pictures.size() && car.pictures[n].format == format);
   };
   for (const Material& m : car.materials) {
-    if (m.kind > MaterialKind::Light || m.flags > 3) return "a material is of an unknown kind";
-    if (m.cut_out() && (m.kind == MaterialKind::Paint || m.kind == MaterialKind::Glass)) return "paint and glass cannot be cut out";
+    if (m.kind > MaterialKind::Light || m.flags > 7) return "a material is of an unknown kind";
+    if (m.cut_out() && m.kind == MaterialKind::Glass) return "glass cannot be cut out";
     if (!within(m.colour, 0.0f, 1.0f) || !within(m.glow, 0.0f, 100.0f) || !within({&m.roughness, 1}, 0.0f, 1.0f) ||
         !within({&m.metal, 1}, 0.0f, 1.0f))
       return "a material has numbers that cannot be";
@@ -225,12 +225,12 @@ const char* read(std::span<const std::uint8_t> file, Design& out) noexcept {
   std::array<std::span<const std::uint8_t>, 3> found;
   if (const char* why = sections(file, kDesignMagic, kDesignSections, found)) return why;
   const Design design{records<std::uint32_t>(found[0]), records<Picture>(found[1]), records<Block>(found[2])};
-  if (design.materials.size() != design.pictures.size()) return "each of its materials needs one picture";
-  for (std::size_t i = 0; i < design.materials.size(); ++i) {
+  if (design.materials.size() != design.pictures.size() && design.pictures.size() != 1) return "each of its materials needs one picture, or all together one";
+  for (std::size_t i = 0; i < design.materials.size(); ++i)
     if (design.materials[i] >= kMaxMaterials || (i > 0 && design.materials[i] <= design.materials[i - 1]))
       return "its materials are not in rising order";
-    if (design.pictures[i].format != PictureFormat::Colour) return "one of its pictures is no colour picture";
-  }
+  for (const Picture& picture : design.pictures)
+    if (picture.format != PictureFormat::Colour) return "one of its pictures is no colour picture";
   if (const char* why = check_pictures(design.pictures, design.blocks.size())) return why;
   out = design;
   return nullptr;

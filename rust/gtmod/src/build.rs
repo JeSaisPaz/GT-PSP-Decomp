@@ -194,20 +194,13 @@ pub fn run_build(args: &[String]) -> (String, i32) {
         return response_fail(Some(mod_info), artifacts, data, diagnostics);
     }
 
+    let mut patches: Vec<PatchGroup> = Vec::new();
     if let Some(entry) = &data_entry {
         let Some(bytes) = compiled.get(entry) else {
-            return response_fail(
-                Some(mod_info),
-                artifacts,
-                data,
-                vec![Diagnostic::simple(
-                    E_COMPILE,
-                    format!("data entry {entry} was not compiled"),
-                )
-                .with_mod(manifest.id.clone())],
-            );
+            let failed = Diagnostic::simple(E_COMPILE, format!("data entry {entry} was not compiled"));
+            return response_fail(Some(mod_info), artifacts, data, vec![failed.with_mod(manifest.id.clone())]);
         };
-        let patches: Vec<PatchGroup> = match run_data_entry(entry, bytes) {
+        patches = match run_data_entry(entry, bytes) {
             Ok(p) => p,
             Err(diags) => {
                 let diags = diags
@@ -218,51 +211,34 @@ pub fn run_build(args: &[String]) -> (String, i32) {
             }
         };
         let mut faults = check_engines(&mod_root, entry, &patches);
-        faults.extend(crate::pictures::check_cars(&mod_root, &patches));
+        faults.extend(crate::pictures::check_cars(&mod_root, &manifest, &patches));
         if !faults.is_empty() {
             let faults = faults.into_iter().map(|d| d.with_mod(manifest.id.clone())).collect();
             return response_fail(Some(mod_info), artifacts, data, faults);
         }
-        if !patches.is_empty() {
-            let patch_file = PatchFile {
-                format: "gt.patches.v1".to_string(),
-                r#mod: manifest.id.clone(),
-                patches: patches.clone(),
-            };
-            let path = mod_root.join("build/patches/patches.json");
-            if let Some(parent) = path.parent() {
-                if let Err(e) = fs::create_dir_all(parent) {
-                    return response_fail(
-                        Some(mod_info),
-                        artifacts,
-                        data,
-                        vec![Diagnostic::simple(
-                            crate::json::E_COMPILER,
-                            format!("cannot create patch directory: {e}"),
-                        )
-                        .with_mod(manifest.id.clone())],
-                    );
-                }
-            }
-            let mut text = serde_json::to_string_pretty(&patch_file).expect("patch file serializes");
-            text.push('\n');
-            if let Err(e) = fs::write(&path, text) {
-                return response_fail(
-                    Some(mod_info),
-                    artifacts,
-                    data,
-                    vec![Diagnostic::simple(
-                        crate::json::E_COMPILER,
-                        format!("cannot write {}: {e}", normalize_rel(&path)),
-                    )
-                    .with_mod(manifest.id.clone())],
-                );
-            }
-            artifacts.patches = Some("build/patches/patches.json".to_string());
-        }
-        data.patch_count = patches.iter().map(|g| g.ops.len()).sum();
-        data.patches = patches;
     }
+    match crate::liveries::cars(&mod_root, &manifest) {
+        Ok(cars) => patches.extend(cars),
+        Err(why) => return response_fail(Some(mod_info), artifacts, data, vec![why.with_mod(manifest.id.clone())]),
+    }
+    if !patches.is_empty() {
+        let patch_file = PatchFile {
+            format: "gt.patches.v1".to_string(),
+            r#mod: manifest.id.clone(),
+            patches: patches.clone(),
+        };
+        let path = mod_root.join("build/patches/patches.json");
+        let mut text = serde_json::to_string_pretty(&patch_file).expect("patch file serializes");
+        text.push('\n');
+        let written = fs::create_dir_all(path.parent().expect("it is in a folder")).and_then(|()| fs::write(&path, text));
+        if let Err(e) = written {
+            let failed = Diagnostic::simple(crate::json::E_COMPILER, format!("cannot write {}: {e}", normalize_rel(&path)));
+            return response_fail(Some(mod_info), artifacts, data, vec![failed.with_mod(manifest.id.clone())]);
+        }
+        artifacts.patches = Some("build/patches/patches.json".to_string());
+    }
+    data.patch_count = patches.iter().map(|g| g.ops.len()).sum();
+    data.patches = patches;
 
     // `pack` refuses what was changed after this.
     if let Err(e) = gtcore::package::note_built_from(&mod_root, &manifest) {

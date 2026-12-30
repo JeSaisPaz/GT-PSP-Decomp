@@ -15,6 +15,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <string>
@@ -35,7 +36,12 @@ struct ContentOp {
   std::vector<std::pair<std::string, Json>> fields;
   // A file of the mod's folder (a maker's logo).
   std::function<bool(const std::string&, std::vector<std::uint8_t>*)> read_asset;
+  // The folder of the car the launcher painted for a livery of the mod, "" when there is none.
+  std::function<std::filesystem::path(const std::string&)> made_car;
 };
+
+// A model or picture made:<livery> is not the mod's file but one the launcher painted (rust/launcher liveries.rs).
+inline constexpr std::string_view kMade = "made:";
 
 struct Image {
   std::uint32_t width = 0, height = 0;
@@ -63,6 +69,7 @@ struct CarPictures {
 struct CarModelFile {
   std::string mod, label, file;  // `file`: cars/<name>.gtcar in the mod's folder
   std::vector<std::pair<std::string, std::string>> names;
+  std::filesystem::path made;  // the file itself, for one the launcher painted
 };
 
 inline constexpr std::size_t kCarColours = 32;  // the save keeps a car's colours as 32 bytes

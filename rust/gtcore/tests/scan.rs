@@ -430,6 +430,36 @@ fn a_plain_wav_in_sounds_is_no_game_file_and_a_bad_sound_is_refused() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// The test car with holes in its paint, which GT Beyond before 1.6 of the library refuses.
+fn newer_car(data: &Path) -> Vec<u8> {
+    let mut car = gtcar::read(&fs::read(data.join("box.gtcar")).unwrap()).unwrap();
+    car.materials.iter_mut().find(|m| m.kind == gtcar::MaterialKind::Paint).unwrap().cut_out = true;
+    gtcar::write(&car).unwrap()
+}
+
+#[test]
+fn a_car_an_older_game_refuses_needs_the_api_that_says_so() {
+    let data = repo_root().join("runtime/mod/tests/data");
+    let (newer, plain, paint) = (newer_car(&data), fs::read(data.join("box.gtcar")).unwrap(), fs::read(data.join("box.1.gtpaint")).unwrap());
+    let root = temp_dir("newer-cars");
+    let dir = write_mod(&root, &[("cars/box.gtcar", &plain), ("cars/box.1.gtpaint", &paint), ("cars/box.race.gtcar", &plain), ("cars/box.race.1.gtpaint", &paint)]);
+    let found = |api: &str| {
+        fs::write(dir.join("mod.toml"), format!("{}source = \"our own test car\"\n", MANIFEST.replace("^1", api))).unwrap();
+        scan_mod_dir(&dir).unwrap().violations.into_iter().map(|v| (v.code, v.path)).collect::<Vec<_>>()
+    };
+    assert_eq!(found("^1"), []);
+    fs::write(dir.join("cars/box.race.gtcar"), newer).unwrap();
+    for api in ["^1", "^1.4", ">=1.3, <2"] {
+        assert_eq!(found(api), [(E_SCAN_CAR.to_string(), "cars/box.race.gtcar".to_string())], "{api}");
+    }
+    for api in ["^1.6", "~1.6", ">=1.6, <3"] {
+        assert_eq!(found(api), [], "{api}");
+    }
+    // This library is no 1.7: that is refused for itself.
+    assert!(found("^1.7").iter().all(|(code, _)| code != E_SCAN_CAR));
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn a_car_model_is_accepted_and_a_damaged_one_refused() {
     let data = repo_root().join("runtime/mod/tests/data");

@@ -1,6 +1,7 @@
 // C4 tests: multi-mod disjoint merge, overlap conflicts (last wins),
 // whole-file override vs record patch conflict, grouped patch files,
 // zero-patch empty output, VFS override layout delivery.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -486,6 +487,48 @@ static void test() {
     }
     const MergeResult changed = run(files, {change});
     CHECK(changed.content.models.size() == 1 && name_in(changed, 1) == std::set<std::string>{"gm000100"});
+  }
+  // A livery's car: painted by the launcher, called like its donor and the livery, and sold by the donor's brand.
+  {
+    const auto car = [](const std::string& id, const std::string& livery) {
+      return R"({"row":")" + id + R"(","fields":{"like":"donor","name":"Night","model":"made:)" + livery + R"(","colourName0":"Night","colourRgb0":"#102030","colourPicture0":"made:)" + livery + "\"}}";
+    };
+    const auto cars = [](const std::string& ops, const std::string& more = "") {
+      return R"({"format":"gt.patches.v1","patches":[{"format":"gt.content.v1","table":"car","ops":[)" + ops + "]}" + more + "]}";
+    };
+    PatchModInput painted;
+    painted.mod_id = "paint";
+    painted.made_car = [](const std::string& livery) { return livery == "night" ? std::filesystem::path("/made/key") : std::filesystem::path(); };
+    painted.patch_files.push_back({"cars.json", cars(car("l_night", "night") + "," + car("l_gone", "gone"))});
+    const auto names = [](const MergeResult& r) {
+      StrTable t;
+      std::vector<TableError> e;
+      const TableOverride* strings = find_override(r, kDb + "american_StrDB.sdb");
+      CHECK(strings && parse_sdb(strings->bytes, &t, &e));
+      return t.strings;
+    };
+    const std::string sold = "textdata/gt5m/buy_car/cardata/acme_gtmod.xml", days = "textdata/gt5m/buy_car/carsetlist000.xml";
+    const MergeResult r = run(files, {painted});
+    CHECK(warned(r, "mod paint: car l_gone", "made:gone") && r.content.warnings.size() == 1);
+    CHECK(r.content.cars.size() == 3 && r.content.models.size() == 1);
+    if (r.content.models.size() == 1)
+      CHECK(r.content.models[0].label == "l_night" && r.content.models[0].made == std::filesystem::path("/made/key/car.gtcar"));
+    const auto all = names(r);
+    CHECK(std::find(all.begin(), all.end(), "Donor · Night") != all.end());
+    CHECK(text_of(r, sold).find("l_night") != std::string::npos && text_of(r, sold).find("l_gone") == std::string::npos);
+    CHECK(text_of(r, days).find("acme_gtmod") != std::string::npos);
+
+    // What the mod's own dealer sells, and when, stays as it says.
+    PatchModInput dealer = painted;
+    dealer.patch_files = {{"cars.json", cars(car("l_night", "night") + R"(,{"row":"plain","fields":{"like":"donor","name":"Plain"}})",
+                                             R"(,{"format":"gt.content.v1","table":"dealer","ops":[{"row":"acme","fields":{"cars":"my_acme","everyDays":4}}]})")}};
+    const std::string list = text_of(run(files, {dealer}), sold);
+    CHECK(list.find("my_acme") != std::string::npos && list.find("l_night") != std::string::npos && list.find("plain") == std::string::npos);
+
+    // Without the launcher's folder no car of a livery is there, and nothing is sold.
+    painted.made_car = nullptr;
+    const MergeResult none = run(files, {painted});
+    CHECK(none.content.warnings.size() == 2 && none.content.models.empty() && text_of(none, sold).find("l_night") == std::string::npos);
   }
   // One mod gives a car of the game a model, another an engine, or one mod does both one after the other: it has both.
   {

@@ -72,7 +72,7 @@ add_custom_command(
     COMMENT "Compiling ge.frag (framebuffer fetch) to SPIR-V"
     VERBATIM)
 list(APPEND _spv_files "${_ge_fetch_out}")
-foreach(_variant "gpu_ge.vert" "gpu_ge.vert:READY" "gpu_ge.frag" "gpu_car.vert" "gpu_car.frag")
+foreach(_variant "gpu_ge.vert" "gpu_ge.vert:READY" "gpu_ge.vert:CAR" "gpu_ge.frag" "gpu_ge.frag:CAR" "gpu_car.vert" "gpu_car.frag" "gpu_track.vert" "gpu_track.vert:SHADOW" "gpu_track.frag" "gpu_track.frag:SHADOW" "gpu_track_sky.vert" "gpu_track_sky.frag" "gpu_track_halo.vert" "gpu_track_halo.frag")
     string(REPLACE ":" ";" _parts "${_variant}")
     list(GET _parts 0 _file)
     string(REPLACE ":" "_" _name "${_variant}")
@@ -84,7 +84,7 @@ foreach(_variant "gpu_ge.vert" "gpu_ge.vert:READY" "gpu_ge.frag" "gpu_car.vert" 
     add_custom_command(
         OUTPUT "${_spv_dir}/${_name}.spv"
         COMMAND "${GLSLANG_VALIDATOR}" -V --target-env vulkan1.1 ${_define} -o "${_spv_dir}/${_name}.spv" "${_shader_dir}/${_file}"
-        DEPENDS "${_shader_dir}/${_file}" "${_shader_dir}/gpu_ge_draw.glsl"
+        DEPENDS "${_shader_dir}/${_file}" "${_shader_dir}/gpu_ge_draw.glsl" "${_shader_dir}/gpu_car_light.glsl" "${_shader_dir}/gpu_track.glsl"
         COMMENT "Compiling ${_name} to SPIR-V"
         VERBATIM)
     list(APPEND _spv_files "${_spv_dir}/${_name}.spv")
@@ -100,7 +100,10 @@ foreach(_pass EDGES WEIGHTS BRIGHT BLUR FINAL)
     list(APPEND _spv_files "${_out}")
     list(APPEND _post_spv "Post_${_pass}=${_out}")
 endforeach()
-set(_gpu_ge_spv "GpuGeVertex=${_spv_dir}/gpu_ge.vert.spv;GpuGeReadyVertex=${_spv_dir}/gpu_ge.vert_READY.spv;GpuGeFragment=${_spv_dir}/gpu_ge.frag.spv;GpuCarVertex=${_spv_dir}/gpu_car.vert.spv;GpuCarFragment=${_spv_dir}/gpu_car.frag.spv")
+set(_gpu_ge_spv "GpuGeVertex=${_spv_dir}/gpu_ge.vert.spv;GpuGeReadyVertex=${_spv_dir}/gpu_ge.vert_READY.spv;GpuGeFragment=${_spv_dir}/gpu_ge.frag.spv;GpuGeCarVertex=${_spv_dir}/gpu_ge.vert_CAR.spv;GpuGeCarFragment=${_spv_dir}/gpu_ge.frag_CAR.spv;GpuCarVertex=${_spv_dir}/gpu_car.vert.spv;GpuCarFragment=${_spv_dir}/gpu_car.frag.spv")
+list(APPEND _gpu_ge_spv "GpuTrackVertex=${_spv_dir}/gpu_track.vert.spv" "GpuTrackShadowVertex=${_spv_dir}/gpu_track.vert_SHADOW.spv" "GpuTrackFragment=${_spv_dir}/gpu_track.frag.spv"
+    "GpuTrackShadowFragment=${_spv_dir}/gpu_track.frag_SHADOW.spv" "GpuTrackSkyVertex=${_spv_dir}/gpu_track_sky.vert.spv" "GpuTrackSkyFragment=${_spv_dir}/gpu_track_sky.frag.spv"
+    "GpuTrackHaloVertex=${_spv_dir}/gpu_track_halo.vert.spv" "GpuTrackHaloFragment=${_spv_dir}/gpu_track_halo.frag.spv")
 set(_ge_vert_spv "GeVertex=${_spv_dir}/ge.vert.spv")
 set(_ge_frag_spv "GeFragment=${_spv_dir}/ge.frag.spv")
 set(_ge_fetch_frag_spv "GeFetchFragment=${_spv_dir}/ge_fetch.frag.spv")
@@ -126,8 +129,11 @@ add_library(platform STATIC
     backend.cpp
     gpu_ge.cpp
     gpu_ge_motion.cpp
+    gpu_track.cpp
+    track_model.cpp
     car_model.cpp
     ../mod/gtcar.cpp
+    ../mod/gttrack.cpp
     pc_settings.cpp
     "${_shader_header}"
 )
@@ -143,7 +149,7 @@ target_link_libraries(platform PUBLIC SDL3::SDL3 Threads::Threads ge)
 if(UNIX AND NOT APPLE)
     target_link_libraries(platform PUBLIC ${CMAKE_DL_LIBS} m)
 endif()
-set_source_files_properties(backend.cpp gpu_ge.cpp PROPERTIES OBJECT_DEPENDS "${_shader_header}")
+set_source_files_properties(backend.cpp gpu_ge.cpp gpu_track.cpp PROPERTIES OBJECT_DEPENDS "${_shader_header}")
 
 add_executable(platform_smoke platform_smoke.cpp)
 target_link_libraries(platform_smoke PRIVATE platform)
@@ -151,6 +157,9 @@ target_link_libraries(platform_smoke PRIVATE platform)
 add_executable(platform_tests platform_tests.cpp)
 target_compile_definitions(platform_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(platform_tests PRIVATE platform)
+
+add_executable(track_tests track_tests.cpp ../mod/track_scenery.cpp)
+target_link_libraries(track_tests PRIVATE platform)
 
 # No SDL: gt_headless and gt_native's HLE compile pc_settings.cpp themselves.
 add_executable(pc_settings_tests pc_settings_tests.cpp pc_settings.cpp)
@@ -180,6 +189,9 @@ if(BUILD_TESTING OR GT_ALWAYS_ADD_TESTS)
     include(CTest)
     add_test(NAME platform_tests COMMAND platform_tests)
     set_tests_properties(platform_tests PROPERTIES
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEODRIVER=offscreen")
+    add_test(NAME track_tests COMMAND track_tests)
+    set_tests_properties(track_tests PROPERTIES SKIP_RETURN_CODE 77
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEODRIVER=offscreen")
     add_test(NAME platform_smoke_headless COMMAND platform_smoke --headless)
     set_tests_properties(platform_smoke_headless PROPERTIES

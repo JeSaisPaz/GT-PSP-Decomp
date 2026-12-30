@@ -414,6 +414,7 @@ struct GeEngine::Impl {
         case 0x11:
             car = data != 0 && car_mark_ptr && *car_mark_ptr ? (*car_mark_ptr)(data) : nullptr;
             car_drawn = false;
+            if (data == 0 && backend != nullptr) backend->end_car();
             return;
         case 0x05: case 0x06: ctx.cmd[op] = word; ++stats.patches; return;
         case 0x07: ctx.cmd[op] = word; bounding_box(data & 0xFFFFu); return;

@@ -10,5 +10,6 @@
   "go": "To the track",
   "go_help": "The car stands at the start line and the photo mode opens",
   "no_car": "There is no such car in your garage.",
+  "no_replay": "You have no saved replay. Save one after a race.",
   "not_here": "This car does not drive on dirt or snow. Please choose another car or course."
 }

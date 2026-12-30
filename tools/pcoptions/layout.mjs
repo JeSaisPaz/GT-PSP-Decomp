@@ -20,6 +20,8 @@ export const ROWS = [
   ['Bloom', 'bloom', 0, 5],
   ['Vignette', 'vignette', 1, 5],
   ['HdArt', 'hdArt', 0, 6],
+  ['TrackDetail', 'trackDetail', 1, 6],
+  ['CarLighting', 'carLighting', 0, 7],
 ];
 // Longer than the page's 185 pixels: its ScrollClip scrolls with the cursor.
 const TOP = 20, LINE = 36, LINES = 1 + Math.max(...ROWS.map((r) => r[3]));

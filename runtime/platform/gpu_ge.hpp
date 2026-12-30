@@ -6,6 +6,7 @@
 #include "core/guest.hpp"
 #include "ge/backend.hpp"
 #include "platform/car_model.hpp"
+#include "platform/track_model.hpp"
 #include "platform/window.hpp"
 
 #include <cstdint>
@@ -17,6 +18,12 @@
 #include <vector>
 
 namespace gt::platform {
+
+// Of a mod's track. Ready: all its models are on the card, the largest sizes of its pictures may still follow. Failed: it
+// cannot be drawn, and nothing is in its place.
+enum class TrackState : uint8_t { None, Loading, Ready, Failed };
+// Why no race can start on it: this look, card or file cannot show it.
+enum class TrackRefusal : uint8_t { None, NeedsEnhanced, NoBlocks, TooLittleMemory, Unreadable, NotInstalled };
 
 struct GpuGeStats {
     uint32_t draws = 0, batches = 0, triangles = 0, uploads = 0;  // since the last submit
@@ -76,10 +83,18 @@ public:
     void draw_ge(ge::Primitive prim, const ge::GeVertex* vertices, uint32_t count) override;
     void draw_ge_source(ge::Primitive prim, const ge::GeVertexSource* source, uint32_t count) override;
     bool draw_car(const ge::CarMark& mark, const ge::GeVertexSource& first) override;
+    void end_car() override;
     // CarMark::model for this one from now on; 0, and why, when the card cannot hold it. It is copied there over the next
     // frames, and until then no car is drawn for it.
     uint32_t add_car(std::shared_ptr<const CarModel> model, std::string& why);
     void drop_car(uint32_t number);  // nothing is drawn with it any more
+    // The mod's track that is drawn where the game's list has its mark (rust/trackmake); null: none. It is read over the
+    // next frames in the background, and its memory comes back some frames after it is taken away.
+    void set_track(std::shared_ptr<const TrackModel> track);
+    TrackRefusal track_refusal(const gt::track::Table& table) const;  // by its sums, before a byte is read
+    void set_track_detail(TrackDetail detail);
+    TrackState track_state(std::string* why = nullptr) const;
+    uint64_t track_bytes() const;  // of the card's memory, those on their way out included
     void clear(const ge::ClearDesc& desc) override;
     void copy(const ge::CopyDesc& desc) override;
     // Submits everything drawn since the last call and shows the framebuffer at disp_addr. Does not wait for the

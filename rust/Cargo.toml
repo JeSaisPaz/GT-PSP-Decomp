@@ -1,15 +1,23 @@
 [workspace]
 resolver = "3"
-members = ["carmesh", "carpaint", "carread", "carrender", "gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart"]
+members = ["carmesh", "carpaint", "carread", "carrender", "gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart", "gttrack", "trackmake", "sandbox", "discbox"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "LicenseRef-MITNC-1.0"
 rust-version = "1.99"
 
 # The disc check hashes 1 GB; unoptimised SHA-256 takes minutes in a debug build.
 [profile.dev.package.sha2]
+opt-level = 3
+
+# The converter's box: interpreting and encoding pictures take minutes in a debug build.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.texture-compressor]
+opt-level = 3
+[profile.dev.package.gtcar]
 opt-level = 3
 
 # A faster blur; see its Cargo.toml.

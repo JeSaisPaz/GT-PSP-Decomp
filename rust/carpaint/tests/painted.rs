@@ -6,7 +6,7 @@ use std::path::Path;
 
 use carmesh::{Model, Part, Triangle};
 use carpaint::{
-    Layer, Paint, PaintDesign, PaintedCar, Shape, bake_image, copied, cover, dressed, flat, has_pictures, has_primers, laid_out, lost_holes, mark_copy, paint_of, painted_car, shows_colour,
+    Layer, PAINTER, Paint, PaintDesign, PaintedCar, Shape, bake_image, copied, cover, dressed, flat, has_pictures, has_primers, laid_out, lost_holes, mark_copy, paint_of, painted_car, shows_colour,
 };
 use carread::{Colour, GameCar, ImportedCar, ImportedModel, Wheel};
 use serde_json::json;
@@ -124,11 +124,12 @@ fn the_same_livery_gives_the_same_bytes() {
     let one = painted(true);
     assert_eq!(one, painted(true));
     let mut sum = Sha256::new();
-    for file in [&one.model, &one.paints[0].1, &one.race_model, &one.race_paints[0].1, &one.picture] {
+    for file in [&one.model, &one.paints[0].1, one.race_model.as_ref().unwrap(), &one.race_paints[0].1, &one.picture] {
         sum.update(file);
     }
     let sum: String = sum.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    assert_eq!(sum, "9fbe00fe794b337043665235583e24f341d455a84770a39b7c76f6c933f6fed1");
+    let known = (5, "5937e7786737ad2f6c5c9b561193d99d2788d4a6ff33352199029496d2ef681f");
+    assert_eq!((PAINTER, &*sum), known, "other files than before: raise PAINTER with the sum, or players keep the old ones");
 }
 
 #[test]
@@ -139,7 +140,7 @@ fn menus_and_races_get_a_whole_car_each() {
         assert!(car.colours.len() == 1 && car.colours[0].design && car.materials.iter().all(|m| m.game_light || m.colour_picture.is_none()));
         car.parts.iter().filter(|p| p.kind == gtcar::PartKind::Body).flat_map(|p| &p.levels[0]).flat_map(|m| &m.vertices).map(|v| v.position[1]).fold(0.0, f32::max)
     };
-    assert!((top(&made.model) - 1.2).abs() < 1e-3 && (top(&made.race_model) - 1.4).abs() < 1e-3);
+    assert!((top(&made.model) - 1.2).abs() < 1e-3 && (top(made.race_model.as_ref().unwrap()) - 1.4).abs() < 1e-3);
     assert_eq!((made.paints.len(), made.race_paints.len()), (1, 1));
     assert_eq!(made.paints[0].0, ".0.gtpaint");
     assert!(made.picture.starts_with(b"\x89PNG"));

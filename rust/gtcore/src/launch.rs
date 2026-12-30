@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::art::Lang;
 use crate::settings::{RendererMode, Settings, write_atomic};
 use crate::{
-    CoreError, Manifest, ResolvedProfile, Result, car_numbers, livery, resolve, sha256_hex,
+    CoreError, Manifest, ResolvedProfile, Result, car_numbers, livery, resolve, sha256_hex, track,
 };
 
 pub const PROFILE_SCHEMA: &str = "gt.profile.v2";
@@ -640,6 +640,86 @@ pub struct LaunchPaths {
     pub game: GameFiles,
 }
 
+/// A mod of the preset that is not in the game this time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOut {
+    pub mod_id: String,
+    pub name: String,
+    #[serde(flatten)]
+    pub why: WhyLeftOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "snake_case")]
+pub enum WhyLeftOut {
+    NotInstalled,
+    /// `other` is the name of the mod it needs that is not on, or its id if it is not installed.
+    Needs { other: String },
+    /// Its `api` asks for a newer library than this one, or for an older.
+    NewerApi,
+    OlderApi,
+    /// No image of the disc of `game` was picked; asked again next time.
+    NoDisc { game: String },
+    /// The image is of a disc the mod does not know: what was found and the labels of what it knows.
+    UnknownDisc { title: String, region: String, version: String, knows: Vec<String> },
+    /// The converter failed; `message` are its words or ours. Tried again when the player asks or something changes.
+    Convert { code: String, message: String },
+    /// Megabytes the conversion needs at most and that are free.
+    DiskFull { need: u64, free: u64 },
+    /// The player cancelled the conversion.
+    ConvertCancelled,
+}
+
+impl WhyLeftOut {
+    /// The player chose this himself just now: he is not asked whether to play without the mod.
+    pub fn chosen(&self) -> bool {
+        matches!(self, Self::NoDisc { .. } | Self::ConvertCancelled)
+    }
+}
+
+impl std::fmt::Display for LeftOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = &self.name;
+        match &self.why {
+            WhyLeftOut::NotInstalled => write!(f, "{name} is not installed"),
+            WhyLeftOut::Needs { other } => write!(f, "{name} needs the mod {other}, which is not on"),
+            WhyLeftOut::NewerApi => write!(f, "{name} needs a newer GT Beyond"),
+            WhyLeftOut::OlderApi => write!(f, "{name} was made for an older GT Beyond and needs an update"),
+            WhyLeftOut::NoDisc { game } => write!(f, "{name} needs the disc image of {game}"),
+            WhyLeftOut::UnknownDisc { title, region, version, knows } => {
+                write!(f, "{name} does not know this disc ({title}, {region}, {version}); it knows: {}", knows.join(", "))
+            }
+            WhyLeftOut::Convert { code, message } => write!(f, "{name} could not be converted: {message} ({code})"),
+            WhyLeftOut::DiskFull { need, free } => {
+                write!(f, "{name} needs {need} MB on this disk to convert, and {free} MB are free")
+            }
+            WhyLeftOut::ConvertCancelled => write!(f, "{name}: converting was cancelled"),
+        }
+    }
+}
+
+/// Takes the mods out that are for another version of the library, those that need one that is not among them, and those that
+/// need them. `name`: what a mod that is not on is called.
+pub fn leave_out(manifests: &mut Vec<Manifest>, name: impl Fn(&str) -> String) -> Vec<LeftOut> {
+    let mut left = Vec::new();
+    manifests.retain(|one| {
+        let fits = one.check_api().is_ok();
+        if !fits {
+            let why = if one.is_for_newer() { WhyLeftOut::NewerApi } else { WhyLeftOut::OlderApi };
+            left.push(LeftOut { mod_id: one.id.clone(), name: one.name.clone(), why });
+        }
+        fits
+    });
+    while let Some((at, needs)) = manifests.iter().enumerate().find_map(|(at, one)| {
+        let needs = one.depends.iter().find(|id| manifests.iter().all(|other| other.id != **id))?;
+        Some((at, name(needs)))
+    }) {
+        let out = manifests.remove(at);
+        left.push(LeftOut { mod_id: out.id, name: out.name, why: WhyLeftOut::Needs { other: needs } });
+    }
+    left
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaunchPlan {
     pub schema: String,
@@ -661,6 +741,11 @@ pub struct LaunchPlan {
     /// Where the launcher keeps the cars it painted; only with a mod that has liveries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_dir: Option<String>,
+    /// Where it keeps the game's files of mods' tracks (`trackprep`); only with a mod that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<LeftOut>,
 }
 
 impl LaunchPlan {
@@ -769,6 +854,13 @@ pub fn build_launch_plan(
     if let Some(dir) = &made_dir {
         flag("--made-dir", Some(dir));
     }
+    let with_tracks = resolved.mods.iter().any(|m| {
+        [Some(&m.path), m.converted.as_ref()].into_iter().flatten().any(|folder| Path::new(folder).join(track::FOLDER).is_dir())
+    });
+    let tracks_dir = with_tracks.then(|| text(&data_root.join("tracks")));
+    if let Some(dir) = &tracks_dir {
+        flag("--tracks-dir", Some(dir));
+    }
     // gt_native runs without a window unless told otherwise.
     flag("--window", None);
 
@@ -793,5 +885,7 @@ pub fn build_launch_plan(
         cwd: text(&paths.game.folder),
         log,
         made_dir,
+        tracks_dir,
+        left_out: Vec::new(),
     })
 }

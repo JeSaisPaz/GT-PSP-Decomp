@@ -10,5 +10,6 @@
   "go": "Para a pista",
   "go_help": "O carro espera na linha de partida e o modo foto abre",
   "no_car": "Esse carro não está na sua garagem.",
+  "no_replay": "Não tem nenhuma repetição guardada. Guarde uma depois de uma corrida.",
   "not_here": "Este carro não corre em terra ou neve. Escolha outro carro ou circuito."
 }

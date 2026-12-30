@@ -46,6 +46,10 @@ let gtts_exec!: any;
 let gtts_bgm_play!: any;
 let gtts_bgm_stop!: any;
 let gtts_bgm_fade!: any;
+let gtts_create_trial!: any;
+let gtts_create_drift!: any;
+let s41!: AdhocVal;
+let s42!: AdhocVal;
 let s100!: AdhocVal;
 export {};
 // The library's scripts, as tools/gtts/prelude.mjs lists them.
@@ -225,9 +229,27 @@ __pushStmt(null);
 __pushStmt(null);
 __rawFunctionDefine("createSingleRace", (course: any, entry_num: any, laps: any, ai_skill: any, enemy_lv: any, boost_lv: any, penalty_level: any, prize_table: any, one_make: any) => {
   let race!: any;
-  race = gtts_create_single_race(course, entry_num, laps, ai_skill, enemy_lv, boost_lv, penalty_level, prize_table, one_make);
+  race = gtts_create_single_race(course, entry_num, __var("gtts:launch::lapsOn", 1)(course, laps), ai_skill, enemy_lv, boost_lv, penalty_level, prize_table, one_make);
   __var("gtts:gameplay::change", 0)(race);
   return race;
+});
+// The trials, which begin and end otherwise on a road from A to B.
+__static("gtts_create_trial");
+__storeVarSymsPop(["gtts_create_trial", "gtts_create_trial"], 41, __var("main::GamePlan::createTimeAttack", 42));
+__pushStmt(null);
+__rawFunctionDefine("createTimeAttack", (course: any) => {
+  let made!: any;
+  made = gtts_create_trial(course);
+  __var("gtts:launch::trial", 0)(made, course);
+  return made;
+});
+__static("gtts_create_drift");
+__storeVarSymsPop(["gtts_create_drift", "gtts_create_drift"], 43, __var("main::GamePlan::createDriftAttack", 44));
+__pushStmt(null);
+__pushStmt(null);
+__pushStmt(null);
+__rawFunctionDefine("createDriftAttack", (course: any, layout: any, endless: any) => {
+  return gtts_create_drift(course, layout, __var("gtts:launch::wholeLaps", 0)(course, endless));
 });
 __state(0);
 // The career as the game writes it.
@@ -236,16 +258,26 @@ __static("gtts_save_data");
 __storeVarSymsPop(["gtts_save_data", "gtts_save_data"], 26, __var("main::GlobalStatus::getToBeSavedData", 27));
 __pushStmt(null);
 __rawFunctionDefine("getToBeSavedData", (status: any) => {
+  let data!: any;
   __var("gtts:events::saving", 0)();
-  return gtts_save_data(status);
+  __var("gtts:launch::lapsSaved", 1)();
+  data = gtts_save_data(status);
+  __var("gtts:launch::lapsSaved", 1)();
+  return data;
 });
 // Another career takes the place of this one: at the start, or when the player loads his save from the menu.
 __static("gtts_load_data");
 __storeVarSymsPop(["gtts_load_data", "gtts_load_data"], 29, __var("main::GlobalStatus::setLoadedData", 30));
 __pushStmt(null);
 __rawFunctionDefine("setLoadedData", (loaded: any) => {
+  let done!: any;
   __var("gtts:events::careerGoes", 0)();
-  return gtts_load_data(loaded);
+  __var("gtts:launch::lapsGone", 1)();
+  done = gtts_load_data(loaded);
+  if (done) {
+    __var("gtts:events::careerComes", 1)();
+  }
+  return done;
 });
 __state(0);
 // The race screen: the game's script runs it through GameSequence::executeRace and leaves nothing

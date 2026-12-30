@@ -3,6 +3,7 @@
 #include "app/save_list_view.hpp"
 #include "core/core.hpp"
 #include "ge/ge.hpp"
+#include "mod/car_models.hpp"
 #include "mod/menu_mouse.hpp"
 #include "hle/savedata_list.hpp"
 #include "platform/input.hpp"
@@ -163,6 +164,8 @@ bool NativeWindow::begin_frame()
             const auto &s = pc_->settings();
             gpu_->set_effects({static_cast<platform::GpuGe::Antialiasing>(s.antialiasing), s.colour_grade != 0,
                                s.bloom != 0, s.vignette != 0, photo ? photo->look() : platform::GpuGe::Look{}});
+            gpu_->set_track_detail(s.track_detail != 0 ? platform::TrackDetail::Lower : platform::TrackDetail::Full);
+            gt::mod::g_modern_cars = s.car_lighting != 0;
         }
     }
     const platform::Window::Mouse mouse = window_.take_mouse();

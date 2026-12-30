@@ -1,5 +1,6 @@
 #include "mod/script_values.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <vector>
 
@@ -180,6 +181,75 @@ struct Writer {
   }
 };
 
+// Writes a value into the objects of an earlier one like it.
+struct Rewriter {
+  Engine& e;
+  Writer writer{e};
+
+  // False when `object` cannot take `value`: it is of another shape, or a script holds it.
+  bool fits(std::uint32_t object, Value& value, std::size_t depth) {
+    if (object == 0) return value.nil();
+    const std::uint32_t kind = e.load32(object);
+    const bool ours = e.load32(object + 4) == 1;  // its count of holders
+    const auto word = [&](std::uint32_t type, std::uint32_t bits) {
+      if (kind != type) return false;
+      if (e.load32(object + 0x14) == bits) return true;
+      if (ours) e.write(object + 0x14, &bits, 4);
+      return ours;
+    };
+    if (const float* f = std::get_if<float>(&value.v)) return word(kFloatVtbl, std::bit_cast<std::uint32_t>(*f));
+    if (const std::int32_t* i = value.integer()) return word(kIntVtbl, static_cast<std::uint32_t>(*i));
+    if (const bool* b = value.boolean()) return kind == kBoolVtbl && ((e.load32(object + 0x14) & 0xffu) != 0) == *b;
+    if (const std::string* s = value.text()) return is(object, *s);
+    if (!ours) return false;
+    if (auto* list = std::get_if<Value::List>(&value.v)) {
+      const std::uint32_t begin = e.load32(object + 0x14);
+      if (kind != kArrayVtbl || e.load32(object + 0x18) - begin != 4 * list->size()) return false;
+      for (std::uint32_t i = 0; i < list->size(); ++i) put(begin + 4 * i, (*list)[i], depth);
+      return true;
+    }
+    auto* map = std::get_if<Value::Map>(&value.v);
+    if (map == nullptr || kind != kMapVtbl || e.load32(object + 0x28) != map->size()) return false;
+    std::sort(map->begin(), map->end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    const std::uint32_t end = object + 0x18;  // as Reader::map goes through one
+    std::uint32_t node = e.load32(end + 8);
+    for (auto& [name, field] : *map) {
+      if (node == end || !is(e.load32(node + 16), name)) return false;
+      put(node + 20, field, depth);
+      if (std::uint32_t next = e.load32(node + 12); next != 0) {
+        while (const std::uint32_t further = e.load32(next + 8)) next = further;
+        node = next;
+      } else {
+        std::uint32_t above = e.load32(node + 4);
+        while (node == e.load32(above + 12)) {
+          node = above;
+          above = e.load32(node + 4);
+        }
+        if (e.load32(node + 12) != above) node = above;
+      }
+    }
+    return true;
+  }
+
+  void put(std::uint32_t slot, Value& value, std::size_t depth) {
+    if (fits(e.load32(slot), value, depth + 1)) return;
+    const std::uint32_t made = writer.holder(2 * depth);
+    writer.make(made, value, depth + 1);
+    e.call(kAssign, slot, e.load32(made));
+    e.call(kRelease, made);
+  }
+
+  bool is(std::uint32_t object, const std::string& text) {
+    if (object == 0 || e.load32(object) != kStringVtbl) return false;
+    const std::uint32_t data = e.load32(object + 0x14);
+    if (data == 0 || e.load32(data - 12) != text.size()) return false;
+    char have[64];
+    if (text.size() > sizeof have) return false;
+    e.read(data, have, text.size());
+    return text.compare(0, text.size(), have, text.size()) == 0;
+  }
+};
+
 }  // namespace
 
 std::optional<std::string> string_arg(Engine& e, std::uint32_t object, std::uint32_t max) {
@@ -240,6 +310,18 @@ void give_value(Engine& e, std::uint32_t out, const Value& value) {
   writer.make(slot, value, 0);
   e.call(kAssign, out, e.load32(slot));
   e.call(kRelease, slot);
+}
+
+void give_again(Engine& e, std::uint32_t out, Value value, gt::mod::KeptAnswer& kept) {
+  Rewriter rewriter{e};
+  for (const std::uint32_t object : kept.objects)
+    if (object != 0 && rewriter.fits(object, value, 0)) return void(e.call(kAssign, out, object));
+  give_value(e, out, value);
+  std::uint32_t& last = kept.objects[kept.next++ % std::size(kept.objects)];
+  const std::uint32_t slot = e.scratch(4);
+  e.write(slot, &last, 4);
+  last = e.load32(out);
+  e.call(kAssign, slot, last);  // counts us among its holders, and drops the one before
 }
 
 }  // namespace gt::pc

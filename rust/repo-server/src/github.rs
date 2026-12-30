@@ -21,7 +21,7 @@ use tokio::sync::mpsc;
 use crate::db::{Db, db_err};
 use crate::error::ApiError;
 use crate::state::AppState;
-use crate::upload::{accept, count_upload, queue, read_body, take_turn};
+use crate::upload::{accept, count_upload, queue, read_body, take_turn_and_room};
 
 /// How often a repository is looked at, and how often the loop looks for one whose time has come.
 const EVERY_SECS: i64 = 3600;
@@ -520,9 +520,9 @@ async fn take(state: &Arc<AppState>, watched: &Watched, asset: &Asset) -> Result
     if asset.size > most {
         return Err(ApiError::too_large("the package exceeds the upload size limit").into());
     }
-    state.db.check_quota(watched.owner_id, asset.size, state.quota())?;
+    state.db.check_quota(watched.owner_id, asset.size, state.quota_beside(watched.owner_id))?;
     count_upload(state, watched.owner_id)?;
-    let turn = take_turn(state, watched.owner_id)?;
+    let turn = take_turn_and_room(state, watched.owner_id, asset.size)?;
     let (staged, file) = state.storage.stage().map_err(ApiError::internal)?;
     let trouble = Arc::new(OnceLock::new());
     let body = download(state, watched, asset, Arc::clone(&trouble));

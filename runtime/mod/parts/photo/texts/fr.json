@@ -10,5 +10,6 @@
   "go": "En piste",
   "go_help": "La voiture attend sur la ligne de départ et le mode photo s'ouvre",
   "no_car": "Cette voiture n'est pas dans votre garage.",
+  "no_replay": "Vous n'avez aucune rediffusion sauvegardée. Sauvegardez-en une après une course.",
   "not_here": "Cette voiture ne roule ni sur terre ni sur neige. Choisissez une autre voiture ou un autre circuit."
 }

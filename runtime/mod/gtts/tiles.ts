@@ -30,6 +30,11 @@ let adopt!: any;
 let pageIn!: any;
 let pageOut!: any;
 let install!: any;
+let guardRaces!: any;
+let guardReplays!: any;
+let withReplay!: any;
+let openReplays!: any;
+let onlySaved!: any;
 let attach!: any;
 let detach!: any;
 let sheets!: any;
@@ -88,6 +93,8 @@ __static("packed");
 // The game's own functions that ours call.
 __static("onPageIn");
 __static("onPageOut");
+// The next list of replays holds only the courses that have one.
+__static("onlySaved");
 
 // Runs once, before the mods.
 __rawFunctionDefine("start", () => {
@@ -105,6 +112,7 @@ __rawFunctionDefine("start", () => {
   arrows = null;
   drawn = [];
   packed = null;
+  onlySaved = false;
   onPageIn = __var("main::SequenceUtil::on_page_in_start_", 0);
   onPageOut = __var("main::SequenceUtil::on_page_out_end_", 1);
   __storeVarPop("main::SequenceUtil::on_page_in_start_", 0, pageIn);
@@ -127,6 +135,12 @@ __rawFunctionDefine("pageIn", (menu: any, transition: any) => {
   let page!: any;
   context = menu;
   page = menu.getCurrentPage();
+  if (page != null && page.name == "TopRoot") {
+    guardRaces();
+  }
+  if (page != null && page.name == "ReplayRoot") {
+    guardReplays();
+  }
   if (page != null && page.name == "GTTopRoot") {
     root = page;
     turning = null;
@@ -156,6 +170,92 @@ __rawFunctionDefine("pageOut", (menu: any, transition: any) => {
     root = null;
   }
   return result;
+});
+
+// A race the player starts from the single player page: not on a track that cannot be shown.
+__rawFunctionDefine("guardRaces", () => {
+  if (__var("__projects__::ArcadeProject::TopRoot::Start", 0).defined("gtts_go")) {
+    return;
+  }
+  __module(["__projects__", "ArcadeProject", "TopRoot", "Start", "__projects__::ArcadeProject::TopRoot::Start"]);
+  __static("gtts_go");
+  __storeVarSymsPop(["gtts_go", "gtts_go"], 42, __var("__projects__::ArcadeProject::TopRoot::Start", 0).onActivate);
+  __pushStmt(null);
+  __rawMethodDefine("onActivate", (menu: any) => {
+    if (__var("main::gtts:events::refuses", 0)(menu, __var("main::GlobalStatus::game_context", 1).course)) {
+      return 2 as int;
+    }
+    return __varSyms(["gtts_go", "gtts_go"], 2)(menu);
+  });
+  __leave(1, 1);
+  __state(0);
+  return;
+});
+
+// The same for a replay from the Theatre, and the courses there that have one when the photo mode asks for those only.
+__rawFunctionDefine("guardReplays", () => {
+  if (__var("__projects__::ArcadeProject::ReplayRoot::hidden", 0).defined("gtts_load")) {
+    return;
+  }
+  __module(["__projects__", "ArcadeProject", "ReplayRoot", "__projects__::ArcadeProject::ReplayRoot"]);
+  __module(["hidden"]);
+  __static("gtts_load");
+  __storeVarSymsPop(["gtts_load", "gtts_load"], 43, __var("__projects__::ArcadeProject::ReplayRoot::hidden", 0).loadReplay);
+  __pushStmt(null);
+  __pushStmt(null);
+  __rawMethodDefine("loadReplay", (menu: any, data: any) => {
+    let page!: any;
+    page = __var("__projects__::ArcadeProject::ReplayRoot", 0);
+    if (page.mode == __var("__projects__::ArcadeProject::ReplayRoot::MODE::ARCADE", 1) &&
+      __var("main::gtts:events::refuses", 2)(menu, page.IconBox.item_list[page.IconBox.focus_index].course_code)) {
+      return;
+    }
+    __varSyms(["gtts_load", "gtts_load"], 3)(menu, data);
+    return;
+  });
+  __leave(2, 1);
+  __state(0);
+  __module(["IconBox"]);
+  __static("gtts_items");
+  __storeVarSymsPop(["gtts_items", "gtts_items"], 44, __var("__projects__::ArcadeProject::ReplayRoot::IconBox", 1).createItemList);
+  __pushStmt(null);
+  __rawMethodDefine("createItemList", (menu: any) => {
+    return __var("main::gtts:tiles::withReplay", 0)(__varSyms(["gtts_items", "gtts_items"], 1)(menu));
+  });
+  __leave(2, 1);
+  __state(0);
+  __leave(1, 1);
+  __state(0);
+  return;
+});
+__pushStmt(null);
+__rawFunctionDefine("withReplay", (items: any) => {
+  let out!: any;
+  let i!: int;
+  if (!onlySaved) {
+    return items;
+  }
+  onlySaved = false;
+  out = [];
+  i = 0 as int;
+  while (i < items.size) {
+    if (__var("gtts:events::host", 0)("replay.saved", ["%08X".format(__var("main::gtengine::MSpecDB::getCodeHash", 1)(items[i].course_code))] as any)) {
+      out.push(items[i]);
+    }
+    i = i + (1 as int);
+  }
+  // The page cannot stand empty: a replay of a course it does not know leaves it as it is.
+  return out.size > (0 as int) ? out : items;
+});
+// The replays of the Theatre from the photo mode's page. False when there is none.
+__rawFunctionDefine("openReplays", () => {
+  if (!__var("gtts:events::host", 0)("replay.saved", [""] as any)) {
+    return false;
+  }
+  guardReplays();
+  onlySaved = true;
+  root.on_replay(context);
+  return true;
 });
 
 // Gives the main menu our handlers beside the game's. The script of the menu is loaded anew after a race

@@ -7,18 +7,21 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
-use crate::archive::{self, Limits};
-use crate::manifest::{exports_main, is_game_script};
-use crate::package::{self, decode_entry};
+use crate::archive::{self, Archive, Limits, MAX_MANIFEST_BYTES};
+use crate::job::Job;
+use crate::manifest::{MAX_CONVERTER_BYTES, exports_main, is_game_script};
+use crate::package::{self, Content, decode_entry};
 use crate::recipe::Recipe;
 use crate::table_patch::{self, MAX_ROWS, Op, TablePatch};
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_LIMIT, E_PACKAGE_PATH, E_PACKAGE_SIZE,
-    E_PACKAGE_SYMLINK, Manifest, Result, areas, livery, picture, sha256_hex, shortened, sound, texts,
+    E_PACKAGE_SYMLINK, E_PACKAGE_ZSTD, Manifest, Result, areas, disc_content, livery, picture, sha256_hex, shortened, sound, texts, track,
 };
 
 /// More say nothing new to the author, and a mod may have a thousand files.
@@ -36,9 +39,13 @@ pub const E_SCAN_PICTURE: &str = "E_SCAN_PICTURE";
 pub const E_SCAN_SOUND: &str = "E_SCAN_SOUND";
 /// A car model or paint design the game would not draw.
 pub const E_SCAN_CAR: &str = "E_SCAN_CAR";
+/// A track file that is damaged, in the wrong place or for a newer library than the mod asks for.
+pub const E_SCAN_TRACK: &str = "E_SCAN_TRACK";
 pub const E_SCAN_TEXTS: &str = "E_SCAN_TEXTS";
 pub const E_SCAN_EXECUTABLE: &str = "E_SCAN_EXECUTABLE";
 pub const E_SCAN_ADHOC: &str = "E_SCAN_ADHOC";
+/// Something of a game disc, or converted from one.
+pub const E_SCAN_DISC: &str = "E_SCAN_DISC";
 /// A script whose built file is missing: `gtmod build` was forgotten.
 pub const E_SCAN_UNBUILT: &str = "E_SCAN_UNBUILT";
 pub const E_SCAN_IO: &str = "E_SCAN_IO";
@@ -88,6 +95,9 @@ pub struct ScanReport {
     /// without its version. Only the owner's approval makes such a file known; an update with a new one waits.
     #[serde(default)]
     pub needs_approval: Vec<String>,
+    /// The mods it needs, as `mod.toml` names them.
+    #[serde(default)]
+    pub depends: Vec<String>,
     /// The ids of the new cars it adds; the Workshop keeps each to one author.
     #[serde(default)]
     pub cars: Vec<String>,
@@ -137,6 +147,7 @@ fn new_report() -> ScanReport {
         areas: None,
         areas_rules: 0,
         needs_approval: Vec::new(),
+        depends: Vec::new(),
         cars: Vec::new(),
         files_scanned: 0,
         bytes_scanned: 0,
@@ -300,6 +311,13 @@ pub fn scan_mod_dir_with_limits(dir: &Path, limits: &Limits) -> Result<ScanRepor
     let mut entries = Vec::new();
     collect_files(dir, dir, limits, &mut entries, &mut report, 0)?;
     entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut toml = String::new();
+    let manifest = fs::File::open(dir.join("mod.toml"))
+        .and_then(|file| file.take(MAX_MANIFEST_BYTES).read_to_string(&mut toml))
+        .ok()
+        .and_then(|_| Manifest::parse_str(&toml).ok());
+    let limits = &limits.allowing(manifest.as_ref());
+    let most = limits.total(entries.iter().any(|(rel, _)| track::id(rel).is_some()));
     let mut ctx = ScanContext::default();
     for (rel, path) in entries {
         if let Err(e) = archive::validate_entry_name(&rel, limits) {
@@ -313,28 +331,28 @@ pub fn scan_mod_dir_with_limits(dir: &Path, limits: &Limits) -> Result<ScanRepor
             report.violation(rel, E_SCAN_PATH, "symlinks are forbidden", None);
             continue;
         }
-        if meta.len() > limits.max_entry_size {
-            report.violation(
-                rel,
-                E_SCAN_LIMIT,
-                format!("file exceeds {} byte entry limit", limits.max_entry_size),
-                None,
-            );
+        let limit = limits.entry(&rel);
+        if meta.len() > limit {
+            let why = format!("file exceeds {limit} byte entry limit{}", package::track_note(&rel, limits));
+            report.violation(rel, E_SCAN_LIMIT, why, None);
             continue;
         }
-        if report.bytes_scanned.saturating_add(meta.len()) > limits.max_total_size {
+        if report.bytes_scanned.saturating_add(meta.len()) > most {
             report.violation(
                 rel,
                 E_SCAN_LIMIT,
-                format!("total scanned bytes would exceed {}", limits.max_total_size),
+                format!("total scanned bytes would exceed {most}"),
                 None,
             );
             break;
         }
-        let bytes = fs::read(&path).map_err(|e| {
-            CoreError::new(E_SCAN_IO, format!("{}: {e}", path.display()))
-        })?;
-        scan_bytes(&rel, &bytes, limits, &mut ctx, &mut report);
+        let unread = |e: std::io::Error| CoreError::new(E_SCAN_IO, format!("{}: {e}", path.display()));
+        if track::id(&rel).is_some() {
+            let mut file = fs::File::open(&path).map_err(unread)?;
+            scan_track(&rel, &mut file, &mut ctx, &mut report).map_err(unread)?;
+            continue;
+        }
+        scan_bytes(&rel, &fs::read(&path).map_err(unread)?, most, &mut ctx, &mut report);
     }
     finish_scan(&mut ctx, &mut report);
     Ok(report)
@@ -403,39 +421,44 @@ pub fn scan_package(package: &Path) -> Result<ScanReport> {
 }
 
 pub fn scan_package_with_limits(package: &Path, limits: &Limits) -> Result<ScanReport> {
+    scan_package_with_job(package, limits, &Job::default())
+}
+
+/// [`scan_package_with_limits`], where `job` hears how much of the package is read and can stop it.
+pub fn scan_package_with_job(package: &Path, limits: &Limits, job: &Job) -> Result<ScanReport> {
     let mut report = new_report();
     let mut ctx = ScanContext::default();
-    let names = match archive::validate_archive(package, limits) {
-        Ok(names) => names,
+    let archive = match Archive::open(package, limits) {
+        Ok(archive) => archive,
         Err(e) => {
             report.violation("", map_archive_code(&e.code), format!("invalid package: {}", e.message), Some(e.code));
             return Ok(report);
         }
     };
-    if names.is_empty() {
+    if archive.names().len() == 0 {
         report.violation("", E_SCAN_ARCHIVE, "package is empty", None);
         return Ok(report);
     }
-    let mut decompressed_total: u64 = 0;
-    let result = archive::extract_archive(package, limits, |name, reader| {
-        let remaining = limits.max_total_size.saturating_sub(decompressed_total);
+    let (limits, most) = (archive.limits, archive.total_limit());
+    let result = archive.extract(job, |name, reader| {
+        let remaining = most.saturating_sub(report.bytes_scanned);
         if remaining == 0 {
             return Err(CoreError::new(
                 E_PACKAGE_SIZE,
-                format!("decompressed total exceeds {} bytes before {name}", limits.max_total_size),
+                format!("decompressed total exceeds {most} bytes before {name}"),
             ));
         }
-        let (logical, bytes) = decode_entry(name, reader, limits, remaining)?;
-        decompressed_total = decompressed_total.saturating_add(bytes.len() as u64);
-        if decompressed_total > limits.max_total_size {
-            return Err(CoreError::new(
-                E_PACKAGE_SIZE,
-                format!("decompressed total exceeds {} bytes", limits.max_total_size),
-            ));
-        }
-        scan_bytes(&logical, &bytes, limits, &mut ctx, &mut report);
-        Ok(())
+        decode_entry(name, reader, &limits, remaining, |logical, content| match content {
+            Content::Whole(bytes) => {
+                scan_bytes(&logical, &bytes, most, &mut ctx, &mut report);
+                Ok(())
+            }
+            Content::Track(track) => scan_track(&logical, track, &mut ctx, &mut report)
+                .map_err(|e| CoreError::new(E_PACKAGE_ZSTD, format!("{name}: {e}"))),
+        })
     });
+    // Stopped, it says nothing about the package.
+    job.check()?;
     if let Err(e) = result {
         report.violation(
             "",
@@ -486,6 +509,8 @@ struct ScanContext {
     /// The PNG files that new cars name as their pictures, and why a PNG outside `pictures/` cannot be one.
     car_pictures: BTreeSet<String>,
     car_models: BTreeSet<String>,
+    /// The cars of other mods that its new cars are like.
+    likes: BTreeSet<String>,
     models: BTreeSet<String>,
     pngs: BTreeMap<String, Result<(), String>>,
     /// Each `.ts` under `scripts/`, and whether the game starts it.
@@ -499,7 +524,10 @@ struct ScanContext {
     liveries: livery::Gathered,
     /// Car files and paint designs that a GT Beyond before `gtcar::SINCE` refuses.
     newer_cars: Vec<String>,
-    /// A car model or a replaced picture: the mod has to say where it is from.
+    tracks: Vec<String>,
+    /// The WebAssembly modules and their sizes: a converter is one of them.
+    modules: BTreeMap<String, u64>,
+    /// A car model, a track or a replaced picture: the mod has to say where it is from.
     needs_source: Option<String>,
 }
 
@@ -534,26 +562,71 @@ fn scan_patch(logical: &str, bytes: &[u8], ctx: &mut ScanContext) -> std::result
     if let Ok(json) = serde_json::from_slice(bytes) {
         ctx.car_pictures.extend(table_patch::car_pictures(&json));
         ctx.car_models.extend(table_patch::car_models(&json));
+        ctx.likes.extend(table_patch::likes_of_mods(&json));
     }
     // Cut, it is still no mod's id if it was none.
     ctx.patch_owners.extend(patch.owner.map(|owner| (logical.to_string(), shortened(owner))));
     Ok(())
 }
 
+/// Scans the track file `logical`, which is never in memory as a whole.
+fn scan_track(
+    logical: &str,
+    file: &mut dyn Read,
+    ctx: &mut ScanContext,
+    report: &mut ScanReport,
+) -> std::io::Result<()> {
+    let mut hash = Sha256::new();
+    let seen = track::read(file, &mut |piece| {
+        hash.update(piece);
+        Ok(())
+    })?;
+    report.files_scanned += 1;
+    report.bytes_scanned = report.bytes_scanned.saturating_add(seen.bytes);
+    areas::add_file(logical, &[], &mut ctx.areas);
+    ctx.tracks.push(logical.to_string());
+    if ctx.tracks.len() == track::MAX_TRACKS + 1 {
+        report.violation(logical, E_SCAN_LIMIT, format!("more than {} tracks", track::MAX_TRACKS), None);
+    }
+    ctx.needs_source.get_or_insert_with(|| logical.to_string());
+    refuse_program(logical, &seen.head, report);
+    refuse_disc(logical, &seen.head, report);
+    if let Err(why) = seen.checked {
+        report.violation(logical, E_SCAN_TRACK, format!("track rejected: {why}"), None);
+    }
+    let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    report.needs_approval.push(format!("{hash}  {logical}"));
+    Ok(())
+}
+
+fn refuse_disc(logical: &str, bytes: &[u8], report: &mut ScanReport) {
+    if let Some(what) = disc_content::found(logical, bytes) {
+        let why = format!("it is, or holds, {what}: that is never published");
+        report.violation(logical, E_SCAN_DISC, why, None);
+    }
+}
+
+fn refuse_program(logical: &str, bytes: &[u8], report: &mut ScanReport) {
+    if let Some(sig) = detect_asset_signature(logical, bytes).filter(|sig| sig.is_program()) {
+        let message = format!("host/PSP executable signature rejected: {}", sig.kind());
+        report.violation(logical, E_SCAN_EXECUTABLE, message, Some(sig.kind().to_string()));
+    }
+}
+
 fn scan_bytes(
     logical: &str,
     bytes: &[u8],
-    limits: &Limits,
+    most: u64,
     ctx: &mut ScanContext,
     report: &mut ScanReport,
 ) {
     report.files_scanned += 1;
     report.bytes_scanned = report.bytes_scanned.saturating_add(bytes.len() as u64);
-    if report.bytes_scanned > limits.max_total_size {
+    if report.bytes_scanned > most {
         report.violation(
             logical,
             E_SCAN_LIMIT,
-            format!("total scanned bytes exceed {}", limits.max_total_size),
+            format!("total scanned bytes exceed {most}"),
             None,
         );
         return;
@@ -594,9 +667,14 @@ fn scan_bytes(
     if let Some(Err(why)) = sound::replace_file_name(&logical_lower).map(|name| sound::check_replacement(name, bytes)) {
         report.violation(logical, E_SCAN_SOUND, format!("sound rejected: {why}"), None);
     }
-    if let Some(sig) = detect_asset_signature(logical, bytes).filter(|sig| sig.is_program()) {
-        let message = format!("host/PSP executable signature rejected: {}", sig.kind());
-        report.violation(logical, E_SCAN_EXECUTABLE, message, Some(sig.kind().to_string()));
+    refuse_program(logical, bytes, report);
+    refuse_disc(logical, bytes, report);
+    if logical_lower.ends_with(".wasm") {
+        ctx.modules.insert(logical.to_string(), bytes.len() as u64);
+    }
+    if logical_lower.ends_with(".gttrack") {
+        let why = "a track is tracks/<id>.gttrack, its id 2 to 40 of a-z, 0-9 and -, with a letter first";
+        report.violation(logical, E_SCAN_TRACK, why, None);
     }
     if plain_text(bytes).is_none() || read_by_the_game(logical) {
         report.needs_approval.push(format!("{}  {logical}", sha256_hex(bytes)));
@@ -759,6 +837,28 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
             report.violation(path, E_SCAN_CAR, table_patch::car_api_message(), None);
         }
     }
+    if let Some(disc) = &manifest.disc {
+        match ctx.modules.get(&disc.converter) {
+            None => {
+                let why = format!("the mod has no converter {}", disc.converter);
+                report.violation("mod.toml", E_SCAN_MANIFEST, why, None);
+            }
+            Some(&bytes) if bytes > MAX_CONVERTER_BYTES => {
+                report.violation(disc.converter.clone(), E_SCAN_LIMIT, "a converter is at most 16 MiB", None);
+            }
+            Some(_) => {}
+        }
+    }
+    if !manifest.asks_for(track::SINCE) {
+        let (major, minor) = track::SINCE;
+        let why = format!("mod.toml needs api = \"^{major}.{minor}\" with a track, so that an older GT Beyond says why it cannot use it");
+        for path in std::mem::take(&mut ctx.tracks) {
+            report.violation(path, E_SCAN_TRACK, why.as_str(), None);
+        }
+    }
+    for why in ctx.likes.iter().filter_map(|like| table_patch::check_like(like, &manifest).err()) {
+        report.violation("mod.toml", E_SCAN_CAR, why, None);
+    }
     let (liveries, wrong) = std::mem::take(&mut ctx.liveries).finish(&manifest);
     let too_many = wrong.iter().any(|(path, _)| path == livery::FOLDER);
     for (path, e) in wrong {
@@ -816,6 +916,7 @@ fn finish_scan(ctx: &mut ScanContext, report: &mut ScanReport) {
     report.enhancement = manifest.enhancement;
     report.permissions = manifest.permissions.clone();
     report.recipes = manifest.recipes.clone();
+    report.depends = manifest.depends.clone();
     // A mod is scanned alone: the mods it depends on are not part of the package.
     let alone = Manifest { depends: Vec::new(), ..manifest.clone() };
     if let Err(e) = crate::resolver::resolve(&[alone], &[], "data") {

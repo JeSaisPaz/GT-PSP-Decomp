@@ -675,6 +675,20 @@ fn check_rejects_internal_intrinsics_and_raw_unsafe_natives() {
 }
 
 #[test]
+fn check_says_that_raw_hooks_do_nothing() {
+    let tmp = TempDir::new("raw-hooks");
+    let scripts = [("scripts/main.ts", "export function main(): void {}\n"), ("scripts/tyres.ts", "export function curve(): void {}\n")];
+    let hook = "unsafe = true\n[[raw_hooks]]\nfunction = \"FUN_001427ac\"\nmode = \"replace\"\nscript = \"scripts/tyres.ts\"\nexport = \"curve\"\n";
+    write_mod(&tmp.path.join("hooked"), "hooked", hook, &scripts);
+    write_mod(&tmp.path.join("plain"), "plain", "", &scripts);
+    let (code, out) = run(&tmp.path, &["check", "hooked", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("W_RAW_HOOKS") && out.contains("setTyreForces"), "{out}");
+    let (_, out) = run(&tmp.path, &["check", "plain", "--json"]);
+    assert!(!out.contains("W_RAW_HOOKS"), "{out}");
+}
+
+#[test]
 fn pack_unpack_roundtrip_cli() {
     let tmp = TempDir::new("pack");
     let src = tmp.path.join("pkg-mod");
@@ -949,6 +963,23 @@ fn a_livery_becomes_a_car_the_launcher_paints() {
     assert!(code == 1 && out.contains("liveries/run.toml: base"), "{out}");
     let modded = fs::read_to_string(dir.join("liveries/run.toml")).unwrap().replace("blue", "#ffffff").replace("integra_r_98", "fox-pack:fox");
     fs::write(dir.join("liveries/run.toml"), modded).unwrap();
+    let manifest = fs::read_to_string(dir.join("mod.toml")).unwrap().replace("^1.6", "^1.7");
+    fs::write(dir.join("mod.toml"), &manifest).unwrap();
     let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
-    assert!(code == 1 && out.contains("fox-pack"), "{out}");
+    assert!(code == 1 && out.contains("fox-pack") && out.contains("depends"), "{out}");
+    // With the other mod in depends it is a car like that one's; a data script may say the same.
+    let kit = script.replace("s2000_99", "fox-pack:fox");
+    fs::write(dir.join("scripts/data.ts"), &kit).unwrap();
+    fs::write(dir.join("mod.toml"), format!("depends = [\"fox-pack\"]\n{manifest}")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let patches = fs::read_to_string(dir.join("build/patches/patches.json")).unwrap();
+    assert_eq!(patches.matches("\"like\": \"fox-pack:fox\"").count(), 2, "{patches}");
+    fs::remove_dir_all(dir.join("liveries")).unwrap();
+    fs::write(dir.join("mod.toml"), &manifest).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert!(code == 1 && out.contains("depends"), "{out}");
+    fs::write(dir.join("scripts/data.ts"), kit.replace("fox-pack:fox", "Fox Pack:fox")).unwrap();
+    let (code, out) = run(&tmp.path, &["build", "night", "--json"]);
+    assert!(code == 1 && out.contains("like must be"), "{out}");
 }

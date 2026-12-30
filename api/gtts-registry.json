@@ -1,6 +1,6 @@
 {
   "schema": "gtts.registry.v1",
-  "apiVersion": "1.6.0",
+  "apiVersion": "1.8.0",
   "nativeTable": "gtts",
   "modules": [
     {
@@ -578,6 +578,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_laps",
             "invalid_time_limit",
             "invalid_start_type",
@@ -622,6 +623,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -639,6 +641,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -656,6 +659,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -889,7 +893,8 @@
           "errors": [
             "invalid_value",
             "unavailable",
-            "wrong_place"
+            "wrong_place",
+            "not_found"
           ]
         },
         {
@@ -917,6 +922,35 @@
             "unavailable",
             "wrong_place",
             "not_found"
+          ]
+        },
+        {
+          "name": "telemetry",
+          "native": "gtts_physics_telemetry",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place",
+            "not_found"
+          ]
+        },
+        {
+          "name": "carSetup",
+          "native": "gtts_physics_carSetup",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place",
+            "not_found"
+          ]
+        },
+        {
+          "name": "setTyreForces",
+          "native": "gtts_physics_setTyreForces",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place"
           ]
         }
       ]

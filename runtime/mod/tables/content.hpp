@@ -1,5 +1,6 @@
 // gt.content.v1 patches (gtts:data addCar, setCarModel, addMaker, addToDealer): a mod's new cars and brands, and what it
-// changes on the game's cars, turned into the game's tables at the start, against the player's own disc.
+// changes on the game's cars, turned into the game's tables at the start, against the player's own disc. A new car is like
+// one of the game's or, as "<mod id>:<car id>", like one of another mod, with what that mod gives it at this start.
 //
 // A new car's number (its row in GENERIC_CAR and the 16 bits the save keeps) comes from its id alone, never from
 // which mods are installed or in what order: 0x4000 + FNV-1a(id) % 0xBF00. Where two ids give one number, the launcher
@@ -55,7 +56,7 @@ struct NewMaker {
 };
 
 // The pictures of a new car in the game's lists, car/thumbnail/<label>.NN and car/thumbnail_L/<label>.NN
-// (mod/pictures.hpp add_car_pictures).
+// (mod/pictures.hpp add_car_pictures). `like`: a car of the game.
 struct CarPictures {
   std::string mod, label, like;
   // Of each of its own colours the PNG file of the mod, "" for the picture of `like`. Empty: it has the colours of
@@ -96,7 +97,7 @@ struct ContentFiles {
 std::uint32_t mod_car_number(std::string_view id);
 std::uint32_t mod_brand_number(std::string_view id);
 
-// `image` fitted into `like`, a picture file of the game of 8 bits a pixel (3SXT, swizzled, with a palette), shape
+// `image` fitted into `like`, a picture file of the game of 4 or 8 bits a pixel (3SXT, swizzled, with a palette), shape
 // kept and centred. `shown` receives the pixels as the game draws them. False when `like` is not such a file.
 bool palette_picture(const std::vector<std::uint8_t>& like, const Image& image, std::vector<std::uint8_t>* out,
                      Image* shown = nullptr);

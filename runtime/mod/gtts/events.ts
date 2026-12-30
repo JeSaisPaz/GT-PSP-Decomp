@@ -45,6 +45,43 @@ export function careerGoes(): void {
   career = false;
 }
 
+function mended(place: string, code: Any): Any {
+  const label: Any = host("courses.mend", [place, __var("main::gtengine::MSpecDB::getCourseLabel")(code)] as Any);
+  if (label == "") {
+    return code;
+  }
+  if (place == "course") {
+    __var("main::GlobalStatus::game_context").course_id = host("courses.menu_id", [label] as Any);
+  }
+  return __var("main::gtengine::MSpecDB::getCourseCode")(label);
+}
+
+// It is there now (loader.ts). A course it names may be a track that is gone, or one that has come back.
+export function careerComes(): void {
+  const context: Any = __var("main::GlobalStatus::game_context");
+  context.course = mended("course", context.course);
+  context.arcade_course = mended("arcade", context.arcade_course);
+  const player: Any = __var("main::GlobalStatus::checkout")().user_profile;
+  const favourites: Any = player.option.favorite_courses;
+  let i: int = 0;
+  while (i < favourites.size) {
+    favourites[i] = mended("favourite." + i, favourites[i]);
+    i = i + 1;
+  }
+  host("courses.mend_calendar", [player.calendar] as Any);
+}
+
+// Whether no race can be run on this course; the player is then told why. For the game's own ways into one (tiles.ts).
+export function refuses(context: Any, code: Any): boolean {
+  const why: Any = host("courses.refusal", [__var("main::gtengine::MSpecDB::getCourseLabel")(code),
+    __var("main::pdistd::MLocale::getLanguage")()] as Any);
+  if (why == "") {
+    return false;
+  }
+  __var("main::DialogUtil::openConfirmDialog")(context, 0, why, null, null, null);
+  return true;
+}
+
 class Ready {
   kind: string = "career_ready";
 }
@@ -350,7 +387,7 @@ let courseId: string = "";
 
 function course(): string {
   const label: Any = __var("main::gtengine::MSpecDB::getCourseLabel")(__var("main::GlobalStatus::game_context").course);
-  return label == null ? "" : label;
+  return label == null ? "" : host("courses.id", [label] as Any);
 }
 
 // The cars are on the course, as a race or as its replay.
@@ -841,6 +878,8 @@ export function dispatch(kind: string, detail: string, menu: Page | nil, locale:
     }
   } else if (kind == "race_start") {
     courseId = course();
+    // Put a mod's track on the card while the race page is open, before the race reads the course.
+    host("tracks.prepare", [courseId] as Any);
   }
   const raced: string = courseId;
   page = menu;

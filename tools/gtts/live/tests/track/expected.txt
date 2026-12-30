@@ -1,0 +1,18 @@
+observed cash={cash} day={day} ...
+log course live-track:ring Test Ring tarmac 3151
+log course live-track:r_ring Test Ring tarmac 3151
+race launch live-track:ring
+log launched
+observed race course=gtb_track_483cc036cea538e3 laps=2 ...
+log grid live-track:ring cars 4 replay false
+log lap car {a} 1
+log lap car {b} 1
+log lap car {c} 1
+log lap car {d} 2
+log lap car {e} 2
+log lap car {f} 2
+log grid live-track:ring cars 4 replay true
+observed race course=gtb_track_483cc036cea538e3 laps=2 ...
+log end finished false
+observed cash={cash} day={day+1} ...
+observed cash={cash} day={day+1} ...

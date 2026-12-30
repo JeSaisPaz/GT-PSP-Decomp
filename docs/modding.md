@@ -772,6 +772,13 @@ cars behind and slows those ahead), `assists` (`tcs` 0 to 10, `asm`, `steeringAs
 A course id is its label, such as `suzuka_east_ps2`; `r_autumn_ps2` is the reverse layout. `courses()` lists them;
 the [course ids](#course-ids) are also at the end of this book. Car ids are listed by `cars()` in the game.
 
+A mod's race track is `"<mod id>:<track id>"`, in reverse `"<mod id>:r_<track id>"`; name that mod in `depends` unless it
+is your own. It may have several times of day, which `courses()` gives as `timesOfDay` (`id` and `name`): all four launches
+and the rounds of a championship take `timeOfDay`, the id, and use the first without it. A track from A to B has one lap;
+more, and a drift trial with `fullLap`, are refused with `invalid_argument`. Its time trial goes from the grid to the finish.
+On these tracks an opponent that has come no 10 metres further in 60 seconds is put back on the racing line, as is any car
+that fell below the road.
+
 While the game shows a dialog of its own, as when it saves, a launched race and a page of yours wait until it has closed.
 If the player's car has left the garage by then, no race starts and `onEnd` gets `reason: "left"`.
 
@@ -885,7 +892,7 @@ Many race cars and open cars cannot drive on dirt and snow: there a launch refus
 | --- | --- |
 | `race()` | `courseId`, `laps`, `lap`, `cars`, `timeMs`, `phase` (`grid`, `countdown`, `racing`, `finished`), `replay`, `owner` |
 | `car(index)` | car 0 is the player: `name`, `position`, `lap`, `lapTimeMs`, `bestLapMs`, `gapAheadMs`, `speedKmh`, `rpm`, `gear`, `throttle`, `brake`, `steering`, `x`, `y`, `z`, `heading`, `distance`, `offTrack`, `slip` |
-| `courses()` | every course: `courseId`, `name`, `reverse`, `lengthMetres`, `surface` |
+| `courses()` | every course: `courseId`, `name`, `reverse`, `lengthMetres`, `surface`, `timesOfDay` |
 | `endRace()` | leaves the race without a result |
 | `restartRace()` | like Restart in the pause menu |
 | `pauseRace(paused)` | stops the cars and the clock, or lets them go |
@@ -1015,10 +1022,18 @@ replay can be watched but not saved, also after `resetPhysics()`. The prize mone
 
 | Function | Does |
 | --- | --- |
-| `setPhysics(spec)` | factors, 1 is normal, 0.1 to 10: `gravity` and `gameSpeed` for the race; `power`, `weight`, `grip`, `brakes`, `downforce` for each entry of `cars` (`car` 0 the player, -1 all) |
+| `setPhysics(spec)` | factors, 1 is normal, 0.1 to 10: `gravity` and `gameSpeed` for the race; `power`, `weight`, `grip`, `brakes`, `downforce` for each entry of `cars` (`car` 0 the player, -1 all). Numbers of a car: `tyres`, `suspension`, `differential`. Finer steps: `stepsPerFrame`, 1 to 8 |
 | `resetPhysics()` | takes back what your mod changed |
 | `push(car, x, y, z)` | adds speed in metres per second, at most 50 each; `y` is up. Not before `race_go`; a car that starts later than the others gets the last push when it is let go |
 | `place(car, distance)` | puts a car on the middle of the track, standing, that many metres after the line. A car put across the line has not driven the lap |
+| `telemetry(car)` | reads what the last step gave: speeds, turning, pedals, engine, and for each of the four `wheels` slip, load, forces, `grip`, how much of it is `used`, spring and damper |
+| `carSetup(car)` | reads the numbers the car drives with, in the shape `setPhysics` takes: tyres and their curves, suspension, differentials |
+| `setTyreForces(forces)` | your own function works out the forces of the player's tyres, once a frame |
+
+The two that read work in replays, too, and a race stays a normal one with them. Units are metres, newtons, seconds and
+degrees; to the right, forwards and up are above 0. `telemetry` for all four cars costs about 0.1 ms of the 2 ms a mod
+has in a frame; reading the numbers of all their wheels about 0.4 ms. What the numbers are and where the game has them:
+[physics-numbers.md](physics-numbers.md).
 
 A factor of 2 does not make a car twice as fast: tyres limit engine and brakes. Try `grip` first. `downforce`
 does nothing for a car without wings, and little for the others below 200 km/h. A replay drives
@@ -1065,6 +1080,76 @@ export function main(): void {
   });
 }
 ```
+
+### A car's own numbers
+
+Read, change, give back. What a car does not have (no driven front axle, no differential there) is not in `carSetup`,
+and `setPhysics` answers `not_found` for it.
+
+<!-- file: tools/gtts/live/manual/physics-numbers/main.ts -->
+```ts
+import { log } from "gtts:devtools";
+import { on } from "gtts:events";
+import { carSetup, setPhysics, telemetry } from "gtts:physics";
+
+export function main(): void {
+  // On the grid: stiffer front springs, a tighter differential, and front tyres that keep their grip when they slide.
+  on("race_grid", (event) => {
+    const now = carSetup(0);
+    if (event.replay || !now.ok) {
+      return;
+    }
+    const spring: float = now.value.suspension?.front?.spring ?? 20000.0;
+    const set = setPhysics({
+      cars: [{
+        car: 0,
+        suspension: { front: { spring: spring * 2.0, dampingRatio: 0.7 } },
+        tyres: { front: { road: { limit: [[0.0, 1.2], [10.0, 1.2]] } } },
+        differential: now.value.differential?.rear != null ? { rear: { preload: 100.0, accel: 0.6 } } : {},
+      }],
+    });
+    log(set.ok ? "tuned" : set.message);
+  });
+
+  // How far the front springs are pressed together on the grid.
+  on("race_go", (event) => {
+    const me = telemetry(0);
+    if (!event.replay && me.ok) {
+      log("front spring pressed " + Math.round(me.value.wheels[0].compression * 1000.0) + " mm");
+    }
+  });
+}
+```
+
+- `tyres.front.road.limit`, `slipLat`, `slipLong` are the game's curves: lists of 2 to 32 points `[slip, share]`. The
+  "cliff" past the top is the fall of `limit` and `slipLat`; a flat end takes it away.
+- `tyres.front.model = { kind: "magic", long, lat }` puts Pacejka's Magic Formula in their place, with a friction ellipse,
+  `loadSensitivity` and a relaxation length in metres (`relaxationLong`, `relaxationLat`). It runs in the program, for all
+  cars, at full speed.
+- `setTyreForces((wheels) => forces)` is for a formula of your own: you get slip, load, speed and surface of the four wheels
+  and give `{ long, lat }` in newtons for each. It is called once a frame; with `stepsPerFrame` above 1 its forces
+  hold for all steps of the frame.
+- `spring` and `frequency` say the same, and so do the dampers and `dampingRatio`: change one of the two.
+- You may set numbers in every frame, for active springs or a differential that thinks. It costs your mod about 0.1 ms a
+  car.
+- Numbers outside their range are refused. Inside it no set of numbers can stop the game: a car they throw off, with a speed
+  or place no car can have, goes on with the game's own numbers, and the log says so.
+
+### Raw hooks, and how often the physics runs
+
+**Can a mod replace a function of the game?** No. `raw_hooks` in `mod.toml` do nothing: they belonged to an old test
+build that ran the PSP's code instruction by instruction. GT Beyond is compiled for the PC; there is no such
+place to hook, and compiled code in a mod could do anything to a player's PC. `gtmod check` warns of
+them (`W_RAW_HOOKS`). What such a hook was wanted for is there as functions: curves, the magic tyre, `setTyreForces`.
+They work in Workshop mods and in replays, and stay the same when GT Beyond changes.
+
+**How often?** 59.94 steps a second, one a frame, each 0.016683 s long, always. The PC's speed and the refresh rate of
+the screen do not change that. `gameSpeed` 0.5 makes the steps half as long, `gameSpeed` 2 takes two in a frame.
+
+**Is that enough for a tyre with memory?** For a relaxation length of 0.2 m or more, yes. Stiff springs and tyres
+want more: `stepsPerFrame: 4` takes 240 steps a second. Each step costs the PC what one costs today.
+
+Two samples show all of it: `mods/samples/telemetry-overlay` reads, `mods/samples/tyre-lab` tunes and plots.
 
 ## Camera (`gtts:camera`)
 
@@ -1653,6 +1738,14 @@ export function main(): DataResult<nil> {
 A new car is a car like any other: bought, driven and tuned. A player who removes the mod keeps his car, hidden,
 until the mod is back.
 
+`like` can also be a car of another mod: `"fox-pack:fox"` is the car `fox` of the mod `fox-pack`. Your car then has that
+car's data, engine sound, price, model and pictures as that mod has them when the game starts, except for what you change.
+Write the mod into `mod.toml`: `depends = ["fox-pack"]` and `api = "^1.7"`. Without it your car is not in the game. A car
+that GT Beyond painted for a livery cannot be `like` for another one.
+
+Liveries of other mods are painted on a car model before the game starts. Laying out its paint may take a minute; a model
+whose paint has very many small bumps takes longer and gets no livery.
+
 **Colours and pictures.** `colours` is a list of 1 to 32 colours, in place of those of `like`. Each has a `name`,
 shown as it is in every language, and a `colour` for its dot, such as `#ff6a00`. A `picture` is a PNG file of your mod,
 the car in this colour on a clear ground: the game shows it in every list of cars, small and large. Best make it 4:3,
@@ -1947,7 +2040,7 @@ in menus and races. The head of `runtime/app/headless_control.hpp` lists the oth
 4. A new version waits for review before others see it. Only one whose scripts, pictures, sounds, texts, tables and
    `mod.toml` (but for the `version`) are all as they were in a version already approved goes out at once.
 
-A mod that brings a car model (`.gtcar`) or replaced pictures (`pictures/replace/`) says in `mod.toml` where they come
+A mod that brings a car model (`.gtcar`), a race track (`.gttrack`) or replaced pictures (`pictures/replace/`) says in `mod.toml` where they come
 from, for its page in the Workshop: `source = "modelled by me"` (at most 500 characters). Without it the Workshop
 refuses the mod.
 
@@ -1962,7 +2055,9 @@ author's mod has (public or waiting for review) is refused, and the message name
 car ids, but only one of them can be on. Brand ids are for everybody. `gtmod check` can only compare the mods you give
 it.
 
-A mod has at most 256 MiB unpacked, in at most 4096 files of at most 64 MiB each. Name and author have at most 100
+A mod has at most 256 MiB unpacked, in at most 4096 files of at most 64 MiB each. One with a race track
+(`tracks/<id>.gttrack`, with `api = "^1.8"` or later) has at most 5 GiB, and each track file 2 GiB; the Workshop takes
+more than 256 MiB only from an account that already has an approved mod. Name and author have at most 100
 characters, the description 4000, without control characters; in name and author, none that cannot be seen. The card
 also names the GitHub account a mod belongs to. An `id` that differs from another author's only in `-`, `_` or `.` is
 refused. `mod.toml` has at most 64 KiB, each file of `patches/` 4 MiB (its JSON nested at most 64 deep), and one mod
@@ -1981,13 +2076,15 @@ agree, and such a mod can crash the game.
 | penalties and drivers' names in a launched race | the game showed no effect of them |
 | writing records, licence medals or challenge results | they are fixed places in the save; a wrong one spoils it. Keep your own in `gtts:save` |
 | online races and ad hoc | the library reaches only single player |
-| reading memory, files or the network, changing the game's code | the library has no such functions; a mod cannot harm the PC |
+| reading memory, files or the network, changing the game's code (`raw_hooks` do nothing) | the library has no such functions; a mod cannot harm the PC |
 | Chinese letters | the game's fonts have Latin, Cyrillic and some Japanese ones |
 
 Samples of whole mods are in `mods/samples`: a message, a cup with prizes, a random prize car, a race in a lent car,
 a tile with a picture, a tip on a page of its own, a championship, a dealer, table changes, `race-engineer` (gaps, sector
 and lap times over the race, own sounds, and a page of switches it remembers), `drift-school` (lent cars with set-ups,
-changed physics, scores of its own) and `photo-camera` (a camera of its own, light and sky, a page with sliders).
+changed physics, scores of its own), `photo-camera` (a camera of its own, light and sky, a page with sliders),
+`telemetry-overlay` (what the tyres do, live) and `tyre-lab` (tyres, springs and differential on a page of sliders, a
+Magic Formula tyre and a plot).
 
 ## Course ids
 

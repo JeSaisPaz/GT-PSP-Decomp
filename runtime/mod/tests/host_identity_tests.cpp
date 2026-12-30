@@ -27,7 +27,15 @@ std::vector<int> take_reload() { return {}; }
 void reload_done(int) {}
 namespace race {
 ModSet change_physics(int mod, const Physics&) { g_changed = mod; return 0; }
+void give_forces(int, const std::optional<TyreForces>&) {}
+std::optional<std::array<WheelState, 4>> wheels_of_player() { return std::nullopt; }
 void reset_physics(int) {}
+ModSet change_settings(int, int, const CarSettings&) { return 0; }
+CarSettings settings_of(int) { return {}; }
+bool car_takes(int, std::uint16_t) { return true; }
+std::optional<CarTelemetry> telemetry_of(int) { return CarTelemetry{}; }
+std::uint32_t steps_done() { return 0; }
+float step_seconds(int) { return 0; }
 void reset_camera(int) {}
 void leave() {}
 void push(int, float, float, float) {}

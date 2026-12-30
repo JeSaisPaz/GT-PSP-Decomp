@@ -61,6 +61,57 @@ std::string game_script_in(const fs::path& mod) {
 
 }  // namespace
 
+std::vector<tables::Course> made_courses(const fs::path& tracks_dir, const std::vector<ProfileMod>& mods,
+                                         const std::function<void(const std::string&)>& log) {
+  std::vector<tables::Course> out;
+  if (tracks_dir.empty()) return out;
+  for (const ProfileMod& mod : mods) {
+    // The mod's own tracks, and those converted from the player's disc for it.
+    for (const std::string& root : {mod.path, mod.converted}) {
+      if (root.empty()) continue;
+      std::error_code ec;
+      for (fs::directory_iterator it(fs::path(root) / "tracks", ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != ".gttrack") continue;
+        const std::string id = mod.id + ":" + it->path().stem().string();
+        if (!tables::valid_course_id(id)) continue;
+        std::string made;
+        if (!read_file(tracks_dir / (mod.id + "." + it->path().stem().string() + ".txt"), &made)) continue;
+        while (!made.empty() && (made.back() == '\n' || made.back() == '\r')) made.pop_back();
+        // Only a name of ours: nothing that leads out of the folder.
+        if (made.size() != 64 || made.find_first_not_of("0123456789abcdef") != std::string::npos) continue;
+        const fs::path folder = tracks_dir / made;
+        std::string json, why = "no track.json";
+        tables::Course course;
+        if (larger_than(folder / "track.json", 64 * 1024) || !read_file(folder / "track.json", &json) ||
+            !tables::read_course(json, id, &course, &why)) {
+          log("[mods] track " + id + ": " + why);
+          continue;
+        }
+        course.folder = folder;
+        course.track = it->path();
+        if (std::string missing; !tables::complete_course(course, &missing)) {
+          log("[mods] track " + id + ": " + missing + " is missing");
+          continue;
+        }
+        out.push_back(std::move(course));
+      }
+    }
+  }
+  return out;
+}
+
+bool read_mod_asset(const ProfileMod& mod, const std::string& rel, std::vector<std::uint8_t>* out) {
+  if (!safe_relative_path(rel)) return false;
+  // What the launcher converted from the player's disc stands in for a file the mod's folder does not have.
+  for (const std::string& root : {mod.path, mod.converted}) {
+    std::error_code ec;
+    const fs::path file = fs::path(root) / rel;
+    if (root.empty() || !fs::exists(file, ec)) continue;
+    return !larger_than(file, kFileLimit) && read_file(file, out);
+  }
+  return false;
+}
+
 fs::path made_car_folder(const fs::path& made_dir, const std::string& mod, const std::string& livery) {
   const auto only = [](const std::string& text, const char* allowed) {
     return !text.empty() && text.find_first_not_of(allowed) == std::string::npos;
@@ -116,6 +167,8 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
   profile_ = profile;
   merge_ = tables::MergeResult{};
   overrides_.clear();
+  courses_.clear();
+  track_warnings_.clear();
   ordered_mod_dirs_.clear();
   generated_overrides_path_.clear();
 
@@ -141,12 +194,12 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
     tables::PatchModInput pmi;
     pmi.mod_id = mod.id;
     pmi.made_car = [dir = options.made_dir, id = mod.id](const std::string& livery) { return made_car_folder(dir, id, livery); };
-    pmi.read_asset = [root = fs::path(mod.path), made = pmi.made_car](const std::string& rel, std::vector<uint8_t>* out) {
+    pmi.read_asset = [mod, made = pmi.made_car](const std::string& rel, std::vector<uint8_t>* out) {
       if (rel.starts_with(tables::kMade)) {
         const fs::path folder = made(rel.substr(tables::kMade.size()));
         return !folder.empty() && read_file(folder / "car.png", out);
       }
-      return safe_relative_path(rel) && !larger_than(root / rel, kFileLimit) && read_file(root / rel, out);
+      return read_mod_asset(mod, rel, out);
     };
     std::set<std::string> seen_patch_files;
     auto add_patch_file = [&](const std::string& rel, bool required) -> bool {
@@ -191,7 +244,7 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
   input.decode_png = [](const std::vector<uint8_t>& png, tables::Image* out) {
     gt::ge::Picture picture;
     std::string why;
-    if (png.size() > (1u << 22) || !gt::ge::decode_png(png, picture, &why, false)) return false;
+    if (png.size() > (5u << 20) || !gt::ge::decode_png(png, picture, &why, false)) return false;
     out->width = picture.width;
     out->height = picture.height;
     out->rgba = std::move(picture.rgba);
@@ -199,7 +252,12 @@ bool ModHost::load(const Profile& profile, const ModHostOptions& options, std::s
   };
   input.car_numbers = profile_.car_numbers;
   input.brand_numbers = profile_.brand_numbers;
+  courses_ = tables::join_courses(
+      made_courses(options.tracks_dir, profile_.mods, [this](const std::string& line) { track_warnings_.push_back(line); }),
+      options.known_courses);
+  input.courses = courses_;
   merge_ = tables::merge_profile(input, spec_schema, xml_schema);
+  merge_.content.warnings.insert(merge_.content.warnings.begin(), track_warnings_.begin(), track_warnings_.end());
   if (!merge_.errors.empty()) {
     return fail("table patch merge failed: " + merge_.errors.front().code + ": " + merge_.errors.front().message);
   }

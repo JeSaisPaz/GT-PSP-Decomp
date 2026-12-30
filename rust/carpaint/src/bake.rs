@@ -15,6 +15,7 @@ use crate::decal::{Decal, Triangle};
 use crate::layout::LAID_OUT;
 use crate::primer::coloured;
 use crate::math::{add, cross, dot, normalize, scale, sub, V2, V3};
+use crate::show::{linear, mixed};
 use crate::{at, BakeResult, Layer, LayerKind, PaintDesign, Problem, Shape};
 
 pub const FULL_TEXTURE_SIZE: u32 = 4096;
@@ -83,7 +84,7 @@ fn bake_model(glb: &[u8], design: &PaintDesign, project: &Path, size: u32, inclu
     }
     let texels = size as usize * size as usize;
     // Which texels belong to a paint triangle: dilation may pad outside them, never over another chart.
-    let atlas_mask = atlas_cover(&geometries, size);
+    let atlas_mask = atlas_cover(geometries.iter().map(|(_, geometry)| geometry), size);
     let base = match design.layers.first().map(|layer| layer.colour.as_deref()) {
         Some(Some(colour)) => parse_colour(colour).unwrap_or([255, 255, 255, 255]),
         _ => [255, 255, 255, 255],
@@ -103,9 +104,12 @@ fn bake_model(glb: &[u8], design: &PaintDesign, project: &Path, size: u32, inclu
         if !cut && !design.over_original {
             continue;
         }
+        let light = model.mixes_light(reference);
         own_paint(size, geometry, &own()?, &picture, &atlas_mask, |texel, dot| {
             let pixel = &mut pixels[texel * 4..texel * 4 + 4];
-            if design.over_original && over {
+            if design.over_original && over && light {
+                (0..3).for_each(|i| pixel[i] = mixed(linear(pixel[i]), dot[i], f32::from(dot[3]) / 255.0));
+            } else if design.over_original && over {
                 blend(pixel, dot);
             } else if design.over_original {
                 pixel[..3].copy_from_slice(&dot[..3]);
@@ -476,10 +480,10 @@ fn pixel_bounds(points: &[V2; 3], width: usize, height: usize) -> Option<(usize,
 }
 
 /// Marks the texels whose centres lie inside any paint triangle, so padding never crosses to another chart.
-fn atlas_cover(geometries: &[(PrimitiveRef, Geometry)], size: u32) -> Vec<bool> {
+fn atlas_cover<'a>(geometries: impl Iterator<Item = &'a Geometry>, size: u32) -> Vec<bool> {
     let n = size as usize;
     let mut cover = vec![false; n * n];
-    for (_, geometry) in geometries {
+    for geometry in geometries {
         for triangle in geometry.indices.chunks_exact(3) {
             let ids = [triangle[0] as usize, triangle[1] as usize, triangle[2] as usize];
             let uv = [geometry.uvs[ids[0]], geometry.uvs[ids[1]], geometry.uvs[ids[2]]];
@@ -536,6 +540,59 @@ fn own_paint(texture_size: u32, geometry: &Geometry, own: &[V2], picture: &RgbaI
         let uv = [0, 1].map(|i| (0..3).map(|n| own[ids[n]][i] * shares[n]).sum());
         put(texel, sample_repeating(picture, uv));
     });
+}
+
+/// A surface with a layout of its own and the author's pictures for another one.
+pub(crate) struct Carry<'a> {
+    pub geometry: &'a Geometry,
+    /// The author's layout.
+    pub theirs: &'a [V2],
+    /// The picture in each of its sizes; none if this surface has no such picture.
+    pub sizes: &'a [RgbaImage],
+}
+
+/// The pictures of `surfaces` on their new layout, in one picture of `size` pixels a side. `normals`: they say where a
+/// surface looks, along the picture's sides, which lie another way now.
+pub(crate) fn carried(surfaces: &[Carry], size: u32, normals: bool) -> RgbaImage {
+    let atlas_mask = atlas_cover(surfaces.iter().map(|surface| surface.geometry), size);
+    let mut out = RgbaImage::from_pixel(size, size, if normals { Rgba([128, 128, 255, 255]) } else { Rgba([0, 255, 0, 255]) });
+    for Carry { geometry, theirs, sizes } in surfaces {
+        let Some(largest) = sizes.first() else { continue };
+        let area = |uv: [V2; 3], width: u32, height: u32| denominator(&uv.map(|uv| [uv[0] * width as f32, uv[1] * height as f32])).abs();
+        each_texel(size, geometry, &atlas_mask, |ids| {
+            let (old, new) = (ids.map(|i| theirs[i]), ids.map(|i| geometry.uvs[i]));
+            // The size of the picture that has about a dot for each new one.
+            let dots = area(old, largest.width(), largest.height()) / area(new, size, size).max(1e-12);
+            let step = (0.5 * libm::log2f(dots.max(1.0))).round() as usize;
+            let turn = if normals { turned(ids.map(|i| geometry.positions[i]), old, new) } else { None };
+            Some((&sizes[step.min(sizes.len() - 1)], turn))
+        }, |(picture, turn), texel, ids, shares| {
+            let uv = [0, 1].map(|i| (0..3).map(|n| theirs[ids[n]][i] * shares[n]).sum());
+            let mut dot = sample_repeating(picture, uv);
+            if let Some([along, up]) = turn {
+                let [x, y] = [0, 1].map(|i| f32::from(dot[i]) - 127.5);
+                (dot[0], dot[1]) = ((x * along[0] + y * along[1] + 127.5).round() as u8, (x * up[0] + y * up[1] + 127.5).round() as u8);
+            }
+            out.put_pixel((texel % size as usize) as u32, (texel / size as usize) as u32, Rgba(dot));
+        });
+    }
+    out
+}
+
+/// How the directions right and up in the picture of a triangle change from one layout to another.
+fn turned(points: [V3; 3], old: [V2; 3], new: [V2; 3]) -> Option<[V2; 2]> {
+    let (a, b) = (sub(points[1], points[0]), sub(points[2], points[0]));
+    let normal = normalize(cross(a, b))?;
+    let sides = |uv: [V2; 3]| {
+        let (du, dv) = ([uv[1][0] - uv[0][0], uv[2][0] - uv[0][0]], [uv[1][1] - uv[0][1], uv[2][1] - uv[0][1]]);
+        let turns = (du[0] * dv[1] - du[1] * dv[0]).signum();
+        let right = normalize(scale(sub(scale(a, dv[1]), scale(b, dv[0])), turns))?;
+        let down = scale(sub(scale(b, du[0]), scale(a, du[1])), turns);
+        let up = cross(normal, right);
+        Some((right, if dot(up, down) > 0.0 { scale(up, -1.0) } else { up }))
+    };
+    let ((right, up), (new_right, new_up)) = (sides(old)?, sides(new)?);
+    Some([[dot(right, new_right), dot(up, new_right)], [dot(right, new_up), dot(up, new_up)]])
 }
 
 /// Goes through the texels of the paint, each with the corners of its triangle and its place between them, and a few

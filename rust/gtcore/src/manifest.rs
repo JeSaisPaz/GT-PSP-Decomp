@@ -49,6 +49,75 @@ pub struct RawHook {
     pub export: String,
 }
 
+/// The first version of the library with `[disc]`.
+pub const DISC_SINCE: (u64, u64) = (1, 8);
+/// The most a converter may be.
+pub const MAX_CONVERTER_BYTES: u64 = 16 << 20;
+
+/// `[disc]` of `mod.toml`: docs/specs/2026-12-30-disc-images-design.md.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscSpec {
+    /// The player is asked once for all mods with the same word.
+    pub game: String,
+    /// The game's name as the player is asked for it.
+    pub name: String,
+    /// The WebAssembly module, a path in the mod.
+    pub converter: String,
+    /// `tracks`, `pictures`, `sounds`.
+    pub makes: Vec<String>,
+    /// MiB it needs at most.
+    pub space: u64,
+    pub versions: Vec<DiscVersion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscVersion {
+    pub label: String,
+    pub boot: String,
+    /// [`crate::disc_image::DiscImage::part`].
+    pub part: String,
+}
+
+impl DiscSpec {
+    fn validate(&self) -> Result<(), String> {
+        let plain = |text: &str, most| {
+            !text.trim().is_empty() && text.chars().count() <= most && !text.chars().any(steers_text)
+        };
+        let word = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+        if !(1..=32).contains(&self.game.len()) || !self.game.bytes().all(word) {
+            return Err("disc.game is 1 to 32 of a-z, 0-9 and -".into());
+        }
+        if !plain(&self.name, 100) {
+            return Err("disc.name is 1 to 100 plain characters".into());
+        }
+        if !is_safe_relative_path(&self.converter) || !self.converter.ends_with(".wasm") {
+            return Err("disc.converter is a .wasm file of the mod".into());
+        }
+        let known = |kind: &String| matches!(kind.as_str(), "tracks" | "pictures" | "sounds");
+        if self.makes.is_empty() || !self.makes.iter().all(known) {
+            return Err("disc.makes lists tracks, pictures or sounds".into());
+        }
+        if !(1..=5120).contains(&self.space) {
+            return Err("disc.space is 1 to 5120 MiB".into());
+        }
+        if !(1..=64).contains(&self.versions.len()) {
+            return Err("disc.versions lists 1 to 64 versions of the disc".into());
+        }
+        for version in &self.versions {
+            if !plain(&version.label, 64) || !crate::disc_image::boot_name(&version.boot) {
+                return Err("a disc version has a label and the name of the boot program, such as SCES_502.94".into());
+            }
+            let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+            if version.part.len() != 64 || !version.part.bytes().all(hex) {
+                return Err(format!("disc version '{}': part is 64 small hex digits", version.label));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Parsed `mod.toml`. Field names match the TOML exactly; unknown keys are rejected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -87,6 +156,9 @@ pub struct Manifest {
     pub script_patches: Vec<ScriptPatch>,
     #[serde(default)]
     pub raw_hooks: Vec<RawHook>,
+    /// Content it makes on the player's PC from a disc image he owns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<DiscSpec>,
 
     /// Caller-supplied mod root path, normalized to `/` separators.
     #[serde(skip)]
@@ -100,6 +172,9 @@ pub struct Manifest {
     /// The mod folder holds a game script under `GT.VOL/` (see [`is_game_script`]).
     #[serde(skip)]
     pub replaces_scripts: bool,
+    /// Where the files converted from the disc lie, set by the launcher for a game.
+    #[serde(skip)]
+    pub converted: Option<String>,
 }
 
 impl Manifest {
@@ -150,6 +225,12 @@ impl Manifest {
         use semver::Op;
         let least = |op| matches!(op, Op::Exact | Op::GreaterEq | Op::Tilde | Op::Caret | Op::Wildcard);
         semver::VersionReq::parse(&self.api).is_ok_and(|api| api.comparators.iter().any(|c| least(c.op) && (c.major, c.minor.unwrap_or(0)) >= since))
+    }
+
+    /// Of a mod that [`Self::check_api`] refuses: whether a newer library than this one would do.
+    pub fn is_for_newer(&self) -> bool {
+        let host = semver::Version::parse(crate::API_VERSION).expect("API_VERSION is valid semver");
+        self.asks_for((host.major, host.minor + 1))
     }
 
     /// Refuses a mod whose `api` asks for another version of the gtts library than this one.
@@ -285,6 +366,14 @@ impl Manifest {
             }
             if hook.export.trim().is_empty() {
                 return fail("raw_hooks: export must not be empty".into());
+            }
+        }
+
+        if let Some(disc) = &self.disc {
+            disc.validate().or_else(fail)?;
+            if !self.asks_for(DISC_SINCE) {
+                let (major, minor) = DISC_SINCE;
+                return fail(format!("a mod with [disc] needs api = \"^{major}.{minor}\""));
             }
         }
 

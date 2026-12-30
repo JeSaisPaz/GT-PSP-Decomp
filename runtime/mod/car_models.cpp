@@ -5,6 +5,7 @@
 #include "mod/gtcar.hpp"
 #include "mod/pc_natives.hpp"
 #include "mod/sound_packages.hpp"
+#include "mod/track_scenery.hpp"
 #include "native/race_hooks.h"
 #include "platform/car_model.hpp"
 
@@ -159,8 +160,9 @@ ge::CarMark mark_of(std::uint32_t object, std::uint32_t owner, const Car& car, c
   mark.car = object;
   mark.model = model.number;
   mark.colour = colour;
+  mark.modern = g_modern_cars;
   mark.brake = ask<float>(owner, kBrake) > 0.1f;  // as the game's car has it
-  mark.night = race::night();
+  mark.night = std::max(race::night(), track_night());
   mark.body = from_car_space(body, *car.ground);
   return mark;
 }
@@ -281,6 +283,34 @@ std::uint32_t begin(std::uint32_t object, std::uint32_t to_camera, bool inside) 
   return put(mark);
 }
 
+// A car of the game: on a mod's track the renderer knows the light there, and lights its lamps; with g_modern_cars it lights
+// the car as it does those of mods.
+ge::CarMark game_car(std::uint32_t object, std::uint32_t to_camera, bool inside) {
+  ge::CarMark mark;
+  mark.car = object;
+  mark.model = ge::CarMark::kGames;
+  mark.part = inside ? ge::CarMark::kInside : ge::CarMark::kOutside;
+  mark.night = track_night();
+  const std::uint32_t owner = at<std::uint32_t>(object + kOwner);
+  mark.brake = ask<float>(owner, kBrake) > 0.1f;
+  const float* body = &at<float>(to_camera);
+  float ground = 0;
+  for (std::uint32_t w = 0; w < 4; ++w) {
+    const float* pose = &at<float>(object + kWheels + w * kWheelSize + kWheelPose);
+    std::array<float, 3> place{};
+    for (std::size_t a = 0; a < 3; ++a)
+      for (std::size_t c = 0; c < 3; ++c) place[a] += body[a * 4 + c] * (pose[12 + c] - body[12 + c]);
+    ground += (place[1] - ask<float>(ask<std::uint32_t>(owner, kWheel, w), kRadius)) / 4;
+    mark.axles[0] += std::fabs(place[0]) / 4;
+    mark.axles[w < 2 ? 1 : 2] -= place[2] / 2;  // it looks along -Z
+  }
+  mark.body = from_car_space(body, ground);
+  mark.place = from_car_space(&at<float>(object + kPlace), ground);
+  mark.modern = g_modern_cars;
+  if (mark.modern) find_reflection(mark);
+  return mark;
+}
+
 std::uint32_t shadow(std::uint32_t files, std::uint32_t to_camera, bool under) {
   for (auto& [object, car] : g_cars) {
     if (car.files != files || !car.ground) continue;
@@ -338,8 +368,10 @@ std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, st
   if (g_tell_game_cars && point == GT_CAR_END) return 0x11000000u | kGameCarEnd;
   if (point == GT_CAR_BEGIN) {
     const std::uint32_t mark = models ? begin(a, b, c != 0) : 0;
-    return mark == 0 && g_tell_game_cars ? 0x11000000u | kGameCar : mark;
+    if (mark != 0) return mark;
+    return g_tell_game_cars ? 0x11000000u | kGameCar : track_shown() || g_modern_cars ? put(game_car(a, b, c != 0)) : 0;
   }
+  if (point == GT_CAR_END) return 0x11000000u;
   if (!models) return 0;
   switch (point) {
     case GT_CAR_LOADED: {
@@ -355,7 +387,6 @@ std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, st
     }
     case GT_CAR_GONE: g_cars.erase(a); break;
     case GT_CAR_SHADOW: return shadow(a, b, c == 2);
-    case GT_CAR_END: return 0x11000000u;
     default: break;
   }
   return 0;

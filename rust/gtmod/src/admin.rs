@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gtcore::approval::{Keys, SigningKey, approval_text, known_text};
+use gtcore::archive::MAX_MOD_BYTES;
+use gtcore::track::{self, MAX_TRACK_MOD_BYTES};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -49,6 +51,7 @@ const USAGE: &str = "usage: gtmod admin <command> [--server URL]
   ban                     stdin: {\"user_id\",\"banned\":true|false,\"reason\"}             (owner)
   reports                 what players reported                             (owner)
   log [mod]               decisions so far                                  (owner)
+  status                  how much room the Workshop has used and left      (owner)
   login                   sign in with GitHub and print a session token     (owner)
 server: --server or GT_REPO_URL, else https://gt.android-dev-network.win, and no other (but this
 computer) while GT_REVIEWER_TOKEN is set; token: GT_OWNER_TOKEN (owner session), else GT_REVIEWER_TOKEN
@@ -79,7 +82,9 @@ const PART_BYTES: usize = 40_000;
 const LINE_BYTES: usize = 500;
 /// More than this is no reading matter for a model; it goes to the owner.
 const MAX_PARTS: usize = 10;
-const MAX_REPLY: u64 = 256 * 1024 * 1024;
+const MAX_REPLY: u64 = 64 * 1024 * 1024;
+/// A download that brings nothing for this long is given up; how long it takes in all is not limited.
+const IDLE_TIME: Duration = Duration::from_secs(60);
 /// Rebuilding a stranger's scripts is bounded; a mod beyond any of these goes to the owner.
 const MAX_MODULES: usize = 16;
 const COMPILE_TIME: Duration = Duration::from_secs(20);
@@ -187,6 +192,7 @@ pub fn run_admin(args: &[String]) -> (String, i32) {
         ["reports"] => client.reports(),
         ["log"] => client.log(None),
         ["log", id] => client.log(Some(id)),
+        ["status"] => client.status(),
         ["login"] => client.login(),
         _ => Err(USAGE.to_string()),
     });
@@ -590,15 +596,35 @@ impl Client {
         Ok(v)
     }
 
+    /// The package of the version `item` at `path`, as a file, and its checksum, which is the one the server lists.
+    fn package(&self, path: &str, item: &Value) -> Result<(PackageFile, String), String> {
+        let size = item["size"].as_u64().filter(|size| *size <= MAX_TRACK_MOD_BYTES).ok_or("the server lists no good size")?;
+        let package = PackageFile::new(size)?;
+        let failed = |e: std::io::Error| format!("{}: {e}", package.0.display());
+        let mut file = std::fs::File::create(&package.0).map_err(failed)?;
+        let request = self.agent.get(format!("{}{path}/package", self.server));
+        let request = request.header("Authorization", &format!("Bearer {}", self.token)).config();
+        let request = request.timeout_global(None).timeout_per_read(Some(IDLE_TIME)).build();
+        let mut response = request.call().map_err(|e| format!("cannot reach the server: {e}"))?;
+        if !response.status().is_success() {
+            return answered(Ok(response)).map(|_| unreachable!("a refusal"));
+        }
+        // One byte more than listed is enough to know it for another.
+        std::io::copy(&mut response.body_mut().as_reader().take(size + 1), &mut file)
+            .map_err(|e| format!("the download broke off: {e}"))?;
+        let sha256 = gtcore::sha256_file(&package.0).map_err(failed)?;
+        if item["sha256"] != sha256 {
+            return Err("the package is not the one the server lists".to_string());
+        }
+        Ok((package, sha256))
+    }
+
     /// One version with everything needed to judge it.
     pub fn show(&self, id: &str, version: &str) -> Result<Value, String> {
         let path = format!("/admin/mods/{}/{}", segment(id)?, segment(version)?);
         let mut item = self.json(&path, None)?;
-        let package = self.bytes(&format!("{path}/package"), None)?;
-        if item["sha256"] != gtcore::sha256_hex(&package) {
-            return Err("the package is not the one the server lists".to_string());
-        }
-        let (files, complete) = package_files(&package)?;
+        let (package, _) = self.package(&path, &item)?;
+        let (files, complete) = package_files(&package.0)?;
         fence(&mut item);
         item["untrusted_mod_data"]["files"] = files;
         Ok(json!({
@@ -621,14 +647,9 @@ impl Client {
     fn signatures(&self, key: &SigningKey, id: &str, version: &str) -> Result<(Value, Value), String> {
         let path = format!("/admin/mods/{}/{}", segment(id)?, segment(version)?);
         let item = self.json(&path, None)?;
-        let package = self.bytes(&format!("{path}/package"), None)?;
-        let sha256 = gtcore::sha256_hex(&package);
-        if item["sha256"] != sha256 {
-            return Err("the package is not the one the server lists".to_string());
-        }
-        let scan = with_package_file(&package, |file| {
-            gtcore::scan::scan_package(file).map_err(|e| gtcore::shortened(format!("cannot read it: {e}")))
-        })?;
+        let (package, sha256) = self.package(&path, &item)?;
+        let scan = gtcore::scan::scan_package(&package.0)
+            .map_err(|e| gtcore::shortened(format!("cannot read it: {e}")))?;
         if scan.mod_id.as_deref() != Some(id) || scan.version.as_deref() != Some(version) {
             return Err("the package holds another mod or version".to_string());
         }
@@ -816,6 +837,20 @@ impl Client {
         self.json(&format!("/admin/audit{query}"), None)
     }
 
+    pub fn status(&self) -> Result<Value, String> {
+        let status = self.json("/admin/status", None)?;
+        let gb = |field: &str| format!("{:.1} GB", status[field].as_f64().unwrap_or_default() / 1e9);
+        let summary = format!(
+            "{} of {} used, {} on their way, {} free on the disk; room for {} more",
+            gb("stored_bytes"),
+            gb("stored_max_bytes"),
+            gb("arriving_bytes"),
+            gb("disk_free_bytes"),
+            gb("room_bytes"),
+        );
+        Ok(json!({"summary": summary, "room": status}))
+    }
+
     /// The loopback sign-in: prints the address to open, waits for the browser to come back.
     fn login(&self) -> Result<Value, String> {
         let io = |e: std::io::Error| format!("sign-in: {e}");
@@ -949,30 +984,53 @@ fn item_without(item: &Value, key: &str) -> Value {
 
 /// Every file of the package: text in full, compiled modules as what they import and say. The
 /// answer is complete only if nothing in it runs or shows that the text does not stand for.
-fn package_files(package: &[u8]) -> Result<(Value, bool), String> {
-    with_package_file(package, |file| {
-        let dir = file.with_extension("");
-        let result = gtcore::package::unpack_file(file, &dir)
-            .map_err(|e| gtcore::shortened(format!("cannot unpack: {e}")))
-            .and_then(|_| walk(&dir));
-        let _ = std::fs::remove_dir_all(&dir);
-        result
-    })
+fn package_files(package: &Path) -> Result<(Value, bool), String> {
+    let dir = package.with_extension("");
+    let result = gtcore::package::unpack_file(package, &dir)
+        .map_err(|e| gtcore::shortened(format!("cannot unpack: {e}")))
+        .and_then(|_| walk(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+    result
 }
 
-/// `work` on the package written to a file for that long.
-fn with_package_file<T>(package: &[u8], work: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "gtmod-review-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let file = dir.with_extension("gtmod");
-    std::fs::write(&file, package).map_err(|e| format!("{}: {e}", file.display()))?;
-    let result = work(&file);
-    let _ = std::fs::remove_file(&file);
-    result
+/// A downloaded package, which goes when this does.
+struct PackageFile(PathBuf);
+
+impl PackageFile {
+    /// Where one of `size` bytes is put. The system's folder for such files may be in memory: a large one goes into the
+    /// owner's cache.
+    fn new(size: u64) -> Result<Self, String> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let home = path_var("HOME").or_else(|| path_var("USERPROFILE"));
+        let cache = home.map(|home| home.join(".cache/gt-repo"));
+        // Only our own folder is cleared: in the system's, others have theirs.
+        if let Some(cache) = &cache {
+            clear_left(cache);
+        }
+        let dir = cache.filter(|_| size > MAX_MOD_BYTES).unwrap_or_else(std::env::temp_dir);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        Ok(Self(dir.join(format!("gtmod-review-{}-{number}.gtmod", std::process::id()))))
+    }
+}
+
+/// Removes the packages in `dir` that a killed run left, and what it unpacked of them; what another run still works
+/// on is newer than a day. No link is followed.
+fn clear_left(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = entry.metadata().and_then(|meta| meta.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() > 24 * 3600));
+        // The unpacker's own folder beside one starts with a dot.
+        if old && entry.file_name().to_string_lossy().trim_start_matches('.').starts_with("gtmod-review-") {
+            let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let _ = if folder { std::fs::remove_dir_all(entry.path()) } else { std::fs::remove_file(entry.path()) };
+        }
+    }
+}
+
+impl Drop for PackageFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// Whether the module at `path` (`build/adc/<source>.adc`) is what its source compiles to.
@@ -1056,8 +1114,15 @@ fn walk(root: &Path) -> Result<(Value, bool), String> {
     let mut modules = 0;
     let scripts = gtcore::Manifest::load(root).map(|m| m.scripts).unwrap_or_default();
     for path in paths {
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let name = crate::paths::normalize_rel(path.strip_prefix(root).map_err(|e| e.to_string())?);
+        if track::id(&name).is_some() {
+            // Too large to be read whole, and never text.
+            let size = path.metadata().map_err(|e| e.to_string())?.len();
+            files.push(json!({"path": name, "size": size, "omitted": "a race track"}));
+            complete = false;
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let mut entry = json!({"path": name, "size": bytes.len()});
         if let Some(kind) = gtcore::scan::game_file(&name, &bytes) {
             entry["game_file"] = json!(kind);
@@ -1112,4 +1177,44 @@ fn walk(root: &Path) -> Result<(Value, bool), String> {
         files.push(entry);
     }
     Ok((Value::Array(files), complete))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packages_a_killed_review_left_go_after_a_day() {
+        let dir = std::env::temp_dir().join(format!("gtmod-left-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let [old, new, other] = ["gtmod-review-1-0.gtmod", "gtmod-review-2-0.gtmod", "signing-key"].map(|name| dir.join(name));
+        for file in [&old, &new, &other] {
+            std::fs::write(file, b"x").unwrap();
+        }
+        for file in [&old, &other] {
+            let day_before = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+            std::fs::File::options().append(true).open(file).unwrap().set_modified(day_before).unwrap();
+        }
+        // A killed review also leaves what it unpacked, and what it was unpacking.
+        let outside = dir.with_extension("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("kept"), b"x").unwrap();
+        let folders = ["gtmod-review-1-0", ".gtmod-review-1-1.tmp-1-2", "gtmod-review-2-0", "keys"].map(|name| dir.join(name));
+        for (number, folder) in folders.iter().enumerate() {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("mod.toml"), b"x").unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&outside, folder.join("link")).unwrap();
+            if number != 2 {
+                let day_before = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+                std::fs::File::open(folder).unwrap().set_modified(day_before).unwrap();
+            }
+        }
+        clear_left(&dir);
+        assert_eq!([old.exists(), new.exists(), other.exists()], [false, true, true]);
+        assert_eq!(folders.map(|folder| folder.exists()), [false, false, true, true]);
+        assert!(outside.join("kept").exists(), "no link is followed");
+        std::fs::remove_dir_all(outside).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

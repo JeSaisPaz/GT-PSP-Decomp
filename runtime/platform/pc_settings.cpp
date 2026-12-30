@@ -79,6 +79,14 @@ bool parse(const Json& object, PcSettings* s) {
     if (v->is_bool()) s->clear_air = v->boolean;
     else if (!take(object, "clear_air", 0, 2, &s->clear_air)) return false;
   }
+  if (const Json* v = object.get("track_detail")) {
+    if (!v->is_string() || (v->string != "full" && v->string != "lower")) return false;
+    s->track_detail = v->string == "lower";
+  }
+  if (const Json* v = object.get("car_lighting")) {
+    if (!v->is_string() || (v->string != "original" && v->string != "modern")) return false;
+    s->car_lighting = v->string == "modern";
+  }
   if (const Json* v = object.get("graphics_card")) {
     if (!v->is_string()) return false;
     s->graphics_card = v->string;
@@ -227,6 +235,8 @@ bool save_pc_settings(const std::filesystem::path& path, const PcSettings& s, st
   put(object, "colour_grade", number(s.colour_grade));
   put(object, "bloom", number(s.bloom));
   put(object, "vignette", number(s.vignette));
+  put(object, "track_detail", string(s.track_detail != 0 ? "lower" : "full"));
+  put(object, "car_lighting", string(s.car_lighting != 0 ? "modern" : "original"));
   put(object, "graphics_card", string(s.graphics_card));
   put(object, "hd_art", boolean(s.hd_art));
   put(object, "hd_textures", string(s.hd_textures));
@@ -309,6 +319,8 @@ std::optional<std::int32_t> SettingsHost::get(std::string_view key) {
   if (key == "colour_grade") return settings_.colour_grade;
   if (key == "bloom") return settings_.bloom;
   if (key == "vignette") return settings_.vignette;
+  if (key == "track_detail") return settings_.track_detail;
+  if (key == "car_lighting") return settings_.car_lighting;
   if (key == "hd_art") return settings_.hd_art;
   if (key == "upscale_textures") return settings_.upscale_textures;
   if (const auto all = choices(key); !all.empty())
@@ -334,6 +346,8 @@ bool SettingsHost::set(std::string_view key, std::int32_t value) {
     else if (key == "colour_grade") s.colour_grade = static_cast<std::uint8_t>(value);
     else if (key == "bloom") s.bloom = static_cast<std::uint8_t>(value);
     else if (key == "vignette") s.vignette = static_cast<std::uint8_t>(value);
+    else if (key == "track_detail") s.track_detail = static_cast<std::uint8_t>(value);
+    else if (key == "car_lighting") s.car_lighting = static_cast<std::uint8_t>(value);
     else if (key == "hd_art") s.hd_art = value != 0;
     else if (key == "upscale_textures") s.upscale_textures = static_cast<std::uint8_t>(value);
     else if (key == "pad_deadzone") s.pad_deadzone = static_cast<std::uint8_t>(chosen);
@@ -368,6 +382,8 @@ bool SettingsHost::replace(const PcSettings& chosen) {
     s.colour_grade = chosen.colour_grade;
     s.bloom = chosen.bloom;
     s.vignette = chosen.vignette;
+    s.track_detail = chosen.track_detail;
+    s.car_lighting = chosen.car_lighting;
   };
   const PcSettings before = settings_;
   change(settings_);

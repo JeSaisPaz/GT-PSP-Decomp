@@ -107,7 +107,9 @@ function place(n: int): string {
 }
 
 function courseName(courseId: Any): string {
-  const label: Any = courseId;
+  // A mod's track has a label of ours; one that is not there is shown by its name.
+  const wanted: Any = __var("gtts:events::host")("courses.label", [courseId] as Any);
+  const label: Any = wanted == "" ? courseId : wanted;
   const back: boolean = label.beginWith("r_");
   const data: Any = __var("main::pdiapp::XmlUtil::loadCourseMap")("/textdata/gt5m/courselist.xml", "CourseData", "course", "code");
   const entry: Any = data.map[__var("main::gtengine::MSpecDB::getCourseCode")(back ? label.substr(2) : label)];
@@ -384,7 +386,8 @@ function byPower(cup: Cup): Any {
 // Whether the car is in the garage, on the list and fit for the course; its power is not looked at.
 function may(cup: Cup, course: Any, label: string): boolean {
   const code: Any = __var("main::gtengine::MSpecDB::getCarCode")(label);
-  return __var("gtts:career::profile")().garage.hasCar(code) &&
+  // A round on a track that is not installed: no car drives it.
+  return course != null && __var("gtts:career::profile")().garage.hasCar(code) &&
     (cup.cars == null || __var("gtts:std::list_includes")(cup.cars, label)) &&
     __var("main::gtengine::MSpecDB::canRun")(code, course);
 }

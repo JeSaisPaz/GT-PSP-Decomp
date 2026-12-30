@@ -5,21 +5,24 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gtcore::job::Job;
-use gtcore::package::pack_dir;
+use gtcore::package::{pack_dir_with_job, scratch};
 use gtcore::scan::ScanViolation;
 use gtcore::{CoreError, Manifest, Result, sha256_hex};
 use serde::{Deserialize, Serialize};
 
-use crate::source::{HttpSource, RemoteMod, percent_encode};
+use crate::source::{E_SOURCE_BUSY, HttpSource, Part, RemoteMod, interrupted, percent_encode};
 
 pub const E_SIGN_IN: &str = "E_SIGN_IN";
 pub const E_PUBLISH: &str = "E_PUBLISH";
+/// A mod this large, packed or unpacked, takes an account with an approved mod.
+pub const E_LARGE_FIRST: &str = "E_LARGE_FIRST";
 /// The version is on the Workshop already.
 pub const E_VERSION_SENT: &str = "E_VERSION_SENT";
 /// Another author's mod has the id.
@@ -399,38 +402,82 @@ fn percent_decode(text: &str) -> String {
 }
 
 /// What one request carries at most: the Workshop's server stands behind Cloudflare, which passes 100 MB.
-const PART: usize = 64 << 20;
+const PART: u64 = 64 << 20;
+/// How long after each failure in a row an upload is tried again: longer in all than the server needs to notice a lost
+/// connection, or to start anew.
+const WAITS: [u64; 10] = [1, 2, 5, 10, 20, 30, 30, 60, 60, 60];
+/// How often the server is asked how far its check is.
+const ASK_EVERY: Duration = Duration::from_secs(1);
+/// What the packages here are called while they are sent.
+const PACKAGE_NAME: &str = "gt-beyond-publish-";
 
 /// [`send`], with a refusal as an error.
 pub fn publish(server: &str, session: &Session, folder: &Path, job: &Job) -> Result<Published> {
     match send(server, session, folder, job)? {
         Sent::Taken(published) => Ok(published),
-        Sent::Refused(refused) if refused.needs_github() => Err(CoreError::new(E_GITHUB_NEEDED, ACCOUNT_PAGE)),
-        Sent::Refused(refused) => Err(CoreError::new(E_PUBLISH, refused.reason())),
+        Sent::Refused(refusal) => Err(refused(refusal)),
     }
 }
 
-/// Packs the mod in `folder` and sends it: a new mod, or a new version of one of ours. A large one goes in parts,
-/// with progress told and `job`'s cancel heard between them.
+/// The refusals that the launcher words itself have codes of their own.
+fn refused(refusal: Refusal) -> CoreError {
+    if refusal.needs_github() {
+        return CoreError::new(E_GITHUB_NEEDED, ACCOUNT_PAGE);
+    }
+    let code = if refusal.code == "large_needs_approved_mod" { E_LARGE_FIRST } else { E_PUBLISH };
+    CoreError::new(code, refusal.reason())
+}
+
+/// What [`send_in_steps`] is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Packing,
+    Sending,
+    /// All of it has arrived, and the server looks through it: some minutes for a large one. It ends without us too.
+    Checking,
+}
+
+/// Packs the mod in `folder` and sends it: a new mod, or a new version of one of ours. `job` hears how much of a large
+/// one is sent, and can stop it; sent again, it goes on where it stopped.
 pub fn send(server: &str, session: &Session, folder: &Path, job: &Job) -> Result<Sent> {
+    sending(server, session, folder, job, None)
+}
+
+/// [`send`], where `told` hears each step as it begins. `job` then hears of the bytes of every step, from 0 each time.
+pub fn send_in_steps(
+    server: &str,
+    session: &Session,
+    folder: &Path,
+    job: &Job,
+    told: &dyn Fn(Step),
+) -> Result<Sent> {
+    sending(server, session, folder, job, Some(told))
+}
+
+fn sending(server: &str, session: &Session, folder: &Path, job: &Job, told: Option<&dyn Fn(Step)>) -> Result<Sent> {
     let failed = |why: String| CoreError::new(E_PUBLISH, why);
+    let silent = same_job(job);
+    // Who does not ask for the steps would take their bytes for sent ones.
+    let other = if told.is_some() { job } else { &silent };
+    let tell = |step| told.iter().for_each(|told| told(step));
     let manifest = Manifest::load(folder)?;
-    let package = std::env::temp_dir().join(format!("gt-beyond-publish-{}.gtmod", nonce()));
-    let packed = pack_dir(folder, &package).and_then(|_| {
-        std::fs::read(&package).map_err(|e| failed(format!("{}: {e}", package.display())))
-    });
-    let _ = std::fs::remove_file(&package);
-    let bytes = packed?;
-    let source = HttpSource::new(server, same_job(job))?;
+    tell(Step::Packing);
+    let package = Temporary::beside(folder);
+    let packed = pack_dir_with_job(folder, &package.0, other)?;
+    let mut file = File::open(&package.0).map_err(|e| failed(format!("{}: {e}", package.0.display())))?;
     let versions = format!("mods/{}/versions", percent_encode(&manifest.id));
-    // Only "that mod is there already": the other refusals of a 409 (a quota) are the answer.
-    let exists = |body: &[u8]| serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|v| v["error"]["code"] == "mod_exists");
-    let (mut status, mut answer);
-    if bytes.len() <= PART {
+    tell(Step::Sending);
+    let (status, answer) = if packed.bytes <= PART {
+        let mut bytes = Vec::with_capacity(packed.bytes as usize);
+        file.read_to_end(&mut bytes).map_err(|e| failed(format!("{}: {e}", package.0.display())))?;
+        let source = HttpSource::new(server, silent)?;
         let kind = "application/octet-stream";
-        (status, answer) = source.post("mods", Some(&session.token), kind, &bytes)?;
-        if status == 409 && exists(&answer) {
-            (status, answer) = source.post(&versions, Some(&session.token), kind, &bytes)?;
+        // Only "that mod is there already": the other refusals of a 409 (a quota) are the answer.
+        let exists = |body: &[u8]| code_of(body).as_deref() == Some("mod_exists");
+        let (status, answer) = source.post("mods", Some(&session.token), kind, &bytes)?;
+        match status {
+            409 if exists(&answer) => source.post(&versions, Some(&session.token), kind, &bytes)?,
+            _ => (status, answer),
         }
     } else {
         // Asked first: the server says "there already" only once all of it has arrived.
@@ -438,18 +485,18 @@ pub fn send(server: &str, session: &Session, folder: &Path, job: &Job) -> Result
             Ok(sent) => sent.iter().any(|sent| sent.id == manifest.id),
             Err(refused) => return Ok(Sent::Refused(refused)),
         };
-        let path = if known { versions.as_str() } else { "mods" };
-        (status, answer) = (0, Vec::new());
-        for (number, part) in bytes.chunks(PART).enumerate() {
-            job.check()?;
-            (status, answer) = source.post_part(path, &session.token, part, number * PART, bytes.len())?;
-            // 202: this part is in, send the next.
-            if status != 202 {
-                break;
-            }
-            job.report((number * PART + part.len()) as u64, bytes.len() as u64);
+        Upload {
+            source: HttpSource::new(server, same_job(job))?,
+            token: &session.token,
+            path: if known { &versions } else { "mods" },
+            file,
+            total: packed.bytes,
+            sha256: packed.hash.trim_start_matches("sha256:"),
+            job,
+            other,
         }
-    }
+        .run(&tell)?
+    };
     if !matches!(status, 200 | 201) {
         return Ok(Sent::Refused(Refusal::new(status, &answer)));
     }
@@ -462,9 +509,220 @@ pub fn send(server: &str, session: &Session, folder: &Path, job: &Job) -> Result
     }))
 }
 
+/// The server's code in the answer `body`.
+fn code_of(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    value["error"]["code"].as_str().map(str::to_string)
+}
+
+/// A package that goes when it was sent, or was not.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    fn beside(folder: &Path) -> Self {
+        let path = scratch(folder, &format!("{PACKAGE_NAME}{}.gtmod", nonce()));
+        // In the mod's own folder nobody else clears up what a program left that was killed.
+        if let Some(own) = path.parent().filter(|parent| parent.starts_with(folder)) {
+            for entry in std::fs::read_dir(own).into_iter().flatten().flatten() {
+                // The packer's own file beside a package starts with a dot.
+                if entry.file_name().to_string_lossy().trim_start_matches('.').starts_with(PACKAGE_NAME) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+        Self(path)
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// A package that takes more than one request.
+struct Upload<'a> {
+    source: HttpSource,
+    token: &'a str,
+    path: &'a str,
+    file: File,
+    total: u64,
+    sha256: &'a str,
+    job: &'a Job,
+    /// Hears of the check.
+    other: &'a Job,
+}
+
+/// How far the server is with an upload.
+enum Far {
+    /// It has nothing of it, or is an older one that cannot tell.
+    Nowhere,
+    Receiving(u64),
+    Checking(u64),
+    Ended(u16, Vec<u8>),
+}
+
+/// Whether a server that answers so may be better in a moment. Between it and us stands Cloudflare, with codes of its
+/// own; 507 is a full Workshop.
+fn may_pass(status: u16) -> bool {
+    status >= 500 && status != 507
+}
+
+impl Upload<'_> {
+    /// The answer to the whole package.
+    fn run(mut self, tell: &dyn Fn(Step)) -> Result<(u16, Vec<u8>)> {
+        let mut at = match self.how_far()? {
+            Far::Nowhere => 0,
+            Far::Receiving(there) => there,
+            Far::Checking(_) => self.total,
+            // What the scan says about the same bytes stays the same; for want of room it may have been otherwise.
+            Far::Ended(status, answer)
+                if matches!(status, 200 | 201 | 401)
+                    || (status == 422 && code_of(&answer).as_deref() != Some("upload_damaged")) =>
+            {
+                return Ok((status, answer));
+            }
+            Far::Ended(..) => 0,
+        };
+        let mut failures = 0;
+        let mut checking = false;
+        loop {
+            let went_wrong = if at < self.total {
+                match self.part(at) {
+                    Ok((202, _)) => {
+                        at = self.total.min(at + PART);
+                        failures = 0;
+                        continue;
+                    }
+                    Ok((409, answer)) if code_of(&answer).as_deref() == Some("upload_offset") => Ok((409, answer)),
+                    Ok((status, answer)) if may_pass(status) => Ok((status, answer)),
+                    // The whole answer, from a server that checks while we wait, or a refusal.
+                    Ok(answer) => return Ok(answer),
+                    Err(e) if interrupted(&e) => Err(e),
+                    Err(e) => return Err(e),
+                }
+            } else {
+                if !checking {
+                    checking = true;
+                    tell(Step::Checking);
+                }
+                match self.how_far() {
+                    Ok(Far::Checking(done)) => {
+                        failures = 0;
+                        self.other.report(done, self.total);
+                        self.wait(ASK_EVERY)?;
+                        continue;
+                    }
+                    Ok(Far::Ended(status, answer)) => return Ok((status, answer)),
+                    Ok(Far::Receiving(_) | Far::Nowhere) => {
+                        Err(CoreError::new(E_PUBLISH, "the server lost the upload; send the mod again"))
+                    }
+                    Err(e) if interrupted(&e) => Err(e),
+                    Err(e) => return Err(e),
+                }
+            };
+            let Some(wait) = WAITS.get(failures) else { return went_wrong };
+            failures += 1;
+            self.wait(Duration::from_secs(*wait))?;
+            if checking {
+                continue;
+            }
+            match self.how_far() {
+                Ok(Far::Receiving(there)) => {
+                    if there > at {
+                        failures = 0;
+                    }
+                    at = there;
+                }
+                Ok(Far::Checking(_)) => at = self.total,
+                Ok(Far::Ended(status, answer)) => return Ok((status, answer)),
+                // A server that cannot go on with it, or has thrown it away.
+                Ok(Far::Nowhere) if at > 0 => return went_wrong,
+                Ok(Far::Nowhere) => {}
+                Err(e) if interrupted(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    fn part(&mut self, offset: u64) -> Result<(u16, Vec<u8>)> {
+        self.file
+            .seek(SeekFrom::Start(offset))
+            .map_err(|e| CoreError::new(E_PUBLISH, format!("the package cannot be read: {e}")))?;
+        let len = PART.min(self.total - offset);
+        let part = Part { offset, len, total: self.total, sha256: self.sha256 };
+        self.source.post_part(self.path, self.token, &self.file, &part, self.job)
+    }
+
+    fn how_far(&self) -> Result<Far> {
+        #[derive(Deserialize)]
+        #[serde(tag = "state", rename_all = "lowercase")]
+        enum Told {
+            Receiving { received: u64 },
+            Checking { checked: u64 },
+            Ended { status: u16, answer: serde_json::Value },
+        }
+        let (status, answer) = self.source.get_signed(&format!("me/uploads/{}", self.sha256), self.token)?;
+        match status {
+            200 => {}
+            404 => return Ok(Far::Nowhere),
+            _ if may_pass(status) || status == 429 => {
+                return Err(CoreError::new(E_SOURCE_BUSY, format!("the mod server is busy ({status}); try again later")));
+            }
+            _ => return Ok(Far::Ended(status, answer)),
+        }
+        let told: Told = serde_json::from_slice(&answer)
+            .map_err(|e| CoreError::new(E_PUBLISH, format!("the server's answer is not understood: {e}")))?;
+        Ok(match told {
+            Told::Receiving { received } => Far::Receiving(received.min(self.total)),
+            Told::Checking { checked } => Far::Checking(checked.min(self.total)),
+            Told::Ended { status, answer } => Far::Ended(status, answer.to_string().into_bytes()),
+        })
+    }
+
+    fn wait(&self, time: Duration) -> Result<()> {
+        let until = Instant::now() + time;
+        while Instant::now() < until {
+            self.job.check()?;
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_keeps_a_large_mod_out_has_a_code_for_the_window_to_word() {
+        let told = |code: &str| {
+            let answer = format!(r#"{{"error":{{"code":"{code}","message":"why"}}}}"#);
+            let e = refused(Refusal::new(403, answer.as_bytes()));
+            (e.code, e.message)
+        };
+        assert_eq!(told("large_needs_approved_mod"), (E_LARGE_FIRST.to_string(), "why".to_string()));
+        assert_eq!(told("forbidden"), (E_PUBLISH.to_string(), "why".to_string()));
+    }
+
+    /// A killed program leaves its package, and the packer's own file beside it, whose name starts with a dot.
+    #[test]
+    fn the_next_upload_removes_what_a_killed_one_left_in_the_mods_folder() {
+        let folder = std::env::temp_dir().join(format!("gt-left-{}", std::process::id()));
+        let build = folder.join("build");
+        std::fs::create_dir_all(&build).unwrap();
+        std::fs::create_dir_all(folder.join("tracks")).unwrap();
+        std::fs::write(folder.join("tracks/a.gttrack"), b"t").unwrap();
+        let left = [build.join(format!("{PACKAGE_NAME}1.gtmod")), build.join(format!(".{PACKAGE_NAME}1.gtmod.tmp-2-3"))];
+        let other = build.join("main.adc");
+        for file in left.iter().chain([&other]) {
+            std::fs::write(file, b"x").unwrap();
+        }
+        let next = Temporary::beside(&folder);
+        assert_eq!((left.map(|file| file.exists()), other.exists()), ([false, false], true));
+        drop(next);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     /// A browser opens connections ahead: one that says nothing, one that is reset, one that asks for a picture.
     #[test]

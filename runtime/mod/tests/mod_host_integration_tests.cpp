@@ -172,6 +172,21 @@ int main() {
     CHECK(!ch.merge().conflicts.empty());
   }
 
+  // A file the mod does not have comes from what was converted from the disc for it; its own wins.
+  {
+    auto mod = make_mod("c", base / "mods/c", 0);
+    mod.converted = (base / "converted/c").string();
+    write_file(base / "mods/c/pictures/both.png", "own");
+    write_file(base / "converted/c/pictures/both.png", "disc");
+    write_file(base / "converted/c/sounds/only.wav", "disc");
+    write_file(base / "converted/secret", "x");
+    std::vector<uint8_t> out;
+    CHECK(gt::mod::read_mod_asset(mod, "pictures/both.png", &out) && out == bytes_of("own"));
+    CHECK(gt::mod::read_mod_asset(mod, "sounds/only.wav", &out) && out == bytes_of("disc"));
+    CHECK(!gt::mod::read_mod_asset(mod, "sounds/none.wav", &out));
+    CHECK(!gt::mod::read_mod_asset(mod, "../secret", &out));
+  }
+
   // A GT.VOL script runs unchecked: only a mod allowed as unsafe may bring one, however it is named.
   {
     for (const auto& [rel, data] : {std::pair<const char*, const char*>{"gt.Vol/scripts/x.ADC", "x"},

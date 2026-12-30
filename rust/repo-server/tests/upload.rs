@@ -1,6 +1,7 @@
 mod common;
 
 use common::*;
+use gtcore::archive::{Limits, ZipInput, write_zip_atomic};
 use gtcore::scan::{E_SCAN_LIMIT, E_SCAN_RECIPE};
 
 async fn assert_rejected(h: &Harness, token: &str, pkg: Vec<u8>, expected_code: &str) {
@@ -77,6 +78,28 @@ async fn executables_are_rejected_structurally() {
             &[("assets/asset.bin", bytes)],
         );
         assert_rejected(&h, &alice, pkg, code).await;
+    }
+}
+
+/// Packing refuses these, so the package is made by hand, as somebody who wants them uploaded would.
+#[tokio::test]
+async fn what_is_of_a_game_disc_or_converted_from_one_is_rejected() {
+    let h = start_harness("upload-disc").await;
+    let alice = h.login("upload-disc-code", "100", "alice").await;
+    let cases: [(&str, &[u8]); 2] = [
+        // A volume of Gran Turismo 3, and a track with the mark of a converted one in its header.
+        ("assets/asset.bin", b"\xAD\x90\xB9\xAC\x02\x00\x02\x00"),
+        ("tracks/ring.gttrack", b"gttrack\0\x01\0\0\0\x1b\0\0\0\0\0\0\0\0\0\0\0\x01\0\0\0"),
+    ];
+    for (rel, bytes) in cases {
+        let toml = format!("id = \"disc-mod\"\nname = \"d\"\nversion = \"0.1.0\"\n{}", MOD_MANIFEST_BASE.replace("^1\"", "^1.8\""));
+        let entries = [
+            ZipInput { name: "mod.toml".to_string(), data: toml.into_bytes(), deflate: true },
+            ZipInput { name: format!("{rel}.zst"), data: zstd::encode_all(bytes, 3).unwrap(), deflate: false },
+        ];
+        let out = h.root.join("disc.gtmod");
+        write_zip_atomic(&out, &entries, &Limits::default()).unwrap();
+        assert_rejected(&h, &alice, std::fs::read(&out).unwrap(), "E_SCAN_DISC").await;
     }
 }
 

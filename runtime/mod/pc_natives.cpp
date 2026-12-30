@@ -56,6 +56,8 @@ constexpr Key kKeys[] = {
     {"colour_grade", 0, 1, false},
     {"bloom", 0, 1, false},
     {"vignette", 0, 1, false},
+    {"track_detail", 0, 1, false},  // full, lower
+    {"car_lighting", 0, 1, false},  // original, modern
     {"anisotropy", 0, -1, true},
     {"fps", 0, -1, true},
     {"upscale_textures", 0, 2, false},  // off, text and 2D images, everything

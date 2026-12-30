@@ -10,12 +10,16 @@ pub mod controls;
 pub mod converters;
 pub mod delta;
 pub mod disc;
+pub mod disc_content;
+pub mod disc_image;
 pub mod engine;
 pub mod installer;
 pub mod job;
+pub mod kept;
 pub mod launch;
 pub mod livery;
 pub mod manifest;
+pub mod mod_cars;
 pub mod package;
 pub mod picture;
 pub mod profile;
@@ -25,9 +29,11 @@ pub mod resolver;
 pub mod saves;
 pub mod scan;
 pub mod sound;
+pub mod stamp;
 pub mod settings;
 pub mod table_patch;
 pub mod texts;
+pub mod track;
 
 use std::fmt;
 
@@ -120,15 +126,25 @@ pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
 /// [`sha256_hex`] of a file, without holding it in memory.
 pub fn sha256_file(path: &std::path::Path) -> std::io::Result<String> {
+    sha256_file_with_job(path, &job::Job::default())
+}
+
+/// [`sha256_file`], where `job` hears how much is read and can stop it.
+pub fn sha256_file_with_job(path: &std::path::Path, job: &job::Job) -> std::io::Result<String> {
     let mut digest = Sha256::new();
     let mut file = std::fs::File::open(path)?;
+    let whole = file.metadata()?.len();
+    let mut done = 0;
     let mut chunk = vec![0; 64 * 1024];
     loop {
+        job.check().map_err(|e| std::io::Error::other(e.message))?;
         let read = std::io::Read::read(&mut file, &mut chunk)?;
         if read == 0 {
             return Ok(digest.finalize().iter().map(|b| format!("{b:02x}")).collect());
         }
         digest.update(&chunk[..read]);
+        done += read as u64;
+        job.report(done, whole);
     }
 }
 

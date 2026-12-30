@@ -1,0 +1,19 @@
+observed cash={cash} ...
+race launch suzuka_east_ps2
+observed race course={course} ...
+log invalid_value true
+physics push car 0 by 20 0 0
+physics tyre forces of a mod
+log met true calls=10 side=699.99994
+physics tyre forces of the game
+log nil: the game's own true calls=15
+log setTyreForces: forces: long and lat of every wheel have to be numbers from -100000 to 100000. The game's own forces act again
+log wrong: over calls=16
+physics tyre forces of a mod
+log again 700 true
+physics tyre forces of the game
+log null: over true calls=21
+log replay same=7 calls=true
+observed race course={course} ...
+observed cash={cash} ...
+observed cash={cash} ...

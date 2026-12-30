@@ -142,25 +142,30 @@ fn executable_recipe_fields_are_rejected() {
 }
 
 #[test]
-fn files_of_the_game_are_named_and_accepted_but_programs_are_refused() {
+fn files_of_the_game_are_named_and_accepted_but_discs_and_programs_are_refused() {
     let mut iso = vec![0u8; 0x8006];
     iso[0x8001..0x8006].copy_from_slice(b"CD001");
     let game: &[(&str, &[u8])] = &[
-        ("x.bin", &[0xF3, 0x19, 0xD3, 0x71, 0, 0, 0, 0]),
+        ("disc.bin", &[0xF3, 0x19, 0xD3, 0x71, 0, 0, 0, 0]),
         ("x.bin", b"3SXT\x00\x00\x00\x00"),
         ("x.bin", b"3LDM\x00\x00\x00\x00"),
         ("x.bin", b"GTDB\x01\x00\x08\x00"),
         ("x.bin", b"PSMF0015\x00\x00\x08\x00"),
         ("x.bin", b"Project{ a screen of the game"),
         ("x.dbt", b"not a marker"),
-        ("x.bin", &iso),
+        ("disc.bin", &iso),
     ];
     for (name, bytes) in game {
         let path = format!("assets/{name}");
         assert!(game_file(&path, bytes).is_some(), "{path}");
         let root = temp_dir("game-file");
         let report = scan_mod_dir(&write_mod(&root, &[(&path, bytes)])).unwrap();
-        assert!(report.ok, "{path}: {:?}", report.violations);
+        // Whole discs and volumes never; a single file of the game is for the owner to judge.
+        if *name == "disc.bin" {
+            assert!(report.violations.iter().any(|v| v.code == gtcore::scan::E_SCAN_DISC), "{path}");
+        } else {
+            assert!(report.ok, "{path}: {:?}", report.violations);
+        }
         let _ = fs::remove_dir_all(root);
     }
     let programs: &[&[u8]] = &[b"\x7fELF\x01\x01\x01\x00", b"~SCE@\x00\x00\x00\x00", b"~PSP\x00\x00\x00\x00"];
@@ -300,6 +305,30 @@ fn a_mod_that_depends_on_another_is_accepted() {
     fs::write(dir.join("mod.toml"), format!("{MANIFEST}depends = [\"library\"]\n")).unwrap();
     let report = scan_mod_dir(&dir).unwrap();
     assert!(report.ok, "{:?}", report.violations);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_car_like_one_of_another_mod_needs_that_mod() {
+    let root = temp_dir("like");
+    let patch = |like: &str| {
+        format!(r#"{{"format":"gt.content.v1","table":"car","ops":[{{"op":"upsert","row":"kit","fields":{{"like":"{like}","name":"Kit"}}}}]}}"#)
+    };
+    let dir = write_mod(&root, &[("patches/cars.json", patch("fox-pack:fox").as_bytes())]);
+    let found = |api: &str, depends: &str| {
+        fs::write(dir.join("mod.toml"), format!("{}{depends}", MANIFEST.replace("^1", api))).unwrap();
+        scan_mod_dir(&dir).unwrap().violations.into_iter().map(|v| format!("{} {} {}", v.code, v.path, v.message)).collect::<Vec<_>>()
+    };
+    let depends = "depends = [\"fox-pack\"]\n";
+    for (api, depends, word) in [("^1.7", "", "depends"), ("^1.6", depends, "^1.7")] {
+        let said = found(api, depends);
+        assert!(said.len() == 1 && said[0].starts_with("E_SCAN_CAR mod.toml") && said[0].contains(word) && said[0].contains("fox-pack"), "{said:?}");
+    }
+    assert_eq!(found("^1.7", depends), Vec::<String>::new());
+    let cars = gtcore::mod_cars::cars_of(&gtcore::Manifest::load(&dir).unwrap());
+    assert_eq!(cars, [gtcore::mod_cars::ModCar { id: "kit".into(), name: "Kit".into(), body: gtcore::mod_cars::Body::Like("fox-pack:fox".into()) }]);
+    fs::write(dir.join("patches/cars.json"), patch("s2000_99")).unwrap();
+    assert_eq!(found("^1", ""), Vec::<String>::new());
     let _ = fs::remove_dir_all(root);
 }
 
@@ -452,11 +481,11 @@ fn a_car_an_older_game_refuses_needs_the_api_that_says_so() {
     for api in ["^1", "^1.4", ">=1.3, <2"] {
         assert_eq!(found(api), [(E_SCAN_CAR.to_string(), "cars/box.race.gtcar".to_string())], "{api}");
     }
-    for api in ["^1.6", "~1.6", ">=1.6, <3"] {
+    for api in ["^1.6", "~1.8", ">=1.6, <3"] {
         assert_eq!(found(api), [], "{api}");
     }
-    // This library is no 1.7: that is refused for itself.
-    assert!(found("^1.7").iter().all(|(code, _)| code != E_SCAN_CAR));
+    // This library is no 1.9: that is refused for itself.
+    assert!(found("^1.9").iter().all(|(code, _)| code != E_SCAN_CAR));
     let _ = fs::remove_dir_all(root);
 }
 

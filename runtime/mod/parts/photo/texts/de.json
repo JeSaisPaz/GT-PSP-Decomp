@@ -10,5 +10,6 @@
   "go": "Auf die Strecke",
   "go_help": "Das Auto wartet an der Startlinie und der Foto-Modus öffnet",
   "no_car": "Dieses Auto ist nicht in Ihrer Garage.",
+  "no_replay": "Sie haben keine gespeicherte Wiederholung. Speichern Sie eine nach einem Rennen.",
   "not_here": "Dieses Auto fährt weder auf Erde noch auf Schnee. Bitte wählen Sie ein anderes Auto oder eine andere Strecke."
 }

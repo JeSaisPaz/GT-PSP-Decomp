@@ -314,7 +314,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
   }
 
   // New cars and brands, from the tables as the patches left them.
-  if (!content_ops.empty()) {
+  if (!content_ops.empty() || !input.courses.empty()) {
     ContentFiles files;
     files.read = [&](const std::string& path) -> const std::vector<uint8_t>* {
       if (loaded[path]) return &current[path];
@@ -331,6 +331,7 @@ MergeResult merge_profile(const MergeInput& input, const SpecdbSchema& specdb_sc
     files.decode_png = input.decode_png;
     files.name = file_name;
     result.content = apply_content(content_ops, specdb_schema, files, input.car_numbers, input.brand_numbers);
+    result.course_files = add_courses(input.courses, files, &result.content.warnings);
   }
 
   // Conflict detection: duplicate record keys across/in mods.

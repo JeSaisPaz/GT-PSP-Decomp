@@ -20,6 +20,7 @@ argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "p
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 base64 = "=0.22.1"
 getrandom = "=0.4.4"
+fs4 = "=1.1.1"
 subtle = "=2.6.1"
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -32,5 +33,8 @@ socket2 = { version = "=0.6.7", features = ["all"] }
 [dev-dependencies]
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 gtmod = { path = "../gtmod" }
+# The sample track of gttrack's tests.
+gttrack = { path = "../gttrack" }
+libm = "0.2"
 workshop-client = { path = "../workshop-client" }
 zstd = { version = "=0.14.5", default-features = false }

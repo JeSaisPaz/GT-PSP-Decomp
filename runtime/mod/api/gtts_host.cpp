@@ -154,7 +154,10 @@ void host_invoke(gt::pc::Engine& e, std::uint32_t out, std::uint32_t argc, std::
     g_context.framed = mod >= 0;
     g_context.mod = mod >= 0 ? mod : g_context.told;
     try {
-      gt::pc::give_value(e, out, function(g_context, args));
+      g_context.again = nullptr;
+      Value answer = function(g_context, args);
+      if (g_context.again != nullptr) gt::pc::give_again(e, out, std::move(answer), *g_context.again);
+      else gt::pc::give_value(e, out, answer);
       g_context.engine = nullptr;
       return;
     } catch (const std::exception& error) {

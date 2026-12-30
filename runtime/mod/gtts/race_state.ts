@@ -39,12 +39,18 @@ class RaceState {
   owner: string = "";
 }
 
+class TimeOfDay {
+  id: string = "";
+  name: string = "";
+}
+
 class Course {
   courseId: string = "";
   name: string = "";
   reverse: boolean = false;
   lengthMetres: int = 0;
   surface: string = "tarmac";
+  timesOfDay: TimeOfDay[] = [];
 }
 
 class Lap {
@@ -174,7 +180,8 @@ export function grid(again: boolean): void {
     carNames.push(name);
     i = i + 1;
   }
-  courseLabel = (__var("main::gtengine::MSpecDB::getCourseLabel") as Any)(__var("main::GlobalStatus::game_context").course);
+  courseLabel = (__var("gtts:events::host") as Any)("courses.id",
+    [(__var("main::gtengine::MSpecDB::getCourseLabel") as Any)(__var("main::GlobalStatus::game_context").course)] as Any);
   home = false;
   paused = false;
   gone = false;
@@ -415,7 +422,7 @@ function addCourse(list: Course[], label: string, entry: Any): void {
     return;
   }
   const c: Course = new Course();
-  c.courseId = label;
+  c.courseId = (__var("gtts:events::host") as Any)("courses.id", [label] as Any);
   c.name = menuName(entry);
   c.reverse = label.substr(0, 2) == "r_";
   c.lengthMetres = entry["length"].toFloat().toInt();
@@ -424,6 +431,15 @@ function addCourse(list: Course[], label: string, entry: Any): void {
     c.surface = "dirt";
   } else if (condition == __var("main::gtengine::CourseCondition::SNOW")) {
     c.surface = "snow";
+  }
+  const times: Any = (__var("gtts:events::host") as Any)("tracks.times", [label, __var("main::pdistd::MLocale::getLanguage")()] as Any);
+  let i: int = 0;
+  while (i < times.size) {
+    const t: TimeOfDay = new TimeOfDay();
+    t.id = times[i]["id"];
+    t.name = times[i]["name"];
+    c.timesOfDay.push(t);
+    i = i + 1;
   }
   list.push(c);
 }
@@ -438,10 +454,13 @@ export function courses(): Any {
   while (i < all.size) {
     const code: Any = all[i];
     const entry: Any = entries[code];
-    const label: string = (__var("main::gtengine::MSpecDB::getCourseLabel") as Any)(code);
-    addCourse(list, label, entry);
-    if (entry["has_reverse"] == "true") {
-      addCourse(list, "r_" + label, entry);
+    // A track of a mod that is not installed has a row, so that the save stays good, and no place here.
+    if (entry["category"] != "gone") {
+      const label: string = (__var("main::gtengine::MSpecDB::getCourseLabel") as Any)(code);
+      addCourse(list, label, entry);
+      if (entry["has_reverse"] == "true") {
+        addCourse(list, "r_" + label, entry);
+      }
     }
     i = i + 1;
   }

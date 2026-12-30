@@ -12,7 +12,7 @@
 
 /* Below 2 GiB, above the arena (up to 1.3 GB) and the uncached aliases at 0x44000000 and 0x48000000. */
 #define GT_GAME_IMAGE_BASE 0x60000000u
-#define GT_GAME_IMAGE_MAGIC 0x41474d47u /* "GMGA"; changes with either struct */
+#define GT_GAME_IMAGE_MAGIC 0x41474d48u /* "HMGA"; changes with either struct */
 #define GT_PC_NATIVES 7 /* mod/pc_natives.hpp, in pc::Native's order */
 
 /* Host functions the game calls: gt_native_hle.h, gt_recomp_entry (recomp_bridge_x64.S). */
@@ -46,6 +46,9 @@ typedef struct GtGameHost {
     uint32_t (GT_GUEST_ABI *volume_file)(const char *name, uint32_t *file);
     void (GT_GUEST_ABI *menu_key)(void *widget, uint32_t context, uint32_t event);
     uint32_t (GT_GUEST_ABI *script_memory)(void);
+    /* The record boards of mods' tracks (mod/track_records.hpp). */
+    void (GT_GUEST_ABI *record_hook)(uint32_t which, uint32_t object, uint32_t self, int32_t argc, uint32_t argv,
+                                     uint32_t fake_fn, uint32_t fake_value);
 } GtGameHost;
 
 typedef struct GtGameImage {

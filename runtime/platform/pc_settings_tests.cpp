@@ -101,7 +101,7 @@ int main() {
   for (const std::string member :
        {R"("renderer":"vulkan")", R"("screen_mode":"tv")", R"("screen_mode":1)", R"("resolution":100)",
         R"("resolution":5000)", R"("monitor":16)", R"("monitor":-1)", R"("clear_air":3)", R"("pad_deadzone":51)",
-        R"("antialiasing":3)", R"("colour_grade":2)", R"("bloom":true)", R"("vignette":-1)", R"("hd_textures":1)", R"("graphics_card":1)",
+        R"("antialiasing":3)", R"("colour_grade":2)", R"("bloom":true)", R"("vignette":-1)", R"("track_detail":"none")", R"("track_detail":1)", R"("car_lighting":"none")", R"("car_lighting":1)", R"("hd_textures":1)", R"("graphics_card":1)",
         R"("steer_sensitivity":40)", R"("pedal_full_at":29)", R"("pedal_full_at":101)", R"("anisotropy":0)", R"("anisotropy":17)", R"("fps":-1)", R"("fps":1001)"}) {
     write(path, R"({"schema":"gt.settings.v3",)" + member + "}");
     CHECK(!gt::pc::load_pc_settings(path, &error));
@@ -134,12 +134,15 @@ int main() {
   CHECK(host.set("fps", 2) && host.settings().fps == 144 && host.get("fps") == 2);
   CHECK(host.set("upscale_textures", 2) && host.get("upscale_textures") == 2);
   CHECK(gt::pc::load_pc_settings(path, &error)->upscale_textures == 2);
-  for (const char* key : {"antialiasing", "colour_grade", "bloom", "vignette", "clear_air", "hd_art"}) {
+  for (const char* key : {"antialiasing", "colour_grade", "bloom", "vignette", "clear_air", "hd_art", "track_detail", "car_lighting"}) {
     CHECK(host.set(key, 1) && host.get(key) == 1);
   }
   const auto effects = gt::pc::load_pc_settings(path, &error);
   CHECK(effects && effects->antialiasing == 1 && effects->colour_grade == 1 && effects->bloom == 1 &&
-        effects->vignette == 1 && effects->clear_air && effects->hd_art);
+        effects->vignette == 1 && effects->clear_air && effects->hd_art && effects->track_detail == 1 && effects->car_lighting == 1);
+  write(dir / "older.json", R"({"schema":"gt.settings.v3","antialiasing":1})");  // as versions before tracks wrote it
+  CHECK(gt::pc::load_pc_settings(dir / "older.json", &error)->track_detail == 0);
+  CHECK(gt::pc::load_pc_settings(dir / "older.json", &error)->car_lighting == 0);
   CHECK(host.get("spare_memory") == 0);
   CHECK(host.fog_scale() == 1.0f);
   host.gpu = true;

@@ -52,6 +52,12 @@ export class Plan {
   fullLap: boolean = false;
   // Its times and points may enter the player's records.
   records: boolean = false;
+  // The road goes from A to B: one lap, from the grid to the finish.
+  open: boolean = false;
+  // The number of its time of day.
+  time: int = 0;
+  // The best time of a trial's runs so far: on a road from A to B each run is a race of its own to the game.
+  best: int = 0;
   goal: string = "";
   value: float = 0.0;
   startAt: Any = null;
@@ -162,9 +168,11 @@ export function courseCode(courseId: Any): Any {
     return null;
   }
   const none: Any = __var("main::gtengine::MSpecDB::NO_CODE64");
-  let label: Any = courseId;
-  if (courseId.beginWith("r_")) {
-    label = courseId.substr(2);
+  // A mod's track ("<mod>:<track>") has a label of ours; one that is not there names nothing.
+  const wanted: Any = __var("gtts:events::host")("courses.label", [courseId] as Any);
+  let label: Any = wanted;
+  if (wanted.beginWith("r_")) {
+    label = wanted.substr(2);
   }
   let code: Any = __var("main::gtengine::MSpecDB::getCourseCode")(label);
   if (code == none) {
@@ -175,11 +183,11 @@ export function courseCode(courseId: Any): Any {
   if (entry == null) {
     return null;
   }
-  if (label != courseId) {
+  if (label != wanted) {
     if (entry["has_reverse"] == "false") {
       return null;
     }
-    code = __var("main::gtengine::MSpecDB::getCourseCode")(courseId);
+    code = __var("main::gtengine::MSpecDB::getCourseCode")(wanted);
     if (code == none) {
       return null;
     }
@@ -200,6 +208,132 @@ export function courseLength(code: Any): int {
     return 0;
   }
   return entry["length"].toInt();
+}
+
+// ---- Roads from A to B, and times of day: both are of mods' tracks only.
+function told(name: string, code: Any, more: Any): Any {
+  return __var("gtts:events::host")(name, [__var("main::gtengine::MSpecDB::getCourseLabel")(code), more] as Any);
+}
+
+export function openRoad(code: Any): boolean {
+  return told("tracks.open", code, null);
+}
+
+// The laps of a race on `course` that the player starts by hand.
+export function lapsOn(course: Any, laps: Any): Any {
+  return openRoad(course) ? 1 : laps;
+}
+
+// The course the player has chosen, which is that of the race, too, while one is open.
+export function onOpenRoad(): boolean {
+  return openRoad(__var("main::GlobalStatus::game_context").course);
+}
+
+// The game times a flying lap, for which the car comes over the line of a ring. On a road from A to B that is the
+// finish: the trial is a race alone, from the grid.
+export function trial(made: Any, course: Any): void {
+  if (!openRoad(course)) {
+    return;
+  }
+  const race: Any = made.events[0].race;
+  race.race_type = __var("main::gtengine::RaceType::COMPETITION");
+  race.start_type = __var("main::gtengine::StartType::GRID");
+  race.complete_type = __var("main::gtengine::CompleteType::BYLAPS");
+  race.finish_type = __var("main::gtengine::FinishType::TARGET");
+  race.race_limit_laps = 1;
+}
+
+// Whole laps of a drift trial need a ring, too.
+export function wholeLaps(course: Any, endless: Any): Any {
+  return openRoad(course) ? 0 : endless;
+}
+
+// The player's own number of laps while the chosen course is a road from A to B: the menus show and pay 1 then.
+let ownLaps: Any = null;
+function holdLaps(): void {
+  const profile: Any = __var("gtts:career::profile")();
+  if (profile == null) {
+    return;
+  }
+  if (onOpenRoad()) {
+    if (ownLaps == null) {
+      ownLaps = profile.option.arcade_laps;
+    }
+    profile.option.arcade_laps = 1;
+  } else if (ownLaps != null) {
+    profile.option.arcade_laps = ownLaps;
+    ownLaps = null;
+  }
+}
+
+// Around each save (loader.ts): it keeps the player's own number.
+export function lapsSaved(): void {
+  if (ownLaps == null) {
+    return;
+  }
+  const option: Any = __var("gtts:career::profile")().option;
+  const now: Any = option.arcade_laps;
+  option.arcade_laps = ownLaps;
+  ownLaps = now;
+}
+
+// Another career takes the place of this one.
+export function lapsGone(): void {
+  ownLaps = null;
+}
+
+function timesOf(course: Any): Any {
+  return told("tracks.times", course, __var("main::pdistd::MLocale::getLanguage")());
+}
+
+// The time the player last chose for each track, by its label.
+let picked: Any = {};
+let answered: boolean = false;
+
+// The start button of the single player page (start_page.ts): true when the player is first asked for the time of day.
+export function asksTime(): boolean {
+  if (answered) {
+    answered = false;
+    return false;
+  }
+  const course: Any = __var("main::GlobalStatus::game_context").course;
+  const times: Any = timesOf(course);
+  if (times.size < 2 || context == null) {
+    return false;
+  }
+  const label: Any = __var("main::gtengine::MSpecDB::getCourseLabel")(course);
+  const words: Any = { GB: "Time of day", FR: "Moment de la journée", ES: "Momento del día", DE: "Tageszeit", IT: "Momento della giornata",
+    NL: "Tijdstip", PT: "Hora do dia", RU: "Время суток" };
+  const title: Any = words[__var("main::pdistd::MLocale::getLanguage")()];
+  const items: Any = [];
+  let page: Any = null;
+  let i: int = 0;
+  while (i < times.size) {
+    const time: int = i;
+    const press: Any = (e: Any): void => {
+      picked[label] = time;
+      told("tracks.choose", course, time);
+      __var("gtts:pages::closePage")(page);
+      context.pushEvent(__var("main::menu::MFunctionEvent")(goOn as Any, context));
+    };
+    items.push({ kind: "button", id: times[i]["id"], text: times[i]["name"], onPress: press });
+    i = i + 1;
+  }
+  const last: int = picked[label] == null ? 0 : picked[label];
+  const opened: Any = __var("gtts:pages::openPage")({ title: title == null ? words["GB"] : title, background: "menu", items: items,
+    subtitle: context.translate(__var("__projects__::ArcadeProject::TopRoot"), "CourseName", label.beginWith("r_") ? label.substr(2) : label),
+    focus: times[last < times.size ? last : 0]["id"] });
+  page = opened.value;
+  return opened.ok;
+}
+
+// The time is chosen and its page closed: the start button once more.
+function goOn(c: Any): void {
+  if (context == null || __var("gtts:events::waits")(c, goOn as Any)) {
+    return;
+  }
+  answered = true;
+  __var("__projects__::ArcadeProject::TopRoot::Start").onActivate(c);
 }
 
 // The assists of a race; one left out stays as the player set it.
@@ -558,6 +692,7 @@ function start(c: Any): void {
   }
   ride.quicktune_tcs = options.assist_tcs;
   hold(ride);
+  told("tracks.choose", plan.course, plan.time);
   options.license_id = -1;
   let made: Any = null;
   if (plan.kind == "time") {
@@ -609,6 +744,26 @@ function common(spec: Any, kind: string, carField: string, early: boolean): Any 
   out.course = courseCode(spec["courseId"]);
   if (out.course == null) {
     return fail("invalid_course", "courseId is not a course of the game");
+  }
+  if (!early) {
+    // A mod's track may need a graphics setting or card the player does not have.
+    const refused: Any = __var("gtts:events::host")("courses.refusal", [__var("main::gtengine::MSpecDB::getCourseLabel")(out.course),
+      __var("main::pdistd::MLocale::getLanguage")()] as Any);
+    if (refused != "") {
+      return fail("invalid_course", refused);
+    }
+  }
+  out.open = openRoad(out.course);
+  if (spec["timeOfDay"] != null) {
+    const times: Any = timesOf(out.course);
+    let i: int = 0;
+    while (i < times.size && !(is(spec["timeOfDay"], __var("System::String")) && times[i]["id"] == spec["timeOfDay"])) {
+      i = i + 1;
+    }
+    if (i == times.size) {
+      return fail("invalid_argument", "timeOfDay must be the id of one of the course's timesOfDay, as courses() gives them");
+    }
+    out.time = i;
   }
   out.limit = 0;
   if (spec["timeLimitSeconds"] != null) {
@@ -682,9 +837,12 @@ function against(out: Plan, list: Any): Any {
   return ok(null);
 }
 
-function laps(spec: Any): Any {
+function laps(spec: Any, out: Plan): Any {
   const count: Any = amount(spec["laps"], 1, 99);
-  return count == null ? fail("invalid_laps", "laps must be a whole number from 1 to 99") : ok(count);
+  if (count == null) {
+    return fail("invalid_laps", "laps must be a whole number from 1 to 99");
+  }
+  return count > 1 && out.open ? fail("invalid_argument", "this track goes from A to B: laps must be 1") : ok(count);
 }
 
 // One of a few words.
@@ -739,7 +897,7 @@ export function plan_of(spec: Any, early: boolean): Any {
     return next;
   }
   const out: Plan = next.value;
-  const count: Any = laps(spec);
+  const count: Any = laps(spec, out);
   if (!count.ok) {
     return count;
   }
@@ -829,6 +987,9 @@ export function driftTrial(spec: Any): Any {
     if (!is(spec["fullLap"], __var("System::Bool"))) {
       return fail("invalid_race", "fullLap must be true or false");
     }
+    if (spec["fullLap"] && out.open) {
+      return fail("invalid_argument", "this track goes from A to B: it has no full lap");
+    }
     out.fullLap = spec["fullLap"];
   }
   return go(out, spec["courseId"]);
@@ -847,7 +1008,7 @@ export function challenge(spec: Any): Any {
   const far: float = courseLength(out.course).toFloat();
   out.laps = 1;
   if (spec["laps"] != null) {
-    const count: Any = laps(spec);
+    const count: Any = laps(spec, out);
     if (!count.ok) {
       return count;
     }
@@ -960,6 +1121,7 @@ function tell(): void {
 
 // The menu `name` is open, or nil: the player is on his way to the next one.
 export function menu(c: Any, name: Any): void {
+  holdLaps();
   context = null;
   track = null;
   menuName = "";
@@ -967,7 +1129,15 @@ export function menu(c: Any, name: Any): void {
     context = c;
     menuName = name;
     if (name == "OnboardMeterRoot") {
+      ending = 0.0;
       track = c;
+    }
+    if (name == "TopRoot") {
+      __var("gtts:start_page::install")();
+      __var("gtts:laps_page::install")();
+    }
+    if (name == "DrivingModeRoot") {
+      __var("gtts:laps_page::install")();
     }
     if (name == "QuickArcadeRoot" || name == "QuickTimeAttackRoot" || name == "QuickDriftAttackRoot") {
       tell();
@@ -985,6 +1155,11 @@ function carNow(index: int): Any {
 // The player's time so far, "total", or of his best lap, "best"; 0 for none.
 function lapTime(which: string): int {
   const slot: int = (__var("main::RaceOperator") as Any).getTargetSlot(0);
+  if (which == "best") {
+    // The game keeps the time trial's best lap for the display board apart from the race's lanes.
+    const shown: int = __var("main::ORG").getDisplayBestLapTime(slot);
+    return shown > 0 && shown < 0x481907ff ? shown : 0;
+  }
   const times: Any = __var("gtts:events::host")("race.lap", [__var("main::ORG"), slot] as Any);
   const ms: int = times[which];
   return ms > 0 && ms < 0x481907ff ? ms : 0;
@@ -992,7 +1167,7 @@ function lapTime(which: string): int {
 
 // The run is over by `why`, the first reason counts.
 export function lost(why: string): void {
-  if (plan.failed == "" && plan.reached == null) {
+  if (plan != null && plan.failed == "" && plan.reached == null) {
     plan.failed = why;
   }
 }
@@ -1142,7 +1317,38 @@ function touching(a: Any, half: Any, b: Any, other: Any): boolean {
 // track once it is decided.
 let lastX: float = 0.0;
 let lastZ: float = 0.0;
+// A trial on a road from A to B is at its finish; after so many ms more the player may begin again or leave.
+let ending: float = 0.0;
+// It is one the player started by hand, and run_page.ts is loaded for it.
+let byHand: boolean = false;
+// The game writes a trial's time down only when the player leaves.
+function trialRestart(context: Any): void {
+  __var("__projects__::RaceProject::PluginModule::recordFastestLapTime")(context);
+  __var("__projects__::RaceProject::RaceRoot").onRestart(context);
+}
+
+// The trial is over the finish: the pause menu's "Restart" and "Exit" only, not the game's Continue.
+function trialMenu(): void {
+  const page: Any = __var("__projects__::RaceProject::RaceRoot");
+  __var("RaceMenuUtil::remove")(track);
+  const icons: Any = [];
+  icons.push(__var("RaceMenuUtil::Icon")("RESTART", "icon_Q_restart.png", trialRestart as Any));
+  icons.push(__var("RaceMenuUtil::Icon")("EXIT", "icon_Q_exit.png", page.onExit));
+  __var("RaceMenuUtil::create")(track, page, __var("__projects__::RaceProject::Template::RaceMenu"), icons, "QuickMenu");
+  __var("RaceMenuUtil::setClosed")();
+  page.activatePauseMenu(track);
+  __var("main::ORG").pauseHandleAvailable = true;
+  __var("main::ORG").pauseRace = true;
+}
+
 function watch(deltaMs: float): void {
+  if (ending > 0.0 && track != null && !__var("main::ORG").pauseRace) {
+    ending = ending - deltaMs;
+    if (ending <= 0.0) {
+      ending = 0.0;
+      trialMenu();
+    }
+  }
   if (plan == null || track == null || plan.kind != "challenge" || deltaMs <= 0.0 ||
       __var("gtts:events::replaying")() || __var("main::ORG").pauseRace) {
     return;
@@ -1218,14 +1424,22 @@ let watching: boolean = false;
 // The page `name` of the race screen is about to open: the first time in a race of ours, the
 // overrides go in on top of the scripts the race project has just loaded.
 export function page(name: Any): void {
-  if (plan == null || plan.loaded) {
-    return;
-  }
+  const project: Any = __var("__projects__::RaceProject");
   if (!watching) {
     watching = true;
     __var("gtts:events::onFrame")(watch as Any);
   }
-  const project: Any = __var("__projects__::RaceProject");
+  overrides(name, project);
+  if (plan == null && !byHand && name == "QuickTimeAttackRoot" && onOpenRoad()) {
+    byHand = true;
+    project.load("/scripts/gtmod/run_page");
+  }
+}
+
+function overrides(name: Any, project: Any): void {
+  if (plan == null || plan.loaded) {
+    return;
+  }
   if (name == "QuickArcadeRoot") {
     plan.loaded = true;
     project.load("/scripts/gtmod/race_page");
@@ -1247,6 +1461,21 @@ export function page(name: Any): void {
   if (plan.loaded && plan.launched) {
     project.load("/scripts/gtmod/run_page");
   }
+}
+
+// The trial's car is over the finish (run_page.ts).
+export function trialHome(): void {
+  ending = 2500.0;
+  __var("main::ORG").pauseHandleAvailable = false;  // its pause menu could begin again without writing the time down
+  if (plan != null) {
+    const best: int = lapTime("best");
+    plan.best = plan.best == 0 || (best > 0 && best < plan.best) ? best : plan.best;
+  }
+}
+
+// The trial is on a road from A to B, alone on the track: it ends at the finish.
+export function openTrial(): boolean {
+  return byHand || (plan != null && plan.kind == "time" && plan.open) ? true : false;
 }
 
 // ---- The race that is on.
@@ -1326,7 +1555,7 @@ export function change(made: Any, next: Plan): void {
   plan = next;
   const event: Any = made.events[0];
   if (next.laps != null) {
-    event.race.race_limit_laps = next.laps;
+    event.race.race_limit_laps = lapsOn(event.track.course_code, next.laps);
   }
   if (next.limit != null) {
     event.play_style.time_limit = next.limit;
@@ -1354,6 +1583,9 @@ export function recorded(): boolean {
 
 // A run starts, after the race page or by "restart".
 export function begin(): void {
+  if (plan == null) {
+    return;  // the player's own trial on a road from A to B
+  }
   plan.failed = "";
   plan.reached = null;
   plan.over = 0.0;
@@ -1416,6 +1648,9 @@ export function ready(): void {
 // The run on the track ends: what it brought is read while it still stands there. `place` is the
 // player's as the game has it, 0 the first, below 0 none; `forced` when the run was broken off.
 export function measure(place: Any, forced: boolean): void {
+  if (plan == null) {
+    return;
+  }
   const organizer: Any = __var("main::ORG");
   const slot: int = (__var("main::RaceOperator") as Any).getTargetSlot(0);
   const r: RaceResult = new RaceResult();
@@ -1435,6 +1670,9 @@ export function measure(place: Any, forced: boolean): void {
     i = i + 1;
   }
   if (plan.kind == "time") {
+    if (plan.best > 0) {
+      r.bestLapMs = plan.best;
+    }
     r.finished = r.bestLapMs > 0 ? true : false;
   } else if (plan.kind == "drift") {
     const state: Any = organizer.getRaceDisplayState(0);
@@ -1461,6 +1699,10 @@ export function finish(): void {
   if (plan != null && plan.launched && plan.result == null && !plan.told) {
     const r: RaceResult = new RaceResult();
     r.reason = "left";
+    if (plan.kind == "time" && plan.best > 0) {
+      r.bestLapMs = plan.best;
+      r.finished = true;
+    }
     plan.result = r;
   }
   if (plan != null && plan.launched) {
@@ -1480,4 +1722,6 @@ export function finish(): void {
   }
   kept = null;
   plan = null;
+  byHand = false;
+  ending = 0.0;
 }

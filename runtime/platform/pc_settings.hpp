@@ -27,6 +27,8 @@ struct PcSettings {
   std::uint8_t colour_grade = 0;  // GPU renderer, 0 or 1; so are bloom and vignette
   std::uint8_t bloom = 0;
   std::uint8_t vignette = 0;
+  std::uint8_t track_detail = 0;  // GPU renderer, of mods' race tracks: 0 full, 1 lower
+  std::uint8_t car_lighting = 0;  // GPU renderer, of the game's own cars: 0 original, 1 modern, as mods' cars always are
   std::string graphics_card;  // GPU renderer: part of the card's name, empty = the fastest kind
   bool hd_art = true;  // GPU renderer: menus, logos, gauges and text from the game's own drawings
   std::string hd_textures;  // GPU renderer: UTF-8 path of an HD texture pack (zip or folder), empty = off

@@ -69,7 +69,7 @@ jobs:
             ge_hdtex_tests ge_texture_softraster_tests vfs_tests pc_natives_tests gtts_host_tests gtts_events_tests \
             specdb_codec_tests xml_codec_tests strdb_codec_tests garage_park_tests merge_tests_tests \
             tables_local_roundtrip_tests gtts_budget_tests save_scope_tests save_store_tests sound_mixer_tests \
-            music_fuzz_tests script_mods_tests script_guard_tests engine_blend_tests gtcar_tests control_link_tests pages_tests mod_host_tests \
+            music_fuzz_tests script_mods_tests script_guard_tests engine_blend_tests gtcar_tests gttrack_tests control_link_tests pages_tests mod_host_tests \
             mod_host_integration_tests host_identity_tests hook_tests gtts_redirect_tests gtts_bridge_tests \
             native_arena_tests native_loader_tests native_photo_file_tests native_shim_tests native_fiber_tests \
             native_game_lock_tests native_control_tests picture_probe_tests native_bridge_tests

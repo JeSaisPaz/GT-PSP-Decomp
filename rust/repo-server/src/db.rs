@@ -307,6 +307,8 @@ pub struct VersionInfo {
     pub pulled: bool,
     pub areas: Option<Vec<String>>,
     pub signature: Option<String>,
+    /// How many bytes it unpacks to.
+    pub unpacked: Option<i64>,
 }
 
 impl VersionInfo {
@@ -351,7 +353,7 @@ pub struct ReportRow {
 }
 
 /// What one account, and all of them together, may keep on the server.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Quota {
     pub user_bytes: u64,
     pub user_pending: usize,
@@ -359,13 +361,21 @@ pub struct Quota {
     pub newcomer_bytes: u64,
     pub newcomers_bytes: u64,
     pub total_bytes: u64,
+    /// What others are sending, and what the account is sending besides: they have their room already.
+    pub arriving: u64,
+    pub arriving_own: u64,
+    /// `arriving` by account: who of them is new is looked up with the database at hand.
+    pub arriving_by: Vec<(i64, u64)>,
+    /// What may still be written to the disk, and how much of the bytes asked for already is.
+    pub free_bytes: u64,
+    pub written: u64,
 }
 
 /// SQL: the account `user` has a mod players can get.
 pub(crate) fn has_approved_mod(user: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM mod_versions v2 JOIN mods m2 ON m2.id = v2.mod_id
-                 WHERE m2.owner_id = {user} AND v2.review_state = 'approved' AND v2.pulled = 0)"
+                 WHERE m2.owner_id = {user} AND m2.takedown IS NULL AND v2.review_state = 'approved' AND v2.pulled = 0)"
     )
 }
 
@@ -390,35 +400,49 @@ pub(crate) fn check_quota_in(conn: &Connection, owner_id: i64, size: u64, quota:
         .query_row(&format!("SELECT {}", has_approved_mod("?1")), params![owner_id], |r| r.get(0))
         .map_err(db_err)?;
     let user_bytes = if known { quota.user_bytes } else { quota.user_bytes.min(quota.newcomer_bytes) };
-    if (bytes as u64).saturating_add(size) > user_bytes {
+    if (bytes as u64).saturating_add(quota.arriving_own).saturating_add(size) > user_bytes {
         return Err(ApiError::conflict("quota_bytes", "your uploads would exceed your storage quota"));
     }
     let full = |code, message| ApiError::new(axum::http::StatusCode::INSUFFICIENT_STORAGE, code, message);
     if !known {
-        let newcomers: i64 = conn
-            .query_row(
-                &format!(
-                    "SELECT COALESCE(SUM(v.size), 0)
-                                + (SELECT COALESCE(SUM(p.size), 0) FROM pictures p
-                                   WHERE p.path NOT LIKE 'posts/%' AND NOT {})
-                     FROM mod_versions v JOIN mods m ON m.id = v.mod_id
-                     WHERE v.package_path != '' AND NOT {}",
-                    has_approved_mod("p.user_id"),
-                    has_approved_mod("m.owner_id")
-                ),
-                [],
-                |r| r.get(0),
-            )
-            .map_err(db_err)?;
-        if (newcomers as u64).saturating_add(size) > quota.newcomers_bytes {
+        // What other new authors are sending has its room already.
+        let mut taken = newcomers_in(conn)?;
+        let mut approved = conn.prepare(&format!("SELECT {}", has_approved_mod("?1"))).map_err(db_err)?;
+        for &(user_id, bytes) in &quota.arriving_by {
+            if !approved.query_row(params![user_id], |r| r.get::<_, bool>(0)).map_err(db_err)? {
+                taken = taken.saturating_add(bytes);
+            }
+        }
+        if taken.saturating_add(size) > quota.newcomers_bytes {
             let message = "the room for new authors is full until some of their mods are reviewed; try again in a few days";
             return Err(full("newcomers_full", message));
         }
     }
-    if (total as u64).saturating_add(size) > quota.total_bytes {
-        return Err(full("server_full", "the server has no room for more uploads"));
+    if (total as u64).saturating_add(quota.arriving).saturating_add(size) > quota.total_bytes
+        || size.saturating_sub(quota.written) > quota.free_bytes
+    {
+        return Err(full("server_full", "The Workshop is full at the moment; try again in a few days"));
     }
     Ok(())
+}
+
+/// What accounts without an approved mod have stored.
+fn newcomers_in(conn: &Connection) -> Result<u64, ApiError> {
+    conn.query_row(
+        &format!(
+            "SELECT COALESCE(SUM(v.size), 0)
+                        + (SELECT COALESCE(SUM(p.size), 0) FROM pictures p
+                           WHERE p.path NOT LIKE 'posts/%' AND NOT {})
+             FROM mod_versions v JOIN mods m ON m.id = v.mod_id
+             WHERE v.package_path != '' AND NOT {}",
+            has_approved_mod("p.user_id"),
+            has_approved_mod("m.owner_id")
+        ),
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|bytes| bytes as u64)
+    .map_err(db_err)
 }
 
 pub struct Db {
@@ -1251,7 +1275,8 @@ impl Db {
         package_path: &str,
         size: u64,
         now: i64,
-        quota: Quota,
+        // Asked once the database is held: an upload that ends meanwhile is stored or on its way, never both.
+        quota: impl FnOnce() -> Quota,
     ) -> Result<ModRow, ApiError> {
         let mod_id = report.mod_id.as_deref().ok_or_else(|| ApiError::internal("scan report missing mod id"))?;
         let version = report.version.as_deref().ok_or_else(|| ApiError::internal("scan report missing version"))?;
@@ -1283,7 +1308,7 @@ impl Db {
         }
         refuse_taken_ids(&tx, mod_id, owner_id, report)?;
         refuse_publisher_in(&tx, owner_id)?;
-        check_quota_in(&tx, owner_id, size, quota)?;
+        check_quota_in(&tx, owner_id, size, quota())?;
         tx.execute(
             "INSERT INTO mods
                 (id, owner_id, name, summary, author, latest_version, status, unsafe, enhancement, permissions, created_at, updated_at)
@@ -1333,7 +1358,7 @@ impl Db {
         package_path: &str,
         size: u64,
         now: i64,
-        quota: Quota,
+        quota: impl FnOnce() -> Quota,
         from: Option<&str>,
     ) -> Result<ModRow, ApiError> {
         let report_mod_id = report.mod_id.as_deref().ok_or_else(|| ApiError::internal("scan report missing mod id"))?;
@@ -1384,7 +1409,7 @@ impl Db {
         }
         refuse_taken_ids(&tx, mod_id, owner_id, report)?;
         refuse_publisher_in(&tx, owner_id)?;
-        check_quota_in(&tx, owner_id, size, quota)?;
+        check_quota_in(&tx, owner_id, size, quota())?;
         tx.execute(
             "INSERT INTO mod_versions (mod_id, version, sha256, package_path, size, scan_json, created_at, repository)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -1510,7 +1535,7 @@ impl Db {
                 "SELECT v.version, v.sha256, v.size, v.created_at, v.review_state, v.review_reason, v.pulled,
                         (SELECT AVG(r.rating) FROM counted_ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
                         (SELECT COUNT(*) FROM counted_ratings r WHERE r.mod_id = v.mod_id AND r.version = v.version),
-                        json_extract(v.scan_json, '$.areas'), v.signature
+                        json_extract(v.scan_json, '$.areas'), v.signature, json_extract(v.scan_json, '$.bytes_scanned')
                  FROM mod_versions v WHERE v.mod_id = ?1 ORDER BY v.created_at DESC, v.rowid DESC",
             )
             .map_err(db_err)?;
@@ -1527,6 +1552,7 @@ impl Db {
                     ratings: RatingSummary { average: row.get(7)?, count: row.get(8)? },
                     areas: parse_areas(row.get(9)?),
                     signature: row.get(10)?,
+                    unpacked: row.get(11)?,
                 })
             })
             .map_err(db_err)?;
@@ -1565,7 +1591,8 @@ impl Db {
             .prepare(
                 "SELECT mod_id, version, package_path FROM mod_versions
                  WHERE package_path != ''
-                   AND (json_extract(scan_json, '$.areas_rules') IS NOT ?1 OR json_type(scan_json, '$.cars') IS NULL)",
+                   AND (json_extract(scan_json, '$.areas_rules') IS NOT ?1 OR json_type(scan_json, '$.cars') IS NULL
+                        OR json_type(scan_json, '$.depends') IS NULL)",
             )
             .map_err(db_err)?;
         let rows = stmt.query_map([gtcore::areas::RULES], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
@@ -1575,6 +1602,7 @@ impl Db {
     /// What the mod changes, and which of its files an approval stands for, from a new scan of the same package. A livery
     /// that was a text without meaning when the version was approved is not known by that: an update with it waits.
     pub fn set_scanned(&self, mod_id: &str, version: &str, scan: &ScanReport) -> Result<(), ApiError> {
+        self.set_depends(mod_id, version, scan)?;
         let json = |list: serde_json::Result<String>| list.map_err(|_| ApiError::internal("scan"));
         let areas = json(serde_json::to_string(&scan.areas))?;
         let cars = json(serde_json::to_string(&scan.cars))?;
@@ -1750,6 +1778,40 @@ impl Db {
     pub fn has_users(&self) -> Result<bool, ApiError> {
         self.conn()
             .query_row("SELECT EXISTS (SELECT 1 FROM users)", [], |r| r.get(0))
+            .map_err(db_err)
+    }
+
+    /// What all accounts have stored, and what those without an approved mod have of it.
+    pub fn stored_bytes(&self) -> Result<(u64, u64), ApiError> {
+        let conn = self.conn();
+        let all: i64 = conn
+            .query_row(
+                "SELECT (SELECT COALESCE(SUM(size), 0) FROM mod_versions WHERE package_path != '')
+                        + (SELECT COALESCE(SUM(size), 0) FROM pictures)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        Ok((all as u64, newcomers_in(&conn)?))
+    }
+
+    /// Whether players can get a mod of the account.
+    pub fn has_approved_mod(&self, user_id: i64) -> Result<bool, ApiError> {
+        self.conn()
+            .query_row(&format!("SELECT {}", has_approved_mod("?1")), params![user_id], |r| r.get(0))
+            .map_err(db_err)
+    }
+
+    /// The version of a mod of `user_id` that came as the package with this checksum.
+    pub fn version_of_package(&self, user_id: i64, sha256: &str) -> Result<Option<(String, String)>, ApiError> {
+        self.conn()
+            .query_row(
+                "SELECT v.mod_id, v.version FROM mod_versions v JOIN mods m ON m.id = v.mod_id
+                 WHERE m.owner_id = ?1 AND v.sha256 = ?2",
+                params![user_id, sha256],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
             .map_err(db_err)
     }
 

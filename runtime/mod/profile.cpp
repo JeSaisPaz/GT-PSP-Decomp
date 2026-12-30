@@ -102,6 +102,7 @@ bool parse_mod(const Json& jm, ProfileMod* m, std::string* err) {
     return false;
   }
   m->order = static_cast<uint32_t>(ord);
+  if (!get_opt_string(jm, "converted", &m->converted, err)) return false;
   if (!get_bool(jm, "unsafe", &m->is_unsafe, err)) return false;
   if (!get_bool(jm, "enhancement", &m->enhancement, err)) return false;
   if (!get_string_array(jm, "permissions", &m->permissions, err)) return false;

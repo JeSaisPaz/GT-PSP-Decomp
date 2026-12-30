@@ -53,8 +53,8 @@ struct Decoded {
   std::string why;
 };
 
-RecordingPtr read_recording(const std::filesystem::path& folder, const std::string& file, bool loop, double& seconds, std::string& why) {
-  const auto bytes = sound::read_file(folder / std::filesystem::path(file), kMostFileBytes + 1);
+RecordingPtr read_recording(const std::string& mod, const std::string& file, bool loop, double& seconds, std::string& why) {
+  const auto bytes = sound::read_file(sound::mod_file(mod, file), kMostFileBytes + 1);
   std::string reason;
   if (!bytes) reason = "it is missing";
   else if (bytes->size() > kMostFileBytes) reason = "it is larger than 4 MiB";
@@ -78,12 +78,12 @@ RecordingPtr read_recording(const std::filesystem::path& folder, const std::stri
   return out;
 }
 
-void read_engine(const tables::Engine& engine, const std::filesystem::path& folder, Decoded& out) {
+void read_engine(const tables::Engine& engine, Decoded& out) {
   auto sounds = std::make_shared<EngineSounds>();
   double seconds = 0.0;
   const auto loops = [&](const std::vector<tables::EngineLoop>& from, std::vector<sound::EngineLoopSound>& to) {
     for (const auto& loop : from) {
-      auto recording = read_recording(folder, loop.file, true, seconds, out.why);
+      auto recording = read_recording(engine.mod, loop.file, true, seconds, out.why);
       if (!recording) return false;
       to.push_back({static_cast<float>(loop.rpm), std::move(recording)});
     }
@@ -95,7 +95,7 @@ void read_engine(const tables::Engine& engine, const std::filesystem::path& fold
     return loops(from.on, to.on) && loops(from.off, to.off);
   };
   const auto one = [&](const std::string& file, bool loop, RecordingPtr& to) {
-    return file.empty() || (to = read_recording(folder, file, loop, seconds, out.why)) != nullptr;
+    return file.empty() || (to = read_recording(engine.mod, file, loop, seconds, out.why)) != nullptr;
   };
   bool good = set(0, engine.loops);
   for (const auto& [gear, from] : engine.gears) good = good && set(gear, from);
@@ -109,9 +109,8 @@ std::shared_ptr<Decoded> decoded(std::size_t index) {
   if (auto known = all[index].lock()) return known;
   auto fresh = std::make_shared<Decoded>();
   all[index] = fresh;
-  const auto package = sound::packages().find(g_engines[index].mod);
-  std::thread([fresh, engine = g_engines[index], folder = package != sound::packages().end() ? package->second : std::filesystem::path()] {
-    read_engine(engine, folder, *fresh);
+  std::thread([fresh, engine = g_engines[index]] {
+    read_engine(engine, *fresh);
     fresh->done.store(true, std::memory_order_release);
   }).detach();
   return fresh;

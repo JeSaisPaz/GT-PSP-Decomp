@@ -28,9 +28,9 @@ export function editor(ts) {
 
 // The game cannot store a new attribute on a widget, so every method keeps the language in a local.
 export const LANGUAGE = ['  let pc_lang!: AdhocVal;', '  pc_lang = __var("main::pdistd::MLocale::getLanguage", 0)();'];
-// Our text in the game's language.
+// Our text in the game's language: the codes of those after English in texts.mjs.
+const CODES = ['ES', 'FR', 'DE', 'IT', 'NL', 'PT', 'RU'];
 export const say = (key) => {
-  const [english, spanish, french] = TEXTS[key].map((s) => JSON.stringify(s));
-  return english === spanish && english === french ? english
-    : `(((pc_lang) == ("FR")) ? ${french} : (((pc_lang) == ("ES")) ? ${spanish} : ${english}))`;
+  const [english, ...others] = TEXTS[key].map((s) => JSON.stringify(s));
+  return others.reduce((rest, text, i) => (text === english ? rest : `(((pc_lang) == ("${CODES[i]}")) ? ${text} : ${rest})`), english);
 };

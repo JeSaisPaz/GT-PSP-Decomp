@@ -13,6 +13,18 @@ inline std::map<std::string, std::filesystem::path>& packages() {
   static std::map<std::string, std::filesystem::path> all;
   return all;
 }
+// What the launcher converted from the player's disc for a mod, by mod id.
+inline std::map<std::string, std::filesystem::path>& converted() {
+  static std::map<std::string, std::filesystem::path> all;
+  return all;
+}
+// A file of a mod by its relative path; a converted one stands in for a file the mod does not have (read_mod_asset).
+inline std::filesystem::path mod_file(const std::string& mod, const std::string& file) {
+  const auto package = packages().find(mod), made = converted().find(mod);
+  std::filesystem::path own = package != packages().end() ? package->second / std::filesystem::path(file) : std::filesystem::path();
+  std::error_code ec;
+  return made == converted().end() || std::filesystem::exists(own, ec) ? own : made->second / std::filesystem::path(file);
+}
 // The player's own music: a folder `music` in the data folder (--music-dir).
 inline std::filesystem::path& music_dir() {
   static std::filesystem::path dir;

@@ -30,6 +30,8 @@ class SaveStore {
   // False when there is a file this program must not replace (a newer version's, or unreadable).
   bool open(const std::filesystem::path& dir);
   bool usable() const { return usable_; }
+  // The preset's save folder, where the mods' store and the records beside it live.
+  const std::filesystem::path& dir() const { return dir_; }
 
   static bool valid_key(std::string_view key);
   const std::string* get(const std::string& mod, const std::string& key) const;

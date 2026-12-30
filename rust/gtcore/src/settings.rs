@@ -67,6 +67,24 @@ pub enum BuildTarget {
     Native64,
 }
 
+/// `Lower` leaves out what costs a slow graphics card most: normals, highlights, shadows of lamps.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrackDetail {
+    #[default]
+    Full,
+    Lower,
+}
+
+/// Of the game's own cars; those of mods always have `Modern`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CarLighting {
+    #[default]
+    Original,
+    Modern,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ScreenMode {
@@ -160,6 +178,12 @@ pub struct Settings {
     pub bloom: u8,
     #[serde(default)]
     pub vignette: u8,
+    /// How much of a mod's race track the GPU renderer draws.
+    #[serde(default)]
+    pub track_detail: TrackDetail,
+    /// How the GPU renderer lights the game's own cars.
+    #[serde(default)]
+    pub car_lighting: CarLighting,
     /// Part of the name of the graphics card the GPU renderer draws on; empty = the fastest kind.
     #[serde(default)]
     pub graphics_card: String,
@@ -262,6 +286,8 @@ impl Settings {
             colour_grade: 0,
             bloom: 0,
             vignette: 0,
+            track_detail: TrackDetail::Full,
+            car_lighting: CarLighting::Original,
             graphics_card: String::new(),
             hd_art: true,
             hd_textures: String::new(),

@@ -79,6 +79,39 @@ pub async fn admin_audit(
     Ok(Json(AuditResponse { mod_id: query.mod_id, audit }).into_response())
 }
 
+#[derive(Debug, Serialize)]
+pub struct StatusOfRoom {
+    /// What all mods and pictures take, and may take.
+    pub stored_bytes: u64,
+    pub stored_max_bytes: u64,
+    /// Of that, what accounts without an approved mod take, and may take.
+    pub newcomers_bytes: u64,
+    pub newcomers_max_bytes: u64,
+    /// What uploads on their way will take.
+    pub arriving_bytes: u64,
+    pub disk_free_bytes: u64,
+    /// What stays free on the disk whatever the settings say.
+    pub disk_kept_free_bytes: u64,
+    /// What another upload may have at most: whichever runs out first.
+    pub room_bytes: u64,
+}
+
+/// `GET /admin/status` — how much is used and free; owner only.
+pub async fn status(State(state): State<Arc<AppState>>, _admin: AdminUser) -> Result<Json<StatusOfRoom>, ApiError> {
+    let quota = state.quota();
+    let (stored_bytes, newcomers_bytes) = state.db.stored_bytes()?;
+    Ok(Json(StatusOfRoom {
+        stored_bytes,
+        stored_max_bytes: quota.total_bytes,
+        newcomers_bytes,
+        newcomers_max_bytes: quota.newcomers_bytes,
+        arriving_bytes: quota.arriving,
+        disk_free_bytes: state.storage.free_bytes(),
+        disk_kept_free_bytes: state.config.keep_free_bytes,
+        room_bytes: quota.total_bytes.saturating_sub(stored_bytes).saturating_sub(quota.arriving).min(quota.free_bytes),
+    }))
+}
+
 /// What the server knows about one version. `name`, `author` and `scan` are the author's words.
 #[derive(Debug, Serialize)]
 pub struct ReviewItem {
@@ -308,6 +341,9 @@ pub async fn ban(
     let request = json_body(body)?;
     let packages = state.db.set_banned(id, request.banned, admin.0.id, request.reason.trim(), state.now())?;
     packages.iter().for_each(|path| state.storage.remove_package(path));
+    if request.banned {
+        state.storage.drop_part(id);
+    }
     Ok(Json(serde_json::json!({"user_id": id, "banned": request.banned})))
 }
 

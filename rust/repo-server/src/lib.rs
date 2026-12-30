@@ -13,6 +13,7 @@ pub mod db;
 pub mod error;
 pub mod github;
 pub mod moderation;
+pub mod needs;
 pub mod pages;
 pub mod points;
 pub mod posts;
@@ -81,6 +82,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/mods/{id}/status", patch(moderation::set_status).layer(json_limit()))
         .route("/mods/{id}/audit", get(moderation::mod_audit))
         .route("/admin/audit", get(moderation::admin_audit))
+        .route("/admin/status", get(moderation::status))
         .route("/admin/pending", get(moderation::pending))
         .route("/admin/live", get(moderation::live))
         .route("/admin/takedown/{id}", post(moderation::takedown).layer(json_limit()))
@@ -106,6 +108,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/admin/mods/{id}/{version}/seen", post(moderation::seen).layer(json_limit()))
         .route("/admin/mods/{id}/{version}/pull", post(moderation::pull).layer(json_limit()))
         .route("/me/mods", get(api::my_mods))
+        .route("/me/uploads/{sha256}", get(upload::upload_state))
         .route("/mods/{id}/{version}/report", post(reports::submit).layer(json_limit()))
         .route(
             "/mods/{id}/{version}/ratings",

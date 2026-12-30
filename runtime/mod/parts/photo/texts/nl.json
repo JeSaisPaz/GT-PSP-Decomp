@@ -10,5 +10,6 @@
   "go": "Naar de baan",
   "go_help": "De auto staat op de startlijn en de fotomodus opent",
   "no_car": "Die auto staat niet in je garage.",
+  "no_replay": "Je hebt geen opgeslagen herhaling. Sla er een op na een race.",
   "not_here": "Deze auto rijdt niet op zand of sneeuw. Kies een andere auto of een ander circuit."
 }

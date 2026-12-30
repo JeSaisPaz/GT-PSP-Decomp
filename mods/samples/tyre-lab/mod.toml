@@ -1,0 +1,12 @@
+id = "sample-tyre-lab"
+name = "Tyre Lab"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+Tune the tyres, springs and differential of your car on a page of sliders, and see in the race what came of it: a plot of the side force of your front tyres over their slip angle.
+
+Press R on the main menu and choose Tyre Lab. Choose between the game's own tyres and a Magic Formula tyre with relaxation length, make the springs stiffer, lock the differential, and let the race take finer steps. What you set holds for every race you drive until you switch it off there. A race with it counts for no record and no ghost; its replay drives with the same numbers. The script is an example of carSetup, setPhysics and telemetry with a comment for each step.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.8"

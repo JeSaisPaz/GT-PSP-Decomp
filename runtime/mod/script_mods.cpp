@@ -580,14 +580,20 @@ void add_parts(std::vector<gt::vfs::Vfs::ModOverride>& out, const std::function<
   }
 }
 
-// The PNG files in pictures/ of `mod`, the `number`th with a script: their files go to `out` and their names to `known`.
+// The PNG files in pictures/ of `mod`, its own and then what was converted from the disc for it, the `number`th with a script: their files go to `out` and their names to `known`.
 void add_pictures(const ProfileMod& mod, std::size_t number, std::vector<gt::vfs::Vfs::ModOverride>& out,
                   std::vector<std::string>& known, const std::function<void(const std::string&)>& log) {
   std::vector<std::filesystem::path> files;
   std::error_code ec;
-  for (std::filesystem::directory_iterator it(std::filesystem::path(mod.path) / "pictures", ec), end; !ec && it != end; it.increment(ec))
-    if (it->path().extension() == ".png") files.push_back(it->path());
-  std::sort(files.begin(), files.end());
+  for (const std::string& root : {mod.path, mod.converted}) {
+    if (root.empty()) continue;
+    const auto own = files.size();
+    for (std::filesystem::directory_iterator it(std::filesystem::path(root) / "pictures", ec), end; !ec && it != end; it.increment(ec))
+      if (it->path().extension() == ".png" &&
+          std::none_of(files.begin(), files.begin() + static_cast<std::ptrdiff_t>(own), [&](const auto& f) { return f.filename() == it->path().filename(); }))
+        files.push_back(it->path());
+    std::sort(files.begin() + static_cast<std::ptrdiff_t>(own), files.end());
+  }
   for (const std::filesystem::path& file : files) {
     const std::u8string stem = file.stem().u8string();
     const std::string name(stem.begin(), stem.end());

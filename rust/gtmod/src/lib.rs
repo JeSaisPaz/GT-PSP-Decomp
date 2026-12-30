@@ -6,6 +6,7 @@ pub mod build;
 pub mod check;
 pub mod data;
 pub mod dev;
+mod disc_run;
 pub mod json;
 mod liveries;
 pub mod new;
@@ -26,7 +27,7 @@ pub fn execute(argv: &[String]) -> (String, i32) {
             files: Vec::new(),
             diagnostics: vec![json::Diagnostic::simple(
                 json::E_USAGE,
-                "usage: gtmod <new|build|check|pack|unpack|dev|pictures|admin> ... --json",
+                "usage: gtmod <new|build|check|pack|unpack|dev|pictures|disc-run|admin> ... --json",
             )],
         };
         return (json::to_json(&response), 2);
@@ -42,8 +43,11 @@ pub fn execute(argv: &[String]) -> (String, i32) {
         "dev" => dev::run_dev(rest),
         "admin" => admin::run_admin(rest),
         "pictures" => pictures::run(rest),
+        "disc-run" => disc_run::run(rest),
+        // Not for people: the locked-in helper `disc-run` runs a converter in.
+        discbox::HELPER_MODE => (String::new(), discbox::helper_main(rest)),
         "-h" | "--help" | "help" => {
-            let help = "usage: gtmod <new|build|check|pack|unpack|dev|pictures|admin> [args] [--json]\n";
+            let help = "usage: gtmod <new|build|check|pack|unpack|dev|pictures|disc-run|admin> [args] [--json]\n";
             (help.to_string(), 0)
         }
         other => {

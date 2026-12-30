@@ -400,12 +400,14 @@ pc::PcSettings step(pc::PcSettings s, int level, std::uint32_t screen) {
         s.anisotropy = 16;
         s.upscale_textures = 2;
         s.hd_art = true;
+        s.track_detail = 0;
     } else if (level == 1) {
         s.resolution = screen > 1080 ? 1080 : screen > 720 ? 720 : 0;
         s.antialiasing = 1;
         s.anisotropy = 4;
         s.upscale_textures = 1;
         s.hd_art = true;
+        s.track_detail = 0;
         s.colour_grade = s.bloom = s.vignette = 0;
     } else {
         s.resolution = screen > 544 ? 544 : 0;
@@ -414,6 +416,8 @@ pc::PcSettings step(pc::PcSettings s, int level, std::uint32_t screen) {
         s.upscale_textures = 0;
         s.colour_grade = s.bloom = s.vignette = 0;
         s.hd_textures.clear();
+        s.track_detail = 1;
+        s.car_lighting = 0;
     }
     return s;
 }

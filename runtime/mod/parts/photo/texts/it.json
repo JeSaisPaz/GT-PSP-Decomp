@@ -10,5 +10,6 @@
   "go": "In pista",
   "go_help": "L'auto aspetta alla linea di partenza e si apre la modalità foto",
   "no_car": "Quell'auto non è nel tuo garage.",
+  "no_replay": "Non hai repliche salvate. Salvane una dopo una gara.",
   "not_here": "Questa auto non guida su terra o neve. Scegli un'altra auto o un altro circuito."
 }

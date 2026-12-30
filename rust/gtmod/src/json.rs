@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub const W_LAYOUT_HEADER: &str = "W_LAYOUT_HEADER";
+pub const W_RAW_HOOKS: &str = "W_RAW_HOOKS";
 pub const E_USAGE: &str = "E_USAGE";
 pub const E_TARGET_EXISTS: &str = "E_TARGET_EXISTS";
 pub const E_MANIFEST_FIELD: &str = "E_MANIFEST_FIELD";

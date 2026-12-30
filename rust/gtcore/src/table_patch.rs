@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
-use crate::Manifest;
+use crate::{Manifest, mod_cars};
 
 /// The most rows one mod may change. The game's largest table has fewer, and each row costs the
 /// start of the game a pass over its table.
@@ -252,6 +252,30 @@ pub fn changed_cars(patch: &serde_json::Value) -> BTreeSet<(&'static str, String
         .collect()
 }
 
+/// The cars of other mods, `<mod id>:<car id>`, that its new cars are like. Those of liveries are not among them: the livery
+/// says it.
+pub fn likes_of_mods(patch: &serde_json::Value) -> BTreeSet<String> {
+    let ops = groups_of(patch, &["car"]).filter_map(|group| group["ops"].as_array()).flatten();
+    ops.map(|op| &op["fields"])
+        .filter(|fields| fields["model"].as_str().is_none_or(|model| crate::livery::made(model).is_none()))
+        .filter_map(|fields| fields["like"].as_str().filter(|like| mod_cars::of_mod(like).is_some()))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether a mod may be `like` a car of another one, as far as its manifest says.
+pub fn check_like(like: &str, manifest: &Manifest) -> Result<(), String> {
+    let Some((of, _)) = mod_cars::of_mod(like) else { return Ok(()) };
+    if !manifest.depends.iter().any(|id| id == of) {
+        return Err(format!("the car {like} is of the mod {of}, which has to stand in depends in mod.toml"));
+    }
+    let (major, minor) = mod_cars::SINCE;
+    if !manifest.asks_for(mod_cars::SINCE) {
+        return Err(format!("mod.toml needs api = \"^{major}.{minor}\" for a car like {like}, so that an older GT Beyond says why it cannot use it"));
+    }
+    Ok(())
+}
+
 /// What is wrong with a car model of a mod, with the simpler one for races if it has one, and with the paint designs that
 /// belong to them; `read` gives a file of the mod.
 pub fn check_car_model(model: &str, manifest: &Manifest, read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), String> {
@@ -283,7 +307,7 @@ pub(crate) fn car_api_message() -> String {
     format!("mod.toml needs api = \"^{major}.{minor}\" with this file, so that an older GT Beyond says why it cannot use it")
 }
 
-fn groups_of<'a>(patch: &'a serde_json::Value, tables: &'a [&str]) -> impl Iterator<Item = &'a serde_json::Value> {
+pub(crate) fn groups_of<'a>(patch: &'a serde_json::Value, tables: &'a [&str]) -> impl Iterator<Item = &'a serde_json::Value> {
     let groups = match patch.get("patches").and_then(serde_json::Value::as_array) {
         Some(groups) => groups.iter().collect(),
         None => vec![patch],

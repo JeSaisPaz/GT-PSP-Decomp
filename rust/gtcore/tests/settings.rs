@@ -26,6 +26,7 @@ fn profile_with(enhancement: bool) -> ResolvedProfile {
             name: "Sample".to_string(),
             version: "0.1.0".to_string(),
             path: "mods/sample".to_string(),
+            converted: None,
             order: 0,
             is_unsafe: false,
             enhancement,

@@ -1,0 +1,12 @@
+id = "sample-telemetry-overlay"
+name = "Telemetry Overlay"
+version = "1.0.0"
+author = "JeSaisPaz"
+description = """
+What the tyres of your car do, live beside the road: how much of its grip each one uses, its load and its slip, the forces on the car in g, and for each opponent how hard his hardest tyre works.
+
+F6 switches it on and off, in races and replays. It only reads: records, ghosts and prizes count as ever. The script is an example of gtts:physics telemetry with a comment for each step.
+
+Licence: MITNC-1.0 (LICENSE.txt)"""
+game = "UCES01245@2.00"
+api = "^1.8"

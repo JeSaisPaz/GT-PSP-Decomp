@@ -28,3 +28,5 @@ __pycache__/
 *.prx
 *.PRX
 /rust/launcher/ui/.test-out/
+# Built by a sample's converter.
+/mods/samples/*/convert.wasm

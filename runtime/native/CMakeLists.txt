@@ -152,11 +152,13 @@ add_library(gt_native_hle STATIC
   "${GT_REPO_ROOT}/runtime/mod/sandbox.cpp"
   "${GT_REPO_ROOT}/runtime/mod/save_scope.cpp"
   "${GT_REPO_ROOT}/runtime/mod/save_store.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/track_records.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sound_mixer.cpp"
   "${GT_REPO_ROOT}/runtime/mod/sound_files.cpp"
   "${GT_REPO_ROOT}/runtime/mod/engine_blend.cpp"
   "${GT_REPO_ROOT}/runtime/mod/engine_sound.cpp"
   "${GT_REPO_ROOT}/runtime/mod/car_models.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/track_scenery.cpp"
   "${GT_REPO_ROOT}/runtime/hle/font/font.cpp"
   "${GT_REPO_ROOT}/runtime/core/core.cpp"
   "${GT_REPO_ROOT}/runtime/mod/pc_natives.cpp"
@@ -278,7 +280,8 @@ if(NOT TARGET ge)
   add_subdirectory("${GT_REPO_ROOT}/runtime/ge" "${CMAKE_CURRENT_BINARY_DIR}/ge")
 endif()
 add_executable(gt_native gt_native_main.cpp bench.cpp pc_natives_native.cpp "${GT_REPO_ROOT}/runtime/mod/api/race_physics.cpp"
-  "${GT_REPO_ROOT}/runtime/mod/api/race_camera.cpp" "${GT_REPO_ROOT}/runtime/mod/api/race_scene.cpp" $<IF:$<BOOL:${WIN32}>,crash_report_win32.cpp,crash_report.cpp>
+  "${GT_REPO_ROOT}/runtime/mod/api/car_numbers.cpp"
+  "${GT_REPO_ROOT}/runtime/mod/api/race_camera.cpp" "${GT_REPO_ROOT}/runtime/mod/api/race_scene.cpp" "${GT_REPO_ROOT}/runtime/mod/api/race_track.cpp" $<IF:$<BOOL:${WIN32}>,crash_report_win32.cpp,crash_report.cpp>
   "${GT_REPO_ROOT}/tools/ge/softraster.cpp")
 target_link_libraries(gt_native PRIVATE gt_native_host ge ge_softraster)
 target_compile_options(gt_native PRIVATE -Wall -Wextra)
@@ -302,9 +305,12 @@ if(GT_NATIVE_REWRITE_LINK)
   target_link_options(gt_native PRIVATE "LINKER:--wrap=fn_str_existpatch_002230ac" "LINKER:--wrap=FUN_0010a3a4"
     "LINKER:--wrap=FUN_001277e8" "LINKER:--wrap=FUN_00179118"
     "LINKER:--wrap=gen_callee_972eb5_0005c890" "LINKER:--wrap=gen_callee_43adab_000ddc04"
-    "LINKER:--wrap=gen_tailcallee_0009d94c_00149d9c" "LINKER:--wrap=r3_fn_0013a0fc" "LINKER:--wrap=gen_tailcallee_0010a75c_0010a41c" "LINKER:--wrap=gen_callee_fad5a3_00149484" "LINKER:--wrap=FUN_00122ae0"
-    "LINKER:--wrap=r6_scene_ext_002ee2a4" "LINKER:--wrap=gen_callee_444d1e_000982c0" "LINKER:--wrap=gen_callee_a2c222_00097394" "LINKER:--wrap=gen_callee_bad017_00097810" "LINKER:--wrap=gen_callee_3fe9a7_002f3de8" "LINKER:--wrap=gen_callee_4447e1_002f6170" "LINKER:--wrap=gen_callee_35fcfc_0011170c")
-  target_sources(gt_native PRIVATE race_hooks.c)
+    "LINKER:--wrap=gen_tailcallee_0009d94c_00149d9c" "LINKER:--wrap=r3_fn_0013a0fc" "LINKER:--wrap=r3_fn_00146c4c" "LINKER:--wrap=r3_fn_00150ff8" "LINKER:--wrap=gen_tailcallee_0010a75c_0010a41c" "LINKER:--wrap=gen_callee_fad5a3_00149484" "LINKER:--wrap=FUN_00122ae0"
+    "LINKER:--wrap=r6_scene_ext_002ee2a4" "LINKER:--wrap=gen_callee_444d1e_000982c0" "LINKER:--wrap=gen_callee_a2c222_00097394" "LINKER:--wrap=gen_callee_bad017_00097810" "LINKER:--wrap=gen_callee_3fe9a7_002f3de8" "LINKER:--wrap=gen_callee_4447e1_002f6170" "LINKER:--wrap=gen_callee_35fcfc_0011170c" "LINKER:--wrap=gen_callee_7cb217_000fb228" "LINKER:--wrap=gen_tailcallee_000d4764_000d41c4"
+    "LINKER:--wrap=gen_func_00002fa0" "LINKER:--wrap=gen_func_0000314c" "LINKER:--wrap=gen_func_0000202c"
+    "LINKER:--wrap=gen_func_00002c44" "LINKER:--wrap=gen_func_000028b0" "LINKER:--wrap=gen_func_00002408"
+    "LINKER:--wrap=gen_func_00002558" "LINKER:--wrap=gen_func_00002628" "LINKER:--wrap=gen_func_00002730")
+  target_sources(gt_native PRIVATE race_hooks.c record_hooks.c)
   if(GT_NATIVE_LINK_RSP)
     target_link_options(gt_native PRIVATE "@${GT_NATIVE_LINK_RSP}")
     set_property(TARGET gt_native APPEND PROPERTY LINK_DEPENDS "${GT_NATIVE_LINK_RSP}")

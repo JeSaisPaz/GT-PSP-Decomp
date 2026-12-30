@@ -1,0 +1,11 @@
+[package]
+name = "trackmake"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Race tracks of mods: their road worked out and checked, and the game's own files made from it"
+
+[dependencies]
+libm = "0.2" # the same numbers on every system
+serde = { version = "1", features = ["derive"] }

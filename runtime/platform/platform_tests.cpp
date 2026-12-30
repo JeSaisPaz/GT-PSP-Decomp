@@ -450,6 +450,151 @@ void test_own_car() {
     check(picture(1, 1).car == 0 && picture(2, 1).car == 0x00FF00u, "a car given back is drawn no more");
 }
 
+// A car of the game, drawn as it does: its paint, over that its shine where the depth is equal, then a window, a flame and,
+// after the mark's end, something else. Modern light takes both drawings of the paint in one, from the first picture on.
+void test_games_car_light() {
+    using namespace gt::ge;
+    constexpr uint32_t kFrame = 0x04000000, kVertices = 0x08000000, kWidth = 480;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    struct Lit {
+        float normal[3], place[3];
+    };
+    struct Shine {
+        uint16_t colour, unused;
+        float normal[3], place[3];
+    };
+    // Four walls of two strips each: paint that shines, paint the car hides, paint without a second drawing, a window.
+    constexpr uint32_t kCorners = 4, kShineAt = 0x1000, kFlameAt = 0x2000, kLater = 0x3000;
+    const auto wall = [&](uint32_t number, float x0, float x1, uint16_t shine) {
+        for (uint32_t i = 0; i < kCorners; ++i) {
+            const Lit v{{0, 0, 1}, {i < 2 ? x0 : x1, (i & 1u) != 0 ? 4.0f : -4.0f, -8}};
+            std::memcpy(ram.data() + (number * kCorners + i) * sizeof v, &v, sizeof v);
+            const Shine s{shine, 0, {0, 0, 1}, {v.place[0], v.place[1], v.place[2]}};
+            std::memcpy(ram.data() + kShineAt + (number * kCorners + i) * sizeof s, &s, sizeof s);
+        }
+    };
+    const auto grey = [](uint32_t c) { return static_cast<uint16_t>(c >> 3 | (c >> 2) << 5 | (c >> 3) << 11); };
+    wall(0, -8, -5, grey(128)), wall(1, -5, -2, grey(4)), wall(2, -2, 1, 0), wall(3, 1, 4, grey(128));
+    const float flame[2][9] = {{4.5f, -4, -7, 7.5f, -4, -7, 6, 4, -7}, {-8, 2, -7, 8, 2, -7, 0, 2.6f, -7}};
+    std::memcpy(ram.data() + kFlameAt, flame[0], sizeof flame[0]);
+    std::memcpy(ram.data() + kLater, flame[1], sizeof flame[1]);
+
+    struct Game {
+        std::unique_ptr<gt::platform::GpuGe> gpu;
+        std::unique_ptr<GeEngine> engine;
+        CarMark mark;
+    };
+    const auto start = [&](uint32_t scale) {
+        auto g = std::make_unique<Game>();
+        g->gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{.scale = scale});
+        g->engine = std::make_unique<GeEngine>(guest);
+        g->engine->set_backend(g->gpu.get());
+        g->mark.car = 1;
+        g->mark.model = CarMark::kGames;
+        g->mark.body = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, -8, 1};
+        g->mark.reflects = {0.5f, 0.5f, 0.5f};
+        g->engine->car_mark = [m = &g->mark](uint32_t number) { return number == 1 ? m : nullptr; };
+        return g;
+    };
+    uint32_t light = 0x707070, around = 0x004000;  // of the sun, and on what is mirrored
+    const auto picture = [&](Game &g, uint32_t marked, bool modern) {
+        g.mark.modern = modern;
+        GeEngine &engine = *g.engine;
+        const auto word = [&](uint32_t op, uint32_t data) { engine.execute(op << 24 | (data & 0xFFFFFFu)); };
+        const auto number = [&](uint32_t op, float v) { word(op, std::bit_cast<uint32_t>(v) >> 8); };
+        const auto matrix = [&](uint32_t op, std::initializer_list<float> m) {
+            word(op, 0);
+            for (const float v : m) number(op + 1, v);
+        };
+        const auto strip = [&](uint32_t address, uint32_t type, uint32_t prim, uint32_t count) {
+            word(0x01, address & 0xFFFFFFu), word(0x12, type), word(0x04, prim << 16 | count);
+        };
+        word(0x9C, kFrame), word(0x9D, 0x040200), word(0xD2, 3), word(0x9E, 0x110000), word(0x9F, 0x040200);
+        word(0xD4, 0), word(0xD5, 271 << 10 | 479), word(0x15, 0), word(0x16, 271 << 10 | 479);
+        number(0x42, 240), number(0x43, -136), number(0x44, 32767.5f), number(0x45, 2048), number(0x46, 2048), number(0x47, 32767.5f);
+        word(0x4C, (2048 - 240) << 4), word(0x4D, (2048 - 136) << 4), word(0xD6, 0), word(0xD7, 65535);
+        matrix(0x3A, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        matrix(0x3C, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        matrix(0x3E, {1, 0, 0, 0, 0, 1.76f, 0, 0, 0, 0, -1.02f, -1, 0, 0, -1.01f, 0});
+        word(0x18, 1), word(0x5F, 0), number(0x63, 0.3f), number(0x64, 0.5f), number(0x65, 1), word(0x8F, 0x202020), word(0x90, light), word(0x91, 0);
+        word(0x23, 1), word(0xDE, 5), word(0xE7, 0), word(0x50, 1), word(0x58, 0xFF), word(0x5C, 0), word(0x5D, 0xFF), word(0x21, 0), word(0xC0, 0), word(0x53, 0);
+        g.gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
+        g.gpu->clear({.color = true, .alpha = true, .depth = true, .rgba = 0xFF804000, .depth_value = 1.0f});
+        word(0x10, 0x080000);
+        constexpr uint32_t kPaint = 3 << 5 | 3 << 7, kSecond = kPaint | 4 << 2;
+        word(0x11, marked);
+        word(0x17, 1), word(0x55, 0x2020C0), word(0x56, 0x2020C0), word(0x54, 0);  // red
+        for (uint32_t w = 0; w < 3; ++w) strip(kVertices + w * kCorners * sizeof(Lit), kPaint, 4, kCorners);
+        // Its shine: green, so that it is seen, and from no lamp, as in the game.
+        const auto second = [&](uint32_t w) { strip(kVertices + kShineAt + w * kCorners * sizeof(Shine), kSecond, 4, kCorners); };
+        word(0x18, 0), word(0x5C, around);
+        word(0x21, 1), word(0xDF, 0xA2), word(0xE1, 0xFFFFFF), word(0xE7, 1), word(0xDE, 2), word(0xC0, 2), word(0x53, 7);
+        second(0), second(1);
+        word(0x18, 1), word(0x5C, 0), word(0xDF, 0x76), word(0xE7, 0), word(0xDE, 5), word(0xC0, 0), word(0x53, 0);
+        word(0x55, 0x101010), word(0x56, 0x101010), word(0x58, 0x30);
+        strip(kVertices + 3 * kCorners * sizeof(Lit), kPaint, 4, kCorners);
+        word(0x18, 0), word(0x5C, around), word(0xDF, 0xA2), word(0xE7, 1), word(0xDE, 2), word(0xC0, 2), word(0x53, 7), word(0x58, 0xFF);
+        second(3);
+        word(0x18, 1), word(0x5C, 0), word(0x17, 0), word(0xDE, 5), word(0xE7, 0), word(0xC0, 0), word(0x53, 0), word(0x55, 0x404040);
+        strip(kVertices + kFlameAt, 3 << 7, 3, 3);  // light that is added
+        word(0x11, 0);
+        word(0x21, 0), word(0x55, 0xFF0000);
+        strip(kVertices + kLater, 3 << 7, 3, 3);
+        engine.flush();
+        uint32_t w = 0, h = 0;
+        auto px = g.gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
+        g.gpu->present(kFrame, 512, PixelFormat::Rgba8888);
+        return px;
+    };
+    std::unique_ptr<Game> game;
+    try {
+        game = start(1);
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: the light on the game's cars not tested: %s\n", e.what());
+        return;
+    }
+    (void)picture(*game, 0, false);
+    // Places in the middle of each wall, of the flame, and between them.
+    const auto x_of = [](float x) { return static_cast<uint32_t>(240 + x / 8 * 240); };
+    const auto at = [&](const std::vector<uint32_t> &px, float x) { return px[136 * kWidth + x_of(x)] & 0xFFFFFFu; };
+    const auto red = [](uint32_t c) { return static_cast<int>(c & 255u); };
+    const auto green = [](uint32_t c) { return static_cast<int>(c >> 8 & 255u); };
+
+    for (const uint32_t scale : {1u, 3u}) {
+        const auto one = start(scale);
+        (void)picture(*one, 0, false);  // the first one wipes another depth buffer than it draws with
+        const auto none = picture(*one, 0, false), original = picture(*one, 1, false);
+        check(none == original && original == picture(*one, 1, false), "with original light a marked car is byte for byte what the game draws");
+    }
+    const auto original = picture(*game, 0, false), first = picture(*game, 1, true), second = picture(*game, 1, true);
+    check(first == second, "modern light is all there in the first picture of a car");
+    check(3 * green(at(original, -6.5f)) > red(at(original, -6.5f)) && 3 * green(at(first, -6.5f)) < red(at(first, -6.5f)), "the game's own shine is left out of it");
+    check(red(at(first, -6.5f)) > green(at(first, -6.5f)) + 60 && red(at(first, -0.5f)) > green(at(first, -0.5f)) + 60, "a red car stays red");
+    check(at(first, 2.5f) != at(original, 2.5f) && green(at(first, 2.5f)) > 25, "a window shows what is behind it");
+    check(at(first, 6) == at(original, 6), "light that is added stays the game's");
+    check(first[66 * kWidth + 240] == original[66 * kWidth + 240], "so does what is drawn after the car");
+    around = 0xC0C0C0;
+    const auto bright = picture(*game, 1, true);
+    check(red(at(bright, -6.5f)) > red(at(first, -6.5f)) + 10 && red(at(bright, -6.5f)) > red(at(bright, -3.5f)) + 10, "bright surroundings show in the paint, but not where the car hides them");
+    around = 0x004000;
+    light = 0x080808;
+    const auto night = picture(*game, 1, true);
+    check(red(at(night, -6.5f)) + 40 < red(at(first, -6.5f)), "it is darker when the sun is gone");
+    light = 0x707070;
+    check(picture(*game, 1, false) == original, "and back in original light it is the game's again");
+
+    // First seen in a view without its shine: the next picture with it has the shine all the same.
+    const auto other = start(1);
+    (void)picture(*other, 0, false);
+    std::vector<uint8_t> hidden(ram.begin() + kShineAt, ram.begin() + kFlameAt);
+    std::fill(ram.begin() + kShineAt, ram.begin() + kFlameAt, uint8_t{0});
+    (void)picture(*other, 1, true);
+    std::copy(hidden.begin(), hidden.end(), ram.begin() + kShineAt);
+    (void)picture(*other, 1, true);
+    check(picture(*other, 1, true) == first, "a car first seen without its shine gets it later");
+}
+
 // A drawing of four times the size that covers 10x8 of the game's 16x8 texture: red, then white at half alpha.
 void test_drawing() {
     using namespace gt::ge;
@@ -1031,6 +1176,7 @@ int main() {
     test_drawing();
     test_car_model();
     test_own_car();
+    test_games_car_light();
     test_draw_parts();
     test_long_draws();
     test_swapchain_size();

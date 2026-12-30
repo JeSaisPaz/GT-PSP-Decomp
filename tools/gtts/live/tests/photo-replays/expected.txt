@@ -1,0 +1,3 @@
+observed cash={cash} day={day} ...
+tiles page 1
+observed replays 1 autumn_ps2

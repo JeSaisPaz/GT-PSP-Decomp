@@ -102,6 +102,14 @@ fn valid_key(value: &str) -> bool {
     valid_chars(value, 64, b"_.-")
 }
 
+/// A car a new one is like: one of the game's, or `<mod id>:<car id>`.
+fn valid_like(value: &str) -> bool {
+    match gtcore::mod_cars::of_mod(value) {
+        Some((of, car)) => gtcore::manifest::is_valid_mod_id(of) && valid_id(car, 32),
+        None => valid_key(value),
+    }
+}
+
 fn valid_field_name(name: &str) -> bool {
     if name.is_empty() || name.len() > 64 {
         return false;
@@ -314,8 +322,8 @@ fn content_patch(
     let mut out = BTreeMap::new();
     if id == FN_ADD_CAR {
         match string_arg(&args[1]) {
-            Some(like) if valid_key(&like) => out.insert("like".to_string(), serde_json::Value::String(like)),
-            _ => return bad("like must be the id of a car of the game"),
+            Some(like) if valid_like(&like) => out.insert("like".to_string(), serde_json::Value::String(like)),
+            _ => return bad("like must be the id of a car of the game, or <mod id>:<car id> for one of another mod"),
         };
     }
     for (name, value) in change {

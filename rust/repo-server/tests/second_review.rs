@@ -171,6 +171,46 @@ else:
         print("|".join(str(v) for v in row))
 "#;
 
+/// Runs `backup.sh` on the server's data, into `backups` beside it.
+fn run_backup(root: &std::path::Path) -> std::process::Output {
+    use std::os::unix::fs::PermissionsExt;
+    let shim = root.join("bin/sqlite3");
+    std::fs::create_dir_all(shim.parent().unwrap()).unwrap();
+    std::fs::write(&shim, SQLITE3).unwrap();
+    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = root.join("backups");
+    std::fs::create_dir_all(&out).unwrap();
+    std::process::Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/deploy/backup.sh"))
+        .env("PATH", format!("{}:{}", shim.parent().unwrap().display(), std::env::var("PATH").unwrap()))
+        .env("GT_DATA", root)
+        .env("GT_BACKUP_DIR", &out)
+        .output()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_backup_has_every_small_package_and_no_large_one() {
+    let h = start("s-backup-large").await;
+    let alice = h.login("bl-alice", "100", "alice").await;
+    for (id, len) in [("small-mod", None), ("full-mod", Some(256 << 20)), ("track-mod", Some((256 << 20) + 1))] {
+        publish(&h, &alice, id, "1.0.0").await;
+        let stored = h.root.join(format!("storage/mods/{id}/1.0.0.gtmod"));
+        if let Some(len) = len {
+            std::fs::File::options().write(true).open(stored).unwrap().set_len(len).unwrap();
+        }
+    }
+    let ran = run_backup(&h.root);
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    let copied = |id: &str| h.root.join(format!("backups/mods/{id}/1.0.0.gtmod")).metadata().map(|m| m.len()).ok();
+    assert!(copied("small-mod").is_some());
+    assert_eq!((copied("full-mod"), copied("track-mod")), (Some(256 << 20), None));
+    // The database names it all the same.
+    let snapshots = std::fs::read_dir(h.root.join("backups")).unwrap().flatten();
+    assert!(snapshots.into_iter().any(|e| e.file_name().to_string_lossy().ends_with(".tar.gz")));
+    std::fs::remove_dir_all(&h.root).unwrap();
+}
+
 #[tokio::test]
 async fn the_backup_forgets_purged_packages() {
     use std::os::unix::fs::PermissionsExt;
@@ -178,23 +218,8 @@ async fn the_backup_forgets_purged_packages() {
     let alice = h.login("b-alice", "100", "alice").await;
     publish(&h, &alice, "keep-mod", "1.0.0").await;
     publish(&h, &alice, "gone-mod", "1.0.0").await;
-    let shim = h.root.join("bin/sqlite3");
-    std::fs::create_dir_all(shim.parent().unwrap()).unwrap();
-    std::fs::write(&shim, SQLITE3).unwrap();
-    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let out = h.root.join("backups");
-    std::fs::create_dir_all(&out).unwrap();
-    let data = h.root.clone();
-    let path = format!("{}:{}", shim.parent().unwrap().display(), std::env::var("PATH").unwrap());
-    let run = || {
-        std::process::Command::new("sh")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/deploy/backup.sh"))
-            .env("PATH", &path)
-            .env("GT_DATA", &data)
-            .env("GT_BACKUP_DIR", &out)
-            .output()
-            .unwrap()
-    };
+    let (out, data) = (h.root.join("backups"), h.root.clone());
+    let run = || run_backup(&h.root);
     let backup = || assert!(run().status.success());
     // A picture of a page and one of a post, and one of each that the database does not know.
     for file in ["pages/keep-mod/a.png", "posts/1.jpg", "pages/keep-mod/b.png", "posts/2.jpg"] {
@@ -221,6 +246,6 @@ async fn the_backup_forgets_purged_packages() {
     // A copy that cannot be made is no backup.
     std::fs::remove_file(copy("keep-mod")).unwrap();
     let source = data.join("storage/mods/keep-mod/1.0.0.gtmod");
-    std::fs::set_permissions(source, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(source, std::fs::Permissions::from_mode(0o000)).unwrap();
     assert!(!run().status.success());
 }

@@ -41,12 +41,30 @@ uint32_t HOOK(gen_callee_fad5a3_00149484)(void *world, int32_t place, void *posi
     return gen_r3_rows_00149484(world, place, position, turn, speed);
 }
 
+/* Room for the tyre curves of mods, where the game's 32 bit pointers reach it: car_numbers.hpp, CurveRoom, for 4 cars and one
+ * to try. */
+static float curve_room[5][2][16][2 * 32];
+
 void leaf_00149d9c_update_race(void *world);
 void HOOK(gen_tailcallee_0009d94c_00149d9c)(uint32_t world)
 {
-    (void)gt_native_race_hook(GT_RACE_WORLD, world, 0u, 0u);
+    (void)gt_native_race_hook(GT_RACE_WORLD, world, word(curve_room), 0u);
     leaf_00149d9c_update_race((void *)(uintptr_t)world);
     (void)gt_native_race_hook(GT_RACE_WORLD_DONE, world, 0u, 0u);
+}
+
+void gen_r3_rows_00146c4c(void *car);
+void HOOK(r3_fn_00146c4c)(void *car)
+{
+    (void)gt_native_race_hook(GT_RACE_TYRES, word(car), 0u, 0u);
+    gen_r3_rows_00146c4c(car);
+}
+
+void r3g_g_00150ff8(void *car);
+void HOOK(r3_fn_00150ff8)(void *car)
+{
+    r3g_g_00150ff8(car);
+    (void)gt_native_race_hook(GT_RACE_DRIVEN, word(car), 0u, 0u);
 }
 
 void gen_r3_rows_0013a0fc(void *car);
@@ -54,6 +72,7 @@ void HOOK(r3_fn_0013a0fc)(void *car)
 {
     (void)gt_native_race_hook(GT_RACE_FALL, word(car), 0u, 0u);
     gen_r3_rows_0013a0fc(car);
+    (void)gt_native_race_hook(GT_RACE_FELL, word(car), 0u, 0u);
 }
 
 uint32_t gen_b04_course_r2_00_0010a41c(void *light, void *view, void *scale);
@@ -179,4 +198,21 @@ void HOOK(gen_callee_35fcfc_0011170c)(const uint32_t *sound, uint32_t listener, 
 
     FUN_0011170c(sound, listener, car, 0u);
     (void)gt_native_race_hook(GT_CAR_SOUND, *sound, gear(car), 0u);
+}
+
+/* 0x000d41c4 is the thread that reads a course's files whenever it is told to, and ends with what the course is for;
+ * 0x000fb228 reads the scenery and all that belongs to it. */
+void sceKernelDelayThread_00476988(uint32_t microseconds);
+uint32_t fn_s_000fb228(void *course, void *files);
+void HOOK(gen_callee_7cb217_000fb228)(void *course, void *files)
+{
+    while (gt_native_race_hook(GT_TRACK_FILES, word(files), word(course), 0u) != 0u) sceKernelDelayThread_00476988(10000u);
+    (void)fn_s_000fb228(course, files);
+}
+
+void r2_rem_000d41c4_op(void *session);
+void HOOK(gen_tailcallee_000d4764_000d41c4)(uint32_t session)
+{
+    r2_rem_000d41c4_op((void *)(uintptr_t)session);
+    (void)gt_native_race_hook(GT_TRACK_GONE, *(const uint32_t *)(uintptr_t)(session + 0x14u), 0u, 0u);
 }

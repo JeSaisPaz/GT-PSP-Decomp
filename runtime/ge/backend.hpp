@@ -315,8 +315,11 @@ struct CarMark {
         kUnder,    // the darkness below it, likewise
     } part = kOutside;
     uint32_t car = 0;     // tells the cars of a picture apart; the same one in the next picture
-    uint32_t model = 0;   // the renderer's own number for it; 0: it is still being read, and nothing is drawn
+    static constexpr uint32_t kGames = ~0u;
+    uint32_t model = 0;   // the renderer's own number for it; 0: it is still being read, and nothing is drawn; kGames: it is
+                          // the game's own, marked for the light on it
     uint32_t colour = 0;  // the paint, as the game counts them
+    bool modern = false;  // of kGames, and of a model copied from one of the game's cars: it is lit as those of mods are
     bool brake = false, reverse = false;                // lamps
     float night = 0;                                    // 0 .. 1: how far its head and tail lights are on
     float darkness = 1;                                 // of a shadow, 0 .. 1
@@ -332,6 +335,8 @@ struct CarMark {
     // while it stands.
     std::array<std::array<float, 9>, 4> turn{};
     std::array<float, 4> roll{}, rolled{}, rise{};
+    // Of a car of the game: half the distance between its left and right wheels, and where its front and rear axle are.
+    std::array<float, 3> axles{};
 };
 
 // Backend contract. The engine calls begin_frame() before the first draw/clear
@@ -406,6 +411,8 @@ public:
         (void)mark; (void)first;
         return false;
     }
+    // The car of the last draw_car() is over: what the game draws from here on is not part of it.
+    virtual void end_car() {}
 
     // Present the display framebuffer (called by the runtime/Gfx app; the
     // engine reports the current display source through display_info()).

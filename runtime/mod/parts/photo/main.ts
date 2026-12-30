@@ -164,7 +164,7 @@ function open(): void {
     onClose: () => {
       if (toTheReplays) {
         toTheReplays = false;
-        __var("gtts:tiles::root").on_replay(__var("gtts:tiles::context"));
+        __var("gtts:tiles::openReplays")();
       }
     },
     items: [
@@ -172,6 +172,10 @@ function open(): void {
       { kind: "heading", text: text("from_replay") },
       {
         kind: "button", id: "replay", text: text("replays"), help: text("replays_help"), onPress: () => {
+          if (!__var("gtts:events::host")("replay.saved", [""])) {
+            ask({ text: text("no_replay") });
+            return;
+          }
           toTheReplays = true;
           closePage(page);
         },

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "mod/tables/content.hpp"
+#include "mod/tables/courses.hpp"
 #include "mod/tables/specdb.hpp"
 #include "mod/tables/strdb.hpp"
 #include "mod/tables/xml_list.hpp"
@@ -41,6 +42,7 @@ struct MergeInput {
   std::function<bool(const std::vector<uint8_t>&, Image*)> decode_png;
   // Numbers the launcher gave new cars and brands (content.hpp).
   std::map<std::string, std::uint32_t> car_numbers, brand_numbers;
+  std::vector<Course> courses;  // race tracks (courses.hpp), numbered
 };
 
 struct MergeConflict {
@@ -67,6 +69,7 @@ struct MergeResult {
   std::map<std::string, std::map<std::string, std::string>> mod_strings;
   // Cars and brands of the mods (gt.content.v1).
   Content content;
+  std::vector<CourseFile> course_files;
   bool ok() const { return errors.empty(); }
 };
 

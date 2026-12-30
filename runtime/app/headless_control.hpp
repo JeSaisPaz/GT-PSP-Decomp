@@ -12,6 +12,7 @@
 //   ram <file>           dump guest RAM                  script <file>                 write the inputs so far
 //   render on|off        skip GE drawing: several times faster; turn it on a few frames before a shot
 //   art on|off           the GPU renderer's own drawings, as Options switches them
+//   set <key> <value>    a setting of the PC, by its place in the list, as Options sets it: set car_lighting 1
 //   mouse <x> <y> [left] [right] | off   the PC's mouse at a pixel of 480x272, the buttons held until changed;
 //                                        'wheel=N' turns it (not in the input script, so not replayed)
 //   key <name>           the source a waiting press-to-set takes (SDL scancode or Pad* name)
@@ -54,6 +55,7 @@ public:
     std::function<bool(const std::string &)> key; // a key or pad button press for press-to-set
     std::function<void(bool)> render; // GE drawing on/off
     std::function<void(bool)> art;
+    std::function<bool(const std::string &, int)> set;
     std::function<void(const std::string &, std::uint32_t)> record_ge;
     std::function<void()> after_fork; // runs in the child
     // Work the game does over its next frames: asked after each, until it gives the reply's line.
@@ -231,6 +233,9 @@ private:
             in >> a;
             if (!art) return reply("error: only with the GPU renderer");
             art(a != "off");
+        } else if (cmd == "set") {
+            int value = 0;
+            if (!(in >> a >> value) || !set || !set(a, value)) return reply("error: no such setting or value");
         } else if (cmd == "audio") {
             in >> a;
             gt::core::g_audio_output_hook = nullptr;

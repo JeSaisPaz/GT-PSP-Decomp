@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
@@ -149,17 +151,32 @@ pub async fn start_harness_with<F: FnOnce(&mut Config)>(name: &str, configure: F
     let addr = listener.local_addr().unwrap();
     config.public_url = format!("http://{addr}");
     let state = AppState::new(config).unwrap();
-    let router = build_router(state.clone());
-    let stall = std::time::Duration::from_secs(state.config.stall_secs);
-    tokio::spawn(async move {
-        repo_server::serve::serve(listener, router, stall, std::future::pending()).await;
-    });
+    serve(listener, state.clone());
     Harness {
         state,
         base: format!("http://{addr}"),
         mock,
         root,
     }
+}
+
+/// The longest any request has taken.
+pub static LONGEST_REQUEST: Mutex<std::time::Duration> = Mutex::new(std::time::Duration::ZERO);
+
+async fn timed(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let started = std::time::Instant::now();
+    let response = next.run(request).await;
+    let mut longest = LONGEST_REQUEST.lock().unwrap();
+    *longest = started.elapsed().max(*longest);
+    response
+}
+
+fn serve(listener: tokio::net::TcpListener, state: Arc<AppState>) {
+    let stall = std::time::Duration::from_secs(state.config.stall_secs);
+    let router = build_router(state).layer(axum::middleware::from_fn(timed));
+    tokio::spawn(async move {
+        repo_server::serve::serve(listener, router, stall, std::future::pending()).await;
+    });
 }
 
 pub fn percent_encode(input: &str) -> String {
@@ -461,6 +478,19 @@ pub fn count_stored_packages(root: &std::path::Path) -> usize {
 }
 
 impl Harness {
+    /// What another start of the server makes of the files and the database; it listens on an address of its own.
+    pub async fn restart(&mut self) {
+        self.state.stopping.store(true, Ordering::SeqCst);
+        // What is under way hears of it.
+        while !self.state.uploading.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        self.base = format!("http://{}", listener.local_addr().unwrap());
+        self.state = AppState::new(self.state.config.clone()).unwrap();
+        serve(listener, self.state.clone());
+    }
+
     /// The owner approves a version (the HTTP route is exercised in tests/review.rs).
     pub fn approve(&self, id: &str, version: &str) {
         let owner = self.state.db.upsert_user("42", "admin", true, 0).unwrap();
@@ -481,4 +511,64 @@ pub fn png(width: u32, height: u32, shade: u8) -> Vec<u8> {
     let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
     png.drain(at..at + 12 + length);
     png
+}
+
+/// Bytes that do not compress.
+pub fn noise(len: usize, seed: u64) -> Vec<u8> {
+    let mut x = 0x2545_f491_4f6c_dd1du64 ^ seed;
+    let mut out = Vec::with_capacity(len + 8);
+    while out.len() < len {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out.truncate(len);
+    out
+}
+
+/// What stands between a program and the server.
+pub struct Proxy {
+    pub base: String,
+    /// Bytes that passed from the program, and to it.
+    pub sent: Arc<AtomicU64>,
+    pub got: Arc<AtomicU64>,
+}
+
+/// Passes everything on to the server. The first connection to pass its limit, on the way there or back, is dropped,
+/// once for each way.
+pub fn proxy(server: &str, cut_sent: Option<u64>, cut_got: Option<u64>) -> Proxy {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = server.strip_prefix("http://").unwrap().to_string();
+    let (sent, got) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
+    let proxy = Proxy { base, sent: Arc::clone(&sent), got: Arc::clone(&got) };
+    let (cut_sent, cut_got) = (Arc::new(Mutex::new(cut_sent)), Arc::new(Mutex::new(cut_got)));
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let (Ok(client), Ok(server)) = (client, TcpStream::connect(&server)) else { continue };
+            let ways = [
+                (client.try_clone().unwrap(), server.try_clone().unwrap(), &sent, &cut_sent),
+                (server, client, &got, &cut_got),
+            ];
+            for (from, to, count, cut) in ways {
+                let (count, cut) = (Arc::clone(count), Arc::clone(cut));
+                std::thread::spawn(move || pass(from, to, &count, &cut));
+            }
+        }
+    });
+    proxy
+}
+
+fn pass(mut from: TcpStream, mut to: TcpStream, count: &AtomicU64, cut: &Mutex<Option<u64>>) {
+    let mut piece = [0; 64 * 1024];
+    while let Ok(read @ 1..) = from.read(&mut piece) {
+        let all = count.fetch_add(read as u64, Ordering::Relaxed) + read as u64;
+        let cuts = cut.lock().unwrap().take_if(|cut| all > *cut).is_some();
+        if cuts || to.write_all(&piece[..read]).is_err() {
+            break;
+        }
+    }
+    let _ = from.shutdown(Shutdown::Both);
+    let _ = to.shutdown(Shutdown::Both);
 }

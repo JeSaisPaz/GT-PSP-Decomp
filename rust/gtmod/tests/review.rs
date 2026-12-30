@@ -48,7 +48,7 @@ fn pack(root: &Path, dir: &Path) -> Vec<u8> {
 fn server(package: Vec<u8>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    let item = json!({"mod_id": "m", "version": "1.0.0", "sha256": gtcore::sha256_hex(&package)});
+    let item = json!({"mod_id": "m", "version": "1.0.0", "sha256": gtcore::sha256_hex(&package), "size": package.len()});
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();

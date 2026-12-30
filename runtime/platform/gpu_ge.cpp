@@ -6,6 +6,7 @@
 #include "platform/backend_swapchain.hpp"
 #include "platform/gpu_ge_motion.hpp"
 #include "platform/gpu_ge_parts.hpp"
+#include "platform/gpu_track.hpp"
 #include "platform_shaders.hpp"
 
 #include <SDL3/SDL.h>
@@ -25,12 +26,14 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace gt::platform {
@@ -191,8 +194,9 @@ VkStencilOp stencil_op(uint32_t op) {
 
 // What a pipeline is made for; everything else is dynamic or in GeDraw.
 struct PipelineKey {
-    // The vertices of a display list, ReadyVertex; from kCar on those of a car's own model and what gpu_car.frag does.
-    enum : uint8_t { kRaw, kReady, kCar, kCarCut, kCarGlass, kCarBlur, kCarShadow, kCarUnder };
+    // The vertices of a display list, ReadyVertex, a display list's of a car under modern light; from kCar on those of a car's
+    // own model and what gpu_car.frag does.
+    enum : uint8_t { kRaw, kReady, kGamesCar, kCar, kCarCut, kCarGlass, kCarBlur, kCarShadow, kCarUnder };
     uint8_t kind = kRaw;
     uint8_t topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     uint8_t cull = 0, write_mask = 0, depth_test = 0, depth_write = 0, depth_func = 0, clamp = 0;
@@ -226,11 +230,11 @@ struct GpuGe::Impl {
     uint32_t family = 0;
     VkRenderPass pass = VK_NULL_HANDLE;
     VkDescriptorSetLayout frame_layout = VK_NULL_HANDLE, texture_layout = VK_NULL_HANDLE, car_layout = VK_NULL_HANDLE;
-    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE, games_car_layout = VK_NULL_HANDLE;  // the second with what a car reflects as set 2
     VkDescriptorPool frame_pool = VK_NULL_HANDLE, texture_pool = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE, drawing_sampler = VK_NULL_HANDLE;
     VkShaderModule raw_vert = VK_NULL_HANDLE, ready_vert = VK_NULL_HANDLE, frag = VK_NULL_HANDLE;
-    VkShaderModule car_vert = VK_NULL_HANDLE, car_frag = VK_NULL_HANDLE;
+    VkShaderModule car_vert = VK_NULL_HANDLE, car_frag = VK_NULL_HANDLE, games_car_vert = VK_NULL_HANDLE, games_car_frag = VK_NULL_HANDLE;
     std::mutex pipelines_lock;
     std::map<PipelineKey, VkPipeline> pipelines;
     std::jthread warm_up;
@@ -239,6 +243,7 @@ struct GpuGe::Impl {
         VkCommandBuffer cmd = VK_NULL_HANDLE, upload_cmd = VK_NULL_HANDLE;
         VkCommandBuffer keep_cmd = VK_NULL_HANDLE;  // before both, when keep_shown() has filled it
         bool keeps = false;
+        VkImageView shade = VK_NULL_HANDLE;  // what use_shade() has put into `set`
         VkFence fence = VK_NULL_HANDLE;
         VkSemaphore acquired = VK_NULL_HANDLE;
         VkDescriptorSet set = VK_NULL_HANDLE;
@@ -300,7 +305,9 @@ struct GpuGe::Impl {
         uint32_t stencil[3] = {};  // reference, compare and write mask
         bool host = false;         // of draw_layers()
         const Car* car = nullptr;  // whose vertices it draws; none: the frame's own
+        std::shared_ptr<const GpuTracks::View> track;  // the scenery of a mod's track; `draw` has its matrices
         uint32_t material = 0, lamp = 0;  // of the car: CarModel::Draw
+        VkDescriptorSet reflection = VK_NULL_HANDLE;  // of a car of the game under modern light, whose `material` is kCarTwoSided...
         VkClearAttachment clear[2] = {};
     };
     // A game frame, to be drawn again with other matrices.
@@ -465,6 +472,8 @@ struct GpuGe::Impl {
                 if (!stop.stop_requested()) (void)pipeline(k);
         });
         for (Frame& f : frames) make_frame(f);
+        make_no_shade();
+        tracks.emplace(TrackCard{GetDeviceProcAddr, device, memory, properties.limits, has_bc, has_anisotropy, pass, frame_layout, kFrames});
         begin();
         const uint32_t pixel = ~0u;
         const ge::TextureLevel level{reinterpret_cast<const uint8_t*>(&pixel), 1, 1};
@@ -636,7 +645,8 @@ struct GpuGe::Impl {
         check(CreateRenderPass(device, &ri, nullptr, &pass), "vkCreateRenderPass");
 
         const VkShaderStageFlags both = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        frame_layout = set_layout({VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, both);
+        frame_layout = set_layout({VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, both);
         texture_layout = set_layout({VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER}, VK_SHADER_STAGE_FRAGMENT_BIT);
         const VkDescriptorType picture = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         car_layout = set_layout({picture, picture, picture, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -648,13 +658,23 @@ struct GpuGe::Impl {
         li.pushConstantRangeCount = 1;
         li.pPushConstantRanges = &push;
         check(CreatePipelineLayout(device, &li, nullptr, &layout), "vkCreatePipelineLayout");
-        frame_pool = descriptor_pool(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFrames, 3);
+        const VkDescriptorSetLayout games_car[3] = {frame_layout, texture_layout, texture_layout};
+        li.pSetLayouts = games_car;
+        check(CreatePipelineLayout(device, &li, nullptr, &games_car_layout), "vkCreatePipelineLayout");
+        const VkDescriptorPoolSize of_frames[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kFrames * 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kFrames}};
+        VkDescriptorPoolCreateInfo fi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        fi.maxSets = kFrames;
+        fi.poolSizeCount = 2;
+        fi.pPoolSizes = of_frames;
+        check(CreateDescriptorPool(device, &fi, nullptr, &frame_pool), "vkCreateDescriptorPool");
         texture_pool = descriptor_pool(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16384, 2);
         raw_vert = shader(kGpuGeVertexSpirv);
         ready_vert = shader(kGpuGeReadyVertexSpirv);
         frag = shader(kGpuGeFragmentSpirv);
         car_vert = shader(kGpuCarVertexSpirv);
         car_frag = shader(kGpuCarFragmentSpirv);
+        games_car_vert = shader(kGpuGeCarVertexSpirv);
+        games_car_frag = shader(kGpuGeCarFragmentSpirv);
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.maxLod = VK_LOD_CLAMP_NONE;
         check(CreateSampler(device, &si, nullptr, &sampler), "vkCreateSampler");
@@ -1138,6 +1158,10 @@ struct GpuGe::Impl {
         check(BeginCommandBuffer(f.upload_cmd, &bi), "vkBeginCommandBuffer");
         check(BeginCommandBuffer(f.cmd, &bi), "vkBeginCommandBuffer");
         stamp_first();
+        if (tracks) {
+            tracks->begin_frame(current, f.upload_cmd);
+            use_shade(f);
+        }
         bound_target = bound_depth = ~0u;
         counted = {};
         if (now.steps.empty()) {
@@ -1147,6 +1171,7 @@ struct GpuGe::Impl {
             now.effects = 0;
         }
         for (auto& [at, t] : targets) t.looked = false;
+        ++frame_number;
     }
     // Records what was collected for the bound surface. `finished`: nothing more comes into it, so a scene
     // in it gets its effects now, before anything is drawn elsewhere: another surface may have the same picture.
@@ -1192,7 +1217,8 @@ struct GpuGe::Impl {
     enum : uint32_t { kFxaa = 1, kSmaa = 2, kGrade = 4, kBloom = 8, kVignette = 16, kLook = 32 };  // post.frag
     uint32_t wanted_effects() const { return wanted_effects_of(flat_first); }
     uint32_t wanted_effects_of(bool behind) const {
-        const uint32_t smooth_edges = effects.antialiasing == Antialiasing::Fxaa ? kFxaa : effects.antialiasing == Antialiasing::Smaa ? kSmaa : 0u;
+        const bool cheap = tracks && tracks->track() != nullptr && tracks->detail() == TrackDetail::Lower;
+        const uint32_t smooth_edges = effects.antialiasing == Antialiasing::Off ? 0u : effects.antialiasing == Antialiasing::Fxaa || cheap ? kFxaa : kSmaa;
         // A car in front of a menu's picture is not to change that picture.
         return behind ? smooth_edges : smooth_edges | (effects.colour_grade ? kGrade : 0u) | (effects.bloom ? kBloom : 0u) | (effects.vignette ? kVignette : 0u) |
                                            (effects.look != Look{} ? kLook : 0u);
@@ -1401,6 +1427,11 @@ struct GpuGe::Impl {
         end_pass();
         now.whole = false;  // unless keep_frame() has just taken it
         Frame& f = frames[current];
+        if (tracks) {
+            for (const CarSeen& car : track_cars)
+                if (frame_number - car.frame < 30) tracks->add_car({car.place, car.night});
+            tracks->end_frame(current);
+        }
         if (stamped[current] != 0) CmdWriteTimestamp(f.cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, current * 2 + 1);
         check(EndCommandBuffer(f.upload_cmd), "vkEndCommandBuffer");
         check(EndCommandBuffer(f.cmd), "vkEndCommandBuffer");
@@ -1452,6 +1483,9 @@ struct GpuGe::Impl {
         do current = (current + 1) % kFrames;
         while (current == newer.slot);
         begin();
+        // In the middle of a car, whose mirror may show a picture just drawn: the first part of it went as it is.
+        for (NewStrip& s : new_strips) s.vertices = nullptr;
+        car_draws.clear();
         if (!cars.empty() || !old_cars.empty()) look_after_cars();
     }
 
@@ -1606,6 +1640,8 @@ struct GpuGe::Impl {
             rgb(0x91 + l * 3, 0.0f, q.spec);
         }
         before.vertex[0] = draw.vertex[0];
+        light_modern_car(r);
+        light_car();
         if (index_count != 0 && std::memcmp(&before, &draw, sizeof draw) != 0) {
             std::swap(before, draw);
             flush_batch();
@@ -1661,14 +1697,22 @@ struct GpuGe::Impl {
     }
 
     void draw_raw(ge::Primitive prim, const ge::GeRawVertices& r) {
-        const uint32_t stride = r.layout->stride, count = r.count;
+        if (is_track_mark(r)) return draw_track(r);
+        uint8_t kind = PipelineKey::kRaw;
+        if (modern_car) {
+            const Take take = take_strip(prim, r);
+            if (take == Take::LeaveOut) return;
+            if (take == Take::Yes) kind = PipelineKey::kGamesCar;
+            if (kind != key.kind) transformed = nullptr;
+        }
+        const uint32_t stride = r.layout->stride, count = r.count, copied = kind == PipelineKey::kGamesCar ? stride + 4 : stride;
         uint32_t vertices = count;
         if (r.indices != nullptr) {
             vertices = 0;
             for (uint32_t i = 0; i < count; ++i) vertices = std::max(vertices, index_at(r, i) + 1);
         }
-        if (reserve(VkDeviceSize{vertices} * stride + stride + 4, VkDeviceSize{count} * 12, 0, 0)) transformed = nullptr;
-        use_state(PipelineKey::kRaw, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        if (reserve(VkDeviceSize{vertices} * copied + copied + 4, VkDeviceSize{count} * 12, 0, 0)) transformed = nullptr;
+        use_state(kind, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
         use_transform(r);
         Buffer& b = frames[current].vertices;
         if (index_count == 0) {
@@ -1678,8 +1722,9 @@ struct GpuGe::Impl {
             batch_id = mesh_id(r, count);
             batch_contents = hash(static_cast<const uint8_t*>(r.vertices), std::min(vertices * stride, 256u) & ~7u);
         }
-        std::memcpy(b.data + b.used, r.vertices, size_t{vertices} * stride);
-        b.used += VkDeviceSize{vertices} * stride;
+        if (kind == PipelineKey::kGamesCar) copy_strip(b.data + b.used, r);
+        else std::memcpy(b.data + b.used, r.vertices, size_t{vertices} * stride);
+        b.used += VkDeviceSize{vertices} * copied;
         const uint32_t base = next_vertex | level_bits() << 22;
         next_vertex += vertices;
         if (r.indices == nullptr) {
@@ -2148,6 +2193,8 @@ struct GpuGe::Impl {
     bool draw_car(const ge::CarMark& mark, const ge::GeRawVertices& r) {
         using Mark = ge::CarMark;
         if (r.transform->projection[11] == 0.0f) return false;
+        begin_car(mark);
+        if (mark.model == ge::CarMark::kGames) return false;
         const auto found = cars.find(mark.model);
         if (found == cars.end() || !found->second->ready) return true;  // not there yet: rather no car than another one
         const Car& car = *found->second;
@@ -2192,6 +2239,7 @@ struct GpuGe::Impl {
         std::copy_n(lamps, 4, draw.mat_amb);
         std::copy_n(mark.reflects.data(), 3, draw.ambient);
         draw.ambient[3] = mark.part == Mark::kInside ? 1.0f : 0.0f;
+        if (mark.modern) draw.vertex[3] |= kVertexModern;
 
         // The simplest level that still has about as many triangles as there are pixels to show them.
         float middle[3];
@@ -2346,6 +2394,325 @@ struct GpuGe::Impl {
         return true;
     }
 
+    // ---- a mod's track -------------------------------------------------------------------------------------
+    std::optional<GpuTracks> tracks;
+    uint64_t frame_number = 0;
+    struct CarSeen {
+        uint32_t car;
+        std::array<float, 16> place;  // car to track, columns first
+        float night;
+        uint64_t frame;
+    };
+    std::vector<CarSeen> track_cars;
+    const ge::CarMark* lit_car = nullptr;  // the one the game is drawing
+
+    // The game's list draws one triangle of no size in place of the course's scenery: rust/trackmake puts it there, with
+    // these colours. Its matrices are the scenery's.
+    static bool is_track_mark(const ge::GeRawVertices& r) {
+        static constexpr uint32_t kMark[2] = {0x4B525447, 1};  // "GTRK", version
+        if (r.count != 3 || r.indices != nullptr || r.layout->stride != 16 || r.layout->color_type != 7) return false;
+        uint32_t found[2];
+        for (uint32_t i = 0; i < 2; ++i) std::memcpy(found + i, static_cast<const uint8_t*>(r.vertices) + i * 16 + r.layout->color_offset, 4);
+        return found[0] == kMark[0] && found[1] == kMark[1];
+    }
+    void draw_track(const ge::GeRawVertices& r) {
+        if (tracks->track() == nullptr) return;
+        flush_batch();
+        reserve(0, 0, sizeof(GeDraw), 0);
+        use_state(PipelineKey::kRaw, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        use_transform(r);
+        const VkRect2D area = scissor();
+        if (area.extent.width == 0 || area.extent.height == 0) return;
+        bind_target(state.depth_addr);
+        const bool whole = draw.vp_scale[0] > 239.0f;
+        Step step;
+        step.area = area;
+        step.track = tracks->see({draw, static_cast<uint32_t>(compare_op(key.depth_test ? key.depth_func : 1)), counter_clockwise(draw), whole, area}, current, frames[current].upload_cmd);
+        if (step.track == nullptr) return;
+        step.draw = add_draw(draw, whole ? kTrackId : kTrackId + 2, 0);
+        add_step(step, true);
+        ++counted.batches;
+        transformed = nullptr;
+        stale_state = true;
+    }
+    static constexpr uint64_t kTrackId = 0x7472616B;  // of FrameDraws: a number no mesh of the game has
+
+    // What the sun's shadow pictures say of a car needs them where every shader finds them: set 0 of the frame.
+    Texture no_shade;
+    Buffer no_shade_frame;
+    void make_no_shade() {
+        VkImageCreateInfo i{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        i.imageType = VK_IMAGE_TYPE_2D;
+        i.format = VK_FORMAT_D16_UNORM;
+        i.extent = {1, 1, 1};
+        i.mipLevels = 1;
+        i.arrayLayers = 3;
+        i.samples = VK_SAMPLE_COUNT_1_BIT;
+        i.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+        check(CreateImage(device, &i, nullptr, &no_shade.image), "vkCreateImage");
+        VkMemoryRequirements need;
+        GetImageMemoryRequirements(device, no_shade.image, &need);
+        VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        a.allocationSize = need.size;
+        a.memoryTypeIndex = memory_type(need.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        check(AllocateMemory(device, &a, nullptr, &no_shade.memory), "vkAllocateMemory");
+        check(BindImageMemory(device, no_shade.image, no_shade.memory, 0), "vkBindImageMemory");
+        VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        v.image = no_shade.image;
+        v.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+        v.format = i.format;
+        v.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 3};
+        check(CreateImageView(device, &v, nullptr, &no_shade.view), "vkCreateImageView");
+        no_shade_frame = make_buffer(256, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        std::memset(no_shade_frame.data, 0, 256);
+    }
+    // The frame's slot is free: nothing on its way uses its set.
+    void use_shade(Frame& f) {
+        GpuTracks::Shade s = tracks->shade(current);
+        if (s.pictures == VK_NULL_HANDLE) s = {no_shade.view, sampler, no_shade_frame.handle};
+        if (s.pictures == f.shade) return;
+        f.shade = s.pictures;
+        const VkDescriptorImageInfo picture{s.sampler, s.pictures, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+        const VkDescriptorBufferInfo buffer{s.frame, 0, VK_WHOLE_SIZE};
+        VkWriteDescriptorSet w[2]{};
+        for (VkWriteDescriptorSet& one : w) one.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, one.dstSet = f.set, one.descriptorCount = 1;
+        w[0].dstBinding = 3;
+        w[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w[0].pImageInfo = &picture;
+        w[1].dstBinding = 4;
+        w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        w[1].pBufferInfo = &buffer;
+        UpdateDescriptorSets(device, 2, w, 0, nullptr);
+    }
+
+    // From here to end_car() the game draws this car, or a mod's model stands in for it.
+    void begin_car(const ge::CarMark& mark) {
+        if (mark.part != ge::CarMark::kOutside && mark.part != ge::CarMark::kInside) return;
+        flush_batch();
+        lit_car = &mark;
+        modern_car = mark.modern && mark.model == ge::CarMark::kGames;
+        if (modern_car) begin_modern_car(mark);
+        transformed = nullptr;
+        const auto known = std::ranges::find(track_cars, mark.car, &CarSeen::car);
+        const CarSeen seen{mark.car, mark.place, mark.night, frame_number};
+        if (known != track_cars.end()) *known = seen;
+        else std::erase_if(track_cars, [&](const CarSeen& c) { return frame_number - c.frame > 30; }), track_cars.push_back(seen);
+    }
+    void end_car() {
+        if (lit_car == nullptr) return;
+        flush_batch();
+        if (std::exchange(modern_car, false)) end_modern_car();
+        draw_lamps(*std::exchange(lit_car, nullptr));
+        transformed = nullptr;
+    }
+    // ---- the game's own cars under modern light --------------------------------------------------------------
+    // The game draws a car twice: its pictures in the light of its lamps, and over what shines a mirror ball, added up in
+    // stored colours and weaker in the corners the car hides. Modern light needs both at once, so the first drawing gets for
+    // each vertex how much is mirrored there, told by its place, and the second is left out. What was found is kept: a car's
+    // strips stay where they are in memory.
+    enum : uint32_t { kCarTwoSided = 1, kCarBlended = 2, kCarInside = 4 };  // Step::material; gpu_ge.frag
+    bool modern_car = false;
+    VkDescriptorSet car_reflection = VK_NULL_HANDLE;
+    struct Strip {
+        std::vector<uint8_t> shine;  // of each vertex, 0x80 all of it; empty: none, or it is the second drawing's
+        uint64_t car = 0;            // the last one drawn with it, by modern_cars
+    };
+    std::unordered_map<uint64_t, Strip> strips;  // by strip_id()
+    struct NewStrip {
+        uint64_t id;
+        uint8_t* vertices;  // in the frame's buffer; null: that is on its way
+        uint32_t stride;
+        bool window;
+        std::vector<uint64_t> corners;
+    };
+    std::vector<NewStrip> new_strips;                 // of the car being drawn
+    std::unordered_map<uint64_t, uint8_t> shining;    // corners of the second drawing, while there are new strips
+    std::vector<uint32_t> car_draws;                  // GeDraw of the car being drawn, which get the light on the second drawing
+    std::map<uint32_t, std::array<float, 3>> shines;  // that light, by CarMark::car
+    uint64_t modern_cars = 0;
+    bool new_shine = false;
+
+    static uint64_t strip_id(const ge::GeRawVertices& r) {
+        const uint32_t bytes = r.count * r.layout->stride, end = std::min(bytes, 32u) & ~7u;
+        const auto* v = static_cast<const uint8_t*>(r.vertices);
+        return std::rotl(hash(v, end) ^ hash(v + bytes - end, end), 17) ^ reinterpret_cast<uintptr_t>(v) * 0x9E3779B97F4A7C15ull ^ (uint64_t{r.count} << 32 | r.layout->type);
+    }
+    // Calls f(corner, vertex) with a number for each vertex's place.
+    static void corners_of(const ge::GeRawVertices& r, auto&& f) {
+        static constexpr uint32_t kBytes[4] = {0, 3, 6, 12};
+        const uint32_t bytes = kBytes[r.layout->type >> 7 & 3u];
+        const auto* v = static_cast<const uint8_t*>(r.vertices);
+        for (uint32_t i = 0; i < r.count; ++i, v += r.layout->stride) {
+            uint64_t p[2] = {};
+            std::memcpy(p, v + r.layout->position_offset, bytes);
+            f(p[0] ^ std::rotl(p[1] * 0x9E3779B97F4A7C15ull, 23), v);
+        }
+    }
+    // The green of a vertex's colour, which is grey: at least 1, as 0 stands for no shine at all.
+    static uint8_t shine_of(const ge::GeRawVertices& r, const uint8_t* vertex) {
+        uint32_t c = 0x808080;
+        const uint32_t format = r.layout->color_type;
+        if (format >= 4) std::memcpy(&c, vertex + r.layout->color_offset, format == 7 ? 4 : 2);
+        const uint32_t green = format == 4 ? (c >> 5 & 63u) * 255 / 63 : format == 5 ? (c >> 5 & 31u) * 255 / 31 : format == 6 ? (c >> 4 & 15u) * 17 : c >> 8 & 255u;
+        return static_cast<uint8_t>(std::max(green, 1u));
+    }
+    void begin_modern_car(const ge::CarMark& mark) {
+        // What is learnt of new strips at the car's end is written into this frame's buffer: better it is still the same one.
+        reserve(512u << 10, 512u << 10, 256 * sizeof(GeDraw), 0);
+        car_reflection = reflection_of(mark);
+        if (strips.size() > 1u << 17) strips.clear(), shines.clear();
+        ++modern_cars;
+        new_strips.clear();
+        shining.clear();
+        car_draws.clear();
+        shines.try_emplace(mark.car, mark.reflects);
+        new_shine = false;
+    }
+    enum class Take : uint8_t { No, Yes, LeaveOut };  // LeaveOut: nothing is drawn for it
+    // Whether modern light takes over this draw of a car.
+    Take take_strip(ge::Primitive prim, const ge::GeRawVertices& r) {
+        if (r.indices != nullptr || prim != ge::Primitive::TriangleStrip || state.clear_mode) return Take::No;
+        const uint32_t texgen = r.cmd[0xC0] & 3u;
+        if (texgen == 2u && state.blend_enable && state.depth_func == 2) {
+            new_shine |= strips.try_emplace(strip_id(r)).second;
+            float light[4];  // no lamp is on for it
+            rgba(r.cmd[0x5C], light);
+            for (size_t c = 0; c < 3; ++c) shines[lit_car->car][c] = 0.85f * std::pow(light[c], 2.2f);  // of light, as CarMark::reflects
+            if (!new_strips.empty() || new_shine) corners_of(r, [&](uint64_t corner, const uint8_t* v) { shining[corner] = shine_of(r, v); });
+            return Take::LeaveOut;
+        }
+        // Light that is added, a flame of the exhaust, is no surface.
+        const bool covers = !state.blend_enable || (state.blend_src == 2 && state.blend_dst == 3) || (state.blend_src == 6 && state.blend_dst == 7);
+        return texgen == 0u && covers ? Take::Yes : Take::No;
+    }
+    // The strip's vertices, each followed by how much is mirrored there.
+    void copy_strip(uint8_t* out, const ge::GeRawVertices& r) {
+        const uint32_t stride = r.layout->stride;
+        const uint64_t id = strip_id(r);
+        const auto [known, is_new] = strips.try_emplace(id);
+        known->second.car = modern_cars;
+        const std::vector<uint8_t>& shine = known->second.shine;
+        const auto* v = static_cast<const uint8_t*>(r.vertices);
+        for (uint32_t i = 0; i < r.count; ++i, v += stride, out += stride + 4) {
+            const uint32_t s = i < shine.size() ? shine[i] : 0u;
+            std::memcpy(out, v, stride);
+            std::memcpy(out + stride, &s, 4);
+        }
+        if (!is_new) return;
+        NewStrip& strip = new_strips.emplace_back(id, out - size_t{r.count} * (stride + 4), stride + 4, state.blend_enable, std::vector<uint64_t>{});
+        corners_of(r, [&](uint64_t corner, const uint8_t*) { strip.corners.push_back(corner); });
+    }
+    void end_modern_car() {
+        for (const uint32_t number : car_draws)
+            std::memcpy(frames[current].draws.data + number * sizeof(GeDraw) + offsetof(GeDraw, texm[2]), shines[lit_car->car].data(), 12);
+        const auto known_in = [](const NewStrip& s, const auto& corners) { return static_cast<size_t>(std::ranges::count_if(s.corners, [&](uint64_t c) { return corners.contains(c); })); };
+        // The second drawing may leave out an end of a strip that is hidden.
+        const auto shines_in = [&](const NewStrip& s) { return 2 * known_in(s, shining) > s.corners.size(); };
+        std::unordered_set<uint64_t> panes;
+        for (const NewStrip& s : new_strips)
+            if (s.window && shines_in(s)) panes.insert(s.corners.begin(), s.corners.end());
+        for (const NewStrip& s : new_strips) {
+            // Behind a window there is often its like in solid black: that is no paint, and the window shines already.
+            if (!shines_in(s) || (!s.window && known_in(s, panes) == s.corners.size())) continue;
+            std::vector<uint8_t>& shine = strips[s.id].shine;
+            for (const uint64_t corner : s.corners) {
+                const auto found = shining.find(corner);
+                const uint32_t much = found != shining.end() ? found->second : 1u;
+                if (s.vertices != nullptr) std::memcpy(s.vertices + (shine.size() + 1) * s.stride - 4, &much, 4);
+                shine.push_back(static_cast<uint8_t>(much));
+            }
+        }
+        // Strips known from a view without the second drawing: they are looked at anew in the next picture.
+        if (new_shine) std::erase_if(strips, [&](const auto& strip) { return strip.second.car == modern_cars && strip.second.shine.empty(); });
+        new_strips.clear();
+    }
+    // What gpu_ge.frag wants to know of a car, where such a draw has nothing: it makes no texture coordinates.
+    void light_modern_car(const ge::GeRawVertices& r) {
+        if (key.kind != PipelineKey::kGamesCar) return;
+        draw.vertex[1] += 4;  // copy_strip()
+        std::copy_n(lit_car->body.data() + 4, 3, draw.texm[1]);
+        std::copy_n(shines[lit_car->car].data(), 3, draw.texm[2]);
+        // Some of its parts are drawn without light; which of the lamps are on is known all the same.
+        for (uint32_t l = 0; l < 2; ++l) draw.light[l].dif[3] = (r.cmd[0x18 + l] & 1u) != 0 ? 1.0f : 0.0f;
+    }
+    uint32_t car_material() const {
+        return (key.cull == 0 ? kCarTwoSided : 0u) | (blend.enable ? kCarBlended : 0u) | (lit_car->part == ge::CarMark::kInside ? kCarInside : 0u);
+    }
+    // Those of the game's cars never shine.
+    void draw_lamps(const ge::CarMark& mark) {
+        if (mark.model != ge::CarMark::kGames || mark.part != ge::CarMark::kOutside || mark.night <= 0 || mark.axles[0] <= 0) return;
+        const VkRect2D area = scissor();
+        if (area.extent.width == 0 || area.extent.height == 0) return;
+        Step step;
+        step.area = area;
+        step.track = tracks->see_lamps(static_cast<uint32_t>(compare_op(key.depth_test ? key.depth_func : 1)), area);
+        if (step.track == nullptr) return;
+        reserve(0, 0, sizeof(GeDraw), 0);
+        bind_target(state.depth_addr);
+        GeDraw d = draw;
+        for (size_t r = 0; r < 3; ++r)
+            for (size_t c = 0; c < 4; ++c) d.world[r][c] = mark.body[c * 4 + r];
+        std::copy_n(mark.axles.begin(), 3, d.track[0]);
+        d.track[0][3] = mark.night;
+        d.track[1][0] = mark.brake ? 1.0f : 0.0f;
+        step.draw = add_draw(d, kTrackId + 4 + mark.car * 4ull + (d.vp_scale[0] > 239.0f ? 0 : 2), 0);
+        add_step(step, true);
+        ++counted.batches;
+        stale_state = true;
+    }
+    // The light on a car where it is: the game knows its course's sun alone. The lamps of a mod's track take the place of
+    // the game's two lights, and what the sun's shadow pictures say is asked by the shaders.
+    void light_car() {
+        draw.vertex[3] &= ~kVertexShade;
+        if (lit_car == nullptr) return;
+        const TrackModel* const track = tracks->track();
+        if (track == nullptr) return;
+        // The way back from the camera to the track, by the car's two places.
+        const auto& to_camera = lit_car->body;
+        const auto& to_track = lit_car->place;
+        for (size_t r = 0; r < 3; ++r) {
+            for (size_t c = 0; c < 3; ++c) draw.track[r][c] = to_track[r] * to_camera[c] + to_track[4 + r] * to_camera[4 + c] + to_track[8 + r] * to_camera[8 + c];
+            draw.track[r][3] = to_track[12 + r] - (draw.track[r][0] * to_camera[12] + draw.track[r][1] * to_camera[13] + draw.track[r][2] * to_camera[14]);
+        }
+        if (tracks->shade(current).pictures != VK_NULL_HANDLE) draw.vertex[3] |= kVertexShade;
+        if (track->lamps.empty()) return;
+        const float at[3] = {to_track[12], to_track[13] + 0.6f, to_track[14]};
+        const CarLamps lamps = lamps_on(*track, at);
+        if (lamps.count == 0) return;
+        const auto linear = [](float v) { return std::pow(std::max(v, 0.0f), 2.2f); };
+        const auto stored = [](float v) { return std::pow(std::max(v, 0.0f), 1 / 2.2f); };
+        // The game adds its lights up at half strength, in stored colours, and doubles the sum: the lamps' light goes in backwards.
+        float around[3], sun[3];
+        const float height = std::max(track->light.sun[1], 0.0f);
+        for (size_t c = 0; c < 3; ++c) {
+            around[c] = linear(draw.light[0].amb[c] * 2) + lamps.others[c] * 0.4f;
+            sun[c] = track->light.sun_colour[c];
+        }
+        const bool by_sun = std::max({sun[0], sun[1], sun[2]}) * height > std::max({lamps.strongest[1].colour[0], lamps.strongest[1].colour[1], lamps.strongest[1].colour[2]});
+        for (size_t i = 0; i < 2; ++i) {
+            // At dusk the sun keeps the game's first light, and only one lamp is a light of its own.
+            if (by_sun && i == 0) {
+                for (size_t c = 0; c < 3; ++c) draw.light[0].amb[c] = stored(around[c]) * 0.5f;
+                continue;
+            }
+            const size_t n = by_sun ? 0 : i;
+            GpuLight& q = draw.light[i];
+            const bool there = n < lamps.count;
+            for (size_t c = 0; c < 3; ++c) {
+                q.amb[c] = i == 0 ? stored(around[c]) * 0.5f : 0.0f;
+                q.dif[c] = there ? 0.5f * std::max(stored(around[c] + lamps.strongest[n].colour[c] * 1.3f) - stored(around[c]), 0.0f) : 0.0f;
+                q.spec[c] = std::min(1.6f * q.dif[c], 1.0f);
+            }
+            q.dif[3] = there || i == 0 ? draw.light[0].dif[3] : 0.0f;
+            q.att[3] = draw.light[0].att[3];
+            q.amb[3] = draw.light[0].amb[3];
+            q.vec[3] = 0;
+            const std::array<float, 3>& to = lamps.strongest[n].to;
+            for (size_t c = 0; c < 3; ++c) q.vec[c] = draw.track[0][c] * to[0] + draw.track[1][c] * to[1] + draw.track[2][c] * to[2];
+            if (i == 0) draw.vertex[3] &= ~kVertexShade;  // that is the sun's
+        }
+    }
+
     // Opens the surface the next step draws into.
     void bind_target(uint32_t depth_address) {
         if (bound_target == canonical(fb_addr) && bound_depth == canonical(depth_address)) return;
@@ -2389,9 +2756,14 @@ struct GpuGe::Impl {
     }
     // `last` is what the command buffer has bound: a Step{} at the beginning of a pass, then the last batch.
     void run(VkCommandBuffer c, const Frame& f, const Step& s, Step& last, bool again = false) {
-        if (s.pipeline == VK_NULL_HANDLE) {
+        if (s.pipeline == VK_NULL_HANDLE && s.track == nullptr) {
             const VkClearRect rect{s.area, 0, 1};
             CmdClearAttachments(c, s.count, s.clear, 1, &rect);
+            return;
+        }
+        if (s.track != nullptr) {
+            tracks->draw(c, static_cast<uint32_t>(&f - frames.data()), *s.track, {s.draw, scale, anisotropy, again, upscale}, f.set);
+            last = Step{};
             return;
         }
         const bool first = last.pipeline == VK_NULL_HANDLE;
@@ -2408,6 +2780,8 @@ struct GpuGe::Impl {
         if (first || s.car != last.car) bind_vertices(c, s.car != nullptr ? s.car->vertices : f.vertices, s.car != nullptr ? s.car->indices : f.indices);
         if (s.car != nullptr && (s.car != last.car || s.material != last.material))
             CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &s.car->sets[s.material], 0, nullptr);
+        if (s.reflection != VK_NULL_HANDLE && s.reflection != last.reflection)
+            CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, games_car_layout, 2, 1, &s.reflection, 0, nullptr);
         last = s;
         const uint32_t push[6] = {s.draw, scale, anisotropy, again, upscale, s.material | s.lamp << 16};
         CmdPushConstants(c, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
@@ -2518,6 +2892,11 @@ struct GpuGe::Impl {
         step.stencil[1] = state.stencil_mask;
         step.stencil[2] = state.stencil_write_mask;
         step.draw = add_draw(draw, std::exchange(batch_id, 0), batch_contents);
+        if (key.kind == PipelineKey::kGamesCar) {
+            step.reflection = car_reflection;
+            step.material = car_material();
+            car_draws.push_back(step.draw);
+        }
         const bool scene = std::exchange(batch_scene, false);
         const size_t before = now.scene_end;
         add_step(step, scene);
@@ -2546,9 +2925,9 @@ struct GpuGe::Impl {
             s.pName = "main";
         }
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = k.kind >= PipelineKey::kCar ? car_vert : k.kind == PipelineKey::kReady ? ready_vert : raw_vert;
+        stages[0].module = k.kind >= PipelineKey::kCar ? car_vert : k.kind == PipelineKey::kGamesCar ? games_car_vert : k.kind == PipelineKey::kReady ? ready_vert : raw_vert;
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = k.kind >= PipelineKey::kCar ? car_frag : frag;
+        stages[1].module = k.kind >= PipelineKey::kCar ? car_frag : k.kind == PipelineKey::kGamesCar ? games_car_frag : frag;
         const uint32_t what = k.kind - PipelineKey::kCar;  // kWhat of gpu_car.frag
         const VkSpecializationMapEntry entry{0, 0, sizeof what};
         const VkSpecializationInfo special{1, &entry, sizeof what, &what};
@@ -2565,7 +2944,7 @@ struct GpuGe::Impl {
                                                                      {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(gt::car::Vertex, tangent)},
                                                                      {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(gt::car::Vertex, uv)}};
         VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        if (k.kind != PipelineKey::kRaw) {
+        if (k.kind != PipelineKey::kRaw && k.kind != PipelineKey::kGamesCar) {
             vi.vertexBindingDescriptionCount = 1;
             vi.pVertexBindingDescriptions = &binding;
             vi.vertexAttributeDescriptionCount = car ? 4 : 5;
@@ -2619,7 +2998,7 @@ struct GpuGe::Impl {
         gi.pDepthStencilState = &ds;
         gi.pColorBlendState = &cb;
         gi.pDynamicState = &dy;
-        gi.layout = layout;
+        gi.layout = k.kind == PipelineKey::kGamesCar ? games_car_layout : layout;
         gi.renderPass = pass;
         VkPipeline p = VK_NULL_HANDLE;
         check(CreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gi, nullptr, &p), "vkCreateGraphicsPipelines");
@@ -3154,6 +3533,15 @@ void GpuGe::draw_ge_source(ge::Primitive prim, const ge::GeVertexSource* source,
 }
 
 bool GpuGe::draw_car(const ge::CarMark& mark, const ge::GeVertexSource& first) { return d_->draw_car(mark, first.raw()); }
+void GpuGe::end_car() { d_->end_car(); }
+void GpuGe::set_track(std::shared_ptr<const TrackModel> track) {
+    d_->track_cars.clear();
+    d_->tracks->set(std::move(track));
+}
+TrackRefusal GpuGe::track_refusal(const gt::track::Table& table) const { return d_->tracks->refusal(table); }
+void GpuGe::set_track_detail(TrackDetail detail) { d_->tracks->set_detail(detail); }
+TrackState GpuGe::track_state(std::string* why) const { return d_->tracks->state(why); }
+uint64_t GpuGe::track_bytes() const { return d_->tracks->bytes(); }
 uint32_t GpuGe::add_car(std::shared_ptr<const CarModel> model, std::string& why) { return d_->add_car(std::move(model), why); }
 void GpuGe::drop_car(uint32_t number) { d_->drop_car(number); }
 

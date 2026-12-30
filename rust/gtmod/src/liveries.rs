@@ -5,16 +5,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use gtcore::Manifest;
-use gtcore::livery::{self, E_LIVERY, MADE};
+use gtcore::livery::{self, MADE};
 
 use crate::json::{Diagnostic, PatchGroup, PatchOp};
 
 pub fn cars(mod_root: &Path, manifest: &Manifest) -> Result<Option<PatchGroup>, Diagnostic> {
     let liveries = livery::read(mod_root).map_err(|e| Diagnostic::simple(&e.code, e.message))?;
-    if let Some(livery) = liveries.iter().find(|livery| livery.of_mod().is_some()) {
-        let why = format!("liveries/{}.toml: car: {} is a mod's car; only the game's own cars can be painted yet", livery.id, livery.car);
-        return Err(Diagnostic::simple(E_LIVERY, why));
-    }
     let ops: Vec<PatchOp> = liveries
         .into_iter()
         .map(|livery| {

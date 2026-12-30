@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use gtcore::approval::Keys;
 use gtcore::archive::MAX_MOD_BYTES;
+use gtcore::track::MAX_TRACK_MOD_BYTES;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:8787";
 pub const DEFAULT_PUBLIC_URL: &str = "http://127.0.0.1:8787";
@@ -25,8 +26,10 @@ pub const DEFAULT_CLIENT_IP_HEADER: &str = "cf-connecting-ip";
 pub const DEFAULT_SESSION_TTL_SECS: i64 = 24 * 3600;
 pub const DEFAULT_OAUTH_STATE_TTL_SECS: i64 = 10 * 60;
 pub const DEFAULT_EXCHANGE_TTL_SECS: i64 = 2 * 60;
-/// The largest mod (`gtcore::archive::MAX_MOD_BYTES`).
+/// The largest mod without tracks (`gtcore::archive::MAX_MOD_BYTES`).
 pub const DEFAULT_MAX_UPLOAD_BYTES: usize = MAX_MOD_BYTES as usize;
+/// The largest of all, from an account with an approved mod: one with tracks.
+pub const DEFAULT_MAX_LARGE_UPLOAD_BYTES: u64 = MAX_TRACK_MOD_BYTES;
 pub const DEFAULT_RATE_WINDOW_SECS: i64 = 3600;
 pub const DEFAULT_START_RATE_LIMIT: usize = 30;
 /// New accounts of one address, and its sign-ins with a password, a recovery code or GitHub.
@@ -40,12 +43,12 @@ pub const DEFAULT_RATING_RATE_LIMIT: usize = 30;
 /// One count for each package: a full preset is 64 mods, and several players may share an address.
 pub const DEFAULT_DOWNLOAD_RATE_LIMIT: usize = 240;
 pub const DEFAULT_READ_RATE_LIMIT: usize = 1200;
-/// Room for a few versions of the largest mod.
-pub const DEFAULT_USER_MAX_BYTES: u64 = 4 * MAX_MOD_BYTES;
+/// Room for two versions of the largest mod.
+pub const DEFAULT_USER_MAX_BYTES: u64 = 2 * MAX_TRACK_MOD_BYTES;
 pub const DEFAULT_USER_MAX_PENDING: usize = 5;
-pub const DEFAULT_STORAGE_MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-/// Of that, what accounts without an approved mod may fill together, so that they cannot shut out the others.
-pub const DEFAULT_NEWCOMERS_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub const DEFAULT_STORAGE_MAX_BYTES: u64 = 40 << 30;
+/// What stays free on the disk whatever the settings say, for the database, its backups and the system.
+pub const KEEP_FREE_BYTES: u64 = 5 << 30;
 pub const DEFAULT_REJECTED_KEEP_SECS: i64 = 7 * 24 * 3600;
 pub const DEFAULT_MAX_RECEIVING_UPLOADS: usize = 12;
 pub const DEFAULT_UPLOAD_GRACE_SECS: u64 = 10;
@@ -94,6 +97,7 @@ pub struct Config {
     pub oauth_state_ttl_secs: i64,
     pub exchange_ttl_secs: i64,
     pub max_upload_bytes: usize,
+    pub max_large_upload_bytes: u64,
     pub rate_window_secs: i64,
     pub start_rate_limit: usize,
     pub signup_rate_limit: usize,
@@ -108,7 +112,11 @@ pub struct Config {
     pub user_max_bytes: u64,
     pub user_max_pending: usize,
     pub storage_max_bytes: u64,
+    /// Of that, what accounts without an approved mod may fill together, so that they cannot shut out the others: half
+    /// of it, if nothing else is set.
     pub newcomers_max_bytes: u64,
+    /// [`KEEP_FREE_BYTES`]; no setting changes it.
+    pub keep_free_bytes: u64,
     pub rejected_keep_secs: i64,
     pub max_receiving_uploads: usize,
     pub upload_grace_secs: u64,
@@ -153,6 +161,7 @@ impl fmt::Debug for Config {
             .field("oauth_state_ttl_secs", &self.oauth_state_ttl_secs)
             .field("exchange_ttl_secs", &self.exchange_ttl_secs)
             .field("max_upload_bytes", &self.max_upload_bytes)
+            .field("max_large_upload_bytes", &self.max_large_upload_bytes)
             .field("rate_window_secs", &self.rate_window_secs)
             .field("start_rate_limit", &self.start_rate_limit)
             .field("signup_rate_limit", &self.signup_rate_limit)
@@ -168,6 +177,7 @@ impl fmt::Debug for Config {
             .field("user_max_pending", &self.user_max_pending)
             .field("storage_max_bytes", &self.storage_max_bytes)
             .field("newcomers_max_bytes", &self.newcomers_max_bytes)
+            .field("keep_free_bytes", &self.keep_free_bytes)
             .field("rejected_keep_secs", &self.rejected_keep_secs)
             .field("max_receiving_uploads", &self.max_receiving_uploads)
             .field("upload_grace_secs", &self.upload_grace_secs)
@@ -235,6 +245,7 @@ impl Config {
         let public_url = env_string("GT_PUBLIC_URL", DEFAULT_PUBLIC_URL)
             .trim_end_matches('/')
             .to_string();
+        let storage_max_bytes = env_parse("GT_STORAGE_MAX_BYTES", DEFAULT_STORAGE_MAX_BYTES)?;
         let config = Self {
             bind: env_string("GT_BIND", DEFAULT_BIND),
             db_path: env_string("GT_DB_PATH", DEFAULT_DB_PATH),
@@ -263,6 +274,7 @@ impl Config {
             oauth_state_ttl_secs: env_parse("GT_OAUTH_STATE_TTL_SECS", DEFAULT_OAUTH_STATE_TTL_SECS)?,
             exchange_ttl_secs: env_parse("GT_EXCHANGE_TTL_SECS", DEFAULT_EXCHANGE_TTL_SECS)?,
             max_upload_bytes: env_parse("GT_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)?,
+            max_large_upload_bytes: env_parse("GT_MAX_LARGE_UPLOAD_BYTES", DEFAULT_MAX_LARGE_UPLOAD_BYTES)?,
             rate_window_secs: env_parse("GT_RATE_WINDOW_SECS", DEFAULT_RATE_WINDOW_SECS)?,
             start_rate_limit: env_parse("GT_START_RATE_LIMIT", DEFAULT_START_RATE_LIMIT)?,
             signup_rate_limit: env_parse("GT_SIGNUP_RATE_LIMIT", DEFAULT_SIGNUP_RATE_LIMIT)?,
@@ -276,8 +288,9 @@ impl Config {
             read_rate_limit: env_parse("GT_READ_RATE_LIMIT", DEFAULT_READ_RATE_LIMIT)?,
             user_max_bytes: env_parse("GT_USER_MAX_BYTES", DEFAULT_USER_MAX_BYTES)?,
             user_max_pending: env_parse("GT_USER_MAX_PENDING", DEFAULT_USER_MAX_PENDING)?,
-            storage_max_bytes: env_parse("GT_STORAGE_MAX_BYTES", DEFAULT_STORAGE_MAX_BYTES)?,
-            newcomers_max_bytes: env_parse("GT_NEWCOMERS_MAX_BYTES", DEFAULT_NEWCOMERS_MAX_BYTES)?,
+            storage_max_bytes,
+            newcomers_max_bytes: env_parse("GT_NEWCOMERS_MAX_BYTES", storage_max_bytes / 2)?,
+            keep_free_bytes: KEEP_FREE_BYTES,
             rejected_keep_secs: env_parse("GT_REJECTED_KEEP_SECS", DEFAULT_REJECTED_KEEP_SECS)?,
             max_receiving_uploads: env_parse("GT_MAX_RECEIVING_UPLOADS", DEFAULT_MAX_RECEIVING_UPLOADS)?,
             upload_grace_secs: env_parse("GT_UPLOAD_GRACE_SECS", DEFAULT_UPLOAD_GRACE_SECS)?,
@@ -330,6 +343,7 @@ impl Config {
             oauth_state_ttl_secs: DEFAULT_OAUTH_STATE_TTL_SECS,
             exchange_ttl_secs: DEFAULT_EXCHANGE_TTL_SECS,
             max_upload_bytes: DEFAULT_MAX_UPLOAD_BYTES,
+            max_large_upload_bytes: DEFAULT_MAX_LARGE_UPLOAD_BYTES,
             rate_window_secs: DEFAULT_RATE_WINDOW_SECS,
             start_rate_limit: DEFAULT_START_RATE_LIMIT,
             signup_rate_limit: DEFAULT_SIGNUP_RATE_LIMIT,
@@ -344,7 +358,8 @@ impl Config {
             user_max_bytes: DEFAULT_USER_MAX_BYTES,
             user_max_pending: DEFAULT_USER_MAX_PENDING,
             storage_max_bytes: DEFAULT_STORAGE_MAX_BYTES,
-            newcomers_max_bytes: DEFAULT_NEWCOMERS_MAX_BYTES,
+            newcomers_max_bytes: DEFAULT_STORAGE_MAX_BYTES / 2,
+            keep_free_bytes: KEEP_FREE_BYTES,
             rejected_keep_secs: DEFAULT_REJECTED_KEEP_SECS,
             max_receiving_uploads: DEFAULT_MAX_RECEIVING_UPLOADS,
             upload_grace_secs: DEFAULT_UPLOAD_GRACE_SECS,
@@ -371,6 +386,9 @@ impl Config {
         }
         if self.max_upload_bytes < 1024 || self.max_upload_bytes > 256 * 1024 * 1024 {
             return Err("GT_MAX_UPLOAD_BYTES must be between 1 KiB and 256 MiB".to_string());
+        }
+        if self.max_large_upload_bytes > MAX_TRACK_MOD_BYTES {
+            return Err("GT_MAX_LARGE_UPLOAD_BYTES must be at most 5 GiB; 0 takes no large mods".to_string());
         }
         if self.start_rate_limit == 0
             || self.signup_rate_limit == 0

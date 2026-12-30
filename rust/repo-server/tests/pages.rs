@@ -500,9 +500,9 @@ async fn page_pictures_fill_only_their_share() {
     // They do count towards the account's storage.
     let mut quota = h.state.quota();
     quota.user_bytes = 64 * 1024 * 1024;
-    assert_eq!(h.state.db.check_quota(user_id, 1, quota).unwrap_err().code, "quota_bytes");
+    assert_eq!(h.state.db.check_quota(user_id, 1, quota.clone()).unwrap_err().code, "quota_bytes");
     fill(0);
-    assert!(h.state.db.check_quota(user_id, 1, quota).is_ok());
+    assert!(h.state.db.check_quota(user_id, 1, quota.clone()).is_ok());
 }
 
 #[tokio::test]

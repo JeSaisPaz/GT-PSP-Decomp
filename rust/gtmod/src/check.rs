@@ -17,7 +17,7 @@ use crate::json::{
     PatchFile, E_API_INCOMPATIBLE, E_API_MANIFEST, E_BUDGET_OVER, E_BUDGET_VM,
     E_BUILD_ONLY_MODULE, E_DATA_ENTRY_MISSING, E_INTERNAL_INTRINSIC, E_MISSING_PERMISSION,
     E_MOD_NOT_FOUND, E_PATCH_CONFLICT, E_PATCH_FILE, E_REQUIRE_FORBIDDEN, E_SANDBOX_IMPORT,
-    E_UNSAFE_REQUIRED, E_USAGE,
+    E_UNSAFE_REQUIRED, E_USAGE, W_RAW_HOOKS,
 };
 use crate::paths::{
     compile_script, load_api_manifest, module_imports, normalize_rel, repo_root, ApiManifest,
@@ -1017,8 +1017,13 @@ pub fn run_check(args: &[String]) -> (String, i32) {
         });
     }
 
+    let mut warnings: Vec<Diagnostic> = Vec::new();
+    for l in loaded.iter().filter(|l| !l.manifest.raw_hooks.is_empty()) {
+        let message = "raw_hooks do nothing: GT Beyond runs no code of a mod in place of the game's. The numbers and formulas the game drives \
+                       with are changed by gtts:physics (setPhysics, setTyreForces)";
+        warnings.push(Diagnostic::simple(W_RAW_HOOKS, message).with_mod(l.manifest.id.clone()).with_file("mod.toml", None, None));
+    }
     // With all else in order: what the Workshop's server would refuse.
-    let mut warnings = Vec::new();
     if state.diagnostics.is_empty() {
         for l in &loaded {
             let (refused, noted) = workshop_check(&l.dir, &l.manifest);
@@ -1052,7 +1057,8 @@ fn newer_livery(dir: &Path, manifest: &gtcore::Manifest) -> bool {
 fn workshop_check(dir: &Path, manifest: &gtcore::Manifest) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let newer_livery = newer_livery(dir, manifest);
     let report = if dir.join("build/adc").is_dir() && !newer_livery {
-        let package = temp_root().with_extension("gtmod");
+        let name = temp_root().with_extension("gtmod");
+        let package = gtcore::package::scratch(dir, &name.file_name().expect("a name").to_string_lossy());
         let report = gtcore::package::pack_dir(dir, &package).and_then(|_| gtcore::scan::scan_package(&package));
         let _ = fs::remove_file(&package);
         report

@@ -1,41 +1,34 @@
 //! The cars of mods' liveries. A mod holds only the livery (`gtcore::livery`); before the game starts, each is painted on
-//! the car from the player's own game and kept for the next start.
-//!
-//! In the cache folder a car lies under the hash of all it is made from, `<sha256>/car.gtcar` and so on, and
-//! `<mod id>.<livery id>.txt` names that folder to the game (`made_car_folder` in `runtime/mod/mod_host.cpp`). Several launchers may be at it.
+//! the car from the player's own game, or on that of another mod which is on, and kept for the next start (`gtcore::kept`;
+//! in the game `made_car_folder` of `runtime/mod/mod_host.cpp`).
 
-use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
-use std::time::{Duration, SystemTime};
 
-use carread::{CarFiles, Game};
-use gtcore::job::Job;
+use carread::Game;
+use gtcore::job::{E_CANCELLED, Job};
+use gtcore::kept::{Kept, Key};
 use gtcore::launch::LaunchPlan;
 use gtcore::livery::{self, E_LIVERY, Livery};
-use gtcore::settings::write_atomic;
 use gtcore::{CoreError, ResolvedProfile, Result};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
-use crate::{PAINTER, PaintedCar, paint_livery};
+use crate::layouts::{E_LAYOUT_FAILED, E_LAYOUT_LATER, E_LAYOUT_SLOW, Layouts};
+use crate::problem::E_IO;
+use crate::{PAINTER, PaintedCar, Source, find, paint_livery};
 
 pub const E_LIVERY_CAR: &str = "E_LIVERY_CAR";
-/// Its car is a mod's, or another one than it was made for.
+/// Its car is not there, or another one than it was made for.
 pub const E_LIVERY_OTHER_CAR: &str = "E_LIVERY_OTHER_CAR";
 /// The painted car could not be written: the disk may be full.
 pub const E_LIVERY_IO: &str = "E_LIVERY_IO";
-
-/// The names and lengths of the other files: written last.
-const LIST: &str = "files.json";
-/// What no start has used for so long goes.
-const KEPT: Duration = Duration::from_secs(30 * 24 * 3600);
-/// A folder of a launcher that did not finish.
-const UNFINISHED: Duration = Duration::from_secs(24 * 3600);
+/// Its car takes too long on this PC: tried again the next day.
+pub const E_LIVERY_SLOW: &str = "E_LIVERY_SLOW";
+/// The time for the cars of mods was over: the next start goes on with it.
+pub const E_LIVERY_LATER: &str = "E_LIVERY_LATER";
 
 /// A livery whose car is not in the game this time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,41 +46,72 @@ pub struct LiveryProblem {
 
 /// How a livery's car is read and painted.
 pub struct Painter<'a> {
-    pub files: &'a mut (dyn FnMut(&str) -> Result<CarFiles> + Send),
-    pub paint: &'a (dyn Fn(CarFiles, &Livery, &Path) -> Result<PaintedCar> + Sync),
+    pub files: &'a mut (dyn FnMut(&str) -> Result<Source> + Send),
+    pub paint: &'a (dyn Fn(Source, &Livery, &Path) -> std::result::Result<PaintedCar, Refused> + Sync),
     /// So many cars are painted at once.
     pub at_once: usize,
 }
 
-/// Paints what `plan`'s game needs and has not. `Err` only when the player stopped it.
-pub fn prepare_launch(plan: &LaunchPlan, data: &Path, job: &Job) -> Result<Vec<LiveryProblem>> {
+/// Why a car was not painted.
+pub struct Refused {
+    pub error: CoreError,
+    pub again: Again,
+}
+
+/// For which cars the next starts say the same without trying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Again {
+    None,
+    /// This car with this livery.
+    Livery,
+    /// This car of a mod with any livery.
+    Car,
+}
+
+impl From<CoreError> for Refused {
+    fn from(error: CoreError) -> Self {
+        Self { error, again: Again::None }
+    }
+}
+
+/// Paints what `plan`'s game needs and has not, and says what is not in the game. `Err` only when the player stopped it.
+pub fn prepare_launch(plan: &LaunchPlan, data: &Path, layouts: &Layouts, job: &Job) -> Result<Vec<LiveryProblem>> {
     let Some(cache) = &plan.made_dir else {
         // The mods with liveries may be off for good.
-        forget(&data.join("liveries"), SystemTime::now());
+        Kept { folder: &data.join("liveries"), io: E_LIVERY_IO }.forget();
         return Ok(Vec::new());
     };
     let path = Path::new(&plan.profile_resolved_path);
     let failed = |e: String| CoreError::new(E_LIVERY_IO, format!("{}: {e}", path.display()));
     let text = fs::read(path).map_err(|e| failed(e.to_string()))?;
     let profile: ResolvedProfile = serde_json::from_slice(&text).map_err(|e| failed(e.to_string()))?;
-    let problems = prepare(&profile, &data.join("disc"), Path::new(cache), job);
+    let problems = prepare(&profile, &data.join("disc"), Path::new(cache), layouts, job);
     job.check()?;
     Ok(problems)
 }
 
 /// Paints the liveries of `plan`'s mods on the cars of `game` into `cache`, but for those that are there. One that cannot
 /// be painted is named and leaves the others on, in the order of the mods and their liveries. Stops when `job` is cancelled.
-pub fn prepare(plan: &ResolvedProfile, game: &Path, cache: &Path, job: &Job) -> Vec<LiveryProblem> {
+pub fn prepare(plan: &ResolvedProfile, game: &Path, cache: &Path, layouts: &Layouts, job: &Job) -> Vec<LiveryProblem> {
     let said = |e: carread::Error| CoreError::new(&e.code, e.message);
     let mut opened: Option<std::result::Result<Game, CoreError>> = None;
-    let mut files = |car: &str| {
+    let mut game = |car: &str| {
         let game = opened.get_or_insert_with(|| Game::open(game).map_err(said));
         game.as_mut().map_err(|e| e.clone())?.car_files(car).map_err(said)
     };
-    let paint = |files: CarFiles, livery: &Livery, folder: &Path| {
-        paint_livery(files, livery, folder, job).map_err(|problems| {
+    let folder = |id: &str| plan.mods.iter().find(|m| m.id == id).map(|m| PathBuf::from(&m.path));
+    let mut files = |car: &str| find(car, &folder, &mut game);
+    let paint = |files: Source, livery: &Livery, folder: &Path| {
+        paint_livery(files, livery, folder, layouts, job).map_err(|problems| {
+            let (code, again) = match &*problems.first().map(|p| p.code.clone()).unwrap_or_default() {
+                E_LIVERY_OTHER_CAR => (E_LIVERY_OTHER_CAR, Again::Livery),
+                E_LAYOUT_LATER => (E_LIVERY_LATER, Again::None),
+                E_LAYOUT_SLOW => (E_LIVERY_SLOW, Again::Car),
+                E_LAYOUT_FAILED | E_IO | E_CANCELLED => (E_LIVERY_CAR, Again::None),
+                _ => (E_LIVERY_CAR, Again::Livery),
+            };
             let why: Vec<String> = problems.into_iter().map(|p| p.message).collect();
-            CoreError::new(E_LIVERY_CAR, why.join(" "))
+            Refused { error: CoreError::new(code, why.join(" ")), again }
         })
     };
     prepare_with(plan, cache, job, Painter { files: &mut files, paint: &paint, at_once: at_once() })
@@ -99,6 +123,7 @@ fn at_once() -> usize {
 }
 
 pub fn prepare_with(plan: &ResolvedProfile, cache: &Path, job: &Job, painter: Painter<'_>) -> Vec<LiveryProblem> {
+    let kept = Kept { folder: cache, io: E_LIVERY_IO };
     let mut problems = Vec::new();
     let mut missing = Vec::new();
     let mut places = 0usize..;
@@ -115,7 +140,7 @@ pub fn prepare_with(plan: &ResolvedProfile, cache: &Path, job: &Job, painter: Pa
         let liveries = match livery::read(folder) {
             Ok(liveries) => liveries,
             Err(e) => {
-                unpoint(cache, &m.id);
+                kept.unpoint_all(&m.id);
                 problems.push((places.next(), problem(None, e)));
                 continue;
             }
@@ -125,24 +150,25 @@ pub fn prepare_with(plan: &ResolvedProfile, cache: &Path, job: &Job, painter: Pa
                 return problems.into_iter().map(|(_, problem)| problem).collect();
             }
             let place = places.next();
-            let pointer = cache.join(format!("{}.{}.txt", m.id, livery.id));
             let found = car_of(&livery, painter.files).and_then(|files| Ok((key(&files, &livery, folder)?, files)));
-            match found {
-                Ok((key, _)) if whole(&cache.join(&key)) => {
-                    if let Err(e) = point(&pointer, &key, cache) {
+            match found.and_then(|(key, files)| if kept.whole(&key) { Ok((key, true)) } else { tried(&kept, &key, &files).map(|()| (key, false)) }) {
+                Ok((key, true)) => {
+                    if let Err(e) = kept.point(&m.id, &livery.id, &key) {
                         problems.push((place, problem(Some(&livery), e)));
                     }
                 }
-                Ok((key, _)) => missing.push((place, key, pointer, folder, livery, m)),
+                Ok((key, false)) => missing.push((place, key, folder, livery, m)),
                 Err(e) => {
-                    let _ = fs::remove_file(&pointer);
+                    kept.unpoint(&m.id, &livery.id);
                     problems.push((place, problem(Some(&livery), e)));
                 }
             }
         }
     }
+    // Their time is counted from the first one on.
+    missing.sort_by_key(|(.., livery, _)| livery.of_mod().is_none());
     // First, for its room on the disk.
-    forget(cache, SystemTime::now());
+    kept.forget();
     let total = missing.len() as u64;
     if total > 0 {
         job.report(0, total);
@@ -152,16 +178,34 @@ pub fn prepare_with(plan: &ResolvedProfile, cache: &Path, job: &Job, painter: Pa
     let unkept: Mutex<Option<CoreError>> = Mutex::new(None);
     let work = || {
         while job.check().is_ok() {
-            let Some((place, key, pointer, folder, livery, m)) = missing.lock().unwrap().next() else { return };
+            let Some((place, key, folder, livery, m)) = missing.lock().unwrap().next() else { return };
             // What cannot be kept is not worth painting.
             let before = unkept.lock().unwrap().clone();
             let made = before.map_or(Ok(()), Err).and_then(|()| {
                 let files = (files.lock().unwrap())(&livery.car)?;
-                let car = paint(files, &livery, folder)?;
-                keep(cache, &key, &car).and_then(|()| point(&pointer, &key, cache)).inspect_err(|e| *unkept.lock().unwrap() = Some(e.clone()))
+                // Another livery's car may have been this one.
+                tried(&kept, &key, &files)?;
+                let of_car = car_key(&files);
+                // A fault of the painter's own takes one car out, not the game.
+                let car = catch_unwind(AssertUnwindSafe(|| paint(files, &livery, folder))).unwrap_or_else(|fault| {
+                    let why = fault.downcast_ref::<String>().map(String::as_str).or(fault.downcast_ref::<&str>().copied()).unwrap_or("it has no reason");
+                    Err(CoreError::new(E_LIVERY_CAR, format!("the painter stopped with a fault of its own: {why}")).into())
+                });
+                let car = car.map_err(|Refused { error, again }| {
+                    let of = match again {
+                        Again::None => None,
+                        Again::Livery => Some(&key),
+                        Again::Car => of_car.as_ref(),
+                    };
+                    if let Some(of) = of {
+                        kept.failed_for(of, &error);
+                    }
+                    error
+                })?;
+                keep(&kept, &key, &car).and_then(|()| kept.point(&m.id, &livery.id, &key)).inspect_err(|e| *unkept.lock().unwrap() = Some(e.clone()))
             });
             if let Err(e) = made {
-                let _ = fs::remove_file(&pointer);
+                kept.unpoint(&m.id, &livery.id);
                 // Not painted because the player stopped it.
                 if job.check().is_err() {
                     return;
@@ -192,14 +236,26 @@ pub fn prepare_with(plan: &ResolvedProfile, cache: &Path, job: &Job, painter: Pa
     problems.into_iter().map(|(_, problem)| problem).collect()
 }
 
-/// The files of the car the livery was made on.
-fn car_of(livery: &Livery, files: &mut dyn FnMut(&str) -> Result<CarFiles>) -> Result<CarFiles> {
-    if livery.of_mod().is_some() {
-        return Err(CoreError::new(E_LIVERY_OTHER_CAR, "only the game's own cars can be painted yet"));
-    }
+/// The car of a mod with any livery.
+fn car_key(source: &Source) -> Option<String> {
+    let Source::Mod(car) = source else { return None };
+    let mut hash = Key::new(PAINTER);
+    car.bytes().for_each(|bytes| hash.add(bytes));
+    Some(hash.text())
+}
+
+/// `Err` when an earlier start could not paint it.
+fn tried(kept: &Kept<'_>, key: &str, source: &Source) -> Result<()> {
+    kept.tried_slow(key, E_LIVERY_SLOW)?;
+    car_key(source).map_or(Ok(()), |key| kept.tried_slow(&key, E_LIVERY_SLOW))
+}
+
+/// The files of the car the livery was made on. Every player has the same cars of the game; that of a mod changes with the
+/// mod, and is painted as it is now.
+fn car_of(livery: &Livery, files: &mut dyn FnMut(&str) -> Result<Source>) -> Result<Source> {
     let files = files(&livery.car)?;
     let sha256 = files.sha256();
-    if sha256 != livery.car_sha256 {
+    if livery.of_mod().is_none() && sha256 != livery.car_sha256 {
         let message = format!("it was made on another version of the car {}: this game's has the car_sha256 {sha256}", livery.car);
         return Err(CoreError::new(E_LIVERY_OTHER_CAR, message));
     }
@@ -207,118 +263,35 @@ fn car_of(livery: &Livery, files: &mut dyn FnMut(&str) -> Result<CarFiles>) -> R
 }
 
 /// The hash of all that a painted car is made from.
-fn key(files: &CarFiles, livery: &Livery, folder: &Path) -> Result<String> {
-    let mut hash = Sha256::new();
-    let mut add = |bytes: &[u8]| {
-        hash.update((bytes.len() as u64).to_le_bytes());
-        hash.update(bytes);
-    };
-    add(&PAINTER.to_le_bytes());
-    add(serde_json::to_string(&(&files.car, &files.stance)).expect("a car is plain data").as_bytes());
-    for bytes in [&files.body, &files.wheel, &files.race_body, &files.race_wheel, &files.info] {
-        add(bytes);
+fn key(source: &Source, livery: &Livery, folder: &Path) -> Result<String> {
+    let mut hash = Key::new(PAINTER);
+    let mut add = |bytes: &[u8]| hash.add(bytes);
+    match source {
+        Source::Game(files) => {
+            add(serde_json::to_string(&(&files.car, &files.stance)).expect("a car is plain data").as_bytes());
+            [&files.body, &files.wheel, &files.race_body, &files.race_wheel, &files.info].into_iter().for_each(|bytes| add(bytes));
+        }
+        Source::Mod(car) => {
+            add(car.name.as_bytes());
+            car.bytes().for_each(&mut add);
+        }
     }
     add(livery.render().as_bytes());
     for file in livery.layers.iter().filter_map(|layer| layer.file.as_deref()) {
         add(&fs::read(folder.join(file)).map_err(|e| CoreError::new(E_LIVERY, format!("{file}: {e}")))?);
     }
-    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hash.text())
 }
 
-/// Whether the car in `folder` is complete.
-fn whole(folder: &Path) -> bool {
-    let list = fs::read(folder.join(LIST)).ok().and_then(|text| serde_json::from_slice::<BTreeMap<String, u64>>(&text).ok());
-    list.is_some_and(|list| list.iter().all(|(name, length)| fs::metadata(folder.join(name)).is_ok_and(|m| m.is_file() && m.len() == *length)))
-}
-
-fn failed(path: &Path, e: io::Error) -> CoreError {
-    CoreError::new(E_LIVERY_IO, format!("{}: {e}", path.display()))
-}
-
-/// Writes the car beside its place and moves it there as a whole.
-fn keep(cache: &Path, key: &str, car: &PaintedCar) -> Result<()> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let place = cache.join(key);
-    let part = cache.join(format!("{key}.{}-{}.part", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let named = |start: &str, paints: &[(String, Vec<u8>)]| paints.iter().map(|(end, bytes)| (format!("{start}{end}"), bytes.clone())).collect::<Vec<_>>();
-    let mut files = vec![("car.gtcar".to_string(), car.model.clone()), ("car.race.gtcar".into(), car.race_model.clone()), ("car.png".into(), car.picture.clone())];
+fn keep(kept: &Kept<'_>, key: &str, car: &PaintedCar) -> Result<()> {
+    let named = |start: &str, paints| -> Vec<(String, &[u8])> {
+        let paints: &Vec<(String, Vec<u8>)> = paints;
+        paints.iter().map(|(end, bytes)| (format!("{start}{end}"), &bytes[..])).collect()
+    };
+    let mut files = vec![("car.gtcar".to_string(), &car.model[..]), ("car.png".into(), &car.picture)];
+    files.extend(car.race_model.as_deref().map(|bytes| ("car.race.gtcar".to_string(), bytes)));
     files.extend(named("car", &car.paints));
     files.extend(named("car.race", &car.race_paints));
-    files.extend(car.race_game.clone().map(|bytes| ("car.race.psp".to_string(), bytes)));
-    let list: BTreeMap<&str, u64> = files.iter().map(|(name, bytes)| (name.as_str(), bytes.len() as u64)).collect();
-    let list = serde_json::to_vec(&list).expect("names and numbers");
-    let write = || -> io::Result<()> {
-        fs::create_dir_all(&part)?;
-        // On the disk before the folder has its name: the PC may be switched off at any time.
-        for (name, bytes) in files.iter().map(|(name, bytes)| (name.as_str(), &bytes[..])).chain([(LIST, &list[..])]) {
-            let mut file = File::create(part.join(name))?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-        }
-        if place.exists() && !whole(&place) {
-            fs::remove_dir_all(&place)?;
-        }
-        fs::rename(&part, &place)
-    };
-    let written = write();
-    if written.is_err() {
-        let _ = fs::remove_dir_all(&part);
-        // Another launcher was first.
-        if whole(&place) {
-            return Ok(());
-        }
-    }
-    written.map_err(|e| failed(&place, e))
-}
-
-/// Tells the game where the car is, and notes that it is in use.
-fn point(pointer: &Path, key: &str, cache: &Path) -> Result<()> {
-    let said = || fs::read(pointer).is_ok_and(|text| text == key.as_bytes());
-    // Another launcher may write the same at the same moment.
-    if !said() && let Err(e) = write_atomic(pointer, key.as_bytes()) && !said() {
-        return Err(failed(pointer, e));
-    }
-    let list = cache.join(key).join(LIST);
-    // Not being able to is no reason to leave the car out.
-    let _ = File::options().write(true).open(&list).and_then(|file| file.set_modified(SystemTime::now()));
-    Ok(())
-}
-
-/// The game must not find the cars of before for the mod.
-fn unpoint(cache: &Path, mod_id: &str) {
-    for path in fs::read_dir(cache).into_iter().flatten().flatten().map(|entry| entry.path()) {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let livery = name.strip_prefix(mod_id).and_then(|rest| rest.strip_prefix('.')).and_then(|rest| rest.strip_suffix(".txt"));
-        // An id of a mod may have dots, one of a livery has none.
-        if livery.is_some_and(|livery| !livery.contains('.')) {
-            let _ = fs::remove_file(&path);
-        }
-    }
-}
-
-/// Removes what no start used for [`KEPT`], what was left half written, and the names of cars that are gone.
-fn forget(cache: &Path, now: SystemTime) {
-    let entries = |folder: &Path| -> Vec<PathBuf> { fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect() };
-    let older = |path: &Path, than: Duration| {
-        let changed = fs::metadata(path).and_then(|m| m.modified());
-        changed.is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age > than))
-    };
-    for path in entries(cache) {
-        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let half = name.ends_with(".part") && older(&path, UNFINISHED);
-        let unused = is_key(&name) && (older(&path.join(LIST), KEPT) || !path.join(LIST).is_file() && older(&path, UNFINISHED));
-        if half || unused {
-            let _ = fs::remove_dir_all(&path);
-        }
-    }
-    for path in entries(cache).into_iter().filter(|path| path.extension().is_some_and(|end| end == "txt")) {
-        let there = fs::read_to_string(&path).is_ok_and(|key| is_key(&key) && cache.join(key).is_dir());
-        if !there {
-            let _ = fs::remove_file(&path);
-        }
-    }
-}
-
-fn is_key(name: &str) -> bool {
-    name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    files.extend(car.race_game.as_deref().map(|bytes| ("car.race.psp".to_string(), bytes)));
+    kept.keep(key, &files)
 }

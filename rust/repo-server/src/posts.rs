@@ -64,6 +64,9 @@ fn picture_path(id: i64) -> String {
 /// The picture as it is kept: a JPEG of at most 1920 pixels a side with nothing in it but the picture,
 /// and its sides. The size in the head is looked at before anything is decoded.
 pub fn remade(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    if gtcore::stamp::marked(bytes) {
+        return Err("it was made from a disc image".to_string());
+    }
     let unreadable = |e: image::ImageError| format!("it cannot be read: {e}");
     let format = image::guess_format(bytes).ok().filter(|f| matches!(f, ImageFormat::Png | ImageFormat::Jpeg));
     let mut reader = ImageReader::with_format(io::Cursor::new(bytes), format.ok_or("it is neither PNG nor JPEG")?);

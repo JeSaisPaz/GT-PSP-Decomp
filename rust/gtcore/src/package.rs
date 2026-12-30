@@ -18,15 +18,17 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
-use std::io::{Cursor, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::disc_content;
 use crate::archive::{
-    self, Limits, ZipInput,
+    self, Archive, CountingReader, Limits, MAX_MANIFEST_BYTES, ZipPart,
 };
+use crate::job::Job;
 use crate::{
     CoreError, E_PACKAGE_DUPLICATE, E_PACKAGE_IO, E_PACKAGE_LAYOUT, E_PACKAGE_MANIFEST,
-    E_PACKAGE_SIZE, E_PACKAGE_SYMLINK, E_PACKAGE_TARGET, E_PACKAGE_ZSTD, Manifest, Result, sha256_file,
+    E_PACKAGE_SIZE, E_PACKAGE_SYMLINK, E_PACKAGE_TARGET, E_PACKAGE_ZSTD, Manifest, Result, sha256_file, track,
 };
 
 pub const PACKAGE_FORMAT: &str = "gt.gtmod.v1";
@@ -41,12 +43,12 @@ pub const ZSTD_LEVEL: i32 = 3;
 /// limits allow.
 fn entry_limit(name: &str, limits: &Limits) -> u64 {
     let own = match name {
-        "mod.toml" => 64 * 1024,
+        "mod.toml" => MAX_MANIFEST_BYTES,
         _ if name.starts_with("patches/") => 4 * 1024 * 1024,
         _ if name.to_ascii_lowercase().starts_with("recipes/") => 64 * 1024,
         _ => u64::MAX,
     };
-    limits.max_entry_size.min(own)
+    limits.entry(name).min(own)
 }
 
 /// Whether `gtmod build` made this patch file. Reads that one field and builds no tree.
@@ -78,49 +80,126 @@ pub struct UnpackInfo {
 
 /// Pack a mod directory into a deterministic `.gtmod`.
 pub fn pack_dir(mod_dir: &Path, out_path: &Path) -> Result<PackInfo> {
-    pack_dir_with_limits(mod_dir, out_path, &Limits::default())
+    pack_dir_with_job(mod_dir, out_path, &Job::default())
+}
+
+/// [`pack_dir`], where `job` hears how many bytes of the mod are packed and can stop it.
+pub fn pack_dir_with_job(mod_dir: &Path, out_path: &Path, job: &Job) -> Result<PackInfo> {
+    pack(mod_dir, out_path, &Limits::default(), job)
 }
 
 pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) -> Result<PackInfo> {
+    pack(mod_dir, out_path, limits, &Job::default())
+}
+
+/// Where a package of the mod in `mod_dir` may lie for a while. The system's folder for such files may be small, or in
+/// memory: a mod with tracks gets its own `build` folder, of which nothing but the built files is packed.
+pub fn scratch(mod_dir: &Path, name: &str) -> PathBuf {
+    let build = mod_dir.join("build");
+    let tracks = fs::read_dir(mod_dir.join(track::FOLDER)).into_iter().flatten().flatten();
+    let large = tracks.into_iter().any(|entry| entry.path().extension().is_some_and(|e| e == "gttrack"));
+    if large && build.is_dir() { build.join(name) } else { std::env::temp_dir().join(name) }
+}
+
+/// What an entry of the package is made of.
+enum Part {
+    File(Found),
+    Text(Vec<u8>),
+}
+
+impl Part {
+    fn len(&self) -> u64 {
+        match self {
+            Part::File(found) => found.len,
+            Part::Text(text) => text.len() as u64,
+        }
+    }
+
+    fn reader(&self) -> Result<Box<dyn Read + '_>> {
+        Ok(match self {
+            Part::File(found) => Box::new(File::open(&found.path).map_err(|e| archive::io_err(&found.path, e))?),
+            Part::Text(text) => Box::new(&text[..]),
+        })
+    }
+}
+
+/// Tells `job` of each piece that is read, and stops with it.
+struct Packing<'a> {
+    inner: Box<dyn Read + 'a>,
+    read: u64,
+    /// What was packed before, and of how much.
+    before: u64,
+    whole: u64,
+    job: &'a Job,
+}
+
+impl Read for Packing<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.job.check().map_err(|e| io::Error::other(e.message))?;
+        let read = self.inner.read(buf)?;
+        self.read += read as u64;
+        self.job.report(self.before + self.read, self.whole);
+        Ok(read)
+    }
+}
+
+/// Refuses to pack what is of a game disc or was converted from one.
+fn refuse_disc(rel: &str, path: &Path) -> Result<()> {
+    let mut file = fs::File::open(path).map_err(|e| archive::io_err(path, e))?;
+    let mut bytes = Vec::new();
+    let read = (&mut file).take(disc_content::HEAD as u64).read_to_end(&mut bytes);
+    // A module is searched whole; the entry limits keep it small.
+    let read = read.and_then(|n| if bytes.starts_with(b"\0asm") { file.read_to_end(&mut bytes) } else { Ok(n) });
+    read.map_err(|e| archive::io_err(path, e))?;
+    match disc_content::found(rel, &bytes) {
+        Some(what) => Err(CoreError::new(
+            crate::scan::E_SCAN_DISC,
+            format!("{rel} is, or holds, {what}: that is never published"),
+        )),
+        None => Ok(()),
+    }
+}
+
+fn pack(mod_dir: &Path, out_path: &Path, limits: &Limits, job: &Job) -> Result<PackInfo> {
     let manifest = Manifest::load(mod_dir).map_err(|e| {
         CoreError::new(E_PACKAGE_MANIFEST, format!("cannot load mod manifest: {}", e.message))
     })?;
     manifest.check_publishable().map_err(|e| CoreError::new(E_PACKAGE_MANIFEST, e.message))?;
-    let mut entries: BTreeMap<String, (Vec<u8>, bool)> = BTreeMap::new();
-    let add = |entries: &mut BTreeMap<String, (Vec<u8>, bool)>,
-               name: String,
-               data: Vec<u8>,
-               deflate: bool|
-     -> Result<()> {
-        archive::validate_entry_name(&name, limits)?;
-        let limit = entry_limit(&name, limits);
-        if data.len() as u64 > limit {
+    let limits = &limits.allowing(Some(&manifest));
+    // Each with whether it is an asset, which is a zstd frame in the package.
+    let mut entries: BTreeMap<String, (Part, bool)> = BTreeMap::new();
+    let add = |entries: &mut BTreeMap<String, (Part, bool)>, rel: String, from: Part, asset: bool| -> Result<()> {
+        let limit = entry_limit(&rel, limits);
+        if from.len() > limit {
+            let what = if asset { "asset" } else { "entry" };
             return Err(CoreError::new(
                 E_PACKAGE_SIZE,
-                format!("entry {name:?} exceeds entry size limit {limit}"),
+                format!("{what} {rel:?} exceeds entry size limit {limit}{}", track_note(&rel, limits)),
             ));
         }
+        let name = if asset { format!("{rel}{ASSET_SUFFIX}") } else { rel };
+        archive::validate_entry_name(&name, limits)?;
         if entries.contains_key(&name) {
             return Err(CoreError::new(
                 E_PACKAGE_DUPLICATE,
                 format!("duplicate package entry {name:?}"),
             ));
         }
-        entries.insert(name, (data, deflate));
+        entries.insert(name, (from, asset));
         Ok(())
     };
 
     // mod.toml
-    let toml_path = mod_dir.join("mod.toml");
-    let toml_bytes = fs::read(&toml_path)
-        .map_err(|e| archive::io_err(&toml_path, e))?;
-    add(&mut entries, "mod.toml".to_string(), toml_bytes, true)?;
+    let path = mod_dir.join("mod.toml");
+    let len = fs::metadata(&path).map_err(|e| archive::io_err(&path, e))?.len();
+    let toml = Found { rel: "mod.toml".to_string(), path, len };
+    add(&mut entries, "mod.toml".to_string(), Part::File(toml), false)?;
 
     // Scripts (all regular files under scripts/).
     let scripts_dir = mod_dir.join("scripts");
     if scripts_dir.is_dir() {
-        for (rel, data) in walk_regular_files(&scripts_dir)? {
-            add(&mut entries, format!("scripts/{rel}"), data, true)?;
+        for found in regular_files(&scripts_dir)? {
+            add(&mut entries, format!("scripts/{}", found.rel), Part::File(found), false)?;
         }
     }
     for script in manifest
@@ -150,8 +229,8 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
         ));
     }
     check_built(mod_dir, &manifest)?;
-    for (rel, data) in walk_regular_files(&adc_dir)? {
-        add(&mut entries, format!("adc/{rel}"), data, true)?;
+    for found in regular_files(&adc_dir)? {
+        add(&mut entries, format!("adc/{}", found.rel), Part::File(found), false)?;
     }
 
     // Source patches and generated patches share the package `patches/` tree.
@@ -162,60 +241,83 @@ pub fn pack_dir_with_limits(mod_dir: &Path, out_path: &Path, limits: &Limits) ->
         if !dir.is_dir() {
             continue;
         }
-        for (rel, data) in walk_regular_files(&dir)? {
-            let name = format!("patches/{rel}");
+        for found in regular_files(&dir)? {
+            let name = format!("patches/{}", found.rel);
             if entries.contains_key(&name) {
                 return Err(CoreError::new(
                     E_PACKAGE_DUPLICATE,
                     format!("patch name collision in package ({kind}): {name:?}"),
                 ));
             }
-            add(&mut entries, name, data, true)?;
+            add(&mut entries, name, Part::File(found), false)?;
         }
     }
 
     // All remaining regular files are assets compressed as zstd frames.
     let out_abs = std::path::absolute(out_path).unwrap_or_else(|_| out_path.to_path_buf());
-    let mut assets = walk_other_files(mod_dir, &out_abs)?;
+    let mut tracks = false;
+    for found in other_files(mod_dir, &out_abs)? {
+        tracks |= track::id(&found.rel).is_some();
+        add(&mut entries, found.rel.clone(), Part::File(found), true)?;
+    }
+    for (name, (part, _)) in &entries {
+        if let Part::File(found) = part {
+            refuse_disc(name.strip_suffix(ASSET_SUFFIX).unwrap_or(name), &found.path)?;
+        }
+    }
     // What the mod changes, for whoever reads the package. It is worked out again where it matters.
     let areas = serde_json::json!({ "schema": "gt.areas.v1", "areas": crate::areas::of_dir(mod_dir) });
-    assets.push((AREAS_FILE.to_string(), format!("{areas}\n").into_bytes()));
+    add(&mut entries, AREAS_FILE.to_string(), Part::Text(format!("{areas}\n").into_bytes()), true)?;
     // What unpacks, which is what an installation is held to; the zip below only sees it compressed.
-    let mut unpacked: u64 = entries.values().map(|(data, _)| data.len() as u64).sum();
-    for (rel, data) in assets {
-        let limit = entry_limit(&rel, limits);
-        if data.len() as u64 > limit {
-            return Err(CoreError::new(
-                E_PACKAGE_SIZE,
-                format!("asset {rel:?} exceeds entry size limit {limit}"),
-            ));
-        }
-        unpacked += data.len() as u64;
-        let zst = zstd::stream::encode_all(Cursor::new(&data), ZSTD_LEVEL).map_err(|e| {
-            CoreError::new(E_PACKAGE_ZSTD, format!("zstd encode {rel}: {e}"))
-        })?;
-        add(&mut entries, format!("{rel}{ASSET_SUFFIX}"), zst, false)?;
-    }
-    if unpacked > limits.max_total_size {
-        return Err(CoreError::new(
-            E_PACKAGE_SIZE,
-            format!("the mod is larger than the {} MiB a mod may have", limits.max_total_size >> 20),
-        ));
+    let unpacked: u64 = entries.values().map(|(from, _)| from.len()).sum();
+    if unpacked > limits.total(tracks) {
+        return Err(limits.too_large(tracks));
     }
 
-    let zip_entries: Vec<ZipInput> = entries
-        .into_iter()
-        .map(|(name, (data, deflate))| ZipInput { name, data, deflate })
-        .collect();
-    archive::write_zip_atomic(out_path, &zip_entries, limits)?;
+    let packed = &std::cell::Cell::new(0);
+    let count = entries.len();
+    let parts = entries.iter().map(|(name, (part, asset))| ZipPart {
+        name: name.clone(),
+        deflate: !asset,
+        write: Box::new(move |to| {
+            let failed = |why: String| CoreError::new(E_PACKAGE_IO, format!("packing {name:?}: {why}"));
+            let inner = Box::new(part.reader()?.take(part.len() + 1));
+            let mut bytes = Packing { inner, read: 0, before: packed.get(), whole: unpacked, job };
+            let done = match asset {
+                true => zstd::stream::copy_encode(&mut bytes, to, ZSTD_LEVEL),
+                false => io::copy(&mut bytes, to).map(drop),
+            };
+            let read = bytes.read;
+            // A stopped read looks like a broken file.
+            job.check()?;
+            done.map_err(|e| failed(e.to_string()))?;
+            if read != part.len() {
+                return Err(failed("it was changed at the same time".to_string()));
+            }
+            packed.set(packed.get() + read);
+            Ok(())
+        }),
+    });
+    archive::write_parts(out_path, parts.collect(), limits)?;
     let bytes = fs::metadata(out_path).map_err(|e| archive::io_err(out_path, e))?.len();
     let hash = package_hash(out_path)?;
     Ok(PackInfo {
         path: out_path.to_string_lossy().replace('\\', "/"),
         hash,
-        entries: zip_entries.len(),
+        entries: count,
         bytes,
     })
+}
+
+/// Why a track may not be larger than other files.
+pub(crate) fn track_note(path: &str, limits: &Limits) -> String {
+    let (major, minor) = track::SINCE;
+    match track::id(path) {
+        Some(_) if limits.max_track_size == 0 => {
+            format!("; a track needs api = \"^{major}.{minor}\" in mod.toml")
+        }
+        _ => String::new(),
+    }
 }
 
 /// The text of every script, helper and livery at the time of the last `gtmod build`: `{"scripts/main.ts": "<sha256>"}`.
@@ -226,16 +328,15 @@ fn script_texts(mod_dir: &Path, manifest: &Manifest) -> Result<BTreeMap<String, 
     let mut texts = BTreeMap::new();
     let folder = mod_dir.join("scripts");
     if folder.is_dir() {
-        for (rel, data) in walk_regular_files(&folder)? {
-            if rel.ends_with(".ts") {
-                texts.insert(format!("scripts/{rel}"), crate::sha256_hex(&data));
-            }
+        for Found { rel, path, .. } in regular_files(&folder)?.into_iter().filter(|found| found.rel.ends_with(".ts")) {
+            texts.insert(format!("scripts/{rel}"), sha256_file(&path).map_err(|e| archive::io_err(&path, e))?);
         }
     }
     let folder = mod_dir.join(crate::livery::FOLDER);
     if folder.is_dir() {
-        for (rel, data) in walk_regular_files(&folder)?.into_iter().filter(|(rel, _)| rel.ends_with(".toml")) {
-            texts.insert(format!("{}{rel}", crate::livery::FOLDER), crate::sha256_hex(&data));
+        for Found { rel, path, .. } in regular_files(&folder)?.into_iter().filter(|found| found.rel.ends_with(".toml")) {
+            let sha = sha256_file(&path).map_err(|e| archive::io_err(&path, e))?;
+            texts.insert(format!("{}{rel}", crate::livery::FOLDER), sha);
         }
     }
     if let Some(entry) = &manifest.data_entry {
@@ -289,6 +390,11 @@ pub fn unpack_file(package: &Path, dest: &Path) -> Result<UnpackInfo> {
 }
 
 pub fn unpack_file_with_limits(package: &Path, dest: &Path, limits: &Limits) -> Result<UnpackInfo> {
+    unpack_file_with_job(package, dest, limits, &Job::default())
+}
+
+/// [`unpack_file_with_limits`], where `job` hears how much of the package is read and can stop it.
+pub fn unpack_file_with_job(package: &Path, dest: &Path, limits: &Limits, job: &Job) -> Result<UnpackInfo> {
     if dest.exists() {
         let empty = dest.is_dir()
             && fs::read_dir(dest)
@@ -310,42 +416,50 @@ pub fn unpack_file_with_limits(package: &Path, dest: &Path, limits: &Limits) -> 
     let mut written: Vec<String> = Vec::new();
     let mut decompressed_total: u64 = 0;
     let result = (|| -> Result<usize> {
-        let names = archive::extract_archive(package, limits, |name, reader| {
-            let remaining = limits.max_total_size.saturating_sub(decompressed_total);
+        let archive = Archive::open(package, limits)?;
+        let (entries, limits, most) = (archive.names().len(), archive.limits, archive.total_limit());
+        let too_large =
+            || CoreError::new(E_PACKAGE_SIZE, format!("archive decompressed total exceeds {most} bytes"));
+        archive.extract(job, |name, reader| {
+            let remaining = most.saturating_sub(decompressed_total);
             if remaining == 0 {
-                return Err(CoreError::new(
-                    E_PACKAGE_SIZE,
-                    format!("archive decompressed total exceeds {} bytes", limits.max_total_size),
-                ));
+                return Err(too_large());
             }
-            let (dest_rel, bytes) = decode_entry(name, reader, limits, remaining)?;
-            decompressed_total = decompressed_total.saturating_add(bytes.len() as u64);
-            if decompressed_total > limits.max_total_size {
-                return Err(CoreError::new(
-                    E_PACKAGE_SIZE,
-                    format!("archive decompressed total exceeds {} bytes", limits.max_total_size),
-                ));
-            }
-            archive::validate_entry_name(&dest_rel, limits)?;
-            if !dest_files.insert(dest_rel.to_lowercase()) {
-                return Err(CoreError::new(
-                    E_PACKAGE_DUPLICATE,
-                    format!("package entries collide at {dest_rel:?}"),
-                ));
-            }
-            let out_path = staging.join(&dest_rel);
-            if let Some(p) = out_path.parent() {
-                fs::create_dir_all(p).map_err(|e| archive::io_err(p, e))?;
-            }
-            let mut f = File::options()
-                .write(true)
-                .create_new(true)
-                .open(&out_path)
-                .map_err(|e| archive::io_err(&out_path, e))?;
-            use std::io::Write;
-            f.write_all(&bytes).map_err(|e| archive::io_err(&out_path, e))?;
-            f.sync_all().map_err(|e| archive::io_err(&out_path, e))?;
-            written.push(dest_rel);
+            decompressed_total += decode_entry(name, reader, &limits, remaining, |dest_rel, content| {
+                archive::validate_entry_name(&dest_rel, &limits)?;
+                if !dest_files.insert(dest_rel.to_lowercase()) {
+                    return Err(CoreError::new(
+                        E_PACKAGE_DUPLICATE,
+                        format!("package entries collide at {dest_rel:?}"),
+                    ));
+                }
+                let out_path = staging.join(&dest_rel);
+                if let Some(p) = out_path.parent() {
+                    fs::create_dir_all(p).map_err(|e| archive::io_err(p, e))?;
+                }
+                let mut f = File::options()
+                    .write(true)
+                    .create_new(true)
+                    .open(&out_path)
+                    .map_err(|e| archive::io_err(&out_path, e))?;
+                let len = match content {
+                    Content::Whole(bytes) => {
+                        f.write_all(&bytes).map_err(|e| archive::io_err(&out_path, e))?;
+                        bytes.len() as u64
+                    }
+                    Content::Track(track) => {
+                        let seen = track::read(track, &mut |piece| f.write_all(piece))
+                            .map_err(|e| archive::io_err(&out_path, e))?;
+                        seen.checked.map_err(|why| {
+                            CoreError::new(crate::scan::E_SCAN_TRACK, format!("{dest_rel}: track rejected: {why}"))
+                        })?;
+                        seen.bytes
+                    }
+                };
+                f.sync_all().map_err(|e| archive::io_err(&out_path, e))?;
+                written.push(dest_rel);
+                Ok(len)
+            })?;
             Ok(())
         })?;
         // Validate the resulting installed mod manifest before publishing.
@@ -355,7 +469,7 @@ pub fn unpack_file_with_limits(package: &Path, dest: &Path, limits: &Limits) -> 
                 format!("unpacked mod.toml is invalid: {}", e.message),
             )
         })?;
-        Ok(names.len())
+        Ok(entries)
     })();
     let entries = match result {
         Ok(n) => n,
@@ -382,48 +496,23 @@ pub fn unpack_file_with_limits(package: &Path, dest: &Path, limits: &Limits) -> 
     })
 }
 
-/// One archive entry as the mod folder path it unpacks to, and its bytes. `remaining_total` is what
-/// the whole package may still unpack to.
-pub(crate) fn decode_entry(
+/// The bytes of one file of a package.
+pub(crate) enum Content<'a> {
+    Whole(Vec<u8>),
+    /// A track file, which comes piece by piece.
+    Track(&'a mut dyn Read),
+}
+
+/// Hands one archive entry on: the mod folder path it unpacks to, and its bytes. `remaining_total` is what the whole
+/// package may still unpack to.
+pub(crate) fn decode_entry<T>(
     name: &str,
     reader: &mut dyn Read,
     limits: &Limits,
     remaining_total: u64,
-) -> Result<(String, Vec<u8>)> {
-    let cap = limits.max_entry_size.min(remaining_total);
+    take: impl FnOnce(String, Content<'_>) -> Result<T>,
+) -> Result<T> {
     if let Some(base) = name.strip_suffix(ASSET_SUFFIX) {
-        // An asset stored as a zstd frame (Stored in outer ZIP).
-        let cap = cap.min(entry_limit(base, limits));
-        let compressed = archive::read_entry_stream(reader, limits.max_entry_size, name)?;
-        let mut decoder = zstd::stream::read::Decoder::new(Cursor::new(&compressed))
-            .map_err(|e| CoreError::new(E_PACKAGE_ZSTD, format!("{name}: {e}")))?;
-        let mut data = Vec::new();
-        {
-            let mut limited = (&mut decoder).take(cap.saturating_add(1));
-            limited.read_to_end(&mut data).map_err(|e| {
-                CoreError::new(E_PACKAGE_ZSTD, format!("{name}: {e}"))
-            })?;
-        }
-        if data.len() as u64 > cap {
-            return Err(CoreError::new(
-                E_PACKAGE_SIZE,
-                format!("entry {name} exceeds decompressed limit {} (entry/remaining total)", cap),
-            ));
-        }
-        // Ensure the zstd stream has no trailing frame/garbage.
-        let mut tail = [0u8; 1];
-        match decoder.read(&mut tail) {
-            Ok(0) => {}
-            Ok(_) => {
-                return Err(CoreError::new(
-                    E_PACKAGE_ZSTD,
-                    format!("{name}: trailing data after zstd frame"),
-                ));
-            }
-            Err(e) => {
-                return Err(CoreError::new(E_PACKAGE_ZSTD, format!("{name}: {e}")));
-            }
-        }
         archive::validate_entry_name(base, limits)?;
         let base_lower = base.to_ascii_lowercase();
         if base_lower == "mod.toml"
@@ -437,9 +526,32 @@ pub(crate) fn decode_entry(
                 format!("asset path collides with reserved package path: {name:?}"),
             ));
         }
-        return Ok((base.to_string(), data));
+        // An asset stored as a zstd frame (Stored in outer ZIP). Reading to its end also finds what stands behind it.
+        let cap = entry_limit(base, limits).min(remaining_total);
+        let broken = |e: std::io::Error| CoreError::new(E_PACKAGE_ZSTD, format!("{name}: {e}"));
+        let mut decoder = zstd::stream::read::Decoder::new(reader).map_err(broken)?;
+        let mut asset = CountingReader { inner: &mut decoder, count: 0, max: cap };
+        let done = if track::id(base).is_some() {
+            take(base.to_string(), Content::Track(&mut asset))
+        } else {
+            let mut data = Vec::new();
+            asset.read_to_end(&mut data).map_err(broken).and_then(|_| take(base.to_string(), Content::Whole(data)))
+        };
+        if asset.count > cap {
+            return Err(CoreError::new(
+                E_PACKAGE_SIZE,
+                format!("entry {name} exceeds decompressed limit {cap} (entry/remaining total){}", track_note(base, limits)),
+            ));
+        }
+        return done;
     }
-    let data = archive::read_entry_stream(reader, cap.min(entry_limit(name, limits)), name)?;
+    let (path, data) = decode_plain(name, reader, entry_limit(name, limits).min(remaining_total))?;
+    take(path, Content::Whole(data))
+}
+
+/// An entry that is no asset: where it unpacks to, and its bytes.
+fn decode_plain(name: &str, reader: &mut dyn Read, cap: u64) -> Result<(String, Vec<u8>)> {
+    let data = archive::read_entry_stream(reader, cap, name)?;
     if name == "mod.toml" {
         return Ok((name.to_string(), data));
     }
@@ -470,27 +582,28 @@ pub(crate) fn decode_entry(
     ))
 }
 
-fn walk_regular_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+/// A regular file: its path below the folder looked through, where it is, and how long.
+struct Found {
+    rel: String,
+    path: PathBuf,
+    len: u64,
+}
+
+fn regular_files(root: &Path) -> Result<Vec<Found>> {
     let mut out = Vec::new();
-    walk_inner(root, root, None, &mut |rel, data| {
-        out.push((rel, data));
-        Ok(())
-    })?;
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    walk(root, root, None, &mut out)?;
+    out.sort_by(|a, b| a.rel.cmp(&b.rel));
     Ok(out)
 }
 
-fn walk_other_files(root: &Path, out_abs: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+fn other_files(root: &Path, out_abs: &Path) -> Result<Vec<Found>> {
     let mut out = Vec::new();
-    walk_inner(root, root, Some(out_abs), &mut |rel, data| {
-        out.push((rel, data));
-        Ok(())
-    })?;
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    walk(root, root, Some(out_abs), &mut out)?;
+    out.sort_by(|a, b| a.rel.cmp(&b.rel));
     // Beside `page.toml`, `page/` holds the pictures of the mod's page on the Workshop, which the Studio sends there
     // by itself; without it the folder is the mod's own. Windows does not tell upper from lower case.
-    let page = out.iter().any(|(rel, _)| rel.eq_ignore_ascii_case("page.toml"));
-    out.retain(|(rel, _)| {
+    let page = out.iter().any(|found| found.rel.eq_ignore_ascii_case("page.toml"));
+    out.retain(|Found { rel, .. }| {
         let top = rel.split('/').next().unwrap_or(rel);
         !matches!(top, "scripts" | "patches" | "build" | ".git" | "node_modules" | "target")
             && rel != "mod.toml"
@@ -503,22 +616,9 @@ fn walk_other_files(root: &Path, out_abs: &Path) -> Result<Vec<(String, Vec<u8>)
     Ok(out)
 }
 
-fn walk_inner<F>(
-    base: &Path,
-    dir: &Path,
-    skip_file: Option<&Path>,
-    f: &mut F,
-) -> Result<()>
-where
-    F: FnMut(String, Vec<u8>) -> Result<()>,
-{
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .map_err(|e| archive::io_err(dir, e))?
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|e| archive::io_err(dir, e))?;
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        let path = entry.path();
+fn walk(base: &Path, dir: &Path, skip_file: Option<&Path>, out: &mut Vec<Found>) -> Result<()> {
+    for entry in fs::read_dir(dir).map_err(|e| archive::io_err(dir, e))? {
+        let path = entry.map_err(|e| archive::io_err(dir, e))?.path();
         let meta = fs::symlink_metadata(&path).map_err(|e| archive::io_err(&path, e))?;
         if meta.file_type().is_symlink() {
             return Err(CoreError::new(
@@ -527,7 +627,7 @@ where
             ));
         }
         if meta.is_dir() {
-            walk_inner(base, &path, skip_file, f)?;
+            walk(base, &path, skip_file, out)?;
         } else if meta.is_file() {
             let abs = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
             if skip_file.map(|s| s == abs.as_path()).unwrap_or(false) {
@@ -539,14 +639,7 @@ where
                     format!("cannot derive package path for {}", path.display()),
                 )
             })?;
-            if meta.len() > Limits::default().max_entry_size {
-                return Err(CoreError::new(
-                    E_PACKAGE_SIZE,
-                    format!("file {rel:?} exceeds entry size limit"),
-                ));
-            }
-            let data = fs::read(&path).map_err(|e| archive::io_err(&path, e))?;
-            f(rel, data)?;
+            out.push(Found { rel, path, len: meta.len() });
         } else {
             return Err(CoreError::new(
                 E_PACKAGE_IO,
@@ -557,16 +650,30 @@ where
     Ok(())
 }
 
+/// The file `path` of a package, which is not unpacked for it: an asset, unless it has more than `most` bytes.
+pub fn read_asset(package: &Path, path: &str, most: u64) -> Result<Option<Vec<u8>>> {
+    let archive = Archive::open(package, &Limits::default())?;
+    let limits = Limits { max_entry_size: most, ..archive.limits };
+    archive.asset(&format!("{path}{ASSET_SUFFIX}"), |name, reader| {
+        let read = decode_entry(name, reader, &limits, most, |_, content| match content {
+            Content::Whole(bytes) => Ok(Some(bytes)),
+            Content::Track(_) => Ok(None),
+        });
+        read.or_else(|e| if e.code == E_PACKAGE_SIZE { Ok(None) } else { Err(e) })
+    })
+    .map(Option::flatten)
+}
+
 /// Validate a package path without extracting it.
 pub fn verify_package(package: &Path) -> Result<usize> {
-    let names = archive::validate_archive(package, &Limits::default())?;
-    if !names.iter().any(|n| n == "mod.toml") {
+    let archive = Archive::open(package, &Limits::default())?;
+    if !archive.names().any(|n| n == "mod.toml") {
         return Err(CoreError::new(
             E_PACKAGE_MANIFEST,
             "package is missing mod.toml",
         ));
     }
-    Ok(names.len())
+    Ok(archive.names().len())
 }
 
 /// Compute the deterministic package hash of an existing file.

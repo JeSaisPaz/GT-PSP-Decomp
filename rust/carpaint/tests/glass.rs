@@ -72,8 +72,8 @@ fn is_pane(picture: &image::RgbaImage, pane: &Face, uv: [f32; 2]) -> bool {
     beside(0, picture.width()).iter().all(|u| beside(1, picture.height()).iter().all(|v| dot_of(picture, [*u, *v])[3] >= 8))
 }
 
-/// How much of the glass has `design` on it, 0 to 1 by area.
-fn painted_glass(car: &ImportedCar, model: &ImportedModel, design: &PaintDesign) -> f32 {
+/// How much of the glass has `design` on it, 0 to 1 by area; none for a car without glass.
+fn painted_glass(car: &ImportedCar, model: &ImportedModel, design: &PaintDesign) -> Option<f32> {
     const SPOTS: usize = 6;
     let copy = copied(car, model, 1).unwrap();
     let laid = flat(&copy.glb, &copy.car, design.over_original).unwrap();
@@ -128,7 +128,7 @@ fn painted_glass(car: &ImportedCar, model: &ImportedModel, design: &PaintDesign)
             }
         }
     }
-    if all > 0.0 { painted / all } else { 0.0 }
+    (all > 0.0).then_some(painted / all)
 }
 
 /// A square that covers all of the car, from every side.
@@ -149,6 +149,9 @@ fn all_over() -> Vec<Layer> {
 /// The most that seals and pillars cut into the glass itself take of it, on the Trueno of 1983.
 const SEALS: f32 = 0.08;
 
+/// They have no windows at all.
+const OPEN: [&str; 6] = ["formula_gran_turismo_04", "pescarolo_c60_03", "pescarolo_c60_05", "r8_oreca_05", "r8_race_01", "v12_lmr_99"];
+
 /// Over one colour, and with a layer over the whole car.
 #[test]
 #[ignore = "needs the player's own game: GT_PSP_GAME; five minutes with --release, hours without"]
@@ -157,7 +160,12 @@ fn no_car_of_the_game_has_paint_on_its_windows() {
     let only = std::env::var("GT_CARS").ok();
     let mut cars: Vec<String> = carread::list_cars(&game).unwrap().into_iter().map(|car| car.id).collect();
     assert_eq!(cars.len(), 837);
-    cars.retain(|id| only.as_ref().is_none_or(|only| only.split(' ').any(|car| car == id)));
+    if let Some(only) = &only {
+        let only: Vec<&str> = only.split_whitespace().collect();
+        let unknown: Vec<_> = only.iter().filter(|id| !cars.iter().any(|car| car == **id)).collect();
+        assert!(!only.is_empty() && unknown.is_empty(), "GT_CARS: the game has no {unknown:?}");
+        cars.retain(|id| only.contains(&&**id));
+    }
     let one = PaintDesign { layers: vec![Layer::base(PAINT)], ..Default::default() };
     let layer = PaintDesign { layers: all_over(), over_original: true, ..Default::default() };
     let game = Mutex::new(carread::Game::open(&game).unwrap());
@@ -169,9 +177,10 @@ fn no_car_of_the_game_has_paint_on_its_windows() {
                     let files = game.lock().unwrap().car_files(id).unwrap();
                     let car = carread::convert(files).unwrap();
                     for (name, model) in [("menu", &car.menu), ("race", &car.race)] {
-                        let [one, layer] = [&one, &layer].map(|design| painted_glass(&car, model, design));
-                        if one.max(layer) > SEALS {
-                            found.lock().unwrap().push(format!("{id} {name} {one:.3} {layer:.3}"));
+                        match [&one, &layer].map(|design| painted_glass(&car, model, design)) {
+                            [Some(one), Some(layer)] if one.max(layer) <= SEALS => {}
+                            [None, None] if OPEN.contains(&&**id) => {}
+                            shares => found.lock().unwrap().push(format!("{id} {name} {shares:.3?}")),
                         }
                     }
                 }
@@ -180,5 +189,5 @@ fn no_car_of_the_game_has_paint_on_its_windows() {
     });
     let mut found = found.into_inner().unwrap();
     found.sort();
-    assert!(found.is_empty(), "{} models with paint on their glass:\n{}", found.len(), found.join("\n"));
+    assert!(found.is_empty(), "{} models with paint on their glass, or without any glass:\n{}", found.len(), found.join("\n"));
 }

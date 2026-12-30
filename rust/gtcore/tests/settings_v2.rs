@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use gtcore::art::Lang;
 use gtcore::controls::{E_CONTROLS_FIELD, E_CONTROLS_PARSE, read_controls, write_controls};
 use gtcore::settings::{
-    E_SETTINGS_PARSE, RendererMode, ScreenMode, Settings, language_of, system_language, update,
+    CarLighting, E_SETTINGS_PARSE, RendererMode, ScreenMode, Settings, TrackDetail, language_of, system_language, update,
 };
 
 fn temp(name: &str) -> PathBuf {
@@ -51,6 +51,14 @@ fn a_file_with_only_the_games_members_loads() {
     assert!(Settings::from_json(&text.replace("false", "3")).is_err());
     assert_eq!((settings.antialiasing, settings.bloom, settings.hd_textures.as_str()), (2, 0, ""));
     assert_eq!(settings.graphics_card, "");
+    assert_eq!(settings.track_detail, TrackDetail::Full);
+    let lower = text.replace("1080", "1080,\"track_detail\":\"lower\"");
+    assert_eq!(Settings::from_json(&lower).unwrap().track_detail, TrackDetail::Lower);
+    assert!(Settings::from_json(&lower.replace("lower", "none")).is_err());
+    assert_eq!(settings.car_lighting, CarLighting::Original);
+    let modern = text.replace("1080", "1080,\"car_lighting\":\"modern\"");
+    assert_eq!(Settings::from_json(&modern).unwrap().car_lighting, CarLighting::Modern);
+    assert!(Settings::from_json(&modern.replace("modern", "none")).is_err());
     let picked = text.replace("1080", "1080,\"graphics_card\":\"RTX 2070\"");
     assert_eq!(Settings::from_json(&picked).unwrap().graphics_card, "RTX 2070");
     assert_eq!((settings.ram_mb, settings.controls.as_str()), (32, "controls.ini"));

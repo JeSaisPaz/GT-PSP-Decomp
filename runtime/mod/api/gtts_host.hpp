@@ -78,6 +78,14 @@ const Value& arg(std::span<const Value> args, std::size_t i);
 
 enum class Place { Menu, Race, Replay };
 
+// The script objects of an answer that a function gives again and again with other numbers. When the mod has let go of
+// them the next answer is written into them: making and dropping a hundred objects costs a frame's time, that does not.
+// Objects a mod still holds, alone or whole, are left to it.
+struct KeptAnswer {
+  std::uint32_t objects[3] = {};
+  unsigned next = 0;
+};
+
 struct HostContext {
   // Whose code is running (its place in the load order, the game's own parts first), -1 for none. The host reads it from
   // the script's calls before each host function; no number a script passes counts against it.
@@ -86,6 +94,7 @@ struct HostContext {
   int told = -1;            // whom it said it works for (core.own)
   Place place = Place::Menu;
   std::uint32_t frame = 0;  // counts the frames the scripts have seen
+  KeptAnswer* again = nullptr;  // where a function keeps the objects of its answer, set by it
   gt::pc::Engine* engine = nullptr;  // the game's memory and functions (pc_natives.hpp), during a call only
 };
 const HostContext& host_context();

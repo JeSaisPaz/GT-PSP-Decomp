@@ -92,6 +92,10 @@ __rawMethodDefine("onFinishRace", (context: any, condition_satisfied: any, buggy
   if (__var("main::gtts:launch::challenged", 0)() && !gSequenceCondition.is_buffer_replay_mode) {
     return;
   }
+  if (condition_satisfied && !gSequenceCondition.is_buffer_replay_mode && __var("main::gtts:launch::openTrial", 0)()) {
+    __var("main::gtts:launch::trialHome", 1)();
+    return;
+  }
   return launch_finish(context, condition_satisfied, buggy_result);
 });
 // Every way off the track ends here, before the game forgets the run: the result board, the pause

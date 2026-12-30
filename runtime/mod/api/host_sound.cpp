@@ -152,7 +152,7 @@ gt::sound::File read_sound(int mod, const std::string& name, Value& refused) {
     refused = failure("unavailable", "only for a mod");
     return nullptr;
   }
-  const auto path = package->second / "sounds" / std::string(file);
+  const auto path = gt::sound::mod_file(package->first, name);
   std::error_code ec;
   const auto size = std::filesystem::file_size(path, ec);
   if (ec) {

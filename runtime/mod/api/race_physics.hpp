@@ -6,6 +6,7 @@
 // asks for waits here until then. Without a mod nothing in the game's memory is touched.
 #pragma once
 
+#include "mod/api/car_numbers.hpp"
 #include "mod/api/gtts_host.hpp"
 
 #include <array>
@@ -19,8 +20,8 @@ namespace gt::mod::race {
 inline constexpr int kCars = 4;
 
 // The factors: of the race, then of each car, 0 being the player's.
-inline constexpr std::size_t kGravity = 0, kGameSpeed = 1, kCarFactors = 5;  // power, weight, grip, brakes, downforce
-constexpr std::size_t factor_of(int car, std::size_t which) { return 2 + static_cast<std::size_t>(car) * kCarFactors + which; }
+inline constexpr std::size_t kGravity = 0, kGameSpeed = 1, kStepsPerFrame = 2, kCarFactors = 5;  // power, weight, grip, brakes, downforce
+constexpr std::size_t factor_of(int car, std::size_t which) { return 3 + static_cast<std::size_t>(car) * kCarFactors + which; }
 inline constexpr std::size_t kFactors = factor_of(kCars, 0);
 using Physics = std::array<std::optional<float>, kFactors>;
 
@@ -28,6 +29,25 @@ using Physics = std::array<std::optional<float>, kFactors>;
 // last one has it, and the other gets it back when that one resets. Returns the mods it was taken from, a bit each.
 ModSet change_physics(int mod, const Physics& change);
 void reset_physics(int mod);
+
+// The settings of one car (0 the player's) that mod `mod` wants, beside the factors and by the same rules.
+ModSet change_settings(int mod, int car, const CarSettings& settings);
+// What the car drives with now, with all changes; and what its last step gave. Nothing without a car.
+CarSettings settings_of(int car);
+bool car_takes(int car, std::uint16_t key);
+std::optional<CarTelemetry> telemetry_of(int car);
+// The forces mod `mod` gives the player's tyres from the next step on, until it gives others or none: along the wheel and
+// to its right for each, in newtons.
+using TyreForces = std::array<std::array<float, 2>, 4>;
+void give_forces(int mod, const std::optional<TyreForces>& forces);
+// What a wheel of the player's car meets in the next step, for who works out its forces.
+struct WheelState {
+  float slip_ratio, slip_angle, roll_speed, side_speed, tread_speed, load, grip, camber, steer;
+  int surface;
+};
+std::optional<std::array<WheelState, 4>> wheels_of_player();
+std::uint32_t steps_done();         // since the cars were put on the grid
+float step_seconds(int car);        // how long its last step was
 
 int cars();  // on the course now, 0 outside a race
 int place_of(int car);  // its place in the game's own lists
@@ -44,6 +64,8 @@ bool started();      // the race has: its clock runs
 void push(int car, float x, float y, float z);
 // Puts a car on the middle of the track, standing, `distance` metres after the line.
 void place(int car, float distance);
+// The same at once, for the car on `slot` of the cars' `world`; `distance` on the lap.
+void put_down(std::uint32_t world, int slot, float distance);
 
 bool replaying();  // the race is over and is shown again
 bool online();     // against other players: nothing is changed then

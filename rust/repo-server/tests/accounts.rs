@@ -924,8 +924,13 @@ async fn deleting_an_account_does_not_lift_its_ban() {
     let owner = h.state.db.upsert_user("42", "admin", true, 0).unwrap().id;
     let banned = h.state.db.conn().query_row("SELECT id FROM users WHERE name = 'louis'", [], |r| r.get(0)).unwrap();
     h.state.db.set_banned(banned, true, owner, "", 0).unwrap();
+    // An upload it had begun goes with it.
+    let id: i64 = banned;
+    let begun = h.state.config.quarantine_dir.join(format!("part-{id}-1000-{}", "0".repeat(64)));
+    std::fs::write(&begun, b"a").unwrap();
     let gone = call(&h.base, "DELETE", "/account", Some(&token), Some(json!({"password": PASSWORD})), &[]).await;
     assert_eq!(gone.status, 200);
+    assert!(!begun.exists());
     let again = h.login("b-1", "100", "louis-gh").await;
     assert_eq!(told(&upload(&h, &again, "b-mod").await), is(403, "banned"));
 }

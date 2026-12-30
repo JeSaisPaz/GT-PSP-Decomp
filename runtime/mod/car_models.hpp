@@ -7,6 +7,7 @@
 #include "mod/tables/content.hpp"
 #include "vfs/vfs.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -40,6 +41,9 @@ const ge::CarMark* car_mark(std::uint32_t number);  // of a mark in the drawing 
 // has these numbers, so nothing but the picture probe (app/picture_probe.hpp) heeds them.
 inline bool g_tell_game_cars = false;
 inline constexpr std::uint32_t kGameCar = 0xfffffe, kGameCarEnd = 0xffffff;
+
+// The setting car_lighting, while the renderer that knows it draws: the game's own cars are marked for modern light.
+inline std::atomic<bool> g_modern_cars{false};
 
 // The game's side: GT_CAR_... of race_hooks.h.
 std::uint32_t car_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c);

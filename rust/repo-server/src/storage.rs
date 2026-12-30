@@ -1,6 +1,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::SystemTime;
 
 fn random_hex(bytes: usize) -> Result<String, String> {
     let mut buf = vec![0u8; bytes];
@@ -67,21 +70,73 @@ fn ensure_safe_parent(base: &Path, relative: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// An upload in quarantine. Its file goes when this does, however the request ends.
-pub struct Staged(PathBuf);
+/// An upload in quarantine. Its file goes when this does, however the request ends; only one in parts stays while the
+/// server stops, which goes on with it at the next start.
+pub struct Staged {
+    path: PathBuf,
+    stopping: Option<Arc<AtomicBool>>,
+}
 
 impl Staged {
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
     }
 }
 
 impl Drop for Staged {
     fn drop(&mut self) {
+        if self.stopping.as_ref().is_some_and(|stopping| stopping.load(Ordering::Relaxed)) {
+            return;
+        }
         // A stored upload is gone already; a file that cannot be deleted goes at the next start.
-        let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_file(&self.path);
     }
 }
+
+/// What has arrived of an upload in parts, one for each account. All about it stands in the name of its file,
+/// `part-<account>-<length of the whole>-<SHA-256 of the whole>`, so that it goes on after a restart.
+#[derive(Debug, Clone)]
+pub struct Part {
+    path: PathBuf,
+    pub user_id: i64,
+    pub total: u64,
+    pub received: u64,
+    /// Nothing was added for an hour.
+    pub idle: bool,
+    /// `None` from a program that cannot go on with it.
+    pub sha256: Option<String>,
+}
+
+impl Part {
+    fn read(entry: &fs::DirEntry) -> Option<Self> {
+        Self::read_at(entry, SystemTime::now())
+    }
+
+    fn read_at(entry: &fs::DirEntry, now: SystemTime) -> Option<Self> {
+        let name = entry.file_name().into_string().ok()?;
+        let [user_id, total, sha256] = name.strip_prefix("part-")?.split('-').collect::<Vec<_>>()[..] else { return None };
+        let meta = entry.metadata().ok()?;
+        let older = |at: std::io::Result<SystemTime>, seconds| {
+            at.is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age.as_secs() > seconds))
+        };
+        Some(Self {
+            // However lately: one begun two days ago would else hold its room by a byte an hour for ever.
+            idle: older(meta.modified(), 3600) || older(meta.created(), 48 * 3600),
+            path: entry.path(),
+            user_id: user_id.parse().ok()?,
+            total: total.parse().ok()?,
+            received: meta.len(),
+            sha256: (sha256 != NO_SHA256).then(|| sha256.to_string()),
+        })
+    }
+
+    /// The parts, all there, as an upload in quarantine.
+    pub fn staged(self, stopping: &Arc<AtomicBool>) -> Staged {
+        Staged { path: self.path, stopping: self.sha256.map(|_| Arc::clone(stopping)) }
+    }
+}
+
+const NO_SHA256: &str = "unknown";
 
 fn icon_path(package: &str) -> String {
     format!("{}.png", package.strip_suffix(".gtmod").unwrap_or(package))
@@ -122,37 +177,75 @@ impl Storage {
             .create_new(true)
             .open(&path)
             .map_err(|e| format!("quarantine open: {e}"))?;
-        Ok((Staged(path), file))
+        Ok((Staged { path, stopping: None }, file))
     }
 
-    /// Where the parts of one account's upload are put together. A new first part replaces what is there.
-    fn part_path(&self, user_id: i64) -> PathBuf {
-        self.quarantine.join(format!("part-{user_id}"))
+    /// Every upload in parts that is here.
+    pub fn parts(&self) -> Vec<Part> {
+        fs::read_dir(&self.quarantine).into_iter().flatten().flatten().filter_map(|entry| Part::read(&entry)).collect()
     }
 
-    /// The file a part that starts at `offset` goes behind, or how much of the upload is there instead.
-    pub fn part(&self, user_id: i64, offset: u64) -> Result<Result<File, u64>, String> {
-        let path = self.part_path(user_id);
+    pub fn part_of(&self, user_id: i64) -> Option<Part> {
+        self.parts().into_iter().find(|part| part.user_id == user_id)
+    }
+
+    /// The file a part goes into that starts at `offset`, or how much of that upload is there instead. A new first part
+    /// replaces whatever the account sent before.
+    pub fn open_part(
+        &self,
+        user_id: i64,
+        total: u64,
+        sha256: Option<&str>,
+        offset: u64,
+    ) -> Result<Result<(Part, File), u64>, String> {
         let failed = |e: std::io::Error| format!("quarantine part: {e}");
         if offset == 0 {
-            return Ok(Ok(File::create(path).map_err(failed)?));
+            self.drop_part(user_id);
+            let path = self.quarantine.join(format!("part-{user_id}-{total}-{}", sha256.unwrap_or(NO_SHA256)));
+            let file = OpenOptions::new().write(true).create_new(true).open(&path).map_err(failed)?;
+            let sha256 = sha256.map(str::to_string);
+            return Ok(Ok((Part { path, user_id, total, received: 0, idle: false, sha256 }, file)));
         }
-        let there = fs::metadata(&path).map_or(0, |meta| meta.len());
-        if there != offset {
-            return Ok(Err(there));
+        let part = self.part_of(user_id).filter(|part| part.total == total && part.sha256.as_deref() == sha256);
+        match part {
+            Some(part) if part.received == offset => {
+                let file = OpenOptions::new().append(true).open(&part.path).map_err(failed)?;
+                // It goes on: its room is its own again before the first byte arrives.
+                let _ = file.set_modified(SystemTime::now());
+                Ok(Ok((part, file)))
+            }
+            other => Ok(Err(other.map_or(0, |part| part.received))),
         }
-        Ok(Ok(OpenOptions::new().append(true).open(path).map_err(failed)?))
-    }
-
-    /// The parts, all there, as a staged upload.
-    pub fn whole(&self, user_id: i64) -> Result<Staged, String> {
-        let path = self.quarantine.join(format!("upload-{}.tmp", random_hex(16)?));
-        fs::rename(self.part_path(user_id), &path).map_err(|e| format!("quarantine part: {e}"))?;
-        Ok(Staged(path))
     }
 
     pub fn drop_part(&self, user_id: i64) {
-        let _ = fs::remove_file(self.part_path(user_id));
+        for part in self.parts().into_iter().filter(|part| part.user_id == user_id) {
+            let _ = fs::remove_file(part.path);
+        }
+    }
+
+    /// What a stopped server leaves in quarantine, but for the uploads that go on.
+    pub fn clear_quarantine(&self) -> Result<(), String> {
+        for entry in fs::read_dir(&self.quarantine).map_err(|e| format!("quarantine dir: {e}"))?.flatten() {
+            if Part::read(&entry).is_some_and(|part| part.sha256.is_some()) {
+                continue;
+            }
+            let path = entry.path();
+            let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+        }
+        Ok(())
+    }
+
+    /// How much is free where packages are kept and where they arrive, whichever is less.
+    pub fn free_bytes(&self) -> u64 {
+        let free = |dir: &Path| {
+            // Not knowing it is no reason to fill the disk.
+            fs4::available_space(dir).unwrap_or_else(|e| {
+                eprintln!("repo-server: cannot tell what is free on the disk of {}: {e}", dir.display());
+                0
+            })
+        };
+        free(&self.root).min(free(&self.quarantine))
     }
 
     /// Uploads in parts that nobody has added to for a day.
@@ -283,5 +376,28 @@ impl Storage {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One byte an hour must not hold its room for ever.
+    #[test]
+    fn a_part_begun_two_days_ago_is_idle_however_lately_it_was_added_to() {
+        let dir = std::env::temp_dir().join(format!("gt-part-age-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = File::create(dir.join("part-1-100-unknown")).unwrap();
+        let idle = |now: std::time::SystemTime| {
+            // Added to a moment ago, as `now` sees it.
+            file.set_modified(now - std::time::Duration::from_secs(60)).unwrap();
+            let entry = fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
+            Part::read_at(&entry, now).unwrap().idle
+        };
+        let now = std::time::SystemTime::now();
+        let day = std::time::Duration::from_secs(24 * 3600);
+        assert_eq!([idle(now + day), idle(now + 3 * day)], [false, true]);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

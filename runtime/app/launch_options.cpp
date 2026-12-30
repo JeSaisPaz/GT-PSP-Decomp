@@ -10,13 +10,16 @@
 #include "mod/save_store.hpp"
 #include "mod/script_mods.hpp"
 #include "mod/sound_packages.hpp"
+#include "mod/track_scenery.hpp"
 #include "mod/tables/content.hpp"
+#include "mod/tables/courses.hpp"
 #include "mod/engine_sound.hpp"
 #include "mod/tables/garage_park.hpp"
 #include "mod/tables/maker_names.hpp"
 #include "vfs/vol.hpp"
 
 #include <cstdio>
+#include <fstream>
 #include <memory>
 
 #include <cstdlib>
@@ -59,6 +62,43 @@ std::function<bool(const std::string &, std::vector<std::uint8_t> *)> disc_table
         const gt::vfs::VolEntry *entry = volume->find(path);
         return entry != nullptr && volume->read_entry(*entry, *file, *out);
     };
+}
+
+// The tracks seen at earlier starts of this preset.
+std::vector<gt::mod::tables::Course> known_courses() {
+    std::vector<gt::mod::tables::Course> known;
+    const auto &store = gt::save::mod_store();
+    for (const std::string &id : store.keys(gt::mod::tables::kCourseOwner)) {
+        gt::mod::tables::Course course;
+        if (const std::string *record = store.get(gt::mod::tables::kCourseOwner, id);
+            record && gt::mod::tables::course_from_record(id, *record, &course))
+            known.push_back(std::move(course));
+    }
+    return known;
+}
+
+// The files of the mods' tracks, each read when the game first asks for it.
+void add_course_files(const std::vector<gt::mod::tables::CourseFile> &files, std::vector<gt::vfs::Vfs::ModOverride> &out) {
+    for (const auto &file : files) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(file.source, error);
+        if (error || size > UINT32_MAX) continue;
+        gt::vfs::Vfs::ModOverride ov;
+        ov.path = file.path;
+        ov.size = static_cast<std::uint32_t>(size);
+        ov.make = [source = file.source, size] {
+            std::vector<std::uint8_t> bytes(size);
+            std::ifstream in(source, std::ios::binary);
+            if (!in.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size)))
+                gt::core::log_line("[mods] cannot read " + source.string());
+            return bytes;
+        };
+        out.push_back(std::move(ov));
+        // crs/<name>x is the pack of the course the game calls <name>. A time of day with a light of its own is drawn by
+        // our renderer; without one the pack holds all there is to see, and the game draws it.
+        if (std::filesystem::path light = file.source; !file.track.empty() && std::filesystem::exists(light.replace_extension(".light"), error))
+            gt::mod::set_track_scenery(file.path.substr(4, 4), {file.track, light, file.time});
+    }
 }
 
 } // namespace
@@ -146,6 +186,9 @@ bool parse_launch_args(int argc, char **argv, LaunchOptions *out, std::vector<ch
         } else if (flag == "--made-dir") {
             if (!value(&v)) return false;
             out->made_dir = v;
+        } else if (flag == "--tracks-dir") {
+            if (!value(&v)) return false;
+            out->tracks_dir = v;
         } else if (flag == "--psp-language") {
             if (!number(1u, 8u, &out->psp_language)) return false;
         } else if (flag == "--builtin") {
@@ -212,21 +255,30 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
     }
     if (options.parts && !options.mods_list.empty()) gt::mod::read_mods_list(options.mods_list);
     if (mods_active && options.profile.resolved_profile.empty()) g_vfs.add_override_dir("mods");
-    if (!options.profile.resolved_profile.empty()) {
+    const auto known = mods_active ? known_courses() : std::vector<gt::mod::tables::Course>{};
+    // A preset that has seen a track keeps its place in the tables, whether or not a mod is left.
+    if (!options.profile.resolved_profile.empty() || !known.empty()) {
         gt::mod::ModHostOptions host_options;
         host_options.schema_dir = "schemas/patches";
         host_options.read_base = disc_tables();
         host_options.made_dir = options.made_dir;
+        host_options.tracks_dir = options.tracks_dir;
+        host_options.known_courses = known;
         host_options.vanilla_save_root = scope.vanilla_save_dir();
         host_options.generated_root = scope.ms0_root().parent_path() / "generated";
         gt::mod::ModHost host;
-        if (!host.load_file(options.profile.resolved_profile, host_options, error)) {
+        if (options.profile.resolved_profile.empty() ? !host.load(gt::mod::Profile{}, host_options, error)
+                                                     : !host.load_file(options.profile.resolved_profile, host_options, error)) {
             *error = "mod profile: " + *error;
             return false;
         }
+        // A mod's track brings the library from the start, though the mod has no script: a saved course is mended and
+        // the track is put on the card before its race.
+        if (!host.courses().empty()) gt::mod::g_wake_parts = true;
         for (const auto &mod : host.profile().mods) {
             log_line("[mods] " + mod.id + " " + mod.version);
             gt::sound::packages()[mod.id] = mod.path;
+            if (!mod.converted.empty()) gt::sound::converted()[mod.id] = mod.converted;
             // No host runs the mod's hooks yet: say so instead of dropping them silently.
             if (!mod.script_patches.empty() || !mod.raw_hooks.empty())
                 log_line("[mods] " + mod.id + ": script patches and raw hooks are not run by this host");
@@ -235,9 +287,19 @@ bool mount_game(const LaunchOptions &options, const std::filesystem::path &memst
         auto replaced = gt::mod::find_replacements(host.profile().mods, log);
         gt::mod::replaced_pictures() = std::move(replaced.pictures);
         gt::mod::replace_sounds(replaced.sounds, log);
+        // The library sees to races on mods' tracks, also where no mod has a script.
+        for (const auto &course : host.courses()) gt::mod::g_wake_parts |= !course.folder.empty();
         auto extra = gt::mod::script_overrides(host.profile().mods, log, host_options.read_base, options.parts);
         gt::mod::add_car_pictures(host.merge().content.pictures, host_options.read_base, options.parts, extra, log);
         gt::mod::add_car_models(host.merge().content.models, extra);
+        add_course_files(host.merge().course_files, extra);
+        auto &store = gt::save::mod_store();
+        for (const auto &course : host.courses())
+            if (!store.set(gt::mod::tables::kCourseOwner, course.id, gt::mod::tables::course_record(course)))
+                log_line("[mods] track " + course.id + ": cannot be remembered beside the save");
+        // Before the game can write a save that names one.
+        if (!store.flush()) log_line("[mods] " + store.note);
+        gt::mod::tables::set_courses(host.courses());
         host.apply_to_vfs(g_vfs, std::move(extra));
         for (const auto &warning : host.merge().content.warnings) log_line("[mods] " + warning);
         gt::mod::set_mod_cars(host.merge().content.cars);

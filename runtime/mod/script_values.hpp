@@ -29,5 +29,7 @@ int running_mod(Engine& e);
 
 // Puts `value` into the result holder `out`; nil leaves it as it is, which is nil.
 void give_value(Engine& e, std::uint32_t out, const gt::mod::Value& value);
+// The same, in the objects of an earlier answer no script holds any more (gtts_host.hpp).
+void give_again(Engine& e, std::uint32_t out, gt::mod::Value value, gt::mod::KeptAnswer& kept);
 
 }  // namespace gt::pc

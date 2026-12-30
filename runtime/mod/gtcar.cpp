@@ -1,4 +1,5 @@
 #include "mod/gtcar.hpp"
+#include "mod/name_field.hpp"
 
 #include <array>
 #include <bit>
@@ -92,25 +93,6 @@ bool unit(const float* v) noexcept {
   return square >= 0.9801f && square <= 1.0201f;
 }
 
-// 1 to 63 bytes of UTF-8 without control characters, then zeros.
-bool name_ok(const char (&field)[64]) noexcept {
-  const auto at = [&](std::size_t i) { return i < 64 ? static_cast<unsigned char>(field[i]) : 0u; };
-  std::size_t i = 0;
-  while (i < 64 && at(i) != 0) {
-    const unsigned c = at(i);
-    const std::size_t more = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : 4;
-    if (more == 4 || c < 0x20 || c == 0x7f) return false;
-    for (std::size_t k = 1; k <= more; ++k)
-      if ((at(i + k) & 0xc0u) != 0x80u) return false;
-    const unsigned second = at(i + 1);
-    if ((c == 0xc2 && second < 0xa0) || (c == 0xe0 && second < 0xa0) || (c == 0xed && second > 0x9f) ||
-        (c == 0xf0 && second < 0x90) || (c == 0xf4 && second > 0x8f))
-      return false;
-    i += more + 1;
-  }
-  return i > 0 && i < 64 && std::all_of(field + i, field + 64, [](char c) { return c == 0; });
-}
-
 const char* check_pictures(std::span<const Picture> pictures, std::size_t blocks) noexcept {
   std::size_t next = 0;
   for (const Picture& p : pictures) {
@@ -194,7 +176,7 @@ const char* check_materials(const Car& car) noexcept {
       return "a material has a picture that is not there or not of the right format";
   }
   for (const Colour& c : car.colours) {
-    if (!name_ok(c.name_field)) return "a colour has no usable name";
+    if (!gt::mod::name_ok(c.name_field)) return "a colour has no usable name";
     if (!within(c.paint, 0.0f, 1.0f) || !within({&c.metallic, 1}, 0.0f, 1.0f) || !within(c.pearl, 0.0f, 1.0f) ||
         !within({&c.pearl_strength, 1}, 0.0f, 1.0f) || c.design > 1)
       return "a colour has numbers that cannot be";

@@ -27,6 +27,8 @@ add_library(gtmod_tables STATIC
   tables/xml_list.cpp
   tables/merge.cpp
   tables/content.cpp
+  tables/courses.cpp
+  tables/course_park.cpp
   tables/engine_files.cpp
   tables/garage_park.cpp
   tables/maker_names.cpp
@@ -40,6 +42,12 @@ foreach(_tbl_test specdb_codec xml_codec strdb_codec)
   target_compile_definitions(${_tbl_test}_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   add_test(NAME ${_tbl_test} COMMAND ${_tbl_test}_tests)
 endforeach()
+add_executable(course_tests tests/course_tests.cpp)
+target_link_libraries(course_tests PRIVATE gtmod_tables)
+add_test(NAME course_tests COMMAND course_tests)
+add_executable(track_rules_tests tests/track_rules_tests.cpp)
+target_include_directories(track_rules_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+add_test(NAME track_rules_tests COMMAND track_rules_tests)
 add_executable(garage_park_tests tests/garage_park_tests.cpp)
 target_link_libraries(garage_park_tests PRIVATE gtmod_tables)
 add_test(NAME garage_park_tests COMMAND garage_park_tests)
@@ -86,7 +94,7 @@ if(NOT WIN32)
   add_test(NAME save_store COMMAND save_store_tests)
 
   add_executable(host_identity_tests tests/host_identity_tests.cpp script_values.cpp api/gtts_host.cpp api/gtts_json.cpp
-    api/host_core.cpp api/host_save.cpp api/host_physics.cpp api/host_drive.cpp
+    api/host_core.cpp api/host_save.cpp api/host_physics.cpp api/host_drive.cpp api/car_numbers.cpp
     api/race_scene.cpp)  # weak functions stand for the others
   target_compile_features(host_identity_tests PRIVATE cxx_std_20)
   target_include_directories(host_identity_tests BEFORE PRIVATE tests/stubs)
@@ -121,6 +129,14 @@ if(GT_AVFORMAT_LIBRARY)
   set_tests_properties(music_fuzz PROPERTIES TIMEOUT 20)
 endif()
 
+# What mods read and change of a car's numbers.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")  # memory below 4 GiB
+  add_executable(car_numbers_tests tests/car_numbers_tests.cpp api/car_numbers.cpp)
+  target_compile_features(car_numbers_tests PRIVATE cxx_std_20)
+  target_include_directories(car_numbers_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+  add_test(NAME car_numbers COMMAND car_numbers_tests)
+endif()
+
 # The models of mods' cars (docs/gtcar-v1.md).
 add_executable(gtcar_tests tests/gtcar_tests.cpp gtcar.cpp)
 target_compile_features(gtcar_tests PRIVATE cxx_std_20)
@@ -128,6 +144,21 @@ target_include_directories(gtcar_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_definitions(gtcar_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(gtcar_tests PRIVATE ZLIB::ZLIB)
 add_test(NAME gtcar COMMAND gtcar_tests)
+
+# The race tracks of mods (docs/gttrack-v1.md).
+# The record boards of mods' tracks (runtime/mod/track_records.hpp).
+add_executable(track_records_tests tests/track_records_tests.cpp track_records.cpp)
+target_compile_features(track_records_tests PRIVATE cxx_std_20)
+target_include_directories(track_records_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_definitions(track_records_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(track_records_tests PRIVATE ZLIB::ZLIB)
+add_test(NAME track_records COMMAND track_records_tests)
+
+add_executable(gttrack_tests tests/gttrack_tests.cpp gttrack.cpp)
+target_compile_features(gttrack_tests PRIVATE cxx_std_20)
+target_include_directories(gttrack_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_definitions(gttrack_tests PRIVATE GT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+add_test(NAME gttrack COMMAND gttrack_tests)
 
 # B2: resolved profile loader + per-mod sandbox (runtime mod host tests).
 add_library(gt_mod_host STATIC

@@ -885,7 +885,7 @@ fn unit(vector: [f32; 3]) -> [f32; 3] {
     if length > 1e-20 { vector.map(|value| value / length) } else { [0.0; 3] }
 }
 
-fn linear_colour(text: &str, key: &str) -> Result<[f32; 4], Vec<Problem>> {
+pub(crate) fn linear_colour(text: &str, key: &str) -> Result<[f32; 4], Vec<Problem>> {
     let rgba = crate::car::colour(text)
         .ok_or_else(|| vec![car_problem("E_CAR_COLOUR", format!("'{text}' is not #rrggbb or #rrggbbaa."), key)])?;
     let mut linear = [0.0; 4];

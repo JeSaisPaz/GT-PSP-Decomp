@@ -1,0 +1,15 @@
+[package]
+name = "gttrack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "gt.track.v1: the race tracks of mods, written and checked (docs/gttrack-v1.md)"
+
+[dependencies]
+sha2 = "0.11.3"
+trackmake = { path = "../trackmake" }
+
+[dev-dependencies]
+bcdec_rs = "=0.2.1"
+libm = "0.2" # the same numbers on every system

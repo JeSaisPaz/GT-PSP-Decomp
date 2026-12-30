@@ -1,0 +1,7 @@
+id = "live-livery-of-mod"
+name = "Livery of a mod's car"
+version = "0.1.0"
+author = "GT Beyond live tests"
+game = "UCES01245@2.00"
+api = "^1.7"
+depends = ["live-own-car"]

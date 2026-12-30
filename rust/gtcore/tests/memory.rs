@@ -6,8 +6,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use gtcore::archive::{Limits, ZipInput, write_zip_atomic};
-use gtcore::package::unpack_file;
-use gtcore::scan::scan_package;
+use gtcore::package::{pack_dir, unpack_file};
+use gtcore::scan::{scan_mod_dir, scan_package};
+
+#[path = "../../gttrack/tests/common/mod.rs"]
+mod sample;
 
 struct Counting;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -63,6 +66,38 @@ fn answer_cost(dir: &Path, files: Vec<(String, Vec<u8>)>) -> (usize, usize) {
     (PEAK.load(Relaxed) - before, answer.len().max(stored.len()))
 }
 
+/// A ZIP archive that says it holds `count` empty files, without any.
+fn flood(count: u64) -> Vec<u8> {
+    let mut out = b"not a file".to_vec();
+    let start = out.len() as u64;
+    for n in 0..count {
+        let name = format!("{n:07}");
+        out.extend(0x0201_4b50u32.to_le_bytes());
+        out.extend([20, 0, 20, 0]);
+        out.extend([0; 20]);
+        out.extend((name.len() as u16).to_le_bytes());
+        out.extend([0; 16]);
+        out.extend(name.as_bytes());
+    }
+    let (end, size) = (out.len() as u64, out.len() as u64 - start);
+    out.extend(0x0606_4b50u32.to_le_bytes());
+    out.extend(44u64.to_le_bytes());
+    out.extend([45, 0, 45, 0]);
+    out.extend([0; 8]);
+    for field in [count, count, size, start] {
+        out.extend(field.to_le_bytes());
+    }
+    out.extend(0x0706_4b50u32.to_le_bytes());
+    out.extend([0; 4]);
+    out.extend(end.to_le_bytes());
+    out.extend(1u32.to_le_bytes());
+    out.extend(0x0605_4b50u32.to_le_bytes());
+    out.extend([0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]);
+    out.extend([0xff; 8]);
+    out.extend([0, 0]);
+    out
+}
+
 #[test]
 fn a_small_package_cannot_ask_for_much_memory() {
     let dir = std::env::temp_dir().join(format!("gtcore-memory-{}", std::process::id()));
@@ -101,6 +136,35 @@ fn a_small_package_cannot_ask_for_much_memory() {
         if peak > 128 * MIB || answer > 100_000 {
             wrong.push(format!("answer about {what}: {} MiB, {answer} bytes", peak / MIB));
         }
+    }
+
+    // A list of a million files, which alone would take a gigabyte.
+    let package = dir.join("flood.gtmod");
+    fs::write(&package, flood(1_000_000)).unwrap();
+    let before = LIVE.load(Relaxed);
+    PEAK.store(before, Relaxed);
+    let refused = !scan_package(&package).unwrap().ok && unpack_file(&package, &dir.join("flood")).is_err();
+    let peak = PEAK.load(Relaxed) - before;
+    if !refused || peak > 8 * MIB {
+        wrong.push(format!("a million files: {} MiB, refused: {refused}", peak / MIB));
+    }
+
+    // A track is read piece by piece.
+    let source = dir.join("track");
+    fs::create_dir_all(source.join("build/adc")).unwrap();
+    fs::create_dir_all(source.join("tracks")).unwrap();
+    fs::write(source.join("mod.toml"), format!("{}source = \"mine\"\n", MANIFEST.replace("^1", "^1.8"))).unwrap();
+    // Part of it does not get smaller in the package.
+    sample::write_large(&source.join("tracks/harbour.gttrack"), 300 << 20, 40 << 20, 1);
+    let before = LIVE.load(Relaxed);
+    PEAK.store(before, Relaxed);
+    let package = dir.join("track.gtmod");
+    pack_dir(&source, &package).unwrap();
+    let ok = scan_package(&package).unwrap().ok && scan_mod_dir(&source).unwrap().ok;
+    unpack_file(&package, &dir.join("track-out")).unwrap();
+    let peak = PEAK.load(Relaxed) - before;
+    if !ok || peak > 16 * MIB {
+        wrong.push(format!("a track of 300 MiB: {} MiB, accepted: {ok}", peak / MIB));
     }
 
     assert!(wrong.is_empty(), "{wrong:?}");

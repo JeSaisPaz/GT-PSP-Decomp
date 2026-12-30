@@ -36,6 +36,7 @@
 #include "mod/pictures.hpp"
 #include "mod/replace.hpp"
 #include "mod/script_mods.hpp"
+#include "mod/track_scenery.hpp"
 #include "app/car_portrait.hpp"
 #include "app/game_lock.hpp"
 #include "app/save_list_view.hpp"
@@ -490,6 +491,19 @@ static int play(int argc, char **argv)
                     .add = [gpu](std::shared_ptr<const gt::platform::CarModel> model, std::string &why) { return gpu->add_car(std::move(model), why); },
                     .drop = [gpu](std::uint32_t number) { gpu->drop_car(number); },
                 });
+                gt::mod::set_track_renderer({
+                    .set = [gpu](std::shared_ptr<const gt::platform::TrackModel> track) { gpu->set_track(std::move(track)); },
+                    .state = [gpu](std::string *why) { return gpu->track_state(why); },
+                    .refusal = [gpu](const gt::track::Table &table) { return gpu->track_refusal(table); },
+                });
+                // COURSE,FILE,TIME,LIGHT: this scenery for the course with these files ("m001"), to look at it.
+                if (const char *test = std::getenv("GT_TRACK_TEST")) {
+                    std::vector<std::string> part(1);
+                    for (const char *c = test; *c != 0; ++c)
+                        if (*c == ',') part.emplace_back();
+                        else part.back() += *c;
+                    if (part.size() == 4) gt::mod::set_track_scenery(part[0], {part[1], part[3], static_cast<std::uint32_t>(std::atoi(part[2].c_str()))});
+                }
                 // NAME=FILE: this model in place of a car of the game, by the name of its files ("*" for all), to look at it.
                 if (const char *test = std::getenv("GT_CAR_TEST")) {
                     const std::string_view text = test;
@@ -732,6 +746,7 @@ static int play(int argc, char **argv)
 #if GT_NATIVE_WINDOW
                 control->key = [](const std::string &name) { return gt::input_capture_press(name); };
 #endif
+                control->set = [&](const std::string &name, int value) { return pc_host.set(name, value); };
                 control->render = [&](bool on) { ge_engine->set_drawing(on); };
                 control->record_ge = [&](const std::string &path, std::uint32_t frames) {
                     recorder = std::make_unique<gt::ge::GeRecorder>(view, *ge_engine, path, frames);

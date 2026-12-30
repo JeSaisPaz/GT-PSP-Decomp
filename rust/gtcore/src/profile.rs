@@ -25,6 +25,9 @@ pub struct ResolvedMod {
     pub name: String,
     pub version: String,
     pub path: String,
+    /// Where the files converted from the player's disc image lie: a folder with `tracks/`, `pictures/`, `sounds/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converted: Option<String>,
     pub order: u32,
     #[serde(rename = "unsafe")]
     pub is_unsafe: bool,
@@ -61,6 +64,7 @@ pub(crate) fn mod_entry(manifest: &Manifest, order: u32, data_root: &str) -> Res
         name: manifest.name.clone(),
         version: manifest.version.clone(),
         path: manifest.root.replace('\\', "/"),
+        converted: manifest.converted.clone(),
         order,
         is_unsafe: manifest.effective_unsafe(),
         enhancement: manifest.enhancement,

@@ -1,7 +1,7 @@
 {
   "schema": "gtts.api.v1",
   "name": "gtts",
-  "apiVersion": "1.6.0",
+  "apiVersion": "1.8.0",
   "apiRange": "^1",
   "nativeTable": "gtts",
   "generatedBy": "tools/gtts/lib/gen.mjs",
@@ -5545,6 +5545,10 @@
           "when": "laps is not a whole number from 1 to 99"
         },
         {
+          "code": "invalid_argument",
+          "when": "the course does not take what is asked: more than one lap or a full lap on a track that goes from A to B, or a timeOfDay it does not have"
+        },
+        {
           "code": "invalid_time_limit",
           "when": "the time limit is not a whole number from 0 to 3600 seconds (0 for none)"
         },
@@ -5732,10 +5736,17 @@
               "doc": "The course, by its spec database label, such as autumn_ps2; r_autumn_ps2 is its reverse layout."
             },
             {
+              "name": "timeOfDay",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The time of day, by its id in CourseInfo.timesOfDay; the track's first when left out. Only tracks of mods have any."
+            },
+            {
               "name": "laps",
               "type": "int",
               "readonly": true,
-              "doc": "Laps, 1 to 99."
+              "doc": "Laps, 1 to 99; 1 only on a track of a mod that goes from A to B."
             },
             {
               "name": "opponents",
@@ -6025,6 +6036,25 @@
           ]
         },
         {
+          "name": "TimeOfDay",
+          "kind": "interface",
+          "doc": "A time of day a mod's track can be driven at.",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "readonly": true,
+              "doc": "What timeOfDay of a race takes."
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "readonly": true,
+              "doc": "Its name, in the player's language where the track has one."
+            }
+          ]
+        },
+        {
           "name": "CourseInfo",
           "kind": "interface",
           "doc": "A course of the game's course menu.",
@@ -6058,6 +6088,12 @@
               "type": "CourseSurface",
               "readonly": true,
               "doc": "What it is driven on."
+            },
+            {
+              "name": "timesOfDay",
+              "type": "TimeOfDay[]",
+              "readonly": true,
+              "doc": "The times of day of a mod's track, the one it has without a choice first; empty for the game's courses."
             }
           ]
         },
@@ -6149,6 +6185,13 @@
               "doc": "The course, by its spec database label, r_ and the label for its reverse layout."
             },
             {
+              "name": "timeOfDay",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The time of day, by its id in CourseInfo.timesOfDay; the track's first when left out. Only tracks of mods have any."
+            },
+            {
               "name": "carId",
               "type": "string",
               "readonly": true,
@@ -6211,6 +6254,13 @@
               "doc": "The course, by its spec database label, r_ and the label for its reverse layout."
             },
             {
+              "name": "timeOfDay",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The time of day, by its id in CourseInfo.timesOfDay; the track's first when left out. Only tracks of mods have any."
+            },
+            {
               "name": "carId",
               "type": "string",
               "readonly": true,
@@ -6222,7 +6272,7 @@
               "type": "boolean",
               "readonly": true,
               "optional": true,
-              "doc": "Points for whole laps, one after the other, instead of the course's drift section; false when left out."
+              "doc": "Points for whole laps, one after the other, instead of the course's drift section; false when left out. A track from A to B has no whole lap."
             },
             {
               "name": "timeLimitSeconds",
@@ -6316,6 +6366,13 @@
               "doc": "The course, by its spec database label, r_ and the label for its reverse layout."
             },
             {
+              "name": "timeOfDay",
+              "type": "string",
+              "readonly": true,
+              "optional": true,
+              "doc": "The time of day, by its id in CourseInfo.timesOfDay; the track's first when left out. Only tracks of mods have any."
+            },
+            {
               "name": "carId",
               "type": "string",
               "readonly": true,
@@ -6333,7 +6390,7 @@
               "type": "int",
               "readonly": true,
               "optional": true,
-              "doc": "1 to 99 laps, 1 when left out; not used with finishAt."
+              "doc": "1 to 99 laps, 1 when left out and 1 only on a track from A to B; not used with finishAt."
             },
             {
               "name": "startAt",
@@ -6702,6 +6759,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_laps",
             "invalid_time_limit",
             "invalid_start_type",
@@ -6798,6 +6856,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -6831,6 +6890,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -6864,6 +6924,7 @@
             "invalid_value",
             "invalid_setup",
             "invalid_course",
+            "invalid_argument",
             "invalid_time_limit",
             "invalid_assists",
             "invalid_car",
@@ -7718,7 +7779,7 @@
       "id": "gtts:physics",
       "key": "physics",
       "title": "Physics",
-      "description": "How the cars of a race drive: factors on the numbers the game itself calculates with, a push, and a place on the track. Everything ends when the race screen is left or the mod is switched off. A race with changed physics counts for no record and no ghost; its replay drives with the same physics. Not in races against other players.",
+      "description": "How the cars of a race drive: read what every wheel does, change the numbers the game itself calculates with, push a car or put it on the track. Everything ends when the race screen is left or the mod is switched off. A race with changed physics counts for no record and no ghost; its replay drives with the same physics. Not in races against other players.",
       "path": "live",
       "unsafe": false,
       "permissions": [],
@@ -7741,7 +7802,7 @@
         },
         {
           "code": "not_found",
-          "when": "there is no such car in this race"
+          "when": "there is no such car in this race; or the car has no such part, a differential of an axle that is not driven for example"
         }
       ],
       "types": [
@@ -7790,6 +7851,734 @@
               "readonly": true,
               "optional": true,
               "doc": "Factor from 0.1 to 10; 1 is normal. How much the air presses the car down; most road cars have none."
+            },
+            {
+              "name": "tyres",
+              "type": "TyreAxles",
+              "readonly": true,
+              "optional": true,
+              "doc": "The tyres in numbers."
+            },
+            {
+              "name": "suspension",
+              "type": "SuspensionAxles",
+              "readonly": true,
+              "optional": true,
+              "doc": "Springs, dampers and how the wheels stand."
+            },
+            {
+              "name": "differential",
+              "type": "Differentials",
+              "readonly": true,
+              "optional": true,
+              "doc": "How the engine's torque is shared out."
+            }
+          ]
+        },
+        {
+          "name": "TyreAxles",
+          "kind": "interface",
+          "doc": "The tyres of both axles.",
+          "fields": [
+            {
+              "name": "front",
+              "type": "TyreNumbers",
+              "optional": true,
+              "doc": "Of the front wheels."
+            },
+            {
+              "name": "rear",
+              "type": "TyreNumbers",
+              "optional": true,
+              "doc": "Of the rear wheels."
+            }
+          ]
+        },
+        {
+          "name": "TyreNumbers",
+          "kind": "interface",
+          "doc": "What a tyre can do. A curve is a list of 2 to 32 points [x, y], x rising; between two points the game takes the straight line, outside them the last one.",
+          "fields": [
+            {
+              "name": "grip",
+              "type": "float",
+              "optional": true,
+              "doc": "What everything the tyre holds is multiplied by; the game has 1 for most cars."
+            },
+            {
+              "name": "surfaces",
+              "type": "SurfaceGrips",
+              "optional": true,
+              "doc": "The grip on each surface."
+            },
+            {
+              "name": "road",
+              "type": "GroundCurves",
+              "optional": true,
+              "doc": "On tarmac, kerbs, paving, stone and wood."
+            },
+            {
+              "name": "loose",
+              "type": "GroundCurves",
+              "optional": true,
+              "doc": "On grass, sand, gravel, dirt, pebbles and beach."
+            },
+            {
+              "name": "water",
+              "type": "GroundCurves",
+              "optional": true,
+              "doc": "In water."
+            },
+            {
+              "name": "camberGrip",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "The share of the grip that is left, over how far the wheel leans against the road in degrees; below 0 the top leans in."
+            },
+            {
+              "name": "model",
+              "type": "TyreModel",
+              "optional": true,
+              "doc": "What works the forces out of slip and load: the curves of the game, or a formula."
+            }
+          ]
+        },
+        {
+          "name": "TyreModel",
+          "kind": "interface",
+          "doc": "Where a tyre's forces come from. kind \"game\" is the game's own curves and nothing else is needed; kind \"magic\" is Pacejka's Magic Formula, with long and lat. A force is grip * d * sin(c * atan(b * s - e * (b * s - atan(b * s)))), where grip is what the tyre holds by its load, surface and camber (surfaces, loadGrip, camberGrip and grip as set). Below 2 m/s the game's own forces act, up to 4 m/s a mix.",
+          "fields": [
+            {
+              "name": "kind",
+              "type": "string",
+              "doc": "\"magic\" or \"game\"."
+            },
+            {
+              "name": "long",
+              "type": "MagicCurve",
+              "optional": true,
+              "doc": "Along the wheel; s is (speed of the tread - speed of the wheel) / speed of the wheel."
+            },
+            {
+              "name": "lat",
+              "type": "MagicCurve",
+              "optional": true,
+              "doc": "Across the wheel; s is the tangent of the slip angle."
+            },
+            {
+              "name": "loadSensitivity",
+              "type": "float",
+              "optional": true,
+              "doc": "0 to 2; 0 when left out. The share of the grip lost when the load is twice that of the standing car, on top of loadGrip."
+            },
+            {
+              "name": "ellipse",
+              "type": "float",
+              "optional": true,
+              "doc": "0 to 1; 1 when left out. 1: both ways share one grip, an ellipse with the two d; 0: each holds as if alone."
+            },
+            {
+              "name": "relaxationLong",
+              "type": "float",
+              "optional": true,
+              "doc": "Metres rolled in which a force along the wheel builds up, 0 to 10; 0 when left out, at once."
+            },
+            {
+              "name": "relaxationLat",
+              "type": "float",
+              "optional": true,
+              "doc": "The same across the wheel; real tyres have 0.2 to 0.7."
+            }
+          ]
+        },
+        {
+          "name": "MagicCurve",
+          "kind": "interface",
+          "doc": "The four numbers of the formula.",
+          "fields": [
+            {
+              "name": "b",
+              "type": "float",
+              "doc": "Stiffness, 0.1 to 100. b * c * d is how steeply the force begins. A tyre too stiff for the length of a step is taken as stiff as that allows."
+            },
+            {
+              "name": "c",
+              "type": "float",
+              "doc": "Shape, 0.5 to 2: above 1 the force falls after its top."
+            },
+            {
+              "name": "d",
+              "type": "float",
+              "doc": "The top as a share of grip, 0 to 5."
+            },
+            {
+              "name": "e",
+              "type": "float",
+              "doc": "Curvature, -10 to 1: how the force goes on after the top."
+            }
+          ]
+        },
+        {
+          "name": "SurfaceGrips",
+          "kind": "interface",
+          "doc": "How many newtons a tyre holds for each newton of load.",
+          "fields": [
+            {
+              "name": "tarmac",
+              "type": "float",
+              "optional": true,
+              "doc": "On tarmac."
+            },
+            {
+              "name": "kerb",
+              "type": "float",
+              "optional": true,
+              "doc": "On kerbs."
+            },
+            {
+              "name": "grass",
+              "type": "float",
+              "optional": true,
+              "doc": "On grass."
+            },
+            {
+              "name": "sand",
+              "type": "float",
+              "optional": true,
+              "doc": "On sand."
+            },
+            {
+              "name": "gravel",
+              "type": "float",
+              "optional": true,
+              "doc": "On gravel."
+            },
+            {
+              "name": "dirt",
+              "type": "float",
+              "optional": true,
+              "doc": "On dirt."
+            },
+            {
+              "name": "water",
+              "type": "float",
+              "optional": true,
+              "doc": "On water."
+            },
+            {
+              "name": "snow",
+              "type": "float",
+              "optional": true,
+              "doc": "On snow."
+            }
+          ]
+        },
+        {
+          "name": "GroundCurves",
+          "kind": "interface",
+          "doc": "The curves of a tyre on one sort of ground. y is a share of what the tyre can hold.",
+          "fields": [
+            {
+              "name": "slipLat",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "The force sideways over the slip angle in degrees, 0 to 90. On loose ground and in water the game takes the speed sideways in its place: one degree is 0.154 m/s."
+            },
+            {
+              "name": "slipLong",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "The force along the wheel over the slip ratio, -1 (locked) to 1 (spinning). On loose ground and in water a ratio of 1 is 13.9 m/s of slip."
+            },
+            {
+              "name": "limit",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "What the tyre holds at most, both ways together, over how much it slides: 0 rolling, 1 sideways or locked; on loose ground 1 is 13.9 m/s. That it falls is the cliff after the top."
+            },
+            {
+              "name": "slide",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "What a sliding tyre rubs off against its way, over the same."
+            },
+            {
+              "name": "loadGrip",
+              "type": "float[][]",
+              "optional": true,
+              "doc": "The share of the grip that is left, over the load in newtons."
+            }
+          ]
+        },
+        {
+          "name": "SuspensionAxles",
+          "kind": "interface",
+          "doc": "The suspension of both axles.",
+          "fields": [
+            {
+              "name": "front",
+              "type": "SuspensionNumbers",
+              "optional": true,
+              "doc": "Of the front wheels."
+            },
+            {
+              "name": "rear",
+              "type": "SuspensionNumbers",
+              "optional": true,
+              "doc": "Of the rear wheels."
+            }
+          ]
+        },
+        {
+          "name": "SuspensionNumbers",
+          "kind": "interface",
+          "doc": "The numbers of one wheel's suspension, as they act at the wheel.",
+          "fields": [
+            {
+              "name": "spring",
+              "type": "float",
+              "optional": true,
+              "doc": "Newtons per metre, 1000 to 1000000. The car stands as high as before."
+            },
+            {
+              "name": "frequency",
+              "type": "float",
+              "optional": true,
+              "doc": "The spring in other words: how often a second the body would swing on it, 0.3 to 15. Change this one or spring."
+            },
+            {
+              "name": "damperBump",
+              "type": "DamperForces",
+              "optional": true,
+              "doc": "The damper while the wheel goes up."
+            },
+            {
+              "name": "damperRebound",
+              "type": "DamperForces",
+              "optional": true,
+              "doc": "The damper while the wheel goes down."
+            },
+            {
+              "name": "dampingRatio",
+              "type": "float",
+              "optional": true,
+              "doc": "The dampers in other words, 0 to 5: 1 lets the body come to rest without swinging. Change this one or the dampers."
+            },
+            {
+              "name": "antiRoll",
+              "type": "float",
+              "optional": true,
+              "doc": "The stabiliser: newtons per metre between left and right."
+            },
+            {
+              "name": "rideHeight",
+              "type": "float",
+              "optional": true,
+              "doc": "Metres between floor and road, 0.03 to 0.5."
+            },
+            {
+              "name": "travelBump",
+              "type": "float",
+              "optional": true,
+              "doc": "Metres the wheel can go up from where the car rests, never more than rideHeight."
+            },
+            {
+              "name": "travelRebound",
+              "type": "float",
+              "optional": true,
+              "doc": "Metres it can go down from there."
+            },
+            {
+              "name": "bumpStop",
+              "type": "float",
+              "optional": true,
+              "doc": "The rubber at the end of the way: newtons per square metre."
+            },
+            {
+              "name": "bumpStopStart",
+              "type": "float",
+              "optional": true,
+              "doc": "Metres up from the rest where the rubber begins."
+            },
+            {
+              "name": "bumpStopDamper",
+              "type": "float",
+              "optional": true,
+              "doc": "Newtons for each metre per second while the rubber is pressed."
+            },
+            {
+              "name": "camber",
+              "type": "float",
+              "optional": true,
+              "doc": "Degrees at rest; below 0 the top of the wheel leans in."
+            },
+            {
+              "name": "camberGain",
+              "type": "float",
+              "optional": true,
+              "doc": "Degrees of camber for each metre the wheel goes up."
+            },
+            {
+              "name": "toe",
+              "type": "float",
+              "optional": true,
+              "doc": "Degrees; above 0 the wheels point inwards."
+            }
+          ]
+        },
+        {
+          "name": "DamperForces",
+          "kind": "interface",
+          "doc": "A damper by its force at two speeds. fast is 3.17 to 9.9 times slow; or both 0.",
+          "fields": [
+            {
+              "name": "slow",
+              "type": "float",
+              "optional": true,
+              "doc": "Newtons at 0.1 m/s."
+            },
+            {
+              "name": "fast",
+              "type": "float",
+              "optional": true,
+              "doc": "Newtons at 1 m/s; the game reckons no more for a faster wheel."
+            }
+          ]
+        },
+        {
+          "name": "Differentials",
+          "kind": "interface",
+          "doc": "The differentials of the driven axles, and of the centre with four driven wheels.",
+          "fields": [
+            {
+              "name": "front",
+              "type": "DifferentialNumbers",
+              "optional": true,
+              "doc": "Not there when the front wheels are not driven."
+            },
+            {
+              "name": "rear",
+              "type": "DifferentialNumbers",
+              "optional": true,
+              "doc": "Not there when the rear wheels are not driven."
+            },
+            {
+              "name": "centre",
+              "type": "CentreNumbers",
+              "optional": true,
+              "doc": "Not there with two driven wheels."
+            }
+          ]
+        },
+        {
+          "name": "DifferentialNumbers",
+          "kind": "interface",
+          "doc": "A differential with limited slip. An open one has 0 for all three; it becomes a limited one when you change them.",
+          "fields": [
+            {
+              "name": "preload",
+              "type": "float",
+              "optional": true,
+              "doc": "Newton metres it always passes from the faster wheel to the slower one, 0 to 10000."
+            },
+            {
+              "name": "accel",
+              "type": "float",
+              "optional": true,
+              "doc": "The share of the axle's torque it can pass on the gas, 0 to 1."
+            },
+            {
+              "name": "decel",
+              "type": "float",
+              "optional": true,
+              "doc": "The same off the gas."
+            }
+          ]
+        },
+        {
+          "name": "CentreNumbers",
+          "kind": "interface",
+          "doc": "What joins the axles. A car has one of the two at most.",
+          "fields": [
+            {
+              "name": "torqueSplit",
+              "type": "float",
+              "optional": true,
+              "doc": "The share of the engine's torque at the front axle, 0 to 0.9."
+            },
+            {
+              "name": "coupling",
+              "type": "float",
+              "optional": true,
+              "doc": "Newton metres for each rad/s one axle is faster, 0 to 1000."
+            }
+          ]
+        },
+        {
+          "name": "CarTelemetry",
+          "kind": "interface",
+          "doc": "What the last step of a car gave, in SI units; angles are in degrees. To the right, up and forwards are above 0.",
+          "fields": [
+            {
+              "name": "step",
+              "type": "int",
+              "readonly": true,
+              "doc": "Steps since the cars were put on the grid."
+            },
+            {
+              "name": "stepSeconds",
+              "type": "float",
+              "readonly": true,
+              "doc": "How long the last one was; a normal one is 0.016683 s."
+            },
+            {
+              "name": "velocity",
+              "type": "float[]",
+              "readonly": true,
+              "doc": "[x, y, z] in m/s, the axes of the car's position; y is up."
+            },
+            {
+              "name": "speed",
+              "type": "float",
+              "readonly": true,
+              "doc": "m/s."
+            },
+            {
+              "name": "yawRate",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees a second it turns; to the right above 0."
+            },
+            {
+              "name": "roll",
+              "type": "float",
+              "readonly": true,
+              "doc": "Leaning to the right above 0."
+            },
+            {
+              "name": "pitch",
+              "type": "float",
+              "readonly": true,
+              "doc": "Nose up above 0."
+            },
+            {
+              "name": "gLong",
+              "type": "float",
+              "readonly": true,
+              "doc": "Forwards, in g (9.8 m/s2)."
+            },
+            {
+              "name": "gLat",
+              "type": "float",
+              "readonly": true,
+              "doc": "To the right, in g."
+            },
+            {
+              "name": "gUp",
+              "type": "float",
+              "readonly": true,
+              "doc": "Upwards, in g; 0 on level ground."
+            },
+            {
+              "name": "throttle",
+              "type": "float",
+              "readonly": true,
+              "doc": "0 to 1, after the game's own help."
+            },
+            {
+              "name": "brake",
+              "type": "float",
+              "readonly": true,
+              "doc": "0 to 1."
+            },
+            {
+              "name": "handBrake",
+              "type": "float",
+              "readonly": true,
+              "doc": "0 to 1."
+            },
+            {
+              "name": "steering",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees the front wheels are turned."
+            },
+            {
+              "name": "gear",
+              "type": "int",
+              "readonly": true,
+              "doc": "1 for the first, 0 is reverse."
+            },
+            {
+              "name": "rpm",
+              "type": "float",
+              "readonly": true,
+              "doc": "Engine speed."
+            },
+            {
+              "name": "engineTorque",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres of the engine."
+            },
+            {
+              "name": "clutch",
+              "type": "float",
+              "readonly": true,
+              "doc": "0 open, 0.5 slipping, 1 closed."
+            },
+            {
+              "name": "fuel",
+              "type": "float",
+              "readonly": true,
+              "doc": "Litres."
+            },
+            {
+              "name": "mass",
+              "type": "float",
+              "readonly": true,
+              "doc": "Kilograms, fuel included."
+            },
+            {
+              "name": "wheels",
+              "type": "WheelTelemetry[]",
+              "readonly": true,
+              "doc": "Front left, front right, rear left, rear right."
+            },
+            {
+              "name": "diffFront",
+              "type": "DifferentialTelemetry",
+              "readonly": true,
+              "optional": true,
+              "doc": "Of the front axle, when it is driven."
+            },
+            {
+              "name": "diffRear",
+              "type": "DifferentialTelemetry",
+              "readonly": true,
+              "optional": true,
+              "doc": "Of the rear axle, when it is driven."
+            }
+          ]
+        },
+        {
+          "name": "WheelTelemetry",
+          "kind": "interface",
+          "doc": "One wheel.",
+          "fields": [
+            {
+              "name": "slipRatio",
+              "type": "float",
+              "readonly": true,
+              "doc": "-1 locked, 0 rolling, 1 spinning on the spot."
+            },
+            {
+              "name": "slipAngle",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees between where the wheel points and where it goes; above 0 it pushes the car to the right."
+            },
+            {
+              "name": "wheelLoad",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons on the road."
+            },
+            {
+              "name": "forceLong",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons along the wheel, forwards above 0."
+            },
+            {
+              "name": "forceLat",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons across the wheel, to the right above 0."
+            },
+            {
+              "name": "grip",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons it could hold in this step."
+            },
+            {
+              "name": "used",
+              "type": "float",
+              "readonly": true,
+              "doc": "How much of that was asked for: 1 is all, and above 1 it slides."
+            },
+            {
+              "name": "spin",
+              "type": "float",
+              "readonly": true,
+              "doc": "rad/s."
+            },
+            {
+              "name": "driveTorque",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres from the engine."
+            },
+            {
+              "name": "brakeTorque",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres the brake can hold it with."
+            },
+            {
+              "name": "compression",
+              "type": "float",
+              "readonly": true,
+              "doc": "Metres the spring is pressed together."
+            },
+            {
+              "name": "compressionSpeed",
+              "type": "float",
+              "readonly": true,
+              "doc": "m/s; pressed further above 0."
+            },
+            {
+              "name": "springForce",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons, upwards above 0."
+            },
+            {
+              "name": "damperForce",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons, upwards above 0."
+            },
+            {
+              "name": "camber",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees against the car; below 0 the top leans in."
+            },
+            {
+              "name": "steering",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees it is turned, toe included."
+            },
+            {
+              "name": "dirt",
+              "type": "float",
+              "readonly": true,
+              "doc": "0 clean to 1: dirt on the tyre takes grip away until it is rolled off."
+            },
+            {
+              "name": "surface",
+              "type": "string",
+              "readonly": true,
+              "doc": "tarmac, kerb, grass, sand, gravel, dirt, water, stone, wood, pavement, pebbles, beach, snow or other."
+            },
+            {
+              "name": "onGround",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Whether it touches the road."
             }
           ]
         },
@@ -7813,11 +8602,133 @@
               "doc": "Factor from 0.1 to 10; 1 is normal. How fast the race runs, its clock included; 0.5 is slow motion."
             },
             {
+              "name": "stepsPerFrame",
+              "type": "int",
+              "readonly": true,
+              "optional": true,
+              "doc": "1 to 8; 1 is normal. How many steps the race takes in each frame, each that much shorter: the same second in finer steps, for stiff springs and tyres. Each costs as much as the one before."
+            },
+            {
               "name": "cars",
               "type": "CarPhysics[]",
               "readonly": true,
               "optional": true,
               "doc": "Per car."
+            }
+          ]
+        },
+        {
+          "name": "DifferentialTelemetry",
+          "kind": "interface",
+          "doc": "A differential in the last step.",
+          "fields": [
+            {
+              "name": "locked",
+              "type": "boolean",
+              "readonly": true,
+              "doc": "Whether both wheels turn as one."
+            },
+            {
+              "name": "lockTorque",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres it could pass from one wheel to the other."
+            },
+            {
+              "name": "left",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres at the left wheel."
+            },
+            {
+              "name": "right",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newton metres at the right wheel."
+            }
+          ]
+        },
+        {
+          "name": "WheelState",
+          "kind": "interface",
+          "doc": "What a wheel of the player's car meets in the next step.",
+          "fields": [
+            {
+              "name": "slipRatio",
+              "type": "float",
+              "readonly": true,
+              "doc": "(speed of the tread - speed of the wheel) / speed of the wheel, which counts as 3 m/s at least."
+            },
+            {
+              "name": "slipAngle",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees; above 0 a tyre pushes the car to the right."
+            },
+            {
+              "name": "rollSpeed",
+              "type": "float",
+              "readonly": true,
+              "doc": "m/s of the wheel over the road, along it."
+            },
+            {
+              "name": "sideSpeed",
+              "type": "float",
+              "readonly": true,
+              "doc": "m/s of the wheel over the road, to its right."
+            },
+            {
+              "name": "treadSpeed",
+              "type": "float",
+              "readonly": true,
+              "doc": "m/s of the tread."
+            },
+            {
+              "name": "wheelLoad",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons on the road."
+            },
+            {
+              "name": "grip",
+              "type": "float",
+              "readonly": true,
+              "doc": "Newtons the game says the tyre holds, by load, surface and camber."
+            },
+            {
+              "name": "camber",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees against the car; below 0 the top leans in."
+            },
+            {
+              "name": "steering",
+              "type": "float",
+              "readonly": true,
+              "doc": "Degrees it is turned, toe included."
+            },
+            {
+              "name": "surface",
+              "type": "string",
+              "readonly": true,
+              "doc": "As in WheelTelemetry."
+            }
+          ]
+        },
+        {
+          "name": "WheelForce",
+          "kind": "interface",
+          "doc": "The force of a tyre on the car, in newtons.",
+          "fields": [
+            {
+              "name": "long",
+              "type": "float",
+              "doc": "Along the wheel, forwards above 0."
+            },
+            {
+              "name": "lat",
+              "type": "float",
+              "doc": "Across the wheel, to its right above 0."
             }
           ]
         }
@@ -7826,13 +8737,13 @@
         {
           "name": "setPhysics",
           "summary": "Change how the cars drive.",
-          "description": "Holds at once and until the race screen is left, also when the race is restarted. Call it from race_start or later. Where two mods set the same factor the last one has it; when it resets, the other has it again. In a replay only gameSpeed can change.",
+          "description": "Holds at once and until the race screen is left, also when the race is restarted. Call it from race_start or later, as often as once a frame. Where two mods set the same thing the last one has it; when it resets, the other has it again. A number that is what the car has already changes nothing. A car its numbers throw off (no place or speed a car can have) goes on with the game's own numbers, and the log says so. In a replay only gameSpeed can change.",
           "path": "live",
           "params": [
             {
               "name": "spec",
               "type": "PhysicsSpec",
-              "doc": "The factors."
+              "doc": "The factors and numbers."
             }
           ],
           "returns": {
@@ -7843,7 +8754,8 @@
           "errors": [
             "invalid_value",
             "unavailable",
-            "wrong_place"
+            "wrong_place",
+            "not_found"
           ],
           "native": "gtts_physics_setPhysics",
           "example": "gtts/lib/examples/physics/setPhysics.ts"
@@ -7936,6 +8848,83 @@
           ],
           "native": "gtts_physics_place",
           "example": "gtts/lib/examples/physics/place.ts"
+        },
+        {
+          "name": "telemetry",
+          "summary": "Read what a car and its wheels do.",
+          "description": "What the last step of the race gave, in a race or a replay. Changes nothing, and the race counts as any other. Cheap enough for all cars in every frame. The object is yours: what you keep of it stays as it is.",
+          "path": "live",
+          "params": [
+            {
+              "name": "car",
+              "type": "int",
+              "doc": "0 for the player, 1 to 3 for the others."
+            }
+          ],
+          "returns": {
+            "type": "CarTelemetry",
+            "doc": "The car after its last step."
+          },
+          "resultType": "PhysicsResult<CarTelemetry>",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place",
+            "not_found"
+          ],
+          "native": "gtts_physics_telemetry",
+          "example": "gtts/lib/examples/physics/telemetry.ts"
+        },
+        {
+          "name": "carSetup",
+          "summary": "Read the numbers a car drives with.",
+          "description": "All of them as they are now, with what mods have changed, in the shape setPhysics takes: change one and give the whole back. The factors (power, weight, grip...) are not in it. What this car does not have is not there. Changes nothing.",
+          "path": "live",
+          "params": [
+            {
+              "name": "car",
+              "type": "int",
+              "doc": "0 for the player, 1 to 3 for the others."
+            }
+          ],
+          "returns": {
+            "type": "CarPhysics",
+            "doc": "The car's numbers."
+          },
+          "resultType": "PhysicsResult<CarPhysics>",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place",
+            "not_found"
+          ],
+          "native": "gtts_physics_carSetup",
+          "example": "gtts/lib/examples/physics/carSetup.ts"
+        },
+        {
+          "name": "setTyreForces",
+          "summary": "Work out the forces of the player's tyres yourself.",
+          "description": "Your function is called once a frame while the race is driven, with what the four wheels meet, and gives the force of each; they act in the steps of that frame in place of the game's. Nil lets the game's act in this frame. Below 2 m/s the game's own act, up to 4 m/s a mix. The forces are kept with the race, so its replay drives the same without your function. It holds until the race screen is left, setTyreForces(null) or resetPhysics. The time it takes counts like that of any function of the mod.",
+          "path": "live",
+          "params": [
+            {
+              "name": "forces",
+              "type": "((wheels: WheelState[]) => WheelForce[] | nil) | nil",
+              "doc": "Front left, front right, rear left, rear right, both ways. Nil: the game's own again."
+            }
+          ],
+          "returns": {
+            "type": "nil",
+            "doc": "Nil when the function holds."
+          },
+          "resultType": "PhysicsResult<nil>",
+          "errors": [
+            "invalid_value",
+            "unavailable",
+            "wrong_place"
+          ],
+          "native": "gtts_physics_setTyreForces",
+          "example": "gtts/lib/examples/physics/setTyreForces.ts"
         }
       ]
     },
@@ -8728,8 +9717,8 @@
         },
         {
           "name": "addCar",
-          "summary": "A new car: a car of the game under a new id and name, with its own values.",
-          "description": "The new car has the models, sounds, colours and pictures of the car it is like, its own name, brand, price, year and table values. It is bought, driven and tuned like any car. When the mod is removed, a player's car of it is hidden everywhere and kept in the save; it comes back with the mod. The id names the car for good: saves know it by this id and the mod's.",
+          "summary": "A new car: a car of the game or of another mod under a new id and name, with its own values.",
+          "description": "The new car has the models, sounds, colours and pictures of the car it is like, its own name, brand, price, year and table values. It is bought, driven and tuned like any car. What it takes from a car of another mod it takes anew at every start, so it goes along when that mod changes; without that mod it is not in the game. When the mod is removed, a player's car of it is hidden everywhere and kept in the save; it comes back with the mod. The id names the car for good: saves know it by this id and the mod's.",
           "path": "build",
           "params": [
             {
@@ -8740,7 +9729,7 @@
             {
               "name": "like",
               "type": "string",
-              "doc": "A car of the game, by its id."
+              "doc": "A car of the game by its id, or a car of another mod as \"<mod id>:<car id>\". That mod has to stand in depends in mod.toml, which then needs api = \"^1.7\"."
             },
             {
               "name": "change",

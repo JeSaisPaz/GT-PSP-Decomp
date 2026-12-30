@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Limits, validate_entry_name};
 use crate::manifest::{is_valid_mod_id, steers_text};
-use crate::{CoreError, Manifest, Result, picture, scan, sha256_hex, sound};
+use crate::{CoreError, Manifest, Result, mod_cars, picture, scan, sha256_hex, sound};
 
 pub const SCHEMA: &str = "gt.livery.v1";
 pub const FOLDER: &str = "liveries/";
@@ -22,7 +22,7 @@ pub const MAX_LIVERIES: usize = 100;
 pub const MAX_LAYERS: usize = 64;
 const MAX_FILE_BYTES: usize = 256 << 10;
 /// The library's version of the first GT Beyond that paints liveries.
-const SINCE: (u64, u64) = (1, 6);
+pub const SINCE: (u64, u64) = (1, 6);
 /// Metres.
 const FARTHEST: f64 = 1000.0;
 const SMALLEST: f64 = 0.0001;
@@ -336,7 +336,7 @@ impl Livery {
 
     /// The mod its car is of, and the car's id there.
     pub fn of_mod(&self) -> Option<(&str, &str)> {
-        self.car.split_once(':')
+        mod_cars::of_mod(&self.car)
     }
 
     fn flaw(&self) -> Option<(String, String)> {
@@ -420,8 +420,10 @@ impl Gathered {
             let message = format!("a mod has at most {MAX_LIVERIES} liveries");
             return (good, vec![(FOLDER.into(), CoreError::new(E_LIVERY, message))]);
         }
-        if !manifest.asks_for(SINCE) {
-            let message = format!("mod.toml: a mod with a livery needs api = \"^{}.{}\", so that an older GT Beyond says why it cannot use it", SINCE.0, SINCE.1);
+        let of_mods = self.liveries.iter().any(|(_, livery)| livery.as_ref().is_ok_and(|livery| livery.of_mod().is_some()));
+        let (what, since) = if of_mods { ("a livery for a car of another mod", mod_cars::SINCE) } else { ("a livery", SINCE) };
+        if !manifest.asks_for(since) {
+            let message = format!("mod.toml: a mod with {what} needs api = \"^{}.{}\", so that an older GT Beyond says why it cannot use it", since.0, since.1);
             wrong.push(("mod.toml".into(), CoreError::new(E_LIVERY, message)));
         }
         // A folder gives its files in any order.

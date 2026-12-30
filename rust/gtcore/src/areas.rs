@@ -9,9 +9,9 @@ use std::path::Path;
 use crate::{picture, sound, texts};
 
 /// Every area, in the order it is shown.
-pub const AREAS: [&str; 15] = [
-    "races", "menus", "race_display", "cars", "career", "physics", "camera", "sound", "storage", "livery", "pictures",
-    "sounds", "texts", "tables", "files",
+pub const AREAS: [&str; 16] = [
+    "races", "menus", "race_display", "cars", "career", "physics", "camera", "sound", "storage", "tracks", "livery",
+    "pictures", "sounds", "texts", "tables", "files",
 ];
 
 /// The library's modules that change something a player notices.
@@ -30,7 +30,7 @@ const MODULES: [(&str, &str); 10] = [
 
 /// Their functions that only read, by the names of `docs/specs/2026-12-26-gtts-1.1.d.ts`. A function that is not
 /// listed here counts.
-const READS: [&str; 26] = [
+const READS: [&str; 28] = [
     "gameplay::opponents", "gameplay::race", "gameplay::car", "gameplay::courses",
     "ui::text", "ui::language", "ui::menuTiles",
     "cars::currentCar", "cars::carSpec", "cars::carPrice", "cars::cars", "cars::makers", "cars::colours",
@@ -38,11 +38,12 @@ const READS: [&str; 26] = [
     "career::credits", "career::day", "career::today", "career::history", "career::statistics", "career::playerName",
     "career::challenge", "career::record", "career::standing",
     "sound::tracks",
+    "physics::telemetry", "physics::carSetup",
 ];
 
 /// Raised whenever the rules of this file would name other areas for the same files, so that the Workshop's server
 /// lists its stored mods again.
-pub const RULES: u32 = 4;
+pub const RULES: u32 = 5;
 
 /// What the argument of a function can reach into other areas, whatever the script shows of it: the race may come
 /// from a text, from the storage or from another mod, and then no field of it is named in the script.
@@ -117,6 +118,7 @@ pub fn add_file(path: &str, bytes: &[u8], found: &mut BTreeSet<&'static str>) {
         Some("pictures") => picture::stem(&path).or_else(|| picture::replace_stem(&path)).map(|_| "pictures"),
         Some("sounds") => sound::file_name(&path).or_else(|| sound::replace_file_name(&path)).or_else(|| sound::engine_name(&path)).map(|_| "sounds"),
         Some("cars") => path.ends_with(".gtcar").then_some("cars"),
+        Some("tracks") => path.ends_with(".gttrack").then_some("tracks"),
         Some("liveries") => path.ends_with(".toml").then_some("livery"),
         Some("texts") => texts::stem(&path).map(|_| "texts"),
         _ => None,
@@ -178,8 +180,9 @@ mod tests {
 
     #[test]
     fn what_changes_something_counts_and_what_only_reads_does_not() {
-        let reads = script(&["gtts:career", "gtts:career::credits", "gtts:ui::text", "gtts:gameplay::car", "gtts:events::on"]);
+        let reads = script(&["gtts:career", "gtts:career::credits", "gtts:ui::text", "gtts:gameplay::car", "gtts:events::on", "gtts:physics::telemetry", "gtts:physics::carSetup"]);
         assert_eq!(areas(&[("build/adc/scripts/main.adc", reads)]), [""; 0]);
+        assert_eq!(areas(&[("build/adc/scripts/main.adc", script(&["gtts:physics::setTyreForces"]))]), ["physics"]);
         let changes = script(&["gtts:physics::setPhysics", "gtts:career::addCredits", "gtts:career::addCar", "gtts:scene::setScene"]);
         assert_eq!(areas(&[("build/adc/scripts/main.adc", changes)]), ["cars", "career", "physics", "camera"]);
     }
@@ -207,6 +210,7 @@ mod tests {
             ("pictures/a.png", Vec::new()),
             ("Sounds/a.ogg", Vec::new()),
             ("cars/a.gtcar", Vec::new()),
+            ("tracks/harbour.gttrack", Vec::new()),
             ("Liveries/a.toml", Vec::new()),
             ("texts/en.json", Vec::new()),
             ("build/patches/patches.json", Vec::new()),
@@ -214,7 +218,7 @@ mod tests {
             ("icon.png", Vec::new()),
             ("scripts/main.ts", b"gtts:physics::setPhysics".to_vec()),
         ];
-        assert_eq!(areas(&files), ["cars", "livery", "pictures", "sounds", "texts", "tables", "files"]);
+        assert_eq!(areas(&files), ["cars", "tracks", "livery", "pictures", "sounds", "texts", "tables", "files"]);
     }
 
     #[test]

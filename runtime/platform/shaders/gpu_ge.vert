@@ -1,7 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 // GE vertex processing (runtime/ge/vertex.cpp) on the raw vertices of a display list. With READY the
-// vertices come transformed from the CPU: sprites, lines, and skinned or morphed meshes.
+// vertices come transformed from the CPU: sprites, lines, and skinned or morphed meshes. With CAR they are lit in gpu_ge.frag.
 #include "gpu_ge_draw.glsl"
 #ifdef READY
 layout(location = 0) in vec4 in_pos;     // homogeneous, 480x272 screen
@@ -17,6 +17,11 @@ layout(location = 1) flat out vec4 v_flat;
 layout(location = 2) out vec4 v_uvqf;
 layout(location = 3) flat out ivec2 v_level;
 layout(location = 4) flat out vec4 v_part;  // of the texture a 2D image shows: first and last u, v; empty in 3D
+#ifdef CAR
+layout(location = 5) out vec3 v_place;   // from the camera, metres
+layout(location = 6) out vec3 v_normal;  // 0 where the mesh has none
+layout(location = 7) out vec2 v_shine;   // how much is mirrored, 1 all of it; the second 1 where anything is
+#endif
 out gl_PerVertex { vec4 gl_Position; float gl_PointSize; float gl_ClipDistance[1]; };
 
 ivec2 level_of(uint v) { return ivec2(v & 3u, int(v << 22) >> 24); }
@@ -70,9 +75,11 @@ vec4 lit(const GeDraw d, vec4 vertex, vec3 pos, vec3 normal) {
     const vec4 amb = (update & 1u) != 0u ? vertex : d.mat_amb;
     const vec3 dif = (update & 2u) != 0u ? vertex.rgb : d.mat_dif.rgb, spec = (update & 4u) != 0u ? vertex.rgb : d.mat_spec.rgb;
     vec3 c = d.emissive.rgb + amb.rgb * d.ambient.rgb;
+    const float sun = (d.vertex.w & kVertexShade) != 0u ? sun_left(d, pos, normal) : 1.0;  // the first light is it
     for (int i = 0; i < 4; ++i) {
-        const Light l = d.light[i];
+        Light l = d.light[i];
         if (l.dif.w == 0.0) continue;
+        if (i == 0) l.dif.rgb *= sun, l.spec.rgb *= sun;
         vec3 to = l.vec.xyz;
         float att = 1.0;
         if (l.vec.w != 0.0) {
@@ -131,7 +138,23 @@ void main() {
     const vec4 world = vec4(dot(d.world[0], model), dot(d.world[1], model), dot(d.world[2], model), 1.0);
     vec3 wn = vec3(dot(d.world[0].xyz, n), dot(d.world[1].xyz, n), dot(d.world[2].xyz, n));
     wn = unit((flags & kVertexReverseNormal) != 0u ? -wn : wn);
+#ifdef CAR
+    v_place = world.xyz;
+    v_normal = normal_type != 0u ? wn : vec3(0.0);
+    const uint shine = byte_at(at + d.vertex.y - 4u);  // copy_strip() of gpu_ge.cpp
+    v_shine = vec2(float(shine) / 128.0, shine != 0u ? 1.0 : 0.0);
+    // What its material takes of the light. Tyres have little but the ambient light; what is not lit has its light painted
+    // in, and the texture doubles it.
+    if ((flags & kVertexLighting) != 0u) {
+        const uint update = d.vertex.w >> 12 & 7u;
+        const vec4 amb = (update & 1u) != 0u ? c : d.mat_amb;
+        c = vec4(0.5 * (amb.rgb + ((update & 2u) != 0u ? c.rgb : d.mat_dif.rgb)), amb.a * d.ambient.a);
+    } else if ((d.flags.x & kFragDouble) != 0u) {
+        c.rgb *= 2.0;
+    }
+#else
     if ((flags & kVertexLighting) != 0u) c = lit(d, c, world.xyz, wn);
+#endif
     v_colour = v_flat = floor(clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
 
     const vec3 view = vec3(dot(d.view[0], world), dot(d.view[1], world), dot(d.view[2], world));

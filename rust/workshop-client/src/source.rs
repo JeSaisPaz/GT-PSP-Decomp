@@ -30,8 +30,10 @@ pub const E_SOURCE_BUSY: &str = "E_SOURCE_BUSY";
 /// for have no such limit; they can be cancelled.
 pub const PLAY_UPDATE_DEADLINE: Duration = Duration::from_secs(60);
 
-/// Largest package downloaded: the largest mod.
-pub const MAX_PACKAGE_BYTES: u64 = gtcore::archive::MAX_MOD_BYTES;
+/// Largest package downloaded: the largest mod, which is one with tracks.
+pub const MAX_PACKAGE_BYTES: u64 = gtcore::track::MAX_TRACK_MOD_BYTES;
+/// How long a part that is being sent may not move at all.
+const STUCK_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the server may take over an upload it has received, scanning it.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(120);
 /// Largest description of a mod and its versions.
@@ -48,6 +50,8 @@ pub struct RemoteVersion {
     pub version: String,
     pub sha256: String,
     pub size: u64,
+    /// What it unpacks to; `None` from an older server.
+    pub unpacked: Option<u64>,
     /// The mod's name and what this version changes, for the player to read before it is here; empty when the
     /// server does not say.
     pub name: String,
@@ -83,6 +87,19 @@ pub struct RemoteMod {
     /// Where the mod says its models and pictures come from.
     #[serde(default)]
     pub source: Option<String>,
+    /// Only of a mod asked for alone ([`HttpSource::detail`]); `None` from a server older than the list.
+    #[serde(default)]
+    pub needs: Option<Vec<Need>>,
+}
+
+/// A mod that another needs; without a name it is not in the Workshop.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct Need {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
@@ -107,6 +124,10 @@ pub trait ModSource {
     fn fetch(&self, v: &RemoteVersion, to: &Path) -> Result<()>;
     /// The keys its downloads are checked against; `None` when they are not checked.
     fn keys(&self) -> Option<&Keys> {
+        None
+    }
+    /// Hears how far a download is and stops it; whoever unpacks it asks the same one.
+    fn job(&self) -> Option<&Job> {
         None
     }
     /// The signed lists of what the owner approved in mod `id`.
@@ -154,6 +175,8 @@ struct VersionInfo {
     version: String,
     sha256: String,
     size: u64,
+    #[serde(default)]
+    unpacked: Option<u64>,
     /// Taken back by the server: not offered, and switched off where it is installed.
     #[serde(default)]
     pulled: bool,
@@ -354,11 +377,14 @@ impl HttpSource {
         #[derive(Deserialize)]
         struct Detail {
             mod_data: RemoteMod,
+            #[serde(default)]
+            needs: Option<Vec<Need>>,
         }
         let Some(bytes) = self.body(&format!("mods/{}", percent_encode(id)), MAX_METADATA_BYTES)? else {
             return Ok(None);
         };
-        Ok(Some(understood::<Detail>(&bytes)?.mod_data))
+        let Detail { mod_data, needs } = understood(&bytes)?;
+        Ok(Some(RemoteMod { needs, ..mod_data }))
     }
 
     /// The picture of a mod's version, if it has one.
@@ -389,18 +415,34 @@ impl HttpSource {
 
     /// `POST <base>/<path>` with a session's token: the status and the answer.
     pub fn post(&self, path: &str, token: Option<&str>, kind: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
-        self.send(self.agent.post(format!("{}/{path}", self.base)), token, kind, body, None)
+        self.send(self.agent.post(format!("{}/{path}", self.base)), token, kind, body)
     }
 
     /// `PUT <base>/<path>` with a session's token: the status and the answer.
     pub fn put(&self, path: &str, token: &str, kind: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
-        self.send(self.agent.put(format!("{}/{path}", self.base)), Some(token), kind, body, None)
+        self.send(self.agent.put(format!("{}/{path}", self.base)), Some(token), kind, body)
     }
 
-    /// One part of a large upload: where it starts and how long the whole is (`repo-server`'s `upload.rs`).
-    pub fn post_part(&self, path: &str, token: &str, body: &[u8], offset: usize, total: usize) -> Result<(u16, Vec<u8>)> {
-        let request = self.agent.post(format!("{}/{path}", self.base));
-        self.send(request, Some(token), "application/octet-stream", body, Some((offset, total)))
+    /// Sends one part of a large upload (`repo-server`'s `upload.rs`), the next bytes of `file`, and tells `job` of them.
+    pub fn post_part(&self, path: &str, token: &str, file: &File, part: &Part, job: &Job) -> Result<(u16, Vec<u8>)> {
+        self.check()?;
+        let request = self
+            .agent
+            .post(format!("{}/{path}", self.base))
+            .header("content-type", "application/octet-stream")
+            .header("content-length", part.len.to_string())
+            // It waits for the server's word: a part that is refused is answered before it is sent.
+            .header("expect", "100-continue")
+            .header("authorization", format!("Bearer {token}"))
+            .header("x-upload-offset", part.offset.to_string())
+            .header("x-upload-total", part.total.to_string())
+            .header("x-upload-sha256", part.sha256);
+        let config = request.config().timeout_recv_response(Some(ANSWER_TIMEOUT)).timeout_per_write(Some(STUCK_TIMEOUT));
+        let mut bytes = Sending { bytes: file.take(part.len), at: part.offset, total: part.total, job };
+        let sent = config.build().send(ureq::SendBody::from_reader(&mut bytes));
+        // A stopped upload looks like a broken connection.
+        job.check()?;
+        answer(sent.map_err(offline)?)
     }
 
     fn send(
@@ -409,7 +451,6 @@ impl HttpSource {
         token: Option<&str>,
         kind: &str,
         body: &[u8],
-        part: Option<(usize, usize)>,
     ) -> Result<(u16, Vec<u8>)> {
         self.check()?;
         let mut request = request.header("content-type", kind);
@@ -420,9 +461,6 @@ impl HttpSource {
         }
         if let Some(token) = token {
             request = request.header("authorization", format!("Bearer {token}"));
-        }
-        if let Some((offset, total)) = part {
-            request = request.header("x-upload-offset", offset.to_string()).header("x-upload-total", total.to_string());
         }
         let request = request.config().timeout_recv_response(Some(ANSWER_TIMEOUT)).build();
         answer(request.send(body).map_err(offline)?)
@@ -442,6 +480,7 @@ impl HttpSource {
                     version: v.version,
                     sha256: v.sha256,
                     size: v.size,
+                    unpacked: v.unpacked,
                     name: name.clone(),
                     areas: v.areas.unwrap_or_default(),
                     signature: v.signature,
@@ -449,6 +488,32 @@ impl HttpSource {
                 (version, v.pulled)
             })
             .collect())
+    }
+}
+
+/// One part of a package that takes more than one request: `len` bytes from `offset` on, of `total` with this checksum.
+pub struct Part<'a> {
+    pub offset: u64,
+    pub len: u64,
+    pub total: u64,
+    pub sha256: &'a str,
+}
+
+/// The bytes of a part on their way out.
+struct Sending<'a> {
+    bytes: std::io::Take<&'a File>,
+    at: u64,
+    total: u64,
+    job: &'a Job,
+}
+
+impl Read for Sending<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.job.check().map_err(|e| std::io::Error::other(e.message))?;
+        let read = self.bytes.read(buf)?;
+        self.at += read as u64;
+        self.job.report(self.at, self.total);
+        Ok(read)
     }
 }
 
@@ -460,6 +525,10 @@ fn answer(mut response: ureq::http::Response<ureq::Body>) -> Result<(u16, Vec<u8
 }
 
 impl ModSource for HttpSource {
+    fn job(&self) -> Option<&Job> {
+        Some(&self.job)
+    }
+
     fn keys(&self) -> Option<&Keys> {
         (!self.keys.is_empty()).then_some(&self.keys)
     }

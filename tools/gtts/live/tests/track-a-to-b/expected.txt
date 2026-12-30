@@ -1,0 +1,23 @@
+observed cash={cash} day={day} ...
+log times t0 Day, t1 Dusk
+log laps 3 at t1: invalid_argument
+log laps 1 at t2: invalid_argument
+race launch live-track-a-to-b:road
+log laps 1 at t1: launched
+track time t1
+observed race course=gtb_track_fb804da0930fb218 laps=1 start=0 cars=[ s2000_99 viper_gts_99 r34_gtr_v_99 s2000_99 ] ...
+log grid cars 4
+log throwing car 2
+physics push car 2 ...
+log holding car 3
+physics place car 3 at 1000 m
+track car 3 stands, ...
+log car 3 is free
+log all opponents home
+log behind the finish stand 3
+log player finished place 4
+log replay cars 4
+track car 3 stands, ...
+log end finished true
+observed race course=gtb_track_fb804da0930fb218 laps=1 start=0 cars=[ s2000_99 viper_gts_99 r34_gtr_v_99 s2000_99 ] ...
+log done

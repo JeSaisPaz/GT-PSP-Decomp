@@ -4,6 +4,7 @@
 #include "gt_game_image.h"
 #include "gt_native_hle.h"
 #include "race_hooks.c" /* one file for the image and for a linked game */
+#include "record_hooks.c"
 
 extern const GtNativeFnEntry gt_native_fn_table[];
 extern const size_t gt_native_fn_table_count;
@@ -83,6 +84,11 @@ void gt_native_script_fault(const char *source, uint32_t line, const char *words
     g_host.script_fault(source, line, words, name);
 }
 uint32_t gt_native_race_hook(uint32_t point, uint32_t a, uint32_t b, uint32_t c) { return g_host.race_hook(point, a, b, c); }
+void gt_native_record_hook(uint32_t which, uint32_t object, uint32_t self, int32_t argc, uint32_t argv,
+                           uint32_t fake_fn, uint32_t fake_value)
+{
+    g_host.record_hook(which, object, self, argc, argv, fake_fn, fake_value);
+}
 uint32_t gt_native_volume_file(const char *name, uint32_t *file)
 {
     return g_host.volume_file(name, file);

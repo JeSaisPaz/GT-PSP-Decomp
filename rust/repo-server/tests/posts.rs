@@ -241,6 +241,14 @@ async fn a_picture_loses_its_hidden_data() {
 }
 
 #[test]
+fn a_picture_marked_from_a_disc_is_refused() {
+    let png = encoded(RgbImage::from_pixel(8, 8, Rgb([1, 2, 3])), ImageFormat::Png);
+    let marked = gtcore::stamp::png(&png).unwrap();
+    assert!(gtcore::stamp::marked(&marked));
+    assert!(posts::remade(&marked).is_err());
+}
+
+#[test]
 fn a_large_picture_is_made_smaller() {
     let size = |width, height| {
         let (jpeg, w, h) = posts::remade(&jpeg(width, height)).unwrap();

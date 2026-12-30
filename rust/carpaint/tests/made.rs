@@ -13,7 +13,7 @@ use carread::{CarFiles, GameCar, Stance};
 use gtcore::job::Job;
 use gtcore::livery::Livery;
 use gtcore::{CoreError, Manifest, ResolvedProfile, Result, resolve};
-use carpaint::PaintedCar;
+use carpaint::{Layouts, PaintedCar, Source};
 use carpaint::made::{E_LIVERY_CAR, E_LIVERY_IO, E_LIVERY_OTHER_CAR, LiveryProblem, Painter, prepare, prepare_with};
 
 fn root(name: &str) -> PathBuf {
@@ -24,12 +24,12 @@ fn root(name: &str) -> PathBuf {
 }
 
 /// The game's only car, whose body is `body`.
-fn car_files(id: &str, body: &[u8]) -> Result<CarFiles> {
+fn car_files(id: &str, body: &[u8]) -> Result<Source> {
     if id != "fox" {
         return Err(CoreError::new("E_PSP_NO_CAR", format!("The game has no car \"{id}\".")));
     }
     let bytes = || vec![1, 2, 3];
-    Ok(CarFiles {
+    Ok(Source::Game(CarFiles {
         car: GameCar { id: id.into(), name: "Fox".into(), maker: "fox".into(), colours: Vec::new() },
         stance: Stance { wheelbase: 2.5, track: [1.5, 1.5], ride: 0.1 },
         body: body.to_vec(),
@@ -37,7 +37,7 @@ fn car_files(id: &str, body: &[u8]) -> Result<CarFiles> {
         race_body: bytes(),
         race_wheel: bytes(),
         info: bytes(),
-    })
+    }))
 }
 
 const BODY: &[u8] = b"the body";
@@ -79,9 +79,9 @@ impl Counting {
 
     fn prepare(&self, root: &Path, job: &Job) -> Vec<LiveryProblem> {
         let mut files = |id: &str| car_files(id, &self.body.lock().unwrap());
-        let paint = |files: CarFiles, livery: &Livery, _: &Path| {
+        let paint = |files: Source, livery: &Livery, _: &Path| {
             if livery.base == "#bad000" {
-                return Err(CoreError::new(E_LIVERY_CAR, "no paint"));
+                return Err(CoreError::new(E_LIVERY_CAR, "no paint").into());
             }
             self.made.fetch_add(1, Ordering::Relaxed);
             Ok(painted(&files, livery))
@@ -94,11 +94,12 @@ impl Counting {
     }
 }
 
-fn painted(files: &CarFiles, livery: &Livery) -> PaintedCar {
+fn painted(source: &Source, livery: &Livery) -> PaintedCar {
+    let Source::Game(files) = source else { panic!("no car of the game") };
     PaintedCar {
         model: [&files.body[..], livery.base.as_bytes()].concat(),
         paints: vec![(".0.gtpaint".into(), vec![7; 1 << 20])],
-        race_model: vec![8; 1000],
+        race_model: Some(vec![8; 1000]),
         race_paints: vec![(".0.gtpaint".into(), vec![9; 1000])],
         race_game: Some(vec![11; 1000]),
         picture: vec![10; 1000],
@@ -226,6 +227,22 @@ fn one_bad_livery_leaves_the_others_on() {
 }
 
 #[test]
+fn a_fault_of_the_painter_names_its_livery() {
+    let root = root("fault");
+    install(&root, "a", &[("bad", livery("fox", "#bad000")), ("good", livery("fox", "#111111"))]);
+    let paint = |files: Source, livery: &Livery, _: &Path| {
+        assert_ne!(livery.base, "#bad000", "a mesh without an end");
+        Ok(painted(&files, livery))
+    };
+    let mut files = |id: &str| car_files(id, BODY);
+    let found = prepare_with(&profile(&root), &root.join("cache"), &Job::default(), Painter { files: &mut files, paint: &paint, at_once: 2 });
+    let short: Vec<_> = found.iter().map(|p| (p.id.as_deref(), p.code.as_str())).collect();
+    assert_eq!(short, [(Some("bad"), E_LIVERY_CAR)]);
+    assert!(found[0].message.contains("a mesh without an end"), "{found:?}");
+    assert!(made(&root, "a", "good").is_some() && made(&root, "a", "bad").is_none());
+}
+
+#[test]
 fn another_car_than_it_was_made_on_is_said() {
     let root = root("other");
     install(&root, "a", &[("one", livery("fox", "#111111"))]);
@@ -255,9 +272,9 @@ fn it_can_be_stopped_and_goes_on_where_it_was() {
     assert_eq!(painter.made(), 1);
     // Also in the middle of a car.
     let job = Job::default();
-    let paint = |_: CarFiles, _: &Livery, _: &Path| {
+    let paint = |_: Source, _: &Livery, _: &Path| {
         job.cancel.store(true, Ordering::Relaxed);
-        Err(CoreError::new(E_LIVERY_CAR, "cancelled"))
+        Err(CoreError::new(E_LIVERY_CAR, "cancelled").into())
     };
     let mut files = |id: &str| car_files(id, BODY);
     assert_eq!(prepare_with(&profile(&root), &root.join("cache"), &job, Painter { files: &mut files, paint: &paint, at_once: 2 }), []);
@@ -322,7 +339,7 @@ fn several_are_painted_at_once_and_counted_right() {
     install(&root, "a", &liveries);
     // The first three wait for each other: one after the other they would never end.
     let (inside, changed) = (Mutex::new((0, 0)), Condvar::new());
-    let paint = |files: CarFiles, livery: &Livery, _: &Path| {
+    let paint = |files: Source, livery: &Livery, _: &Path| {
         let mut now = inside.lock().unwrap();
         now.0 += 1;
         now.1 = now.0.max(now.1);
@@ -351,10 +368,10 @@ fn what_is_wrong_is_told_in_the_order_of_the_liveries() {
     install(&root, "a", &[("l0", livery("fox", "#000000")), ("l1", livery("wolf", "#000001")), ("l2", livery("fox", "#000002"))]);
     install(&root, "b", &[("l0", livery("fox", "#000003"))]);
     // The one that was begun last is done first.
-    let paint = |_: CarFiles, livery: &Livery, _: &Path| {
+    let paint = |_: Source, livery: &Livery, _: &Path| {
         let last: u64 = livery.base[1..].parse().unwrap();
         std::thread::sleep(Duration::from_millis(100 * (3 - last)));
-        Err(CoreError::new(E_LIVERY_CAR, livery.base.clone()))
+        Err(CoreError::new(E_LIVERY_CAR, livery.base.clone()).into())
     };
     let mut files = |id: &str| car_files(id, BODY);
     let found = prepare_with(&profile(&root), &root.join("cache"), &Job::default(), Painter { files: &mut files, paint: &paint, at_once: 3 });
@@ -376,15 +393,15 @@ fn a_car_of_the_real_game_is_painted() {
         let cancel = cancel.clone();
         move |_, _| cancel.store(true, Ordering::Relaxed)
     });
-    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &job), []);
+    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &Layouts::here(), &job), []);
     assert!(made(&root, "a", "one").is_none());
     let started = std::time::Instant::now();
-    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &Job::default()), []);
+    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &Layouts::here(), &Job::default()), []);
     let first = started.elapsed();
     let car = made(&root, "a", "one").unwrap();
     gtcar::check(&fs::read(car.join("car.gtcar")).unwrap()).unwrap();
     gtcar::check(&fs::read(car.join("car.race.gtcar")).unwrap()).unwrap();
     let started = std::time::Instant::now();
-    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &Job::default()), []);
+    assert_eq!(prepare(&profile(&root), &game, &root.join("cache"), &Layouts::here(), &Job::default()), []);
     println!("painted in {first:?}, the second start took {:?}", started.elapsed());
 }

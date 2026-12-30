@@ -175,6 +175,11 @@ fn lay_out(glb: &[u8], car: &CarFile) -> Result<Option<Vec<u8>>, Vec<Problem>> {
     Ok(Some(flat.write()?))
 }
 
+/// [`Glb::laid_out_in`] for a model that is marked already.
+pub(crate) fn laid_out_in(glb: &[u8], set: usize) -> One<Marked> {
+    Glb::read(glb)?.laid_out_in(set)
+}
+
 /// A GLB as its JSON and its bytes. Whoever gives a file of somebody else has looked at it before.
 struct Glb {
     json: Value,

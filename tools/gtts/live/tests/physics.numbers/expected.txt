@@ -1,0 +1,23 @@
+observed cash={cash} ...
+race launch suzuka_east_ps2
+observed race course={course} ...
+log set true true
+physics car 1: 4 of its settings are changed
+physics car 2: 3 of its settings are changed
+log twice the spring, half the way: true
+physics place car 0 at 300 m
+physics push car 0 by 25 0 0
+physics push car 0 by 0 0 25
+log no cliff: set true true
+physics car 0: 4 of its settings are changed
+log holds more when it slides: true
+log magic: set true
+physics car 0: 6 of its settings are changed
+log a higher top holds more still: true
+physics stepsPerFrame=4
+log steps 80 true
+physics stepsPerFrame=1
+log a lock keeps the wheels together: true true
+observed race course={course} ...
+observed cash={cash} ...
+observed cash={cash} ...

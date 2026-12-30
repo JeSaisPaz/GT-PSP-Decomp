@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::QueryRejection;
@@ -124,6 +123,9 @@ pub async fn search_mods(
 pub struct ModDetailResponse {
     pub mod_data: ModSummary,
     pub versions: Vec<VersionInfo>,
+    /// The mods it needs. Only `GET /mods/{id}` says it, and not of a package scanned before there was such a list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<crate::needs::Need>>,
 }
 
 /// `GET /mods/{id}` — what players may see: approved and pulled versions of an active mod.
@@ -158,7 +160,8 @@ pub async fn get_mod(
         v.review_reason = None;
         v.pulled |= down;
     });
-    Ok(no_store(Json(detail(&mod_row, versions))))
+    let needs = state.db.needs(&id)?;
+    Ok(no_store(Json(ModDetailResponse { needs, ..detail(&mod_row, versions) })))
 }
 
 #[derive(Debug, Serialize)]
@@ -206,6 +209,7 @@ fn detail(mod_row: &ModWithRating, versions: Vec<VersionInfo>) -> ModDetailRespo
     ModDetailResponse {
         mod_data: ModSummary::from(mod_row),
         versions,
+        needs: None,
     }
 }
 
@@ -339,19 +343,10 @@ pub async fn package_response(state: &AppState, row: &VersionRow, from: u64) -> 
         .map_err(|_| ApiError::internal("could not build download response"))
 }
 
-/// The `icon.png` of the package at `package`, unpacked in `quarantine` and removed again.
-pub fn package_icon(quarantine: &std::path::Path, package: &std::path::Path) -> Result<Option<Vec<u8>>, ApiError> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let dir = quarantine.join(format!("icon-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let unpacked = gtcore::package::unpack_file(package, &dir);
-    let icon = dir.join("icon.png");
-    let bytes = match std::fs::metadata(&icon) {
-        Ok(meta) if meta.is_file() && meta.len() <= MAX_ICON_BYTES => std::fs::read(&icon).ok(),
-        _ => None,
-    };
-    let _ = std::fs::remove_dir_all(&dir);
-    unpacked.map_err(|e| ApiError::unprocessable("package_unreadable", format!("cannot unpack: {e}")))?;
-    Ok(bytes)
+/// The `icon.png` of the package at `package`.
+pub fn package_icon(package: &std::path::Path) -> Result<Option<Vec<u8>>, ApiError> {
+    gtcore::package::read_asset(package, "icon.png", MAX_ICON_BYTES)
+        .map_err(|e| ApiError::unprocessable("package_unreadable", format!("cannot unpack: {e}")))
 }
 
 /// `GET /mods/{id}/{version}/icon` — the mod's picture, 404 when it has none.

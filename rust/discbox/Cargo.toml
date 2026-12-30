@@ -1,0 +1,24 @@
+[package]
+name = "discbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The box a mod's converter of a disc image runs in: WebAssembly in an interpreter, itself in a locked-in helper"
+
+[dependencies]
+# An interpreter: no machine code is made. No `wat`, `simd` or `memory64`.
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
+gtcar = { path = "../gtcar", features = ["encode"] }
+# `Job`, errors, and the reader of disc images.
+gtcore = { path = "../gtcore" }
+gttrack = { path = "../gttrack" }
+sandbox = { path = "../sandbox" }
+
+[dev-dependencies]
+wat = "1"
+
+# The tests start this very program as the helper, so they bring their own `main`.
+[[test]]
+name = "apart"
+harness = false

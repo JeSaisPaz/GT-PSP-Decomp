@@ -250,6 +250,7 @@ pub async fn delete(
     let leftover = accounts::delete(&state.db, &proven, state.now())?;
     leftover.packages.iter().for_each(|path| state.storage.remove_package(path));
     leftover.pictures.iter().for_each(|path| state.storage.remove_relative(path));
+    state.storage.drop_part(session.user.id);
     Ok(no_store(json!({})))
 }
 

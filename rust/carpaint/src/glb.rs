@@ -487,6 +487,11 @@ impl<'a> Model<'a> {
         Ok(Some((self.picture(texture)?, material["alphaMode"] == "MASK", material["alphaMode"] == "BLEND")))
     }
 
+    /// Whether the picture of a paint material covers the paint as in the game, in light and not in the numbers of the picture.
+    pub(crate) fn mixes_light(&self, reference: &PrimitiveRef) -> bool {
+        reference.material.is_some_and(|index| self.json["materials"][index]["extras"]["light"] == true)
+    }
+
     fn picture(&self, texture: u64) -> GResult<image::RgbaImage> {
         let wrong = || at("E_GLB", "A picture of the paint cannot be read.", format!("textures.{texture}"));
         let source = self.json["textures"][texture as usize]["source"].as_u64().ok_or_else(wrong)?;

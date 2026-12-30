@@ -5,6 +5,7 @@
 #include "mod/pictures.hpp"
 #include "mod/api/gtts_host.hpp"
 #include "mod/script_mods.hpp"
+#include "mod/sound_packages.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -106,6 +107,23 @@ void pictures() {
         "the picture of a tile without one is there, without the game's own parts");
   check(log.find("broken.png") != std::string::npos && log.find("Bad Name.png") != std::string::npos,
         "refused pictures are named");
+
+  // What was converted from the disc for the mod stands beside its own pictures, which win.
+  fs::create_directories(root / "converted/pictures");
+  for (const char* name : {"trophy.png", "disc.png"}) fs::copy_file(sample / "pictures/trophy.png", root / "converted/pictures" / name);
+  mod.converted = (root / "converted").string();
+  const auto both = gt::mod::script_overrides({mod}, [](const std::string&) {});
+  check(std::count_if(both.begin(), both.end(), [](const auto& f) { return f.path.find("gtmod/0_disc") != std::string::npos; }) == 4 &&
+            std::count_if(both.begin(), both.end(), [](const auto& f) { return f.path.find("gtmod/0_trophy") != std::string::npos; }) == 4,
+        "a converted picture is one of the mod's");
+  mod.converted.clear();
+  // And a converted sound.
+  gt::sound::packages()["pictures"] = root;
+  gt::sound::converted()["pictures"] = root / "converted";
+  check(gt::sound::mod_file("pictures", "pictures/trophy.png") == root / "pictures/trophy.png" &&
+            gt::sound::mod_file("pictures", "pictures/disc.png") == root / "converted/pictures/disc.png",
+        "a converted file stands in for one the mod does not have");
+  gt::sound::converted().clear();
 
   // 1000 pictures, one more is refused.
   for (std::size_t i = 0; i <= gt::mod::kModPictures; ++i) {

@@ -31,6 +31,7 @@ struct ProfileMod {
   std::string name;
   std::string version;
   std::string path;
+  std::string converted;  // tracks the launcher converted from the player's disc for this mod, "" without any
   uint32_t order = 0;
   bool is_unsafe = false;
   bool enhancement = false;

@@ -11,6 +11,10 @@
 #include "mod/save_store.hpp"
 #include "mod/tables/garage_park.hpp"
 #include "mod/tables/maker_names.hpp"
+#include "mod/track_scenery.hpp"
+#include "mod/track_records.hpp"
+#include "mod/tables/courses.hpp"
+#include "mod/pc_natives.hpp"
 #include "native_host.hpp"
 #include "mod/menu_pages.hpp"
 #include "vfs/vol.hpp"
@@ -143,7 +147,100 @@ void recompiled_entry(psprecomp::Runtime &, psprecomp::AllegrexContext &ctx, std
     g_added = true;
 }
 
+
 } // namespace
+
+namespace {
+// The record boards of mods' tracks: the host answers the game's getBoard/insert natives. Guest memory is
+// the process's own (NativeEngine); game functions are reached through the guest->native table.
+class NativeRecordGuest final : public gt::mod::RecordGuest {
+public:
+    std::uint32_t read32(std::uint32_t addr) override {
+        std::uint32_t v = 0;
+        if (addr != 0) std::memcpy(&v, reinterpret_cast<const void *>(static_cast<std::uintptr_t>(addr)), 4);
+        return v;
+    }
+    void write32(std::uint32_t addr, std::uint32_t value) override {
+        if (addr != 0) std::memcpy(reinterpret_cast<void *>(static_cast<std::uintptr_t>(addr)), &value, 4);
+    }
+    void read(std::uint32_t addr, void *out, std::size_t n) override {
+        if (addr != 0 && n != 0) std::memcpy(out, reinterpret_cast<const void *>(static_cast<std::uintptr_t>(addr)), n);
+    }
+    void write(std::uint32_t addr, const void *in, std::size_t n) override {
+        if (addr != 0 && n != 0) std::memcpy(reinterpret_cast<void *>(static_cast<std::uintptr_t>(addr)), in, n);
+    }
+    std::uint32_t alloc(std::uint32_t size) override {
+        return static_cast<std::uint32_t>(call_va(0x0035e344u, size, 0, 0, 0, 0, 0));
+    }
+    std::uint64_t call_va(std::uint32_t va, std::uint64_t a0, std::uint64_t a1, std::uint64_t a2, std::uint64_t a3,
+                          std::uint64_t a4, std::uint64_t a5) override {
+        const void *fn = gt_native_fn_for_guest(gt::pc::kImageBase + va);
+        if (fn == nullptr) return 0;
+        using Fn = std::uint64_t(GT_GUEST_ABI *)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
+                                                 std::uint64_t, std::uint64_t);
+        return reinterpret_cast<Fn>(const_cast<void *>(fn))(a0, a1, a2, a3, a4, a5);
+    }
+    std::uint64_t call_ptr(std::uint32_t ptr, std::uint64_t a0, std::uint64_t a1, std::uint64_t a2) override {
+        if (ptr == 0) return 0;
+        const void *fn = reinterpret_cast<const void *>(static_cast<std::uintptr_t>(ptr));
+        if (ptr >= 0x08800000u && ptr < 0x09000000u)
+            if (const void *table = gt_native_fn_for_guest(ptr)) fn = table;
+        using Fn = std::uint64_t(GT_GUEST_ABI *)(std::uint64_t, std::uint64_t, std::uint64_t);
+        return reinterpret_cast<Fn>(const_cast<void *>(fn))(a0, a1, a2);
+    }
+};
+
+std::string outside_name_of(const gt::mod::tables::Course &course, bool reverse) {
+    if (!reverse) return course.id;
+    const std::size_t colon = course.id.find(':');
+    return colon == std::string::npos ? course.id : course.id.substr(0, colon + 1) + "r_" + course.id.substr(colon + 1);
+}
+
+bool lookup_mod_course(void *, std::uint32_t row, std::string &outside, std::string &road_key) {
+    for (const auto &course : gt::mod::tables::courses()) {
+        if (course.id.find(':') == std::string::npos) continue;
+        if (course.row == row) {
+            outside = outside_name_of(course, false);
+            road_key = course.road_key;
+            return true;
+        }
+        if (course.reverse && course.reverse_row != 0 && course.reverse_row == row) {
+            outside = outside_name_of(course, true);
+            road_key = course.road_key;
+            return true;
+        }
+    }
+    return false;
+}
+
+void record_hook_impl(std::uint32_t which, std::uint32_t object, std::uint32_t self, std::int32_t argc,
+                      std::uint32_t argv, std::uint32_t fake_fn, std::uint32_t fake_value) {
+    auto &records = gt::mod::track_records();
+    if (!records.usable()) {
+        const auto &dir = gt::save::mod_store().dir();
+        if (!dir.empty()) records.open(dir);
+    }
+    NativeRecordGuest guest;
+    gt::mod::record_hook(which, object, self, argc, argv, fake_fn, fake_value, guest, &lookup_mod_course, nullptr);
+}
+
+} // namespace
+
+extern "C" GT_GUEST_ABI void record_hook_bridge(std::uint32_t which, std::uint32_t object, std::uint32_t self,
+                                                std::int32_t argc, std::uint32_t argv, std::uint32_t fake_fn,
+                                                std::uint32_t fake_value)
+{
+    gt::native::record_hook_impl(which, object, self, argc, argv, fake_fn, fake_value);
+}
+
+#if GT_NATIVE_LINKED_GAME
+extern "C" GT_GUEST_ABI void gt_native_record_hook(std::uint32_t which, std::uint32_t object, std::uint32_t self,
+                                                   std::int32_t argc, std::uint32_t argv, std::uint32_t fake_fn,
+                                                   std::uint32_t fake_value)
+{
+    gt::native::record_hook_impl(which, object, self, argc, argv, fake_fn, fake_value);
+}
+#endif
 
 void pc_native_call(std::uint32_t which, std::uint32_t out, std::uint32_t argc, std::uint32_t argv)
 {
@@ -255,6 +352,7 @@ void script_number(char *text, std::uint32_t size, double value, std::uint32_t s
 std::uint32_t race_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b, std::uint32_t c)
 {
     if (point >= GT_CAR_LOADED && point <= GT_CAR_END) return gt::mod::car_hook(point, a, b, c);
+    if (point == GT_TRACK_FILES || point == GT_TRACK_GONE) return gt::mod::track_hook(point, a, b);
     return gt::mod::race::hook(point, a, b, c);
 }
 

@@ -80,7 +80,7 @@ for (let i = 0, j = 0; j < lines.length; i++, j++) {
 assert.deepEqual(changes.sort(), [
   'children[2]{ -> children[3]{',
   'children[6]{ -> children[8]{',
-  'geometry rectangle{0 68 468 98} -> geometry rectangle{0 274 468 18}',
+  'geometry rectangle{0 68 468 98} -> geometry rectangle{0 310 468 18}',
   'geometry rectangle{238 68 212 18} -> geometry rectangle{238 0 212 18}',
   'key string{"TITLE_MISC"} -> text string{"Display"}',
 ]);

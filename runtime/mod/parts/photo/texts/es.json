@@ -10,5 +10,6 @@
   "go": "A la pista",
   "go_help": "El coche espera en la línea de salida y se abre el modo foto",
   "no_car": "Ese coche no está en tu garaje.",
+  "no_replay": "No tienes ninguna repetición guardada. Guarda una después de una carrera.",
   "not_here": "Este coche no corre sobre tierra ni nieve. Elige otro coche u otro circuito."
 }

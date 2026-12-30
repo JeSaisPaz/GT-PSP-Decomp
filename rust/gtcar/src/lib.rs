@@ -12,6 +12,8 @@ mod mesh;
 mod picture;
 
 pub use format::{check, check_design, designs, is_newer, read, read_design, write, write_design};
+#[cfg(feature = "encode")]
+pub use picture::Source;
 
 /// The library's version of the first GT Beyond that reads all of the format. Those before refuse what [`is_newer`].
 pub const SINCE: (u64, u64) = (1, 6);

@@ -1,10 +1,12 @@
 #!/bin/sh
 # Snapshots of the database (consistent while the server runs), and one copy of each stored
-# package, icon and picture of a page or post: they are written once and never changed.
+# package, icon and picture of a page or post: they are written once and never changed. Not of
+# packages above 256 MiB, which only mods with tracks have: the copy would lie on the same disk.
 set -eu
 data=${GT_DATA:-/var/lib/gt-repo}
 out=${GT_BACKUP_DIR:-/var/backups/gt-repo}
 keep=${GT_BACKUP_KEEP:-14}
+largest=268435456
 umask 077
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 work=$(mktemp -d "$out/.work.XXXXXX")
@@ -21,7 +23,9 @@ files "$data/storage" >"$work/stored"
 # Each under another name until it is whole: a copy that broke off is made again, whatever its date.
 while IFS= read -r file; do
     from=$data/storage/$file to=$out/$file
-    [ -f "$to" ] && [ "$(stat -c %s "$to")" = "$(stat -c %s "$from" || true)" ] && continue
+    size=$(stat -c %s "$from" || true)
+    [ "${size:-0}" -le "$largest" ] || continue
+    [ -f "$to" ] && [ "$(stat -c %s "$to")" = "$size" ] && continue
     mkdir -p "${to%/*}"
     if cp -p "$from" "$to.part"; then
         mv "$to.part" "$to"

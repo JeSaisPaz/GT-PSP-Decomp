@@ -38,6 +38,8 @@ const SETTINGS = {
   Bloom: ['bloom', { entries: list('off', 'on') }, 0],
   Vignette: ['vignette', { entries: list('off', 'on') }, 0],
   HdArt: ['hd_art', { entries: list('off', 'on') }, 1],
+  TrackDetail: ['track_detail', { entries: list('full', 'lower') }, 0],
+  CarLighting: ['car_lighting', { entries: list('original', 'modern') }, 0],
 };
 const STICK = { DeadZone: 'pad_deadzone', Sensitivity: 'steer_sensitivity', PedalFullAt: 'pedal_full_at' };
 const RESTORE = `${PAGE}::Misc::Default::Button.onActivate`;

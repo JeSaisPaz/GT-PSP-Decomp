@@ -1,7 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 // GE pixel processing up to the blend, in the exact renderer's integer arithmetic (ge/softraster). Depth, stencil
-// and blending are the pipeline's; the source blend factor is applied here.
+// and blending are the pipeline's; the source blend factor is applied here. With CAR it is one of the game's cars under
+// modern light, which it has from gpu_car_light.glsl.
 #include "gpu_ge_draw.glsl"
 layout(set = 1, binding = 0) uniform sampler2D tex;
 layout(set = 1, binding = 1) uniform sampler2D odd_levels;  // below each other: those that are no half of the last; or a
@@ -12,6 +13,14 @@ layout(location = 2) in vec4 v_uvqf;
 layout(location = 3) flat in ivec2 v_level;  // TEXLEVEL mode, bias in 1/16
 layout(location = 4) flat in vec4 v_part;
 layout(location = 0) out vec4 out_colour;
+#ifdef CAR
+layout(location = 5) in vec3 v_place;
+layout(location = 6) in vec3 v_normal;
+layout(location = 7) in vec2 v_shine;
+#define REFLECTION_SET 2
+#include "gpu_car_light.glsl"
+const uint kCarTwoSided = 1u, kCarBlended = 2u, kCarInside = 4u;  // Push::material
+#endif
 
 int ge_log16(float f) { return int(floatBitsToUint(f) >> 19 & 0xFFFu) - 127 * 16; }
 
@@ -184,6 +193,9 @@ void main() {
     }
     if (z < (d.flags.w & 0xFFFFu) || z > d.flags.w >> 16) discard;
 
+#ifdef CAR
+    vec3 texel = vec3(255.0);
+#endif
     if ((flags & kFragTexture) != 0u) {
         const ivec4 t = sample_texture(d), p = c;
         const bool alpha = (flags & kFragTexAlpha) != 0u;
@@ -196,7 +208,27 @@ void main() {
         else c.rgb = (p.rgb + t.rgb) * twice;
         c.rgb = min(c.rgb, 255);
         if (alpha && func != 1u) c.a = func == 3u ? t.a : ((p.a + 1) * t.a) >> 8;
+#ifdef CAR
+        texel = t.rgb;
+#endif
     }
+#ifdef CAR
+    const vec3 to_eye = normalize(-v_place), face = normalize(cross(dFdx(v_place), dFdy(v_place)));
+    const bool has_normal = dot(v_normal, v_normal) > 0.01;
+    vec3 normal = has_normal ? normalize(v_normal) : face;
+    if ((!has_normal || (material & (kCarTwoSided | kCarBlended)) != 0u) && dot(normal, to_eye) < 0.0) normal = -normal;
+    GeDraw lit = d;
+    if ((d.vertex.w & kVertexShade) != 0u) lit.light[0].dif.rgb *= sun_left(d, v_place, normal);  // the first light is the sun
+    const float opaque = min(float(c.a) / (d.flags.y == 0x200u ? 127.0 : 255.0), 1.0);
+    const bool lighted = (d.vertex.w & kVertexLighting) != 0u, window = (material & kCarBlended) != 0u && v_shine.y > 0.5;
+    CarSurface surface = CarSurface(linear(texel / 255.0) * linear(v_colour.rgb), vec3(0.0), 1.0, 0.0, 0.0, opaque,
+                                    window, (material & kCarInside) != 0u, !lighted, 1.0, 1.0,
+                                    lighted ? d.mat_spec.yw : vec2(0.0));
+    game_surface(surface, v_shine.y > 0.5 ? v_shine.x : 0.0);
+    float covers = 1.0;
+    const vec3 shown = car_light(lit, v_place, normal, normal, d.texm[1].xyz, d.texm[2].xyz, surface, covers);
+    c.rgb = ivec3(shown * 255.0 + 0.5);
+#endif
     if ((flags & kFragAlphaTest) != 0u) {
         const uint mask = d.colour.w >> 8 & 255u;
         if (!passes(flags >> 16 & 7u, uint(c.a) & mask, d.colour.w & mask)) discard;
@@ -221,6 +253,14 @@ void main() {
         else if (format == 1u) o.rgb = vec3(v >> 3) / 31.0;
         else if (format == 2u) o.rgb = vec3(v >> 4) / 15.0;
     }
+#ifdef CAR
+    if (window) {
+        // Its colour is multiplied by what it hides already; the fog is not.
+        if ((flags & kFragFog) != 0u) o.rgb = mix(bytes(d.colour.x).rgb / 255.0 * covers, shown, clamp(v_uvqf.w, 0.0, 1.0));
+        out_colour = vec4(o.rgb, covers);
+        return;
+    }
+#endif
     const float a = o.a;
     switch (d.flags.z) {  // source factor applied here; others are the pipeline's
     case 2u: o.rgb *= a; break;

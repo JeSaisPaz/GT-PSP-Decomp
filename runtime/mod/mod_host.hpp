@@ -30,7 +30,18 @@ struct ModHostOptions {
   // game_root) files are used.
   std::function<bool(const std::string&, std::vector<uint8_t>*)> read_base;
   std::filesystem::path made_dir;  // of the cars the launcher painted
+  std::filesystem::path tracks_dir;  // of the tracks the launcher made
+  std::vector<tables::Course> known_courses;  // remembered beside the save (courses.hpp)
 };
+
+// The tracks of the mods that the launcher has made: for tracks/<track>.gttrack of a mod, <mod>.<track>.txt in
+// `tracks_dir` names the folder there that counts. A track without one is not there this time (the launcher said why).
+std::vector<tables::Course> made_courses(const std::filesystem::path& tracks_dir, const std::vector<ProfileMod>& mods,
+                                         const std::function<void(const std::string&)>& log);
+
+// A file of a mod by its relative path: from the mod's folder, else from what was converted for it. False for a path
+// that leaves them.
+bool read_mod_asset(const ProfileMod& mod, const std::string& rel, std::vector<std::uint8_t>* out);
 
 // The folder in `made_dir` of the car the launcher painted for a livery of a mod: <mod>.<livery>.txt there names it
 // (rust/launcher liveries.rs). Empty when there is no such car.
@@ -57,6 +68,7 @@ class ModHost {
   const Profile& profile() const { return profile_; }
   const Sandbox& sandbox() const { return sandbox_; }
   const tables::MergeResult& merge() const { return merge_; }
+  const std::vector<tables::Course>& courses() const { return courses_; }
   const std::vector<std::filesystem::path>& ordered_mod_dirs() const { return ordered_mod_dirs_; }
   const std::vector<gt::vfs::Vfs::ModOverride>& overrides() const { return overrides_; }
   const std::filesystem::path& generated_overrides_path() const { return generated_overrides_path_; }
@@ -69,6 +81,8 @@ class ModHost {
   std::vector<std::filesystem::path> ordered_mod_dirs_;
   std::vector<gt::vfs::Vfs::ModOverride> overrides_;
   std::filesystem::path generated_overrides_path_;
+  std::vector<tables::Course> courses_;
+  std::vector<std::string> track_warnings_;
   bool loaded_ = false;
 };
 

@@ -41,6 +41,8 @@ const library = [
   ['run', 'gtts:run'],
   ['pages', 'gtts:pages'],
   ['championship', 'gtts:championship'],
+  ['laps_page', null],
+  ['start_page', null],
 ];
 // Those that are loaded when they are needed, by name; the loader itself takes the place of a script of the game, and
 // page is that of the menu project the pages of mods are drawn with (page_layout.mjs).

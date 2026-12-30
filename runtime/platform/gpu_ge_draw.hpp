@@ -17,7 +17,10 @@ struct GeDraw {
     uint32_t flags[4], colour[4], tex[4];
     int32_t lod[4];
     uint32_t dither[4], colour_test[4];
+    float track[3][4];
 };
-static_assert(sizeof(GeDraw) == 880);
+static_assert(sizeof(GeDraw) == 928);
+inline constexpr uint32_t kVertexShade = 1u << 16;  // of vertex[3]
+inline constexpr uint32_t kVertexModern = 1u << 17;  // likewise: what a model copied of the game's cars is lit as those of mods
 
 } // namespace gt::platform

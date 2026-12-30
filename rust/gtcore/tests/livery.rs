@@ -83,7 +83,7 @@ fn a_livery_is_read_and_written_as_it_was() {
 
     let report = folder.scan();
     assert!(report.ok, "{:?}", report.violations);
-    assert_eq!((report.areas.unwrap(), report.areas_rules), (vec!["livery".to_string(), "tables".to_string()], 4));
+    assert_eq!((report.areas.unwrap(), report.areas_rules), (vec!["livery".to_string(), "tables".to_string()], gtcore::areas::RULES));
 
     let read = livery::read(&folder.0).unwrap();
     assert_eq!(read.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["a", "night"]);
@@ -284,8 +284,13 @@ fn its_file_has_a_plain_name() {
 fn a_livery_of_another_mod_needs_it() {
     let folder = Mod::new("depends");
     folder.livery(&HEAD.replace("integra_r_98", "fox-pack:fox"));
-    folder.refused(E_LIVERY, "liveries/night.toml", &["car", "fox-pack", "depends"]);
+    // GT Beyond 0.6.0 has the library 1.6: it would start with a livery it cannot paint.
     folder.put("mod.toml", format!("{MANIFEST}depends = [\"fox-pack\"]\n").as_bytes());
+    folder.refused(E_LIVERY, "mod.toml", &["another mod", "^1.7"]);
+    let newer = MANIFEST.replace("^1.6", "^1.7");
+    folder.put("mod.toml", newer.as_bytes());
+    folder.refused(E_LIVERY, "liveries/night.toml", &["car", "fox-pack", "depends"]);
+    folder.put("mod.toml", format!("{newer}depends = [\"fox-pack\"]\n").as_bytes());
     assert!(folder.scan().ok, "{:?}", folder.scan().violations);
     assert_eq!(livery::read(&folder.0).unwrap()[0].of_mod(), Some(("fox-pack", "fox")));
 }

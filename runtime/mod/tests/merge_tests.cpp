@@ -530,6 +530,92 @@ static void test() {
     const MergeResult none = run(files, {painted});
     CHECK(none.content.warnings.size() == 2 && none.content.models.empty() && text_of(none, sold).find("l_night") == std::string::npos);
   }
+  // like_a_car_of_a_mod_takes_its_values: whatever they are at this start, and though its id comes first.
+  {
+    const auto pack = [](const std::string& price) {
+      PatchModInput in;
+      in.mod_id = "fox-pack";
+      in.read_asset = [](const std::string& rel, Bytes* out) {
+        *out = bytes_of("pack's " + rel);
+        return true;
+      };
+      in.patch_files.push_back({"cars.json", R"({"format":"gt.patches.v1","patches":[
+        {"format":"gt.content.v1","table":"maker","ops":[{"row":"foxes","fields":{"name":"Foxes","country":"DE","logo":"logo.png"}}]},
+        {"format":"gt.content.v1","table":"car","ops":[{"row":"fox","fields":{"like":"donor","name":"Fox","makerId":"foxes","model":"cars/fox.gtcar","ENGINE.power":444,
+          "price":)" + price + R"(,"engine":"{\"like\":\"donor\",\"pitch\":1.5}","colourName0":"Red","colourRgb0":"#ff0000","colourPicture0":"cars/red.png",
+          "colourName1":"Blue","colourRgb1":"#0000ff"}}]}]})"});
+      return in;
+    };
+    PatchModInput mine;
+    mine.mod_id = "mine";
+    mine.made_car = [](const std::string&) { return std::filesystem::path("/made/key"); };
+    mine.read_asset = [](const std::string& rel, Bytes* out) {
+      *out = bytes_of("my " + rel);
+      return true;
+    };
+    mine.patch_files.push_back({"cars.json", R"({"format":"gt.content.v1","table":"car","ops":[
+      {"row":"a_livery","fields":{"like":"fox-pack:fox","name":"Night","model":"made:night","colourName0":"Night","colourRgb0":"#102030","colourPicture0":"made:night"}},
+      {"row":"a_kit","fields":{"like":"fox-pack:fox","name":"Kit"}},
+      {"row":"a_loud","fields":{"like":"fox-pack:fox","name":"Loud","engine":"{\"on\":[{\"rpm\":3000,\"file\":\"sounds/engine/b.wav\"}]}","colourName0":"One","colourRgb0":"#000000","colourName1":"Two","colourRgb1":"#ffffff","colourPicture1":"cars/red.png"}},
+      {"row":"a_second","fields":{"like":"mine:a_kit","name":"Second"}},
+      {"row":"a_repaint","fields":{"like":"mine:a_livery","name":"Again"}},
+      {"row":"a_wolf","fields":{"like":"fox-pack:wolf","name":"Wolf"}},
+      {"row":"a_ring","fields":{"like":"mine:b_ring","name":"Ring"}},
+      {"row":"b_ring","fields":{"like":"mine:a_ring","name":"Ring"}},
+      {"row":"a_plain","fields":{"like":"fox","name":"Plain"}}]})"});
+    const MergeResult r = run(files, {pack("7000"), mine});
+    CHECK(r.errors.empty() && r.content.cars.size() == 7 && r.content.warnings.size() == 5);
+    CHECK(warned(r, "car a_repaint", "painted") && warned(r, "car a_wolf", "fox-pack") && warned(r, "car a_plain", "the game has no car fox"));
+    CHECK(warned(r, "car a_ring", "mine:b_ring") && warned(r, "car b_ring", "mine:a_ring"));
+    const Bytes fox = row_of(r, "GENERIC_CAR", mod_car_number("fox"));
+    CHECK(fox.size() == 25 && get32(fox, 8) == 7000 && fox[20] == mod_brand_number("foxes"));
+    for (const char* id : {"a_livery", "a_kit", "a_second"}) CHECK(row_of(r, "GENERIC_CAR", mod_car_number(id)) == fox);
+    // The parts are the fox's own: its engine with its sound.
+    CHECK(get32(fox, 0) == kPartRows + mod_car_number("fox") && r.content.engines.size() == 2);
+    const TableOverride* index = find_override(r, kDb + "PartsInfo.tbi");
+    CHECK(index && get32(index->bytes, 0x14) == 1 + 7);
+    const Bytes loud = row_of(r, "ENGINE", kPartRows + mod_car_number("a_loud"));
+    CHECK(loud.size() == 8 && loud[0] != 0);
+    const auto rows_of = [&](const MergeResult& from, const char* id) {
+      DbtTable t;
+      std::vector<TableError> e;
+      const TableOverride* table = find_override(from, kDb + "VARIATION.dbt");
+      std::vector<Bytes> rows;
+      if (table && parse_dbt(table->bytes, &t, &e))
+        for (const auto& row : t.rows)
+          if (row.key == mod_car_number(id)) rows.push_back(row.data);
+      return rows;
+    };
+    CHECK(rows_of(r, "fox").size() == 2 && rows_of(r, "a_kit") == rows_of(r, "fox") && rows_of(r, "a_livery").size() == 1);
+    CHECK(r.content.models.size() == 2);
+    for (const auto& model : r.content.models)
+      for (const auto& [name, stands_for] : model.names) CHECK(stands_for == "Blue");  // the game's file, not the fox's name for it
+    StrTable names;
+    std::vector<TableError> e;
+    const TableOverride* strings = find_override(r, kDb + "american_StrDB.sdb");
+    CHECK(strings && parse_sdb(strings->bytes, &names, &e) && std::find(names.strings.begin(), names.strings.end(), "Fox · Night") != names.strings.end());
+    const TableOverride* texts = find_override(r, "description/gt5m/GB.rt2");
+    std::string text;
+    CHECK(texts && rt2_get(texts->bytes, "CarDescription", "a_second", &text) && text == "A donor.");
+    CHECK(text_of(r, "textdata/gt5m/buy_car/cardata/foxes_gtmod.xml").find("a_livery") != std::string::npos);
+    // Its pictures are the fox's where it has none.
+    int seen = 0;
+    for (const auto& p : r.content.pictures) {
+      const auto read = [&](std::size_t n) {
+        Bytes png;
+        return n < p.colours.size() && !p.colours[n].empty() && p.read_asset(p.colours[n], &png) ? string_of(png) : std::string();
+      };
+      if (p.label == "a_kit") CHECK(++seen && p.like == "donor" && read(0) == "pack's cars/red.png" && p.colours.size() == 2 && p.colours[1].empty());
+      if (p.label == "a_loud") CHECK(++seen && p.like == "donor" && read(0) == "pack's cars/red.png" && read(1) == "my cars/red.png");
+      if (p.label == "a_livery") CHECK(++seen && read(0) == "my made:night");
+    }
+    CHECK(seen == 3);
+    // The other mod changed the car: so have those like it.
+    CHECK(get32(row_of(run(files, {pack("9000"), mine}), "GENERIC_CAR", mod_car_number("a_second")), 8) == 9000);
+    // Without the other mod they are not there, and the log says whose it is; the other cars are.
+    const MergeResult without = run(files, {mine});
+    CHECK(without.content.cars.size() == 2 && warned(without, "car a_livery", "the mod fox-pack is not on") && without.content.models.empty());
+  }
   // One mod gives a car of the game a model, another an engine, or one mod does both one after the other: it has both.
   {
     const auto mod = [](const std::string& id, const std::string& fields) {

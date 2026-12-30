@@ -34,7 +34,12 @@ async fn run() -> Result<(), String> {
     });
     tokio::spawn(repo_server::github::watch(Arc::clone(&state)));
     let stall = std::time::Duration::from_secs(state.config.stall_secs);
-    serve(listener, build_router(state), stall, shutdown_signal()).await;
+    let stopping = Arc::clone(&state.stopping);
+    let stop = async move {
+        shutdown_signal().await;
+        stopping.store(true, std::sync::atomic::Ordering::Relaxed);
+    };
+    serve(listener, build_router(state), stall, stop).await;
     Ok(())
 }
 

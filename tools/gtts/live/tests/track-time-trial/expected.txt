@@ -1,0 +1,15 @@
+observed cash={cash} day={day} ...
+car add ac_427_sc_66
+car select ac_427_sc_66
+log whole lap of drift: invalid_argument
+race launch live-track-time-trial:road time
+log launched
+physics place car 0 ...
+log run 1 lap 1 valid true
+physics place car 0 ...
+log run 2 lap 1 valid true
+log run 3 from the grid true
+log trial finished=true best=true
+observed cash={cash} day={day+1} ...
+log record ok 0
+log done

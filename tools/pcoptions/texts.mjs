@@ -1,5 +1,5 @@
 // Our own texts on the Options screen, in the game languages we translate; the others read English.
-// [English, Spanish, French]
+// [English, Spanish, French, and where we have them German, Italian, Dutch, Portuguese, Russian]
 export const TEXTS = {
   later: ['Online play comes in a later version.', 'El juego en línea llegará en una versión posterior.',
     'Le jeu en ligne arrivera dans une version ultérieure.'],
@@ -21,10 +21,17 @@ export const TEXTS = {
   colour: ['Colour grading (Enhanced)', 'Corrección de color (Mejorado)', 'Étalonnage (Amélioré)'],
   bloom: ['Bloom (Enhanced)', 'Resplandor (Mejorado)', 'Halo lumineux (Amélioré)'],
   vignette: ['Vignette (Enhanced)', 'Viñeta (Mejorado)', 'Vignettage (Amélioré)'],
+  trackDetail: ['Track detail (Enhanced)', 'Detalle de circuitos (Mejorado)', 'Détail des circuits (Amélioré)', 'Streckendetails (Verbessert)',
+    'Dettaglio dei tracciati (Migliorato)', 'Circuitdetail (Verbeterd)', 'Detalhe das pistas (Melhorado)', 'Детализация трасс (Улучшенный)'],
+  full: ['Full', 'Completo', 'Complet', 'Voll', 'Completo', 'Volledig', 'Completo', 'Полная'],
+  lower: ['Lower', 'Reducido', 'Réduit', 'Geringer', 'Ridotto', 'Lager', 'Reduzido', 'Сниженная'],
+  carLighting: ['Car lighting (Enhanced)', 'Luz de los coches (Mejorado)', 'Lumière des voitures (Amélioré)', 'Licht auf Autos (Verbessert)',
+    'Luce sulle auto (Migliorato)', 'Licht op auto’s (Verbeterd)', 'Luz dos carros (Melhorado)', 'Свет на машинах (Улучшенный)'],
+  modern: ['Modern', 'Moderna', 'Moderne', 'Modern', 'Moderna', 'Modern', 'Moderna', 'Современный'],
   window: ['Window', 'Ventana', 'Fenêtre'],
   borderless: ['Borderless', 'Sin bordes', 'Sans bordure'],
   fullscreen: ['Fullscreen', 'Pantalla completa', 'Plein écran'],
-  original: ['Original', 'Original', 'Original'],
+  original: ['Original', 'Original', 'Original', 'Original', 'Originale', 'Origineel', 'Original', 'Оригинальный'],
   enhanced: ['Enhanced', 'Mejorado', 'Amélioré'],
   off: ['Off', 'No', 'Non'],
   on: ['On', 'Sí', 'Oui'],

@@ -12,6 +12,8 @@ pub enum Meaning {
     },
     Wall,
     Start,
+    /// The finish line of a track from A to B.
+    Finish,
     Pit,
     Lamp,
     Scenery,
@@ -45,6 +47,7 @@ pub fn meaning(name: &str) -> Meaning {
         ("gravel", ground(Surface::Gravel)),
         ("wall", Meaning::Wall),
         ("start", Meaning::Start),
+        ("finish", Meaning::Finish),
         ("pit", Meaning::Pit),
         ("lamp", Meaning::Lamp),
     ]

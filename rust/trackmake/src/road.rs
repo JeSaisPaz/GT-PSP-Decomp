@@ -76,6 +76,8 @@ pub struct Course {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fault {
     pub text: String,
+    /// Which sentence it is, for a program that says it in another language; empty when nobody asked for one.
+    pub code: &'static str,
     /// Where on the track, if it is one place.
     pub at: Option<Point>,
 }
@@ -84,6 +86,7 @@ impl Fault {
     pub(crate) fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            code: "",
             at: None,
         }
     }
@@ -91,8 +94,16 @@ impl Fault {
     pub(crate) fn at(text: impl Into<String>, at: [f64; 3]) -> Self {
         Self {
             text: text.into(),
+            code: "",
             at: Some(at.map(|v| v as f32)),
         }
+    }
+}
+
+impl Fault {
+    pub(crate) fn coded(mut self, code: &'static str) -> Self {
+        self.code = code;
+        self
     }
 }
 

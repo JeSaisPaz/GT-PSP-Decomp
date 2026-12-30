@@ -24,6 +24,8 @@ fn names_of_the_design_with_endings() {
         ("Gravel_trap", ground(Surface::Gravel)),
         ("wall.001.002", Meaning::Wall),
         ("Start", Meaning::Start),
+        ("Finish_line.001", Meaning::Finish),
+        ("finishing_tower", Meaning::Scenery),
         ("pit_lane", Meaning::Pit),
         ("lamp_street.7", Meaning::Lamp),
         ("roadsign", Meaning::Scenery),

@@ -66,16 +66,19 @@ impl Ground {
         for t in &road.triangles {
             let corner = |i: usize| road.points.get(t.corners[i] as usize).copied().map(wide);
             let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
-                return Err(Fault::new("The road names a corner that is not there."));
+                return Err(
+                    Fault::new("The road names a corner that is not there.").coded("no_corner")
+                );
             };
             if [a, b, c]
                 .iter()
                 .flatten()
                 .any(|v| !v.is_finite() || v.abs() > REACH)
             {
-                return Err(Fault::new(
-                    "The road reaches more than 50 km from the middle.",
-                ));
+                return Err(
+                    Fault::new("The road reaches more than 50 km from the middle.")
+                        .coded("road_far"),
+                );
             }
             let up = facing_up(&[a, b, c]);
             if up.abs() < 1e-4 {
@@ -89,7 +92,7 @@ impl Ground {
             surface.push(t.surface);
         }
         if triangles.is_empty() {
-            return Err(Fault::new("There is no road."));
+            return Err(Fault::new("There is no road.").coded("no_ground"));
         }
         if size > LARGEST {
             return Err(too_large());
@@ -102,7 +105,7 @@ impl Ground {
             }
         }
         if places.is_empty() {
-            return Err(Fault::new("The road is smaller than a metre."));
+            return Err(Fault::new("The road is smaller than a metre.").coded("road_small"));
         }
         places.sort_unstable_by(|a, b| {
             (a.x, a.z)
@@ -295,6 +298,7 @@ impl Ground {
 
 fn too_large() -> Fault {
     Fault::new("The ground is too large: all its triangles together may cover 8 square kilometres.")
+        .coded("ground_large")
 }
 
 /// The places on a triangle that faces up.
@@ -340,9 +344,9 @@ impl Walls {
                 .flatten()
                 .any(|v| !v.is_finite() || f64::from(v.abs()) > REACH)
             {
-                return Err(Fault::new(
-                    "A wall reaches more than 50 km from the middle.",
-                ));
+                return Err(
+                    Fault::new("A wall reaches more than 50 km from the middle.").coded("wall_far"),
+                );
             }
             let points: Vec<V3> = wall.points.iter().copied().map(wide).collect();
             pieces.extend(points.windows(2).map(|w| [w[0], w[1]]));
@@ -373,7 +377,8 @@ impl Walls {
                 return Err(Fault::at(
                     "The walls are too long. Cut long pieces of wall into shorter ones.",
                     piece[0],
-                ));
+                )
+                .coded("walls_long"));
             }
             for x in x0..=x1 {
                 for z in z0..=z1 {

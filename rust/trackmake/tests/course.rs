@@ -126,6 +126,7 @@ fn roads_without_a_way_are_named_with_a_place() {
     });
     let found = fault(course::find(&track.road, &track.walls(), track.start, None));
     assert!(found.text.contains("come back"), "{found}");
+    assert_eq!(found.code, "no_ring");
     assert!(
         (15.0..30.0).contains(&off(found.at.unwrap(), hole)),
         "{found}"
@@ -156,6 +157,7 @@ fn roads_without_a_way_are_named_with_a_place() {
         short.finish,
     ));
     assert!(found.text.contains("400 m behind"), "{found}");
+    assert_eq!(found.code, "run_off");
     let near = common::track(
         &[[0.0, 0.0, 0.0], [0.0, 400.0, 0.0], [0.0, 1500.0, 0.0]],
         false,

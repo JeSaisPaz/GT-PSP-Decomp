@@ -44,7 +44,8 @@ fn ring(ground: &Ground, start: &Line) -> Result<Course, Fault> {
         return Err(Fault::at(
             "The road does not come back to the start line. It ends here.",
             farthest(ground, &far),
-        ));
+        )
+        .coded("no_ring"));
     }
     let way = Way::through(ground, &walk(ground, &came, to), true);
     let points = start.first(way.points)?;
@@ -84,7 +85,8 @@ fn open(ground: &Ground, start: &Line, finish: &Line) -> Result<Course, Fault> {
         return Err(Fault::at(
             "The road does not lead to the finish line. It ends here.",
             farthest(ground, &far),
-        ));
+        )
+        .coded("no_way_to_finish"));
     }
     let end = |from: u32| {
         let (far, came) = on_road(from);
@@ -105,13 +107,13 @@ fn open(ground: &Ground, start: &Line, finish: &Line) -> Result<Course, Fault> {
         let text = format!(
             "The road must begin at least {RUN_UP} m before the start line, for the cars to stand on."
         );
-        return Err(Fault::at(text, start.middle));
+        return Err(Fault::at(text, start.middle).coded("run_up"));
     }
     if whole - goal < RUN_OFF {
         let text = format!(
             "The road must go on for at least {RUN_OFF} m behind the finish, for the cars to slow down."
         );
-        return Err(Fault::at(text, finish.middle));
+        return Err(Fault::at(text, finish.middle).coded("run_off"));
     }
     // A cross lies on each line.
     let mut points = Vec::new();
@@ -140,7 +142,8 @@ fn check_length(whole: f64) -> Result<(), Fault> {
     }
     Err(Fault::new(format!(
         "The course is {whole:.0} m long. It must have between 500 m and 30 km."
-    )))
+    ))
+    .coded("course_length"))
 }
 
 fn crosses(ground: &Ground, points: &[V3], closed: bool, at: impl Fn(usize) -> f64) -> Vec<Cross> {
@@ -194,7 +197,8 @@ impl Line {
         if !(1.0..=200.0).contains(&l) {
             return Err(Fault::new(format!(
                 "The {name} line must be between 1 and 200 m long, from one side of the road to the other."
-            )));
+            ))
+            .coded(if name == "start" { "start_width" } else { "finish_width" }));
         }
         let to_right = [across[0] / l, across[1] / l];
         Ok(Self {
@@ -250,7 +254,12 @@ impl Line {
             return Err(Fault::at(
                 format!("There is no road at the {} line.", self.name),
                 self.middle,
-            ));
+            )
+            .coded(if self.name == "start" {
+                "no_road_at_start"
+            } else {
+                "no_road_at_finish"
+            }));
         }
         Ok(best.1)
     }
@@ -275,7 +284,12 @@ impl Line {
                     self.name
                 ),
                 self.middle,
-            ));
+            )
+            .coded(if self.name == "start" {
+                "start_not_crossed"
+            } else {
+                "finish_not_crossed"
+            }));
         }
         Ok(best.1)
     }

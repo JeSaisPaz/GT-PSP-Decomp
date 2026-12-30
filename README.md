@@ -3,6 +3,8 @@
 A decompilation of Gran Turismo PSP (EU, UCES01245, version 2.00) into C, and the runtime that
 runs it as a native 64-bit program on Windows and Linux.
 
+**[Website](https://gtbeyond.android-dev-network.win) · [Discord](https://discord.gg/bjzzBpYZb8) · [Play it with GT Beyond](https://github.com/JeSaisPaz/GT-Beyond) · [Make mods with GT Beyond Studio](https://github.com/JeSaisPaz/GT-Beyond-Studio)**
+
 **To play, get [GT Beyond](https://github.com/JeSaisPaz/GT-Beyond)**, the launcher that builds the game
 from your disc. This repository is for people who want to read, change or mod the game.
 

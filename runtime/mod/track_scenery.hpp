@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace gt::ge {
+class HdTextures;
+}
+
 namespace gt::mod {
 
 struct TrackScenery {
@@ -22,6 +26,9 @@ struct TrackScenery {
 void set_track_scenery(const std::string& course, TrackScenery scenery);
 // Reads the track and starts putting it on the card while the race page is open, before the game reads the course.
 void prepare_track(const std::string& course);
+
+// The HD tracks store, asked for each course's textures before the race reads them.
+void set_track_textures(gt::ge::HdTextures* textures);
 
 // Who draws it (GpuGe). Without one there is no race on such a course.
 struct TrackRenderer {

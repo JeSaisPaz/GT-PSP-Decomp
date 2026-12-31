@@ -109,6 +109,9 @@ struct TextureUpload {
     // game's texture, from the top left. Levels without pixels follow through upload_rows() before the first draw.
     bool drawing = false;
     float share_u = 1.0f, share_v = 1.0f;
+    // Levels hold 16-byte BC7 blocks (straight alpha, VK_FORMAT_BC7_UNORM_BLOCK), top row first; upload_rows() then
+    // takes rows in fours (first_row and height are pixel rows, a multiple of 4 unless the level is shorter).
+    bool bc7 = false;
 };
 
 // Clear request. Clears the current framebuffer/depth target.
@@ -367,6 +370,8 @@ public:
     virtual void upload_rows(TextureHandle handle, uint32_t level, uint32_t first_row, const TextureLevel& rows) {
         (void)handle, (void)level, (void)first_row, (void)rows;
     }
+    // Whether the backend can show BC7 textures (TextureUpload::bc7); without it the HD tracks store is not opened.
+    virtual bool takes_bc7() const { return false; }
 
     // Draw one primitive. Vertices are clip-space (see Vertex) with the
     // viewport transform already applied; scissor/state come from the last

@@ -115,6 +115,8 @@ public:
         std::vector<OwnPicture> pictures;        // shown whatever show_drawings says
         std::vector<Replacement> replace;        // the same as `pictures` for the game's own; of two for one key the later
         std::function<std::vector<OwnPicture>()> later;  // more of them, made while the game runs: asked before a lookup
+        std::filesystem::path tracks;            // the joined HD tracks store (index.tsv, t/*.gtt); empty: none
+        uint64_t card_bytes = 0;                 // graphics card memory; below 4 GiB the largest size is left out; 0: unknown
     };
     struct Stats {
         uint64_t binds = 0, replaced = 0;  // textures bound for drawing; of them, from the pack
@@ -137,6 +139,12 @@ public:
                                             const Options& options, std::string* error);
     ~HdTextures();
     bool show_drawings = true;  // may change at any time
+    bool show_tracks = true;    // may change at any time
+    // Loads the HD tracks store's textures for `course` before the first draw, on a thread of its own. Callable from any
+    // thread; expecting() stays true until they are ready or have failed, and expected textures are handed over
+    // without the limits of a frame.
+    void expect(std::string course);
+    bool expecting() const;
     // One more of Options::pictures, while the game runs (a mod read again).
     void add(const OwnPicture& own);
     // New Options::replace in place of the old (mods read again). The caller then makes every TextureCache that holds

@@ -177,6 +177,9 @@ bool parse_launch_args(int argc, char **argv, LaunchOptions *out, std::vector<ch
         } else if (flag == "--hd-textures") {
             if (!value(&v)) return false;
             out->hd_textures = v;
+        } else if (flag == "--hd-tracks") {
+            if (!value(&v)) return false;
+            out->hd_tracks = v;
         } else if (flag == "--settings") {
             if (!value(&v)) return false;
             out->settings = v;

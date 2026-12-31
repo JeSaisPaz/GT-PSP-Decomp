@@ -29,6 +29,7 @@ struct LaunchOptions {
     std::optional<std::uint32_t> upscale_textures; // GPU renderer: 0 off, 1 text and 2D images, 2 all
     std::optional<std::uint32_t> hd_art;           // GPU renderer: the game's own drawings, 0 off, 1 on
     std::filesystem::path hd_textures; // GPU renderer: an HD texture pack (zip or folder); empty without
+    std::filesystem::path hd_tracks;   // GPU renderer: the joined HD tracks store (index.tsv inside); empty without
     std::string gpu; // GPU renderer: part of the graphics card's name; empty picks the fastest kind
     std::uint32_t psp_language = 1; // PSP system language: 1 English, 2 French, 3 Spanish, 4 German, 5 Italian, 6 Dutch,
                                     // 7 Portuguese, 8 Russian; the launcher offers the first three

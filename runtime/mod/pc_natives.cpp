@@ -62,6 +62,7 @@ constexpr Key kKeys[] = {
     {"fps", 0, -1, true},
     {"upscale_textures", 0, 2, false},  // off, text and 2D images, everything
     {"hd_art", 0, 1, false},
+    {"hd_tracks", 0, 1, false},
     {"pad_deadzone", 0, -1, true},
     {"steer_sensitivity", 0, -1, true},
     {"pedal_full_at", 0, -1, true},

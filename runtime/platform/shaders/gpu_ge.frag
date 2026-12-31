@@ -142,7 +142,8 @@ ivec4 sample_texture(const GeDraw d) {
     const vec2 st = v_uvqf.xy * gl_FragCoord.w, slope = max(abs(dFdx(st)), abs(dFdy(st))) * vec2(d.tex.xy);
     // An HD pack's picture has its own size and levels: the level comes from its own slope.
     const bool hd = (d.flags.x & kFragHd) != 0u;
-    int detail = hd ? 0 : v_level.y;
+    // Task 3 ruling: keep the game's own level bias for HD pictures in mode 0, as the originals have it.
+    int detail = hd ? (v_level.x == 0 ? v_level.y : 0) : v_level.y;
     if (hd || v_level.x == 0) detail += ge_log16(max(slope.x, slope.y)) - ge_log16(q);
     else if (v_level.x == 2) detail += 16 + d.lod.x - ge_log16(q);
     const uint filt = d.tex.w;

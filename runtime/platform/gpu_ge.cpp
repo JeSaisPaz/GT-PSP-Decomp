@@ -42,7 +42,7 @@ namespace {
 constexpr uint32_t kWidth = 512, kHeight = 272;  // of a framebuffer: its stride, the screen's height
 constexpr uint32_t kFrames = 4;  // one being recorded, one kept to be drawn again between two game frames, the others at the GPU
 constexpr uint32_t kOuts = 3;    // pictures shown between game frames, on their way
-constexpr VkFormat kColour = VK_FORMAT_R8G8B8A8_UNORM, kDepth = VK_FORMAT_D32_SFLOAT_S8_UINT;
+constexpr VkFormat kColour = VK_FORMAT_R8G8B8A8_UNORM, kColourBlock = VK_FORMAT_BC7_UNORM_BLOCK, kDepth = VK_FORMAT_D32_SFLOAT_S8_UINT;
 constexpr VkDeviceSize kVertexBytes = 8u << 20, kIndexBytes = 8u << 20, kDrawBytes = 8u << 20, kUploadBytes = 32u << 20;
 constexpr VkDeviceSize kPoseBytes = kDrawBytes / sizeof(GeDraw) * sizeof(Pose) + 16;
 constexpr VkDeviceSize kPictureBytes = 4u << 20;  // a few framebuffers
@@ -104,6 +104,7 @@ struct GuestTexture {
     uint32_t odd_sizes[2] = {};  // GeDraw::colour_test[2..3]
     bool hd = false;             // TextureUpload::hd
     bool drawing = false;        // TextureUpload::drawing, share_u, share_v
+    bool bc7 = false;            // TextureUpload::bc7
     float share[2] = {1, 1};
 };
 
@@ -840,8 +841,12 @@ struct GpuGe::Impl {
 
     static Shape shape(const Texture& chain, const Texture& odd) { return {chain.width, chain.height, chain.levels, odd.width, odd.height}; }
 
+    static VkDeviceSize level_bytes(const ge::TextureLevel& l, bool bc7) {
+        return bc7 ? VkDeviceSize{(l.width + 3) / 4} * ((l.height + 3) / 4) * 16 : VkDeviceSize{l.width} * l.height * 4;
+    }
+
     // Copies levels to `t`, or to a new image when it is empty: as its mip levels, or below each other.
-    Texture upload(Texture t, const ge::TextureLevel* levels, uint32_t count, bool stacked) {
+    Texture upload(Texture t, const ge::TextureLevel* levels, uint32_t count, bool stacked, bool bc7 = false) {
         uint32_t height = levels[0].height, width = levels[0].width;
         for (uint32_t i = 1; i < count && stacked; ++i) {
             height += levels[i].height;
@@ -850,11 +855,13 @@ struct GpuGe::Impl {
         if (t.image == VK_NULL_HANDLE)
             t = make_image(width, height, stacked ? 1 : count, kColour, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         Frame& f = frames[current];
+        if (bc7) f.uploads.used = (f.uploads.used + 15) & ~VkDeviceSize{15};
         std::array<VkBufferImageCopy, 13> regions{};
         int32_t y = 0;
         for (uint32_t i = 0; i < count && levels[i].rgba8 != nullptr; ++i) {
             const ge::TextureLevel& l = levels[i];
-            const size_t n = size_t{l.width} * l.height * 4;
+            if (bc7) f.uploads.used = (f.uploads.used + 15) & ~VkDeviceSize{15};
+            const size_t n = static_cast<size_t>(level_bytes(l, bc7));
             std::memcpy(f.uploads.data + f.uploads.used, l.rgba8, n);
             regions[i].bufferOffset = f.uploads.used;
             regions[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, stacked ? 0 : i, 0, 1};
@@ -909,7 +916,7 @@ struct GpuGe::Impl {
     GuestTexture make_hd_texture(const ge::TextureUpload& up) {
         const uint32_t count = std::min(up.level_count, 13u);
         VkDeviceSize bytes = 1024;
-        for (uint32_t i = 0; i < count; ++i) bytes += VkDeviceSize{up.levels[i].width} * up.levels[i].height * 4;
+        for (uint32_t i = 0; i < count; ++i) bytes += level_bytes(up.levels[i], up.bc7);
         reserve(0, 0, 0, up.levels[0].rgba8 != nullptr ? bytes : 1024);
         const bool own = !up.drawing || bytes > kKeptDrawing;
         GuestTexture t;
@@ -920,12 +927,13 @@ struct GpuGe::Impl {
         t.hd = true;
         t.levels = count;
         t.drawing = up.drawing;
+        t.bc7 = up.bc7;
         t.share[0] = up.share_u;
         t.share[1] = up.share_v;
         if (t.chain.image == VK_NULL_HANDLE)
-            t.chain = make_image(up.levels[0].width, up.levels[0].height, count, kColour,
+            t.chain = make_image(up.levels[0].width, up.levels[0].height, count, up.bc7 ? kColourBlock : kColour,
                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, own);
-        t.chain = upload(t.chain, up.levels, count, false);
+        t.chain = upload(t.chain, up.levels, count, false, up.bc7);
         ++counted.uploads;
         if (t.chain.set != VK_NULL_HANDLE) return t;
         if (!hd_sets.empty()) {
@@ -936,9 +944,10 @@ struct GpuGe::Impl {
         return t;
     }
     void upload_rows(const GuestTexture& t, uint32_t level, uint32_t first_row, const ge::TextureLevel& rows) {
-        const VkDeviceSize n = VkDeviceSize{rows.width} * rows.height * 4;
+        const VkDeviceSize n = level_bytes(rows, t.bc7);
         reserve(0, 0, 0, n + 1024);
         Frame& f = frames[current];
+        if (t.bc7) f.uploads.used = (f.uploads.used + 15) & ~VkDeviceSize{15};
         std::memcpy(f.uploads.data + f.uploads.used, rows.rgba8, n);
         VkBufferImageCopy region{};
         region.bufferOffset = f.uploads.used;
@@ -3483,11 +3492,18 @@ ge::TextureHandle GpuGe::upload_texture(const ge::TextureUpload& tex) {
     if (tex.levels == nullptr || tex.level_count == 0 || tex.levels[0].width == 0 || tex.levels[0].height == 0) return ge::kNoTexture;
     VkDeviceSize bytes = 0;  // to be copied now; a picture handed over in rows has none
     for (uint32_t i = 0; i < tex.level_count; ++i)
-        if (tex.levels[i].rgba8 != nullptr) bytes += VkDeviceSize{tex.levels[i].width} * tex.levels[i].height * 4;
+        if (tex.levels[i].rgba8 != nullptr) bytes += Impl::level_bytes(tex.levels[i], tex.bc7);
     if (bytes > kUploadBytes - kPictureBytes - (64u << 10)) return ge::kNoTexture;  // more than a frame's buffer holds
     const ge::TextureHandle handle = d_->next_texture++;
     d_->textures.emplace(handle, tex.hd ? d_->make_hd_texture(tex) : d_->make_texture(tex));
     return handle;
+}
+bool GpuGe::takes_bc7() const { return d_->has_bc; }
+uint64_t GpuGe::video_memory() const {
+    uint64_t has = 0;
+    for (uint32_t i = 0; i < d_->memory.memoryHeapCount; ++i)
+        if ((d_->memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) has = std::max<uint64_t>(has, d_->memory.memoryHeaps[i].size);
+    return has;
 }
 
 void GpuGe::upload_rows(ge::TextureHandle handle, uint32_t level, uint32_t first_row, const ge::TextureLevel& rows) {

@@ -31,6 +31,7 @@ struct PcSettings {
   std::uint8_t car_lighting = 0;  // GPU renderer, of the game's own cars: 0 original, 1 modern, as mods' cars always are
   std::string graphics_card;  // GPU renderer: part of the card's name, empty = the fastest kind
   bool hd_art = true;  // GPU renderer: menus, logos, gauges and text from the game's own drawings
+  bool hd_tracks = true;  // GPU renderer: sharper track textures from the joined HD tracks store
   std::string hd_textures;  // GPU renderer: UTF-8 path of an HD texture pack (zip or folder), empty = off
   std::uint8_t anisotropy = 1;   // GPU renderer: texture samples along slanted surfaces, 1 = the PSP's
   std::uint8_t upscale_textures = 0;  // GPU renderer: sharp magnified pictures, 1 text and 2D images, 2 all

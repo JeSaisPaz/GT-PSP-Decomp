@@ -117,6 +117,7 @@ void usage()
                  "  --upscale-textures 0|1|2  with the GPU: sharp edges in magnified pictures: 1 text and 2D images, 2 all\n"
                  "  --hd-art 0|1     with the GPU: menus, logos, gauges and text from hdart.zip beside the program (default 1)\n"
                  "  --hd-textures PATH  with the GPU: an HD texture pack of your own (zip or folder of PNG)\n"
+                 "  --hd-tracks DIR  with the GPU: the joined HD tracks store (index.tsv inside)\n"
                  "  --fps N      with the GPU: up to N pictures a second, also between the game's 60; the game's speed\n"
                  "               stays the same (WSL shows 60 unless .wslgconfig raises it)\n"
                  "  --car-portrait OUT.png [--car LABEL[.COLOUR]]  no window: write a picture of one car with a\n"
@@ -461,6 +462,7 @@ static int play(int argc, char **argv)
         std::unique_ptr<gt::native::NativeWindow> window;
         std::unique_ptr<gt::ge::HdTextures> hd;
         gt::pc::SettingsHost *hd_art_setting = nullptr; // set while Options may switch the drawings
+        gt::pc::SettingsHost *hd_tracks_setting = nullptr; // set while Options may switch the track textures
         std::unique_ptr<gt::app::CarPortrait> portrait;
         if (!launch.car_portrait.empty()) {
             portrait = std::make_unique<gt::app::CarPortrait>(view, launch.car_portrait);
@@ -526,6 +528,11 @@ static int play(int argc, char **argv)
                     options.pictures = gt::mod::hd_pictures();
                     options.replace = gt::mod::replaced_pictures();
                     options.later = gt::mod::new_pictures;  // the pictures of files made as the game shows them
+                    if (!launch.hd_tracks.empty()) {
+                        if (gpu->takes_bc7()) options.tracks = launch.hd_tracks;
+                        else log_line("[hdtex] HD tracks not used: the graphics card cannot read BC7");
+                    }
+                    options.card_bytes = gpu->video_memory();
                     if (const char *mib = std::getenv("GT_HD_BUDGET_MB")) options.budget = std::strtoull(mib, nullptr, 10) << 20;
                     if (const char *threads = std::getenv("GT_HD_THREADS")) options.threads = static_cast<unsigned>(std::atoi(threads));
                     std::string why;
@@ -540,6 +547,8 @@ static int play(int argc, char **argv)
                                  " textures of the game in the table; opened in " + ms + " ms");
                         hd->show_drawings = launch.hd_art.value_or(pc ? pc->settings().hd_art : 1) != 0;
                         hd_art_setting = pc && !launch.hd_art ? pc : nullptr;
+                        hd->show_tracks = pc ? pc->settings().hd_tracks : true;
+                        hd_tracks_setting = pc;
                         ge_engine->set_hd_textures(hd.get());
                         gt::mod::g_pictures_marked = true;
                         gt::hle::g_letter_written = [textures = hd.get()](const gt::hle::LetterWritten &l, const std::uint8_t *bytes) {
@@ -547,6 +556,7 @@ static int play(int argc, char **argv)
                         };
                     }
                 }
+                gt::mod::set_track_textures(hd.get());
             }
         }
         if (window) {
@@ -647,6 +657,7 @@ static int play(int argc, char **argv)
             if (window && soft) soft->scene_only = window->photo->scene_only();
             bench.input();
             if (hd_art_setting) hd->show_drawings = hd_art_setting->settings().hd_art;
+            if (hd_tracks_setting) hd->show_tracks = hd_tracks_setting->settings().hd_tracks;
 #endif
             recorded(RecordOp::Vblank, {g_display_fb_top, g_display_fb_stride, ge_engine->context().cmd[0xD2] & 3u}, [&] {
                 ge_engine->next_frame();

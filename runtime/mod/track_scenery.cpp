@@ -2,6 +2,8 @@
 
 #include "native/race_hooks.h"
 
+#include "ge/hdtex.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -30,6 +32,9 @@ std::string g_course;           // whose scenery is being read or there
 std::uint32_t g_holder = 0;     // the game's object of that course
 std::future<Opened> g_opening;  // the file's head and the lamps' places, off the game's thread
 std::shared_ptr<const TrackModel> g_model;
+gt::ge::HdTextures* g_textures = nullptr;  // the HD tracks store, if there is one
+std::string g_hd_course;                   // whose textures were last asked for
+std::chrono::steady_clock::time_point g_hd_deadline;
 
 Opened open(const TrackScenery& scenery) {
   Opened out;
@@ -57,6 +62,7 @@ void leave() {
 
 void set_track_scenery(const std::string& course, TrackScenery scenery) { g_scenery[course] = std::move(scenery); }
 void set_track_renderer(TrackRenderer renderer) { g_renderer = std::move(renderer); }
+void set_track_textures(gt::ge::HdTextures* textures) { g_textures = textures; }
 
 void prepare_track(const std::string& course) {
   const auto found = g_scenery.find(course);
@@ -134,10 +140,18 @@ std::string_view track_refusal_text(TrackRefusal why, std::string_view language)
 // Whether the thread that reads the course's files must wait.
 bool track_files(std::string_view files, std::uint32_t holder) {
   const std::string course(files.substr(0, 4));  // as the game takes it: "m001x" is the pack, "m001.cam" the cameras
+  // The HD tracks store's textures are read before the game reads the course's; at most 15 s, then the race starts.
+  if (g_textures != nullptr && course != g_hd_course) {
+    g_hd_course = course;
+    g_hd_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    g_textures->expect(course);
+  }
+  const bool hd_pending =
+      g_textures != nullptr && g_textures->expecting() && std::chrono::steady_clock::now() < g_hd_deadline;
   if (course != g_course) {
     const auto found = g_scenery.find(course);
     leave();
-    if (found == g_scenery.end() || !g_renderer.set) return false;
+    if (found == g_scenery.end() || !g_renderer.set) return hd_pending;
     g_course = course;
     g_holder = holder;
     g_opening = std::async(std::launch::async, open, found->second);
@@ -156,21 +170,24 @@ bool track_files(std::string_view files, std::uint32_t holder) {
     g_model = std::move(opened.model);
     g_renderer.set(g_model);
   }
-  if (g_model == nullptr) return false;
+  if (g_model == nullptr) return hd_pending;
   std::string why;
   const TrackState state = g_renderer.state(&why);
   if (state == TrackState::Ready) std::fprintf(stderr, "[tracks] %s: there\n", g_course.c_str());
-  return state == TrackState::Failed ? failed(why) : state == TrackState::Loading;
+  return state == TrackState::Failed ? failed(why) : state == TrackState::Loading || hd_pending;
 }
 
 bool track_shown() { return g_model != nullptr; }
 float track_night() { return g_model != nullptr && g_model->lamps_on ? 1.0f : 0.0f; }
 
 std::uint32_t track_hook(std::uint32_t point, std::uint32_t a, std::uint32_t b) {
-  if (g_scenery.empty()) return 0;
+  if (g_scenery.empty() && g_textures == nullptr) return 0;
   if (point == GT_TRACK_FILES) return track_files(reinterpret_cast<const char*>(static_cast<std::uintptr_t>(a)), b);
   // The next race's thread may have begun before this one ends.
-  if (point == GT_TRACK_GONE && (a == 0 || a == g_holder)) leave();
+  if (point == GT_TRACK_GONE) {
+    if (g_course.empty() || a == 0 || a == g_holder) g_hd_course.clear();
+    if (!g_scenery.empty() && (a == 0 || a == g_holder)) leave();
+  }
   return 0;
 }
 

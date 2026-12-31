@@ -861,6 +861,10 @@ pub fn build_launch_plan(
     if let Some(dir) = &tracks_dir {
         flag("--tracks-dir", Some(dir));
     }
+    let hd_tracks = data_root.join("hd-tracks");
+    if hd_tracks.join("index.tsv").is_file() {
+        flag("--hd-tracks", Some(&text(&hd_tracks)));
+    }
     // gt_native runs without a window unless told otherwise.
     flag("--window", None);
 

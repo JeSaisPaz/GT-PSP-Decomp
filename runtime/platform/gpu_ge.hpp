@@ -78,6 +78,7 @@ public:
     ge::TextureHandle upload_texture(const ge::TextureUpload& tex) override;
     void release_texture(ge::TextureHandle handle) override;
     void upload_rows(ge::TextureHandle handle, uint32_t level, uint32_t first_row, const ge::TextureLevel& rows) override;
+    bool takes_bc7() const override;
     bool wants_ge_vertices() const override { return true; }
     void draw(ge::Primitive, const ge::Vertex*, uint32_t) override {}
     void draw_ge(ge::Primitive prim, const ge::GeVertex* vertices, uint32_t count) override;
@@ -133,6 +134,8 @@ public:
     uint32_t last_target() const;  // the framebuffer the last game frame was drawn into
     WindowSize swapchain_extent() const;  // of the pictures the window gets; 0x0 before the first
     const char* device_name() const;
+    // Device-local memory of the card, in bytes; 0 when unknown.
+    uint64_t video_memory() const;
     std::string driver_name() const;  // the driver's own name and version
     // For the benchmark: from here on the time the host waits for the card is counted, and the driver is asked how
     // long the card worked on each presented frame. Without pictures between game frames only.

@@ -17,6 +17,8 @@ export const TEXTS = {
   fps: ['Frame rate (Enhanced)', 'Fotogramas (Mejorado)', 'Images par seconde (Amélioré)'],
   sharp: ['Sharp textures (Enhanced)', 'Texturas nítidas (Mejorado)', 'Textures nettes (Amélioré)'],
   hdArt: ['HD art (Enhanced)', 'Dibujos HD (Mejorado)', 'Dessins HD (Amélioré)'],
+  hdTracks: ['HD tracks (Enhanced)', 'Circuitos HD (Mejorado)', 'Circuits HD (Amélioré)', 'HD-Strecken (Verbessert)',
+    'Tracciati HD (Migliorato)', 'HD-circuits (Verbeterd)', 'Pistas HD (Melhorado)', 'HD-трассы (Улучшенный)'],
   antialiasing: ['Anti-aliasing (Enhanced)', 'Suavizado de bordes (Mejorado)', 'Anticrénelage (Amélioré)'],
   colour: ['Colour grading (Enhanced)', 'Corrección de color (Mejorado)', 'Étalonnage (Amélioré)'],
   bloom: ['Bloom (Enhanced)', 'Resplandor (Mejorado)', 'Halo lumineux (Amélioré)'],

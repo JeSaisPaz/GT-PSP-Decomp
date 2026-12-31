@@ -190,6 +190,9 @@ pub struct Settings {
     /// Menus, logos, gauges and text from the game's own drawings, with the GPU renderer.
     #[serde(default = "yes")]
     pub hd_art: bool,
+    /// Sharper track textures from the joined HD tracks store, with the GPU renderer.
+    #[serde(default = "yes")]
+    pub hd_tracks: bool,
     /// An HD texture pack (zip or folder) for the GPU renderer; empty = off.
     #[serde(default)]
     pub hd_textures: String,
@@ -290,6 +293,7 @@ impl Settings {
             car_lighting: CarLighting::Original,
             graphics_card: String::new(),
             hd_art: true,
+            hd_tracks: true,
             hd_textures: String::new(),
             anisotropy: 1,
             fps: 0,

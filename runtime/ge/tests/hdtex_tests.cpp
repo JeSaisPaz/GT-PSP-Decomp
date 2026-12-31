@@ -8,9 +8,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
+#include <sstream>
 #include <thread>
 #include <utility>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "ge/hdtex.hpp"
 #include "ge/texture.hpp"
@@ -159,6 +164,162 @@ Bytes solid(uint32_t w, uint32_t h, uint8_t r, uint8_t a) {
         for (uint32_t x = 0; x < w; ++x) raw.insert(raw.end(), {r, 0, 0, a});
     }
     return png(w, h, 8, 6, raw);
+}
+
+// A hand-made HD tracks store: GTHT v1 files with BC7 blocks filled by a byte that names the size (10 + level).
+std::string hex32(uint32_t n) {
+    char b[40];
+    std::snprintf(b, sizeof b, "%032x", n);
+    return b;
+}
+Bytes gtt_bytes(uint32_t w, uint32_t h) {
+    std::vector<std::pair<uint32_t, uint32_t>> dims;
+    for (uint32_t a = w, b = h;;) {
+        dims.push_back({a, b});
+        if (a == 1 && b == 1) break;
+        a = std::max(a / 2, 1u);
+        b = std::max(b / 2, 1u);
+    }
+    Bytes blocks;
+    for (size_t i = 0; i < dims.size(); ++i) {
+        const size_t n = size_t{(dims[i].first + 3) / 4} * ((dims[i].second + 3) / 4) * 16;
+        blocks.insert(blocks.end(), n, static_cast<uint8_t>(10 + i));
+    }
+    Bytes out = {'G', 'T', 'H', 'T'};
+    le(out, 1, 4);
+    le(out, w, 4);
+    le(out, h, 4);
+    le(out, static_cast<uint32_t>(dims.size()), 4);
+    le(out, static_cast<uint32_t>(crc32(0, blocks.data(), static_cast<uInt>(blocks.size()))), 4);
+    out.insert(out.end(), blocks.begin(), blocks.end());
+    return out;
+}
+size_t gtt_bytes_of(uint32_t w, uint32_t h) {
+    size_t n = 0;
+    for (uint32_t a = w, b = h;;) {
+        n += size_t{(a + 3) / 4} * ((b + 3) / 4) * 16;
+        if (a == 1 && b == 1) break;
+        a = std::max(a / 2, 1u);
+        b = std::max(b / 2, 1u);
+    }
+    return n;
+}
+struct TrackStore {
+    struct Line { std::string key, hex, files; };
+    fs::path dir;
+    std::vector<Line> lines;
+    uint32_t serial = 1;
+    explicit TrackStore(fs::path d) : dir(std::move(d)) { fs::create_directories(dir / "t"); }
+    std::string put(const std::string& key, const std::string& files, const Bytes& file) {
+        const std::string hex = hex32(serial++);
+        std::ofstream(dir / "t" / (hex + ".gtt"), std::ios::binary)
+            .write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+        lines.push_back({key, hex, files});
+        return hex;
+    }
+    void missing(const std::string& key, const std::string& files) { lines.push_back({key, hex32(serial++), files}); }
+    void write_index() {
+        std::string text = "1\t" + std::to_string(lines.size()) + "\n";
+        for (const Line& l : lines) text += l.key + "\t" + l.hex + "\t" + l.files + "\n";
+        std::ofstream(dir / "index.tsv", std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size()));
+    }
+};
+bool settle_expect(HdTextures& hd) {
+    for (int i = 0; i < 5000 && hd.expecting(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        hd.next_frame();
+    }
+    return !hd.expecting();
+}
+struct TrackBackend : GeBackend {
+    struct Up {
+        bool hd = false, drawing = false, bc7 = false;
+        std::vector<std::pair<uint32_t, uint32_t>> sizes;
+        std::vector<uint8_t> first;
+    };
+    std::map<TextureHandle, Up> ups;
+    std::map<TextureHandle, std::vector<uint32_t>> rows;  // pixel rows handed over per level
+    TextureHandle next = 1;
+    bool originals = false, bc7_ok = true, bad_rows = false, markers_ok = true;
+    uint32_t slices = 0;
+    bool takes_bc7() const override { return bc7_ok; }
+    void begin_frame(uint32_t, uint32_t, PixelFormat) override {}
+    void end_frame() override {}
+    void set_state(const GeState&) override {}
+    void draw(Primitive, const Vertex*, uint32_t) override {}
+    void clear(const ClearDesc&) override {}
+    TextureHandle upload_texture(const TextureUpload& up) override {
+        const TextureHandle h = next++;
+        Up u;
+        u.hd = up.hd;
+        u.drawing = up.drawing;
+        u.bc7 = up.bc7;
+        if (up.levels != nullptr) {
+            for (uint32_t i = 0; i < up.level_count; ++i) u.sizes.push_back({up.levels[i].width, up.levels[i].height});
+            if (up.level_count != 0 && up.levels[0].rgba8 != nullptr) {
+                if (up.bc7) {
+                    u.first.assign(up.levels[0].rgba8, up.levels[0].rgba8 + 16);
+                } else {
+                    const size_t n = std::min<size_t>(16, size_t{up.levels[0].width} * up.levels[0].height * 4);
+                    u.first.assign(up.levels[0].rgba8, up.levels[0].rgba8 + n);
+                }
+            }
+        }
+        ups[h] = std::move(u);
+        rows[h].assign(up.level_count, 0);
+        return h;
+    }
+    void upload_rows(TextureHandle h, uint32_t level, uint32_t first_row, const TextureLevel& part) override {
+        const auto it = ups.find(h);
+        if (it == ups.end() || level >= rows[h].size()) {
+            bad_rows = true;
+            return;
+        }
+        const Up& u = it->second;
+        if (first_row != rows[h][level] || part.width != u.sizes[level].first || first_row + part.height > u.sizes[level].second)
+            bad_rows = true;
+        if (u.bc7) {
+            if (first_row % 4 != 0) bad_rows = true;
+            if (part.height >= 4 && part.height % 4 != 0) bad_rows = true;
+            if (part.rgba8 == nullptr || part.rgba8[0] != static_cast<uint8_t>(10 + level)) markers_ok = false;
+        }
+        rows[h][level] += part.height;
+        ++slices;
+    }
+    void release_texture(TextureHandle h) override {
+        ups.erase(h);
+        rows.erase(h);
+    }
+};
+void act_on_stderr(const std::function<void()>& run, std::string& logger) {
+#ifndef _WIN32
+    int fds[2];
+    if (pipe(fds) != 0) {
+        run();
+        return;
+    }
+    std::fflush(stderr);
+    const int saved = ::dup(2);
+    ::dup2(fds[1], 2);
+    ::close(fds[1]);
+    run();
+    std::fflush(stderr);
+    ::dup2(saved, 2);
+    ::close(saved);
+    char buf[512];
+    for (ssize_t n; (n = ::read(fds[0], buf, sizeof buf)) > 0;) logger.append(buf, static_cast<size_t>(n));
+    ::close(fds[0]);
+#else
+    run();
+    (void)logger;
+#endif
+}
+int lines_with(const std::string& text, const std::string& part) {
+    std::istringstream lines(text);
+    int n = 0;
+    for (std::string line; std::getline(lines, line);)
+        if (line.find(part) != std::string::npos) ++n;
+    return n;
 }
 
 } // namespace
@@ -519,6 +680,287 @@ int main() {
         // No larger than the box it is shown in.
         CHECK(h != kNoTexture && backend.live[h][0] == std::pair(16u, 8u) && backend.last[0] == 42);
         hd->clear(backend);
+    }
+    {  // a track texture goes before the pack's picture and after a mod's
+        std::vector<uint8_t> ram(0x10000);
+        gt::GuestView view{};
+        view.ram = ram.data();
+        view.ram_size = static_cast<uint32_t>(ram.size());
+        const auto pixels = padded(5);
+        std::memcpy(ram.data() + 0x1000, pixels.data(), sizeof pixels);
+        const std::string key = texture_key(pixels.data(), 4, 2);
+        CommandWords cmd{};
+        cmd[0xA0] = 0x001000u;
+        cmd[0xA8] = 0x080004u;
+        cmd[0xB8] = 0x000102u;
+        cmd[0xC3] = 3;
+        cmd[0xC9] = 0x100;
+        TrackStore store(dir / "track_mod");
+        store.put(key, "c001", gtt_bytes(8, 4));
+        store.write_index();
+        write_zip(dir / "track_pack.zip", {{"mine.png", solid(8, 4, 3, 255)}});
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        auto hd = HdTextures::open(dir / "track_pack.zip", key + " mine\n", options, &why);
+        CHECK(hd != nullptr);
+        CHECK(hd->expecting() == false);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        TrackBackend backend;
+        backend.originals = true;
+        TextureCache cache(view);
+        cache.set_hd(hd.get());
+        TextureHandle h = kNoTexture;
+        for (int i = 0; i < 500; ++i) {
+            h = cache.bind(cmd, backend);
+            if (h != kNoTexture && backend.ups[h].bc7) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            cache.next_frame();
+        }
+        CHECK(h != kNoTexture && backend.ups[h].bc7 && backend.ups[h].hd);
+        CHECK(backend.ups[h].sizes[0] == std::pair(8u, 4u) && backend.ups[h].first[0] == 10);
+        // A mod's picture goes before the track's.
+        const Bytes mod = solid(8, 4, 20, 255);
+        std::ofstream(dir / "track_mod.png", std::ios::binary).write(reinterpret_cast<const char*>(mod.data()), static_cast<std::streamsize>(mod.size()));
+        hd->replace({{key, dir / "track_mod.png"}});
+        cache.clear(backend);
+        h = kNoTexture;
+        for (int i = 0; i < 500; ++i) {
+            h = cache.bind(cmd, backend);
+            if (h != kNoTexture && backend.ups[h].first.size() > 0 && backend.ups[h].first[0] == 20) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            cache.next_frame();
+        }
+        CHECK(h != kNoTexture && !backend.ups[h].bc7 && backend.ups[h].first[0] == 20);
+    }
+    {  // switched off, the original is back in the next frame; switched on, the track is back
+        std::vector<uint8_t> ram(0x10000);
+        gt::GuestView view{};
+        view.ram = ram.data();
+        view.ram_size = static_cast<uint32_t>(ram.size());
+        const auto pixels = padded(5);
+        std::memcpy(ram.data() + 0x1000, pixels.data(), sizeof pixels);
+        const std::string key = texture_key(pixels.data(), 4, 2);
+        CommandWords cmd{};
+        cmd[0xA0] = 0x001000u;
+        cmd[0xA8] = 0x080004u;
+        cmd[0xB8] = 0x000102u;
+        cmd[0xC3] = 3;
+        cmd[0xC9] = 0x100;
+        TrackStore store(dir / "track_switch");
+        store.put(key, "c001", gtt_bytes(8, 4));
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        TrackBackend backend;
+        backend.originals = true;
+        TextureCache cache(view);
+        cache.set_hd(hd.get());
+        TextureHandle h = cache.bind(cmd, backend);
+        CHECK(h != kNoTexture && backend.ups[h].bc7);
+        hd->show_tracks = false;
+        cache.next_frame();
+        h = cache.bind(cmd, backend);
+        CHECK(h != kNoTexture && !backend.ups[h].hd && !backend.ups[h].bc7);
+        hd->show_tracks = true;
+        cache.next_frame();
+        h = cache.bind(cmd, backend);
+        CHECK(h != kNoTexture && backend.ups[h].bc7);
+    }
+    {  // a damaged or cut .gtt shows the original, with one line in the log
+        std::vector<uint8_t> ram(0x10000);
+        gt::GuestView view{};
+        view.ram = ram.data();
+        view.ram_size = static_cast<uint32_t>(ram.size());
+        const auto pixels = padded(5);
+        std::memcpy(ram.data() + 0x1000, pixels.data(), sizeof pixels);
+        const std::string key = texture_key(pixels.data(), 4, 2), cut_key = "4x2-1111111111111111";
+        TrackStore store(dir / "track_bad");
+        Bytes damaged = gtt_bytes(8, 4);
+        damaged.back() ^= 0x5A;
+        Bytes cut = gtt_bytes(8, 4);
+        cut.resize(cut.size() - 9);
+        store.put(key, "c001", damaged);
+        store.put(cut_key, "c001", cut);
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        TrackBackend backend;
+        HdTextures::Item* bad = hd->find(key);
+        HdTextures::Item* cut_item = hd->find(cut_key);
+        CHECK(bad != nullptr && cut_item != nullptr);
+        std::string logger;
+        TextureHandle h1 = 1, h2 = 1;
+        act_on_stderr([&] {
+            h1 = hd->use(*bad, backend);
+            h2 = hd->use(*bad, backend);
+        }, logger);
+        CHECK(h1 == kNoTexture && h2 == kNoTexture);
+        CHECK(lines_with(logger, key) == 1);
+        CHECK(hd->stats().failed == 1);
+        logger.clear();
+        act_on_stderr([&] { CHECK(hd->use(*cut_item, backend) == kNoTexture); }, logger);
+        CHECK(lines_with(logger, cut_key) == 1);
+        CHECK(hd->stats().failed == 2);
+        // Through the cache the game's own texture is shown.
+        CommandWords cmd{};
+        cmd[0xA0] = 0x001000u;
+        cmd[0xA8] = 0x080004u;
+        cmd[0xB8] = 0x000102u;
+        cmd[0xC3] = 3;
+        cmd[0xC9] = 0x100;
+        backend.originals = true;
+        TextureCache cache(view);
+        cache.set_hd(hd.get());
+        const TextureHandle shown = cache.bind(cmd, backend);
+        CHECK(shown != kNoTexture && !backend.ups[shown].hd && !backend.ups[shown].bc7);
+    }
+    {  // an index that names a missing file leaves the original, and the other textures of the course load
+        TrackStore store(dir / "track_missing");
+        const std::string gone = "8x8-2222222222222222", good = "8x8-3333333333333333";
+        store.missing(gone, "c001");
+        store.put(good, "c001", gtt_bytes(8, 8));
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        CHECK(!hd->expecting());
+        TrackBackend backend;
+        HdTextures::Item* missing = hd->find(gone);
+        HdTextures::Item* present = hd->find(good);
+        CHECK(missing != nullptr && present != nullptr);
+        std::string logger;
+        TextureHandle h = 1;
+        act_on_stderr([&] { h = hd->use(*missing, backend); }, logger);
+        CHECK(h == kNoTexture && lines_with(logger, gone) == 1);
+        CHECK(hd->stats().failed == 1);
+        const TextureHandle ok = hd->use(*present, backend);
+        CHECK(ok != kNoTexture && backend.ups[ok].bc7 && backend.ups[ok].sizes[0] == std::pair(8u, 8u));
+        CHECK(!hd->use(*missing, backend));
+        CHECK(hd->stats().failed == 1);
+    }
+    {  // the whole course is there before the first draw: expect, wait, then the first use() gives a handle
+        const std::string k1 = "16x16-4444444444444444", k2 = "32x16-5555555555555555";
+        TrackStore store(dir / "track_course");
+        store.put(k1, "c007", gtt_bytes(16, 16));
+        store.put(k2, "c007", gtt_bytes(32, 16));
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c007");
+        CHECK(settle_expect(*hd));
+        HdTextures::Item* a = hd->find(k1);
+        HdTextures::Item* b = hd->find(k2);
+        CHECK(a != nullptr && b != nullptr);
+        TrackBackend backend;
+        const TextureHandle ha = hd->use(*a, backend);
+        const TextureHandle hb = hd->use(*b, backend);
+        CHECK(ha != kNoTexture && hb != kNoTexture);
+        CHECK(backend.ups[ha].bc7 && backend.ups[ha].sizes[0] == std::pair(16u, 16u));
+        CHECK(backend.ups[hb].bc7 && backend.ups[hb].sizes[0] == std::pair(32u, 16u));
+        CHECK(hd->stats().uploads == 2);
+        CHECK(hd->stats().resident == gtt_bytes_of(16, 16) + gtt_bytes_of(32, 16));
+    }
+    {  // two courses one after the other: resident bytes stay below the budget
+        TrackStore store(dir / "track_two");
+        const std::string a1 = "8x8-6666666666666666", a2 = "8x8-7777777777777777";
+        const std::string b1 = "8x8-8888888888888888", b2 = "8x8-9999999999999999";
+        store.put(a1, "c001", gtt_bytes(8, 8));
+        store.put(a2, "c001", gtt_bytes(8, 8));
+        store.put(b1, "c002", gtt_bytes(8, 8));
+        store.put(b2, "c002", gtt_bytes(8, 8));
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        options.budget = 240;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        TrackBackend backend;
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        const TextureHandle ha1 = hd->use(*hd->find(a1), backend);
+        const TextureHandle ha2 = hd->use(*hd->find(a2), backend);
+        CHECK(ha1 != kNoTexture && ha2 != kNoTexture && hd->stats().resident <= options.budget);
+        for (int i = 0; i < 10; ++i) hd->next_frame();
+        hd->expect("c002");
+        CHECK(settle_expect(*hd));
+        const TextureHandle hb1 = hd->use(*hd->find(b1), backend);
+        const TextureHandle hb2 = hd->use(*hd->find(b2), backend);
+        CHECK(hb1 != kNoTexture && hb2 != kNoTexture);
+        CHECK(hd->stats().resident <= options.budget && hd->stats().peak <= options.budget);
+        CHECK(hd->stats().evictions == 2 && backend.ups.size() == 2);
+        CHECK(!backend.ups.count(ha1) && !backend.ups.count(ha2) && backend.ups.count(hb1) && backend.ups.count(hb2));
+    }
+    {  // below 4 GiB of card memory the largest size is left out
+        const std::string key = "16x16-aaaaaaaaaaaaaaaa";
+        TrackStore store(dir / "track_small");
+        store.put(key, "c001", gtt_bytes(16, 16));
+        store.write_index();
+        HdTextures::Options small;
+        small.tracks = store.dir;
+        small.threads = 1;
+        small.card_bytes = uint64_t{3} << 30;
+        auto hd = HdTextures::open({}, "", small, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        TrackBackend backend;
+        const TextureHandle h = hd->use(*hd->find(key), backend);
+        CHECK(h != kNoTexture && backend.ups[h].bc7);
+        CHECK((backend.ups[h].sizes == std::vector<std::pair<uint32_t, uint32_t>>{{8, 8}, {4, 4}, {2, 2}, {1, 1}}));
+        CHECK(hd->stats().resident == gtt_bytes_of(16, 16) - 256);
+        HdTextures::Options large = small;
+        large.card_bytes = uint64_t{8} << 30;
+        auto hd2 = HdTextures::open({}, "", large, &why);
+        CHECK(hd2 != nullptr);
+        hd2->expect("c001");
+        CHECK(settle_expect(*hd2));
+        TrackBackend backend2;
+        const TextureHandle h2 = hd2->use(*hd2->find(key), backend2);
+        CHECK(h2 != kNoTexture && backend2.ups[h2].bc7);
+        CHECK(backend2.ups[h2].sizes.size() == 5 && backend2.ups[h2].sizes[0] == std::pair(16u, 16u));
+        CHECK(hd2->stats().resident == gtt_bytes_of(16, 16));
+    }
+    {  // a large BC7 picture goes over in rows of four, without the limits of a frame
+        const std::string key = "2048x2048-bbbbbbbbbbbbbbbb";
+        TrackStore store(dir / "track_large");
+        store.put(key, "c001", gtt_bytes(2048, 2048));
+        store.write_index();
+        HdTextures::Options options;
+        options.tracks = store.dir;
+        options.threads = 1;
+        options.frame_upload = 16;  // a frame's limits are not for what was expected
+        options.frame_ms = 0.000001;
+        auto hd = HdTextures::open({}, "", options, &why);
+        CHECK(hd != nullptr);
+        hd->expect("c001");
+        CHECK(settle_expect(*hd));
+        TrackBackend backend;
+        const TextureHandle h = hd->use(*hd->find(key), backend);
+        CHECK(h != kNoTexture && backend.ups[h].bc7);
+        CHECK(backend.ups[h].sizes.size() == 12 && backend.ups[h].sizes[0] == std::pair(2048u, 2048u));
+        CHECK(!backend.bad_rows && backend.markers_ok && backend.slices > 12);
+        CHECK(backend.rows[h][0] == 2048 && backend.rows[h].back() == 1);
+        CHECK(hd->stats().resident == gtt_bytes_of(2048, 2048));
     }
     fs::remove_all(dir);
     std::printf("%s\n", failures ? "FAILED" : "ok");

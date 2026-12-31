@@ -100,7 +100,8 @@ bool parse(const Json& object, PcSettings* s) {
          take(object, "vignette", 0, 1, &s->vignette) &&
          take(object, "anisotropy", 1, 16, &s->anisotropy) && take(object, "fps", 0, 1000, &s->fps) &&
          take(object, "upscale_textures", 0, 2, &s->upscale_textures) &&
-         take(object, "hd_art", &s->hd_art) && take(object, "mouse_menu", &s->mouse_menu) && take(object, "pad_deadzone", 0, 50, &s->pad_deadzone) &&
+         take(object, "hd_art", &s->hd_art) && take(object, "hd_tracks", &s->hd_tracks) &&
+         take(object, "mouse_menu", &s->mouse_menu) && take(object, "pad_deadzone", 0, 50, &s->pad_deadzone) &&
          take(object, "steer_sensitivity", 50, 200, &s->steer_sensitivity) &&
          take(object, "pedal_full_at", 30, 100, &s->pedal_full_at);
 }
@@ -239,6 +240,7 @@ bool save_pc_settings(const std::filesystem::path& path, const PcSettings& s, st
   put(object, "car_lighting", string(s.car_lighting != 0 ? "modern" : "original"));
   put(object, "graphics_card", string(s.graphics_card));
   put(object, "hd_art", boolean(s.hd_art));
+  put(object, "hd_tracks", boolean(s.hd_tracks));
   put(object, "hd_textures", string(s.hd_textures));
   put(object, "anisotropy", number(s.anisotropy));
   put(object, "fps", number(s.fps));
@@ -322,6 +324,7 @@ std::optional<std::int32_t> SettingsHost::get(std::string_view key) {
   if (key == "track_detail") return settings_.track_detail;
   if (key == "car_lighting") return settings_.car_lighting;
   if (key == "hd_art") return settings_.hd_art;
+  if (key == "hd_tracks") return settings_.hd_tracks;
   if (key == "upscale_textures") return settings_.upscale_textures;
   if (const auto all = choices(key); !all.empty())
     return static_cast<std::int32_t>(std::find(all.begin(), all.end(), stored(key)) - all.begin());
@@ -349,6 +352,7 @@ bool SettingsHost::set(std::string_view key, std::int32_t value) {
     else if (key == "track_detail") s.track_detail = static_cast<std::uint8_t>(value);
     else if (key == "car_lighting") s.car_lighting = static_cast<std::uint8_t>(value);
     else if (key == "hd_art") s.hd_art = value != 0;
+    else if (key == "hd_tracks") s.hd_tracks = value != 0;
     else if (key == "upscale_textures") s.upscale_textures = static_cast<std::uint8_t>(value);
     else if (key == "pad_deadzone") s.pad_deadzone = static_cast<std::uint8_t>(chosen);
     else if (key == "steer_sensitivity") s.steer_sensitivity = static_cast<std::uint16_t>(chosen);
@@ -378,6 +382,7 @@ bool SettingsHost::replace(const PcSettings& chosen) {
     s.anisotropy = chosen.anisotropy;
     s.upscale_textures = chosen.upscale_textures;
     s.hd_art = chosen.hd_art;
+    s.hd_tracks = chosen.hd_tracks;
     s.hd_textures = chosen.hd_textures;
     s.colour_grade = chosen.colour_grade;
     s.bloom = chosen.bloom;

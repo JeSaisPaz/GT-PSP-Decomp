@@ -646,6 +646,137 @@ void test_drawing() {
     check(at(159) == 0xFFFFFFu && at(161) == 0xFFFFFFu, "a drawing ends without its first column");
 }
 
+// A BC7 texture of the HD tracks store: one colour a block (mode 5, all pixels the first end), and rows of four.
+void test_bc7_tracks() {
+    using namespace gt::ge;
+    constexpr uint32_t kFrame = 0x04000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: BC7 not tested: %s\n", e.what());
+        return;
+    }
+    if (!gpu->takes_bc7()) {
+        std::printf("platform_tests: BC7 not tested: the card cannot read it\n");
+        return;
+    }
+    check(gpu->video_memory() > 0, "the card reports its memory");
+    const auto solid = [](uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+        std::array<uint8_t, 16> block{};
+        size_t at = 5;  // mode 5: five zeros and a one, two bits of rotation
+        const auto bits = [&](uint32_t value, int count) {
+            for (int i = 0; i < count; ++i, ++at) block[at / 8] |= static_cast<uint8_t>((value >> i & 1u) << (at % 8));
+        };
+        bits(1, 1), bits(0, 2);
+        bits(r >> 1, 7), bits(r >> 1, 7), bits(g >> 1, 7), bits(g >> 1, 7), bits(b >> 1, 7), bits(b >> 1, 7);
+        bits(a, 8), bits(a, 8);
+        return block;
+    };
+    const auto red = solid(255, 0, 0, 255), blue = solid(0, 0, 255, 255);
+    std::array<uint8_t, 64> blocks{};  // 8x8: two block rows, red above blue
+    for (size_t x = 0; x < 2; ++x) {
+        std::copy(red.begin(), red.end(), blocks.begin() + static_cast<ptrdiff_t>(x * 16));
+        std::copy(blue.begin(), blue.end(), blocks.begin() + static_cast<ptrdiff_t>((2 + x) * 16));
+    }
+    const auto draw = [&](TextureHandle tex, std::vector<uint32_t> &px) {
+        std::fill(vram.begin(), vram.end(), uint8_t{0xFF});
+        GeState s;
+        s.fb_addr = kFrame;
+        s.fb_stride = 512;
+        s.texture_enable = true;
+        s.texture = tex;
+        s.tex_func = 3;
+        GeVertex corner[2]{};
+        for (GeVertex &v : corner) v.through = true;
+        corner[1].x16 = 16 * 16;
+        corner[1].y16 = 16 * 16;
+        corner[1].s_raw = 1.0f;
+        corner[1].t_raw = 1.0f;
+        gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
+        gpu->set_state(s);
+        gpu->draw_ge(Primitive::Sprites, corner, 2);
+        uint32_t w = 0, h = 0;
+        px = gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
+        return w;
+    };
+    const auto rgb = [](const std::vector<uint32_t> &p, uint32_t w, uint32_t x, uint32_t y) { return p[size_t{y} * w + x] & 0xFFFFFFu; };
+    TextureLevel level{blocks.data(), 8, 8};
+    TextureUpload up{&level, 1};
+    up.hd = up.bc7 = true;
+    const TextureHandle whole = gpu->upload_texture(up);
+    check(whole != kNoTexture, "a BC7 texture is uploaded");
+    std::vector<uint32_t> px;
+    uint32_t w = draw(whole, px);
+    check(px.size() >= size_t{13} * w, "the frame with a BC7 texture is read");
+    check(rgb(px, w, 8, 4) == 0x0000FFu && rgb(px, w, 8, 12) == 0xFF0000u, "its two halves show their colours");
+    TextureLevel empty{nullptr, 8, 8};
+    TextureUpload sliced{&empty, 1};
+    sliced.hd = sliced.bc7 = true;
+    const TextureHandle rows = gpu->upload_texture(sliced);
+    check(rows != kNoTexture, "a BC7 texture without pixels is created");
+    gpu->upload_rows(rows, 0, 0, TextureLevel{blocks.data(), 8, 4});
+    gpu->upload_rows(rows, 0, 4, TextureLevel{blocks.data() + 32, 8, 4});
+    px.clear();
+    w = draw(rows, px);
+    check(px.size() >= size_t{13} * w && rgb(px, w, 8, 4) == 0x0000FFu && rgb(px, w, 8, 12) == 0xFF0000u,
+          "rows of four go where they belong");
+    gpu->release_texture(whole);
+    gpu->release_texture(rows);
+}
+
+// The game's TEXLEVEL bias in mode 0 is kept for HD pictures: an 8x8 pack picture at 1:1 samples level 2 with bias 32.
+void test_hd_lod_bias() {
+    using namespace gt::ge;
+    constexpr uint32_t kFrame = 0x04000000;
+    std::vector<uint8_t> ram(1 << 20), vram(2 << 20);
+    const gt::GuestView guest{ram.data(), static_cast<uint32_t>(ram.size()), vram.data(), static_cast<uint32_t>(vram.size())};
+    std::unique_ptr<gt::platform::GpuGe> gpu;
+    try {
+        gpu = std::make_unique<gt::platform::GpuGe>(guest, nullptr, gt::platform::GpuGe::Options{});
+    } catch (const std::runtime_error &e) {
+        std::printf("platform_tests: HD level bias not tested: %s\n", e.what());
+        return;
+    }
+    std::array<uint32_t, 64> red, green, blue, white;
+    red.fill(0xFF0000FFu), green.fill(0xFF00FF00u), blue.fill(0xFFFF0000u), white.fill(0xFFFFFFFFu);
+    const TextureLevel levels[4] = {{reinterpret_cast<const uint8_t *>(red.data()), 8, 8},
+                                    {reinterpret_cast<const uint8_t *>(green.data()), 4, 4},
+                                    {reinterpret_cast<const uint8_t *>(blue.data()), 2, 2},
+                                    {reinterpret_cast<const uint8_t *>(white.data()), 1, 1}};
+    TextureUpload up{levels, 4};
+    up.hd = true;
+    const TextureHandle tex = gpu->upload_texture(up);
+    check(tex != kNoTexture, "an HD chain is uploaded");
+    const auto draw = [&](uint32_t level_word) {
+        std::fill(vram.begin(), vram.end(), uint8_t{0xFF});
+        GeState s;
+        s.fb_addr = kFrame;
+        s.fb_stride = 512;
+        s.texture_enable = true;
+        s.texture = tex;
+        s.tex_func = 3;
+        s.tex_level_word = level_word;
+        GeVertex corner[2]{};
+        for (GeVertex &v : corner) v.through = true;
+        corner[1].x16 = 8 * 16;
+        corner[1].y16 = 8 * 16;
+        corner[1].s_raw = 1.0f;
+        corner[1].t_raw = 1.0f;
+        gpu->begin_frame(kFrame, 512, PixelFormat::Rgba8888);
+        gpu->set_state(s);
+        gpu->draw_ge(Primitive::Sprites, corner, 2);
+        uint32_t w = 0, h = 0;
+        const auto px = gpu->read_framebuffer(kFrame, PixelFormat::Rgba8888, w, h);
+        return px.size() > size_t{4} * w + 4 ? px[size_t{4} * w + 4] & 0xFFFFFFu : 0u;
+    };
+    check(draw(0) == 0x0000FFu, "without a bias the top size is sampled");
+    check(draw(32u << 16) == 0xFF0000u, "the game's level bias moves an HD picture down its sizes");
+    gpu->release_texture(tex);
+}
+
 // The primitives of a draw, each as the numbers of its vertices in the order that gives its winding.
 std::vector<std::array<uint32_t, 3>> primitives(gt::ge::Primitive prim, const gt::ge::GeVertex *v, uint32_t count) {
     using P = gt::ge::Primitive;
@@ -1174,6 +1305,8 @@ int main() {
     test_picture_on_display();
     test_textures_drawn_again();
     test_drawing();
+    test_bc7_tracks();
+    test_hd_lod_bias();
     test_car_model();
     test_own_car();
     test_games_car_light();

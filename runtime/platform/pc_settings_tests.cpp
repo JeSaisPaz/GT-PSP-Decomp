@@ -65,6 +65,12 @@ int main() {
   CHECK(gt::pc::load_pc_settings(path, &error)->clear_air);
   CHECK(gt::pc::load_pc_settings(path, &error)->hd_textures == "/packs/é.zip");
   CHECK(gt::pc::load_pc_settings(path, &error)->graphics_card == "RTX 2070" && PcSettings{}.graphics_card.empty());
+  // HD tracks are on unless the file says off; a file from before the setting means on.
+  CHECK(PcSettings{}.hd_tracks);
+  write(path, R"({"schema":"gt.settings.v3"})");
+  CHECK(gt::pc::load_pc_settings(path, &error)->hd_tracks);
+  write(path, R"({"schema":"gt.settings.v3","hd_tracks":false})");
+  CHECK(!gt::pc::load_pc_settings(path, &error)->hd_tracks);
   write(path, R"({"schema":"gt.settings.v2","renderer":"gpu","resolution_scale":3,"enhancements":true,
 "ram_mb":128,"controls":"my.ini","build_target":"recompiled","screen_mode":"fullscreen","language":"fr",
 "later":{"list":[1,2.5,"a\"b",null,false]}})");
@@ -101,7 +107,7 @@ int main() {
   for (const std::string member :
        {R"("renderer":"vulkan")", R"("screen_mode":"tv")", R"("screen_mode":1)", R"("resolution":100)",
         R"("resolution":5000)", R"("monitor":16)", R"("monitor":-1)", R"("clear_air":3)", R"("pad_deadzone":51)",
-        R"("antialiasing":3)", R"("colour_grade":2)", R"("bloom":true)", R"("vignette":-1)", R"("track_detail":"none")", R"("track_detail":1)", R"("car_lighting":"none")", R"("car_lighting":1)", R"("hd_textures":1)", R"("graphics_card":1)",
+        R"("antialiasing":3)", R"("colour_grade":2)", R"("bloom":true)", R"("vignette":-1)", R"("track_detail":"none")", R"("track_detail":1)", R"("car_lighting":"none")", R"("car_lighting":1)", R"("hd_textures":1)", R"("hd_tracks":1)", R"("graphics_card":1)",
         R"("steer_sensitivity":40)", R"("pedal_full_at":29)", R"("pedal_full_at":101)", R"("anisotropy":0)", R"("anisotropy":17)", R"("fps":-1)", R"("fps":1001)"}) {
     write(path, R"({"schema":"gt.settings.v3",)" + member + "}");
     CHECK(!gt::pc::load_pc_settings(path, &error));
@@ -143,6 +149,10 @@ int main() {
   write(dir / "older.json", R"({"schema":"gt.settings.v3","antialiasing":1})");  // as versions before tracks wrote it
   CHECK(gt::pc::load_pc_settings(dir / "older.json", &error)->track_detail == 0);
   CHECK(gt::pc::load_pc_settings(dir / "older.json", &error)->car_lighting == 0);
+  CHECK(gt::pc::load_pc_settings(dir / "older.json", &error)->hd_tracks);
+  CHECK(host.get("hd_tracks") == 1 && host.set("hd_tracks", 0) && host.get("hd_tracks") == 0);
+  CHECK(!gt::pc::load_pc_settings(path, &error)->hd_tracks && host.set("hd_tracks", 1));
+  CHECK(gt::pc::load_pc_settings(path, &error)->hd_tracks);
   CHECK(host.get("spare_memory") == 0);
   CHECK(host.fog_scale() == 1.0f);
   host.gpu = true;

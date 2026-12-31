@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <condition_variable>
@@ -37,6 +38,9 @@ constexpr uint32_t kKeep = 8;                      // frames a drawn texture is 
 constexpr uint32_t kForget = 60;                   // frames a decoded picture not drawn waits for its upload to end
 constexpr size_t kMaxResident = 2000;              // the larger have a memory allocation of their own; drivers allow 4096
 constexpr size_t kSlice = size_t{4} << 20;         // a picture is handed over in parts of about this size
+constexpr size_t kMaxTrackFile = size_t{32} << 20;  // one .gtt: 2048 squared with every size is about 5.6 MiB
+constexpr size_t kMaxTrackIndex = size_t{16} << 20;
+constexpr uint64_t kSmallCardBytes = uint64_t{4} << 30;  // below: the largest size of each texture is left out
 // The game shows a letter's edge pixels a little darker than their true coverage (its fonts round to 16 levels);
 // outlines grown by this much, in pixels of the font, have the same weight.
 constexpr float kGrow = 0.033f;
@@ -458,9 +462,31 @@ bool decode_png(std::span<const uint8_t> file, Picture& out, std::string* error,
 
 // ---------------------------------------------------------------------------
 
+// One BC7 size of a track texture: width x height pixels as 16-byte blocks, top row first.
+struct BlockLevel {
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> data;
+};
+struct TrackEntry {
+    std::string hex;
+    std::vector<std::string> files;
+};
+// Loading state of one .gtt, shared between the render thread, the expectation thread and any thread that calls expect().
+struct TrackLoad {
+    std::mutex lock;  // `error`, blocks and the sizes while done
+    std::atomic<bool> done{false}, failed{false};
+    bool queued = false;  // under HdTextures::Impl::track_lock
+    std::string error;
+    std::vector<BlockLevel> blocks;
+    uint32_t width = 0, height = 0;
+    size_t bytes = 0;
+    fs::path file;
+    bool small_card = false;
+};
+
 struct HdTextures::Item {
     enum class State : uint8_t { Idle, Waiting, Ready, Resident, Failed };
-    enum class Kind : uint8_t { Pack, Drawing, Letter, Own };
+    enum class Kind : uint8_t { Pack, Drawing, Letter, Own, Track };
     // Fixed: the loading threads read them.
     const File* file = nullptr;
     const std::string* name = nullptr;
@@ -475,6 +501,7 @@ struct HdTextures::Item {
     std::vector<uint32_t> original;              // around them stays the game's own picture
     WrittenLetter letter{};              // of a letter: its place in the cell
     std::array<uint32_t, 16> colours{};  // and the texture's palette
+    std::shared_ptr<TrackLoad> track_load;  // of a texture of the HD tracks store
     // From here on the render thread's.
     State state = State::Idle;
     bool opaque = true;
@@ -524,13 +551,242 @@ struct HdTextures::Impl {
     bool stop = false;
     std::vector<std::thread> threads;
 
+    // The joined HD tracks store (index.tsv, t/<hex>.gtt). The maps stay as open_tracks() made them, so any thread may
+    // look a key up while the expectation thread fills its TrackLoad.
+    bool has_tracks = false;
+    std::unordered_map<std::string, TrackEntry> track_index;
+    std::unordered_map<std::string, Item> tracks;  // by texture key; the nodes of this map do not move
+    std::unordered_map<std::string, std::shared_ptr<TrackLoad>> track_loads;
+    std::mutex track_lock;  // for what follows
+    std::condition_variable track_wake;
+    std::deque<std::shared_ptr<TrackLoad>> track_queue;
+    std::atomic<size_t> track_pending{0};
+    bool track_stop = false;
+    std::jthread track_thread;
+
     ~Impl() {
         {
             const std::scoped_lock held(lock);
             stop = true;
         }
         wake.notify_all();
+        {
+            const std::scoped_lock held(track_lock);
+            track_stop = true;
+        }
+        track_wake.notify_all();
+        if (track_thread.joinable()) track_thread.join();
         for (std::thread& t : threads) t.join();
+    }
+
+    // index.tsv: "1\t<n>", then "<key>\t<hex>\t<file,file,...>". A broken index leaves the store unused, with one line.
+    void open_tracks() {
+        const fs::path index = options.tracks / "index.tsv";
+        std::string why;
+        std::ifstream f(index, std::ios::binary | std::ios::ate);
+        if (!f) why = "cannot read " + index.string();
+        std::vector<char> text;
+        if (why.empty()) {
+            const auto size = static_cast<uint64_t>(f.tellg());
+            if (size == 0) why = "index is empty";
+            else if (size > kMaxTrackIndex) why = "index is too large";
+            else {
+                text.resize(static_cast<size_t>(size));
+                if (!read_at(f, 0, text.data(), text.size())) why = "cannot read " + index.string();
+            }
+        }
+        const auto hex_digit = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); };
+        if (why.empty()) {
+            std::istringstream lines(std::string(text.data(), text.size()));
+            std::string line;
+            if (!std::getline(lines, line)) why = "index is empty";
+            else {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                const size_t tab = line.find('\t');
+                if (tab == line.npos || line.substr(0, tab) != "1") why = "index is not version 1";
+            }
+            while (why.empty() && std::getline(lines, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                const size_t first = line.find('\t');
+                const size_t second = first == line.npos ? line.npos : line.find('\t', first + 1);
+                if (first == line.npos || second == line.npos) { why = "a line of the index is damaged"; break; }
+                TrackEntry entry;
+                entry.hex = line.substr(first + 1, second - first - 1);
+                if (entry.hex.size() != 32 || !std::all_of(entry.hex.begin(), entry.hex.end(), hex_digit)) { why = "a line of the index has a bad name"; break; }
+                for (char& c : entry.hex) if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
+                const std::string key = line.substr(0, first);
+                if (key.empty() || key.find('\\') != key.npos || key.find(':') != key.npos) { why = "a line of the index has a bad key"; break; }
+                for (size_t at = second + 1; at <= line.size();) {
+                    size_t end = line.find(',', at);
+                    if (end == line.npos) end = line.size();
+                    const std::string name = line.substr(at, end - at);
+                    if (!name.empty()) entry.files.push_back(name);
+                    at = end + 1;
+                }
+                track_index.emplace(key, std::move(entry));
+                if (track_index.size() > kMaxFiles) { why = "too many lines in the index"; break; }
+            }
+        }
+        if (!why.empty()) {
+            std::fprintf(stderr, "[hdtex] tracks %s: %s\n", options.tracks.string().c_str(), why.c_str());
+            track_index.clear();
+            return;
+        }
+        for (const auto& [key, entry] : track_index) {
+            auto [it, added] = tracks.try_emplace(key);
+            Item& item = it->second;
+            item.kind = Item::Kind::Track;
+            item.name = &it->first;
+            auto load = std::make_shared<TrackLoad>();
+            load->file = options.tracks / "t" / (entry.hex + ".gtt");
+            load->small_card = options.card_bytes != 0 && options.card_bytes < kSmallCardBytes;
+            item.track_load = load;
+            track_loads.emplace(key, std::move(load));
+        }
+        has_tracks = !tracks.empty();
+    }
+
+    // Gives the memory of a track texture back; the next use reads its file again.
+    void forget_track(Item& item) {
+        const std::shared_ptr<TrackLoad>& load = item.track_load;
+        if (!load) return;
+        {
+            const std::scoped_lock held(load->lock);
+            load->blocks.clear();
+            load->bytes = 0;
+            load->width = load->height = 0;
+            load->error.clear();
+        }
+        {
+            const std::scoped_lock held(track_lock);
+            load->queued = false;
+        }
+        load->failed.store(false, std::memory_order_release);
+        load->done.store(false, std::memory_order_release);
+        item.bytes = 0;
+        item.level = item.row = 0;
+    }
+
+    void request_track(const std::shared_ptr<TrackLoad>& load) {
+        bool notify = false;
+        {
+            const std::scoped_lock held(track_lock);
+            if (!load->queued) {
+                load->queued = true;
+                track_queue.push_back(load);
+                track_pending.fetch_add(1, std::memory_order_acq_rel);
+                notify = true;
+            }
+        }
+        if (notify) track_wake.notify_one();
+    }
+
+    // The textures that belong to a course (or to the race's common file), whether or not the race asked first.
+    void expect(const std::string& course) {
+        if (!has_tracks) return;
+        std::vector<std::shared_ptr<TrackLoad>> added;
+        {
+            const std::scoped_lock held(track_lock);
+            for (const auto& [key, entry] : track_index) {
+                bool match = false;
+                for (const std::string& file : entry.files) {
+                    if (file == "race" || file == course ||
+                        (course.size() >= 4 && file.size() >= 4 && file.compare(0, 4, course, 0, 4) == 0)) {
+                        match = true;
+                        break;
+                    }
+                }
+                if (!match) continue;
+                const auto at = track_loads.find(key);
+                if (at == track_loads.end()) continue;
+                const std::shared_ptr<TrackLoad>& load = at->second;
+                if (load->done.load(std::memory_order_acquire) || load->queued) continue;
+                load->queued = true;
+                added.push_back(load);
+            }
+            for (const auto& load : added) track_queue.push_back(load);
+            if (!added.empty()) track_pending.fetch_add(added.size(), std::memory_order_acq_rel);
+        }
+        if (!added.empty()) track_wake.notify_one();
+    }
+
+    // Reads one .gtt: GTHT, version 1, width, height, levels, CRC-32 of the blocks, then BC7 blocks, largest first.
+    void load_track(const std::shared_ptr<TrackLoad>& load) {
+        std::vector<BlockLevel> levels;
+        uint32_t width = 0, height = 0;
+        size_t total_bytes = 0;
+        std::string error;
+        do {
+            std::ifstream f(load->file, std::ios::binary | std::ios::ate);
+            if (!f) { error = "cannot open the file"; break; }
+            const auto size = static_cast<uint64_t>(f.tellg());
+            if (size < 24) { error = "cut off"; break; }
+            if (size > kMaxTrackFile) { error = "file too large"; break; }
+            std::vector<uint8_t> file(static_cast<size_t>(size));
+            if (!read_at(f, 0, file.data(), file.size())) { error = "cannot read the file"; break; }
+            if (std::memcmp(file.data(), "GTHT", 4) != 0) { error = "not a GTHT file"; break; }
+            if (le32(&file[4]) != 1) { error = "unsupported version"; break; }
+            width = le32(&file[8]);
+            height = le32(&file[12]);
+            const uint32_t count = le32(&file[16]);
+            const uint32_t crc = le32(&file[20]);
+            if (width == 0 || height == 0 || width > kMaxSide || height > kMaxSide) { error = "bad size"; break; }
+            std::vector<std::pair<uint32_t, uint32_t>> dims;
+            for (uint32_t w = width, h = height;;) {
+                dims.emplace_back(w, h);
+                if (w == 1 && h == 1) break;
+                w = std::max(w / 2, 1u);
+                h = std::max(h / 2, 1u);
+                if (dims.size() > 13) break;
+            }
+            if (dims.size() != count) { error = "wrong number of sizes"; break; }
+            size_t blocks_total = 0;
+            for (const auto& [w, h] : dims) blocks_total += size_t{(w + 3) / 4} * ((h + 3) / 4) * 16;
+            if (24 + blocks_total != file.size()) { error = "cut off or too long"; break; }
+            if (crc32(0, &file[24], static_cast<uInt>(blocks_total)) != crc) { error = "damaged (checksum)"; break; }
+            size_t at = 24;
+            levels.reserve(dims.size());
+            for (const auto& [w, h] : dims) {
+                const size_t n = size_t{(w + 3) / 4} * ((h + 3) / 4) * 16;
+                BlockLevel level;
+                level.width = w;
+                level.height = h;
+                level.data.assign(file.begin() + static_cast<ptrdiff_t>(at), file.begin() + static_cast<ptrdiff_t>(at + n));
+                levels.push_back(std::move(level));
+                at += n;
+            }
+            if (load->small_card) {
+                if (levels.size() <= 1) { error = "the card leaves out its only size"; break; }
+                levels.erase(levels.begin());
+            }
+            width = levels.front().width;
+            height = levels.front().height;
+            for (const BlockLevel& level : levels) total_bytes += level.data.size();
+        } while (false);
+        const bool failed = !error.empty();
+        {
+            const std::scoped_lock held(load->lock);
+            if (failed) load->error = std::move(error);
+            else load->blocks = std::move(levels), load->width = width, load->height = height, load->bytes = total_bytes;
+        }
+        load->failed.store(failed, std::memory_order_release);
+        load->done.store(true, std::memory_order_release);
+    }
+
+    void run_tracks() {
+        for (;;) {
+            std::shared_ptr<TrackLoad> load;
+            {
+                std::unique_lock held(track_lock);
+                track_wake.wait(held, [&] { return track_stop || !track_queue.empty(); });
+                if (track_stop) return;
+                load = std::move(track_queue.front());
+                track_queue.pop_front();
+            }
+            load_track(load);
+            track_pending.fetch_sub(1, std::memory_order_acq_rel);
+        }
     }
 
     void load() {
@@ -785,6 +1041,7 @@ struct HdTextures::Impl {
             item.state = Item::State::Idle;
             stats.resident -= item.bytes;
             ++stats.evictions;
+            forget_track(item);
             resident.erase(oldest);
         }
         return true;
@@ -802,6 +1059,7 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
     d->options = options;
     d->pack = pack;
     d->options.scale = std::clamp(options.scale, 1u, 8u);
+    if (!options.tracks.empty()) d->open_tracks();
     if (!options.drawings.empty() && options.draw != nullptr) d->open_drawings();
     if (!pack.empty()) {
         std::error_code ec;
@@ -816,7 +1074,7 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
         }
     }
     d->stats.pictures = static_cast<uint32_t>(d->files.size());
-    if (d->files.empty() && d->art.empty() && options.pictures.empty() && options.replace.empty() && !options.later) return nullptr;
+    if (d->files.empty() && d->art.empty() && options.pictures.empty() && options.replace.empty() && !options.later && !d->has_tracks) return nullptr;
     for (const OwnPicture& own : options.pictures) d->add_own(own);
     d->add_replacements(options.replace);
     std::istringstream lines{std::string(table)};
@@ -834,8 +1092,12 @@ std::unique_ptr<HdTextures> HdTextures::open(const fs::path& pack, std::string_v
     d->stats.named = static_cast<uint32_t>(d->items.size());
     const unsigned threads = options.threads ? options.threads : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
     for (unsigned i = 0; i < threads; ++i) d->threads.emplace_back([impl = d.get()] { impl->load(); });
+    if (d->has_tracks) d->track_thread = std::jthread([impl = d.get()] { impl->run_tracks(); });
     return std::unique_ptr<HdTextures>(new HdTextures(std::move(d)));
 }
+
+void HdTextures::expect(std::string course) { d_->expect(course); }
+bool HdTextures::expecting() const { return d_->track_pending.load(std::memory_order_acquire) != 0; }
 
 void HdTextures::replace(const std::vector<Replacement>& replacements) {
     // shortcut: each call keeps the old names and items until the game ends; fine for an author's reloads.
@@ -847,7 +1109,7 @@ void HdTextures::replace(const std::vector<Replacement>& replacements) {
 
 HdTextures::Item* HdTextures::find(const std::string& key, const std::string& palette) {
     const std::string every_size = d_->mods.empty() ? std::string() : palette.substr(0, palette.rfind('-'));
-    for (auto* from : {&d_->mods, &d_->items}) {
+    for (auto* from : {&d_->mods, &d_->tracks, &d_->items}) {
         for (const std::string* name : {&key, &palette, &every_size}) {
             if (name->empty()) continue;
             if (const auto it = from->find(*name); it != from->end()) return &it->second;
@@ -932,43 +1194,85 @@ bool HdTextures::mod(const Item& item) { return item.mod; }
 TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
     Impl& d = *d_;
     item.used_frame = d.frame;
-    switch (item.state) {
-    case Item::State::Resident: return item.handle;
-    case Item::State::Idle: {
-        item.state = Item::State::Waiting;
-        item.asked_frame = d.frame;
-        {
-            const std::scoped_lock held(d.lock);
-            d.wanted.push_back(&item);
+    const bool track = item.kind == Item::Kind::Track;
+    if (track) {
+        if (!show_tracks || !backend.takes_bc7()) return kNoTexture;
+        if (item.state == Item::State::Resident) return item.handle;
+        if (item.state == Item::State::Failed) return kNoTexture;
+        if (item.state != Item::State::Ready) {
+            const std::shared_ptr<TrackLoad>& load = item.track_load;
+            if (!load) {
+                item.state = Item::State::Failed;
+                return kNoTexture;
+            }
+            if (!load->done.load(std::memory_order_acquire)) {
+                if (item.state != Item::State::Waiting) item.state = Item::State::Waiting, item.asked_frame = d.frame;
+                d.request_track(load);
+                return kNoTexture;
+            }
+            if (load->failed.load(std::memory_order_acquire)) {
+                std::string error;
+                {
+                    const std::scoped_lock held(load->lock);
+                    error = load->error;
+                }
+                item.state = Item::State::Failed;
+                if (++d.stats.failed <= 20) std::fprintf(stderr, "[hdtex] %s: %s\n", item.name ? item.name->c_str() : "?", error.c_str());
+                return kNoTexture;
+            }
+            {
+                const std::scoped_lock held(load->lock);
+                item.bytes = load->bytes;
+                item.width = load->width;
+                item.height = load->height;
+            }
+            if (item.state != Item::State::Waiting) item.asked_frame = d.frame;
+            item.state = Item::State::Ready;
         }
-        d.wake.notify_one();
-        return kNoTexture;
-    }
-    case Item::State::Ready: break;
-    default: return kNoTexture;
+    } else {
+        switch (item.state) {
+        case Item::State::Resident: return item.handle;
+        case Item::State::Idle: {
+            item.state = Item::State::Waiting;
+            item.asked_frame = d.frame;
+            {
+                const std::scoped_lock held(d.lock);
+                d.wanted.push_back(&item);
+            }
+            d.wake.notify_one();
+            return kNoTexture;
+        }
+        case Item::State::Ready: break;
+        default: return kNoTexture;
+        }
     }
     const auto from = std::chrono::steady_clock::now();
+    // Expected textures are handed over without the limits of a frame.
     const auto full = [&](size_t more) {
-        return d.frame_bytes != 0 && (d.frame_bytes + more > d.options.frame_upload || d.frame_ms > d.options.frame_ms);
+        return !track && d.frame_bytes != 0 && (d.frame_bytes + more > d.options.frame_upload || d.frame_ms > d.options.frame_ms);
     };
     const auto spent = [&] {
         d.frame_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
         d.stats.max_upload_ms = std::max(d.stats.max_upload_ms, d.frame_ms);
     };
     const auto bytes_of = [](const Picture& p) { return p.rgba.size() * 4; };
+    const std::vector<BlockLevel>* blocks = track && item.track_load ? &item.track_load->blocks : nullptr;
     // A picture larger than a slice is handed over in rows, over several frames when need be.
-    const bool sliced = item.kind != Item::Kind::Pack && bytes_of(item.levels[0]) > kSlice;
+    const bool sliced = track ? item.bytes > kSlice : (item.kind != Item::Kind::Pack && bytes_of(item.levels[0]) > kSlice);
     if (item.handle == kNoTexture) {
         if (full(sliced ? 1 : item.bytes)) return kNoTexture;  // next frame
         if (!d.make_room(item.bytes, backend)) return kNoTexture;
         std::array<TextureLevel, 16> levels;
-        for (size_t i = 0; i < item.levels.size(); ++i)
-            levels[i] = {sliced ? nullptr : reinterpret_cast<const uint8_t*>(item.levels[i].rgba.data()), item.levels[i].width, item.levels[i].height};
+        const size_t count = track ? (blocks ? blocks->size() : 0) : item.levels.size();
+        for (size_t i = 0; i < count; ++i)
+            levels[i] = track ? TextureLevel{sliced ? nullptr : (*blocks)[i].data.data(), (*blocks)[i].width, (*blocks)[i].height}
+                              : TextureLevel{sliced ? nullptr : reinterpret_cast<const uint8_t*>(item.levels[i].rgba.data()), item.levels[i].width, item.levels[i].height};
         TextureUpload upload;
         upload.levels = levels.data();
-        upload.level_count = static_cast<uint32_t>(item.levels.size());
+        upload.level_count = static_cast<uint32_t>(count);
         upload.hd = true;
-        upload.drawing = item.kind != Item::Kind::Pack;
+        upload.bc7 = track;
+        upload.drawing = item.kind != Item::Kind::Pack && !track;
         upload.share_u = item.share_u;
         upload.share_v = item.share_v;
         item.handle = backend.upload_texture(upload);
@@ -977,7 +1281,25 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
         item.level = item.row = 0;
         if (item.handle != kNoTexture) d.stats.resident += item.bytes;
     }
-    while (sliced && item.handle != kNoTexture && item.level < item.levels.size()) {
+    while (sliced && item.handle != kNoTexture && (track ? blocks && item.level < blocks->size() : item.level < item.levels.size())) {
+        if (track) {
+            const BlockLevel& p = (*blocks)[item.level];
+            const size_t block_row = size_t{(p.width + 3) / 4} * 16;
+            const uint32_t remaining = p.height - item.row;
+            const uint32_t most = static_cast<uint32_t>(std::max<size_t>(kSlice / 2 / block_row, 1)) * 4;
+            // Rows go in fours, as blocks are four rows high; a level shorter than one block goes whole.
+            const uint32_t rows = remaining < 4 ? remaining : std::min(most, remaining & ~3u);
+            const size_t offset = size_t{item.row / 4} * block_row;
+            const size_t bytes = size_t{(rows + 3) / 4} * block_row;
+            if (full(bytes)) {
+                spent();
+                return kNoTexture;
+            }
+            backend.upload_rows(item.handle, item.level, item.row, {p.data.data() + offset, p.width, rows});
+            d.frame_bytes += bytes;
+            if ((item.row += rows) == p.height) item.row = 0, ++item.level;
+            continue;
+        }
         const Picture& p = item.levels[item.level];
         const uint32_t rows = std::min(p.height - item.row, std::max<uint32_t>(static_cast<uint32_t>(kSlice / 2 / (size_t{p.width} * 4)), 1));
         const size_t bytes = size_t{rows} * p.width * 4;
@@ -990,9 +1312,9 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
         if ((item.row += rows) == p.height) item.row = 0, ++item.level;
     }
     spent();
-    item.levels = {};
+    if (!track) item.levels = {};
     std::erase(d.ready, &item);
-    d.forget(item.bytes);
+    if (!track) d.forget(item.bytes);
     if (item.handle == kNoTexture) {
         item.state = Item::State::Failed;
         ++d.stats.failed;
@@ -1009,7 +1331,11 @@ TextureHandle HdTextures::use(Item& item, GeBackend& backend) {
 void HdTextures::count(const Item* shown) {
     Stats& s = d_->stats;
     ++s.binds;
-    if (shown != nullptr) ++(shown->mod ? s.modded : shown->kind == Item::Kind::Pack ? s.replaced : shown->kind == Item::Kind::Letter ? s.letters : s.drawn);
+    if (shown != nullptr)
+        ++(shown->mod ? s.modded
+                      : shown->kind == Item::Kind::Pack || shown->kind == Item::Kind::Track ? s.replaced
+                      : shown->kind == Item::Kind::Letter                                      ? s.letters
+                                                                                               : s.drawn);
 }
 
 void HdTextures::next_frame() {
@@ -1058,6 +1384,7 @@ void HdTextures::clear(GeBackend& backend) {
         backend.release_texture(item->handle);
         item->handle = kNoTexture;
         item->state = Item::State::Idle;
+        d_->forget_track(*item);
     }
     for (Item* item : d_->ready) {  // partly handed over: again from the start
         if (item->handle != kNoTexture) backend.release_texture(item->handle);

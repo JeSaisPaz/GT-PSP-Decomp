@@ -50,8 +50,7 @@ HostInput input_host();
 
 // Loads bindings from a controls.ini (see input_default_controls() for the
 // format). Returns false and keeps the current bindings on I/O or parse error.
-// The keys that drive the menus (Return, PadA on cross; Escape, PadB on circle;
-// arrows and D-pad on the directions) are on their buttons whatever a file says.
+// Every key and pad button can be bound, menu keys included.
 // The right trigger accelerates and the left one brakes unless a button has it. A file whose
 // l and r are still those of the first release, which gave them the triggers, loses them there.
 // Later captures are written to `path`.
@@ -67,8 +66,8 @@ std::string input_default_controls();
 // The PSP button named as in controls.ini; 0 for any other name.
 uint32_t input_button_bit(std::string_view name);
 // Sets a source on a button: it replaces the button's other key, or its other pad
-// button, and whoever else had it loses it. False, changing nothing, for menu keys
-// and names a controls.ini cannot hold.
+// button, and whoever else had it loses it. False, changing nothing, for names a
+// controls.ini cannot hold.
 bool input_bind(uint32_t button, const std::string& source);
 // The button's sources as controls.ini spells them, comma separated.
 std::string input_binding_text(uint32_t button);
@@ -85,11 +84,13 @@ enum class Bindings { Remember, Revert, Defaults };
 bool input_bindings(Bindings what);
 
 // Press-to-set: poll() binds the next key or pad button pressed to the button. From
-// the start until everything is released, poll() reports nothing pressed.
+// the start until everything is released, poll() reports nothing pressed. With no
+// press for kCaptureTimeoutMs, poll() cancels the capture.
+inline constexpr uint32_t kCaptureTimeoutMs = 5000;
 enum class CaptureState : uint8_t { Idle, Waiting, Done, Refused, Cancelled };
 void input_begin_capture(uint32_t button);
 CaptureState input_capture_state();
-// What a newly pressed source does while waiting (poll() calls it): Escape cancels.
+// What a newly pressed source does while waiting (poll() calls it): it binds it.
 bool input_capture_press(const std::string& source);
 
 // The keyboard writes a text now: poll() reports nothing pressed until everything is released.

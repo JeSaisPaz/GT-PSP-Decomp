@@ -4,8 +4,8 @@
 //!
 //! The right trigger accelerates and the left one brakes unless a button here has it.
 //!
-//! The keys that drive the menus are always on their buttons, whatever the file says, so no
-//! binding can lock a player out.
+//! Every key and pad button can be bound, menu keys included. "Reset controls" in the launcher
+//! or "Restore default" in the game puts the defaults back.
 
 use std::fs;
 use std::path::Path;
@@ -45,16 +45,6 @@ const DEFAULTS: [&[&str]; 15] = [
 /// `l` and `r` in the files of the first release: both untouched, their triggers are pedals now.
 const OLD_TRIGGERS: [(&str, [&str; 3]); 2] =
     [("l", ["Q", "PadLeftShoulder", "PadLeftTrigger"]), ("r", ["E", "PadRightShoulder", "PadRightTrigger"])];
-
-/// The menu keys: (button, sources it always has).
-const FIXED: [(&str, [&str; 2]); 6] = [
-    ("cross", ["Return", "PadA"]),
-    ("circle", ["Escape", "PadB"]),
-    ("up", ["Up", "PadDpadUp"]),
-    ("down", ["Down", "PadDpadDown"]),
-    ("left", ["Left", "PadDpadLeft"]),
-    ("right", ["Right", "PadDpadRight"]),
-];
 
 const PAD_NAMES: [&str; 17] = [
     "PadA", "PadB", "PadX", "PadY", "PadBack", "PadGuide", "PadStart", "PadLeftStick", "PadRightStick",
@@ -134,11 +124,6 @@ fn source_name(source: &str) -> Option<&'static str> {
     found.or_else(|| ALIASES.iter().find(|(alias, _)| *alias == wanted).map(|(_, name)| *name))
 }
 
-/// Whether `source` is one of the menu keys, which stay on their buttons.
-pub fn is_fixed(source: &str) -> bool {
-    source_name(source).is_some_and(|name| FIXED.iter().any(|(_, sources)| sources.contains(&name)))
-}
-
 fn button_index(button: &str) -> Option<usize> {
     let wanted = normalise(button);
     let wanted = BUTTON_ALIASES.iter().find(|(alias, _)| *alias == wanted).map_or(&*wanted, |(_, name)| name);
@@ -168,12 +153,8 @@ impl Bindings {
         let refuse = |what: String| Err(CoreError::new(E_CONTROLS_FIELD, what));
         let Some(index) = button_index(button) else { return refuse(format!("unknown button '{button}'")) };
         let Some(source) = source_name(source) else { return refuse(format!("unknown source '{source}'")) };
-        let fixed = |name: &str| FIXED.iter().any(|(_, sources)| sources.contains(&name));
-        if fixed(source) {
-            return refuse(format!("'{source}' drives the menus"));
-        }
         let pad = |name: &str| name.starts_with("Pad");
-        self.sources[index].retain(|held| fixed(held) || pad(held) != pad(source));
+        self.sources[index].retain(|held| pad(held) != pad(source));
         let mut lost = Vec::new();
         for (other, sources) in self.sources.iter_mut().enumerate() {
             let before = sources.len();
@@ -184,23 +165,6 @@ impl Bindings {
         }
         self.sources[index].push(source.to_string());
         Ok(lost)
-    }
-
-    /// Put the menu keys back where they belong.
-    fn fix_menu_keys(&mut self) {
-        for (button, fixed) in FIXED {
-            for (index, sources) in self.sources.iter_mut().enumerate() {
-                if BUTTONS[index] != button {
-                    sources.retain(|held| !fixed.contains(&held.as_str()));
-                    continue;
-                }
-                for (at, name) in fixed.iter().enumerate() {
-                    if !sources.iter().any(|held| held == name) {
-                        sources.insert(at.min(sources.len()), name.to_string());
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -231,7 +195,6 @@ pub fn read_controls(path: &Path) -> Result<Bindings> {
             sources.push(name.to_string());
         }
     }
-    bindings.fix_menu_keys();
     if OLD_TRIGGERS.iter().all(|(button, sources)| bindings.get(button) == sources) {
         for (button, sources) in OLD_TRIGGERS {
             bindings.sources[button_index(button).unwrap()].truncate(sources.len() - 1);

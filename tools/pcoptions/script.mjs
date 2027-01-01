@@ -98,6 +98,9 @@ const WATCH = [
     `      ${control(name)}.getItem((0 as int))[(("label") as unknown as string)].text = ${say('press')};`,
     `      ${control(name)}[(("label") as unknown as string)].text = ${say('press')};`,
     '    } else {',
+    `      if (((((${control(name)}.index) as unknown) == (((2 as int)) as unknown)) as unknown as boolean)) {`,
+    `        ${control(name)}.setIndex(context, (0 as int));`,
+    '      }',
     `      pc_text = ${pc('pcText')}("${action}");`,
     `      if (((((${control(name)}[(("label") as unknown as string)].text) as unknown) != ((pc_text) as unknown)) as unknown as boolean)) {`,
     `        ${control(name)}.getItem((0 as int))[(("label") as unknown as string)].text = pc_text;`,
@@ -143,7 +146,7 @@ export function patchScript(ts) {
     `  ${pc('pcSet')}("bindings", (0 as int));`,
     ...CONTROL_ROWS.map(([name, text]) => label(`${CONTROLS}::PC::${name}`, text)),
     ...BINDINGS.flatMap(([name, action]) =>
-      fill(control(name), array([`${pc('pcText')}("${action}")`, say('set')]), '(0 as int)')),
+      fill(control(name), array([`${pc('pcText')}("${action}")`, say('set'), say('cancel')]), '(0 as int)')),
     ...Object.entries(STICK).flatMap(([name, key]) =>
       fill(control(name), `${pc('pcList')}("${key}")`, `${pc('pcGet')}("${key}")`)),
     ...fill(control('Mouse'), list('off', 'on'), `${pc('pcGet')}("mouse_menu")`),

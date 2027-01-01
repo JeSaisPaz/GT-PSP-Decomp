@@ -103,6 +103,7 @@ try {
   assert.equal(readFileSync(join(dest, 'GT.VOL', option, 'option.mproject'), 'utf8'), out);
   const script = readFileSync(join(dest, 'GT.VOL', option, 'option.adc'));
   assert.ok(script.includes('Borderless') && script.includes('clear_air'), 'the script holds our rows');
+  assert.ok(script.includes('Annuler'), 'a binding row can be cancelled');
 
   // Same for a script that does not match.
   const other = join(tmp, 'other');

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["carmesh", "carpaint", "carread", "carrender", "gtcar", "gtcore", "workshop-client", "gtts-vm", "gtts-vm-ffi", "gtmod", "repo-server", "ptr32", "r9", "hdart", "hdtracks", "gttrack", "trackmake", "trackprep", "sandbox", "discbox"]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 license = "LicenseRef-MITNC-1.0"
 rust-version = "1.99"

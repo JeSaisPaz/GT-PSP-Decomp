@@ -30,17 +30,6 @@ struct Slot {
 
 constexpr int kTriggerThreshold = 8000;
 
-// The keys that drive the menus: always on their buttons, never captured.
-struct MenuKeys {
-    uint32_t bit;
-    const char *key, *pad;
-};
-constexpr MenuKeys kMenuKeys[] = {
-    {kCtrlCross, "Return", "PadA"},       {kCtrlCircle, "Escape", "PadB"},
-    {kCtrlUp, "Up", "PadDpadUp"},         {kCtrlDown, "Down", "PadDpadDown"},
-    {kCtrlLeft, "Left", "PadDpadLeft"},   {kCtrlRight, "Right", "PadDpadRight"},
-};
-
 constexpr const char *kDefaultControls =
     "# controls.ini: PSP button = comma separated sources. Edit and restart.\n"
     "# Keyboard names are SDL scancode names (letters, digits, F1-F12, Up, Down,\n"
@@ -53,8 +42,8 @@ constexpr const char *kDefaultControls =
     "# 255 down). 'None' clears a binding.\n"
     "# PadRightTrigger accelerates and PadLeftTrigger brakes, as far as it is pressed,\n"
     "# unless it is on a button here.\n"
-    "# Return, Escape, the arrows, PadA, PadB and the D-pad stay on cross, circle\n"
-    "# and the directions whatever is written here: they drive the menus.\n"
+    "# Every key and pad button can be changed, menus included. Restore defaults from\n"
+    "# the launcher or the game's Options if a change makes the menus hard to use.\n"
     "[controls]\n"
     "cross = Return, Z, PadA\n"
     "circle = Escape, X, PadB\n"
@@ -244,28 +233,6 @@ ControlSource parsed(const char *name) {
     return source;
 }
 
-bool is_menu_key(const ControlSource &source) {
-    for (const MenuKeys &keys : kMenuKeys)
-        if (source == parsed(keys.key) || source == parsed(keys.pad)) return true;
-    return false;
-}
-
-void fix_menu_keys(std::vector<Slot> &slots) {
-    for (const MenuKeys &keys : kMenuKeys) {
-        const ControlSource fixed[] = {parsed(keys.key), parsed(keys.pad)};
-        for (Slot &slot : slots) {
-            if (slot.bit != keys.bit) {
-                std::erase_if(slot.sources, [&](const ControlSource &s) { return s == fixed[0] || s == fixed[1]; });
-                continue;
-            }
-            for (size_t i = 0; i < 2; ++i) {
-                if (std::find(slot.sources.begin(), slot.sources.end(), fixed[i]) == slot.sources.end())
-                    slot.sources.insert(slot.sources.begin() + std::min(i, slot.sources.size()), fixed[i]);
-            }
-        }
-    }
-}
-
 // Files written when the triggers were l and r by default: the two untouched, they are pedals now.
 void free_old_triggers(std::vector<Slot> &slots) {
     Slot *l = find_slot(slots, kCtrlL), *r = find_slot(slots, kCtrlR);
@@ -319,7 +286,6 @@ bool parse_controls_text(const std::string &text, std::vector<Slot> &out, std::s
             slot->sources.push_back(source);
         }
     }
-    fix_menu_keys(out);
     free_old_triggers(out);
     return true;
 }
@@ -334,6 +300,7 @@ uint16_t g_sensitivity = 100;
 uint8_t g_pedal_full_at = 100;
 CaptureState g_capture = CaptureState::Idle;
 uint32_t g_capture_button = 0;
+Uint64 g_capture_started = 0;
 std::vector<ControlSource> g_capture_held; // pressed when the capture began
 bool g_muted = false;                      // until everything is released
 
@@ -410,6 +377,11 @@ std::vector<ControlSource> held_sources() {
 void capture_step() {
     const std::vector<ControlSource> held = held_sources();
     if (g_capture == CaptureState::Waiting) {
+        if (SDL_GetTicks() - g_capture_started >= kCaptureTimeoutMs) {
+            g_capture = CaptureState::Cancelled;
+            if (held.empty()) g_muted = false;
+            return;
+        }
         const auto contains = [](const std::vector<ControlSource> &list, const ControlSource &s) {
             return std::find(list.begin(), list.end(), s) != list.end();
         };
@@ -446,13 +418,10 @@ bool input_bind(uint32_t button, const std::string &name) {
     ensure_initialized();
     Slot *target = find_slot(g_slots, button);
     ControlSource source;
-    if (target == nullptr || !parse_source(name, source) || source_name(source).empty() || is_menu_key(source))
-        return false;
+    if (target == nullptr || !parse_source(name, source) || source_name(source).empty()) return false;
     for (Slot &slot : g_slots) std::erase(slot.sources, source);
     const bool pad = source.kind != ControlSource::Kind::Key;
-    std::erase_if(target->sources, [&](const ControlSource &s) {
-        return !is_menu_key(s) && (s.kind != ControlSource::Kind::Key) == pad;
-    });
+    std::erase_if(target->sources, [&](const ControlSource &s) { return (s.kind != ControlSource::Kind::Key) == pad; });
     target->sources.push_back(source);
     return true;
 }
@@ -530,6 +499,7 @@ void input_begin_capture(uint32_t button) {
     ensure_initialized();
     g_capture = CaptureState::Waiting;
     g_capture_button = button;
+    g_capture_started = SDL_GetTicks();
     g_capture_held = held_sources();
     g_muted = true;
 }
@@ -538,11 +508,7 @@ CaptureState input_capture_state() { return g_capture; }
 
 bool input_capture_press(const std::string &source) {
     if (g_capture != CaptureState::Waiting) return false;
-    ControlSource pressed;
-    if (parse_source(source, pressed) && pressed == parsed("Escape"))
-        g_capture = CaptureState::Cancelled;
-    else
-        g_capture = input_bind(g_capture_button, source) ? CaptureState::Done : CaptureState::Refused;
+    g_capture = input_bind(g_capture_button, source) ? CaptureState::Done : CaptureState::Refused;
     if (g_capture == CaptureState::Done && !g_controls_path.empty() && !input_save_controls(g_controls_path))
         SDL_Log("controls.ini: %s cannot be written", g_controls_path.c_str());
     return true;

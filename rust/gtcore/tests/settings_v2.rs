@@ -118,7 +118,7 @@ fn update_keeps_what_was_written_in_between_and_sets_a_damaged_file_aside() {
 }
 
 #[test]
-fn a_missing_controls_file_means_the_defaults_with_the_fixed_menu_keys() {
+fn a_missing_controls_file_means_the_defaults() {
     let bindings = read_controls(&temp("missing").join("controls.ini")).unwrap();
     assert_eq!(bindings.get("cross"), ["Return", "Z", "PadA"]);
     assert_eq!(bindings.get("circle"), ["Escape", "X", "PadB"]);
@@ -131,9 +131,9 @@ fn a_bound_source_has_one_owner() {
     let mut bindings = read_controls(Path::new("no such controls.ini")).unwrap();
     // W for cross, then for square: cross loses it and is named.
     assert_eq!(bindings.bind("cross", "w").unwrap(), Vec::<&str>::new());
-    assert_eq!(bindings.get("cross"), ["Return", "PadA", "W"], "the new key replaces Z, not the fixed ones");
+    assert_eq!(bindings.get("cross"), ["PadA", "W"], "the new key replaces every key of the button");
     assert_eq!(bindings.bind("square", "W").unwrap(), ["cross"]);
-    assert_eq!(bindings.get("cross"), ["Return", "PadA"]);
+    assert_eq!(bindings.get("cross"), ["PadA"]);
     assert_eq!(bindings.get("square"), ["PadX", "W"], "a key replaces the key, the pad button stays");
     assert_eq!(bindings.bind("square", "padr1").unwrap(), ["r"]);
     assert_eq!(bindings.get("square"), ["W", "PadRightShoulder"]);
@@ -153,10 +153,28 @@ fn untouched_triggers_of_the_first_release_become_pedals() {
 }
 
 #[test]
-fn menu_keys_and_names_the_runtime_refuses_cannot_be_bound() {
+fn every_key_and_button_can_be_bound_and_unknown_names_are_refused() {
+    let mut bindings = read_controls(Path::new("no such controls.ini")).unwrap();
+    assert_eq!(bindings.bind("square", "PadA").unwrap(), ["cross"]);
+    assert_eq!(bindings.get("cross"), ["Return", "Z"]);
+    assert_eq!(bindings.get("square"), ["A", "PadA"], "a pad button replaces the pad button of the row");
+    assert_eq!(bindings.bind("square", "Return").unwrap(), ["cross"]);
+    assert_eq!(bindings.get("cross"), ["Z"]);
+    assert_eq!(bindings.get("square"), ["PadA", "Return"]);
+
+    let mut bindings = read_controls(Path::new("no such controls.ini")).unwrap();
+    assert_eq!(bindings.bind("square", "Escape").unwrap(), ["circle"]);
+    assert_eq!(bindings.get("circle"), ["X", "PadB"]);
+    assert_eq!(bindings.get("square"), ["PadX", "Escape"]);
+
+    let mut bindings = read_controls(Path::new("no such controls.ini")).unwrap();
+    assert_eq!(bindings.bind("square", "PadDpadLeft").unwrap(), ["left"]);
+    assert_eq!(bindings.get("left"), ["Left"]);
+    assert_eq!(bindings.get("square"), ["A", "PadDpadLeft"]);
+
     let mut bindings = read_controls(Path::new("no such controls.ini")).unwrap();
     let before = bindings.clone();
-    for source in ["Return", "enter", "Escape", "Up", "PadA", "PadDpadLeft", "Numpad0", "PadFoo", ";", ",", "-", "#", "None"] {
+    for source in ["Numpad0", "PadFoo", ";", ",", "!", "#", "None", ""] {
         assert_eq!(bindings.bind("square", source).unwrap_err().code, E_CONTROLS_FIELD, "{source}");
     }
     assert_eq!(bindings.bind("turbo", "W").unwrap_err().code, E_CONTROLS_FIELD);
@@ -164,7 +182,7 @@ fn menu_keys_and_names_the_runtime_refuses_cannot_be_bound() {
 }
 
 #[test]
-fn a_written_file_reads_back_and_a_hand_edit_cannot_move_menu_keys() {
+fn a_written_file_reads_back_and_a_hand_edit_is_kept() {
     let path = temp("controls").join("game/controls.ini");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(
@@ -173,10 +191,10 @@ fn a_written_file_reads_back_and_a_hand_edit_cannot_move_menu_keys() {
     )
     .unwrap();
     let bindings = read_controls(&path).unwrap();
-    assert_eq!(bindings.get("cross"), ["Return", "PadA", "Space"]);
-    assert_eq!(bindings.get("start"), [""; 0]);
+    assert_eq!(bindings.get("cross"), ["Space"], "nothing is forced onto cross");
+    assert_eq!(bindings.get("start"), ["Return", "PadA"]);
     assert_eq!(bindings.get("l"), ["Keypad 1", "Left Shift"]);
-    assert_eq!(bindings.get("circle"), ["Escape", "PadB"], "a button the file leaves out has nothing else");
+    assert_eq!(bindings.get("circle"), [""; 0], "a button the file leaves out has nothing else");
     write_controls(&path, &bindings).unwrap();
     assert_eq!(read_controls(&path).unwrap(), bindings);
     assert!(fs::read_to_string(&path).unwrap().contains("\nsquare = None\n"));

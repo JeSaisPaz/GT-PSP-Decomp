@@ -60,5 +60,6 @@ export const TEXTS = {
   keep: ['Keep', 'Mantener', 'Conserver'],
   restore: ['Restore default', 'Restablecer', 'Par défaut'],
   set: ['Change…', 'Cambiar…', 'Changer…'],
+  cancel: ['Cancel', 'Cancelar', 'Annuler'],
   press: ['Press a key…', 'Pulsa una tecla…', 'Appuyez…'],
 };

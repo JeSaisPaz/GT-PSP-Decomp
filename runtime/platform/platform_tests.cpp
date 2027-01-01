@@ -946,16 +946,6 @@ void test_resized_window() {
     }
 }
 
-void menu_keys_work(const char *what) {
-    const auto has = [](uint32_t button, const std::string &source) {
-        return (", " + gt::input_binding_text(button) + ",").find(", " + source + ",") != std::string::npos;
-    };
-    check(has(gt::kCtrlCross, "Return") && has(gt::kCtrlCross, "PadA") && has(gt::kCtrlCircle, "Escape") &&
-              has(gt::kCtrlCircle, "PadB") && has(gt::kCtrlUp, "Up") && has(gt::kCtrlUp, "PadDpadUp") &&
-              has(gt::kCtrlDown, "Down") && has(gt::kCtrlLeft, "Left") && has(gt::kCtrlRight, "PadDpadRight"),
-          what);
-}
-
 void test_bindings(const std::filesystem::path &path) {
     using namespace gt;
     input_use_default_controls();
@@ -966,24 +956,34 @@ void test_bindings(const std::filesystem::path &path) {
               input_control_text(kCtrlR, 0) == "E, PadRightShoulder" && input_control_text(0, 1) == "PadRightTrigger" &&
               input_control_text(0, 0).empty(),
           "the pedals are named with what they do");
-    check(input_bind(kCtrlCross, "W") && input_binding_text(kCtrlCross) == "Return, PadA, W", "a key replaces the key");
+    check(input_bind(kCtrlCross, "W") && input_binding_text(kCtrlCross) == "PadA, W", "a key replaces the keys");
     check(input_bind(kCtrlSquare, "w"), "bind W to square");
-    check(input_binding_text(kCtrlCross) == "Return, PadA" && input_binding_text(kCtrlSquare) == "PadX, W",
+    check(input_binding_text(kCtrlCross) == "PadA" && input_binding_text(kCtrlSquare) == "PadX, W",
           "a source has one owner, and the row shows it");
     check(input_bind(kCtrlSquare, "padr2") && input_binding_text(kCtrlSquare) == "W, PadRightTrigger" &&
               input_binding_text(kCtrlR) == "E, PadRightShoulder" &&
               input_control_text(kCtrlCross, 1) == input_binding_text(kCtrlCross),
           "a pad button replaces the pad button");
     const std::string square = input_binding_text(kCtrlSquare);
-    for (const char *source : {"Return", "enter", "Escape", "Up", "PadA", "PadDpadLeft", ";", ",", "-", "#",
-                               "None", "", "PadFoo", "turbo"})
+    for (const char *source : {";", ",", "-", "#", "None", "", "PadFoo", "turbo"})
         check(!input_bind(kCtrlSquare, source), source);
     check(input_binding_text(kCtrlSquare) == square, "a refused source changes nothing");
-    for (const auto button : {kCtrlSquare, kCtrlTriangle, kCtrlL, kCtrlCross, kCtrlCircle, kCtrlUp}) {
-        input_bind(button, "Space");
-        input_bind(button, "PadLeftStick");
-        menu_keys_work("menu keys stay whatever is bound");
-    }
+    input_use_default_controls();
+    check(input_bind(kCtrlSquare, "PadA") && input_binding_text(kCtrlSquare) == "A, PadA" &&
+              input_binding_text(kCtrlCross) == "Return, Z",
+          "a menu pad button can be bound and is taken from cross");
+    input_use_default_controls();
+    check(input_bind(kCtrlSquare, "Escape") && input_binding_text(kCtrlSquare) == "PadX, Escape" &&
+              input_binding_text(kCtrlCircle) == "X, PadB",
+          "Escape can be bound and is taken from circle");
+    input_use_default_controls();
+    check(input_bind(kCtrlSquare, "PadB") && input_binding_text(kCtrlSquare) == "A, PadB" &&
+              input_binding_text(kCtrlCircle) == "Escape, X",
+          "PadB can be bound and is taken from circle");
+    input_use_default_controls();
+    check(input_bind(kCtrlSquare, "PadDpadLeft") && input_binding_text(kCtrlSquare) == "A, PadDpadLeft" &&
+              input_binding_text(kCtrlLeft) == "Left",
+          "a D-pad button can be bound and is taken from left");
     check(input_button_bit("square") == kCtrlSquare && input_button_bit("turbo") == 0, "button names");
 
     // What is written reads back the same.
@@ -996,10 +996,9 @@ void test_bindings(const std::filesystem::path &path) {
         std::ofstream out(path);
         out << "[controls]\ncross = Space\nsquare = Return, PadA, F1\nstart = None\n";
     }
-    check(input_load_controls(path.string()) && input_binding_text(kCtrlCross) == "Return, PadA, Space" &&
-              input_binding_text(kCtrlSquare) == "F1" && input_binding_text(kCtrlStart).empty(),
-          "a hand edit cannot move the menu keys");
-    menu_keys_work("menu keys after a hand edit");
+    check(input_load_controls(path.string()) && input_binding_text(kCtrlCross) == "Space" &&
+              input_binding_text(kCtrlSquare) == "Return, PadA, F1" && input_binding_text(kCtrlStart).empty(),
+          "a hand edit is kept as written");
     // A damaged file is kept aside before it is replaced.
     { std::ofstream(path) << "cross = NotAKey\n"; }
     check(input_save_controls(path.string()) && std::filesystem::exists(path.string() + ".bad"), "damaged file kept");
@@ -1088,11 +1087,19 @@ void test_capture(const std::filesystem::path &path) {
 
     input_begin_capture(kCtrlSquare);
     press(SDL_GAMEPAD_BUTTON_SOUTH, true);
-    check(input_capture_state() == CaptureState::Refused, "a menu button is refused");
+    check(input_capture_state() == CaptureState::Done && input_binding_text(kCtrlSquare) == "A, PadA" &&
+              input_binding_text(kCtrlCross) == "Return, Z",
+          "a menu pad button is bound and taken from cross");
     press(SDL_GAMEPAD_BUTTON_SOUTH, false);
     input_begin_capture(kCtrlSquare);
-    check(input_capture_press("Escape") && input_capture_state() == CaptureState::Cancelled, "escape cancels");
-    check(input_binding_text(kCtrlSquare) == "A, PadLeftShoulder", "refused and cancelled change nothing");
+    check(input_capture_press("Escape") && input_capture_state() == CaptureState::Done &&
+              input_binding_text(kCtrlSquare) == "PadA, Escape" && input_binding_text(kCtrlCircle) == "X, PadB",
+          "Escape is bound and taken from circle");
+    input_begin_capture(kCtrlTriangle);
+    SDL_Delay(static_cast<Uint32>(gt::kCaptureTimeoutMs) + 100);
+    poll();
+    check(input_capture_state() == CaptureState::Cancelled && input_binding_text(kCtrlTriangle) == "S, PadY",
+          "a capture with no press cancels after its timeout");
     poll();
 
     SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTX, 16384);
